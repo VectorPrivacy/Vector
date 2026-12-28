@@ -5,6 +5,9 @@ notify-new-message = Nauja žinutė
 notify-someone = Kažkas
 
 notify-you-have-a-new-message = Gauta nauja žinutė
+notify-reply-failed = Neišsiųsta: { $text }
+notify-reply-locked = Neišsiųsta. Atidaryk Vector, kad atsakytum: { $text }
+notify-reply-slow = Vis dar siunčiama: { $text }
 
 notify-web-offer-text = Vector gali pranešti apie naujas žinutes, kai veikia fone.<br><br>Vėliau tai galėsi pakeisti nustatymuose.
 

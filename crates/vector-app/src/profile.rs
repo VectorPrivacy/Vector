@@ -1137,9 +1137,33 @@ pub fn pane(
                         .into_any_element()
                 }),
         )
+        .child(npub_card(s, mine, on));
+
+    frame(body, header, mine)
+}
+
+/// The npub and its label, all one copy button.
+fn npub_card(s: &Screen, mine: bool, on: &OnAct) -> impl IntoElement {
+    let icon = if s.copied(Act::CopyNpub) { "icons/check.svg" } else { "icons/copy.svg" };
+    div()
+        .id("profile-npub-copy")
+        .aria_description(t::profile_copy_npub())
+        .mt(px(28.))
+        .mb(px(32.))
+        .max_w(gpui::relative(0.92))
+        .px(px(14.))
+        .py(px(12.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(5.))
+        .rounded(px(12.))
+        .cursor_pointer()
+        .hover(|s| s.bg(white_a(0.05)))
+        .active(|s| s.bg(white_a(0.09)))
+        .on_click(click(on, Act::CopyNpub))
         .child(
             div()
-                .mt(px(40.))
                 .font_weight(FontWeight::BOLD)
                 .text_size(px(18.72))
                 .line_height(px(24.))
@@ -1147,57 +1171,28 @@ pub fn pane(
                 .child(if mine { t::profile_my_npub() } else { t::profile_npub() }),
         )
         .child(
-            div().mt(px(5.)).mb(px(40.)).w(gpui::relative(0.85)).child(
-                div()
-                    .mx(px(-6.))
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .pl(px(8.))
-                    .pr(px(4.))
-                    .pb(px(4.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_center()
-                            .whitespace_nowrap()
-                            .text_size(px(14.))
-                            .line_height(px(24.))
-                            .opacity(0.9)
-                            .child(format!(
-                                "{}...{}",
-                                &s.npub[..16.min(s.npub.len())],
-                                &s.npub[s.npub.len().saturating_sub(16)..]
-                            )),
-                    )
-                    .child(
-                        div()
-                            .id("profile-npub-copy")
-                            .tip(t::profile_copy_npub())
-                            .size(px(28.))
-                            .flex_shrink_0()
-                            .rounded(px(8.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .on_click(click(on, Act::CopyNpub))
-                            .child(
-                                svg()
-                                    .path(if s.copied(Act::CopyNpub) {
-                                        "icons/check.svg"
-                                    } else {
-                                        "icons/copy.svg"
-                                    })
-                                    .size(px(20.))
-                                    .text_color(c(PRIMARY)),
-                            ),
-                    ),
-            ),
-        );
-
-    frame(body, header, mine)
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                // Balances the icon, so the key sits centred under its label.
+                .pl(px(24.))
+                .max_w_full()
+                .child(
+                    div()
+                        .min_w_0()
+                        .whitespace_nowrap()
+                        .text_size(px(14.))
+                        .line_height(px(24.))
+                        .opacity(0.9)
+                        .child(format!(
+                            "{}...{}",
+                            &s.npub[..16.min(s.npub.len())],
+                            &s.npub[s.npub.len().saturating_sub(16)..]
+                        )),
+                )
+                .child(svg().path(icon).size(px(18.)).flex_shrink_0().text_color(c(PRIMARY))),
+        )
 }
 
 fn frame(body: gpui::Div, header: gpui::Div, mine: bool) -> AnyElement {

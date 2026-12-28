@@ -48,6 +48,18 @@ login-decrypting = Dešifriranje tvojih ključeva...
 login-encrypting = Šifriranje tvojih ključeva...
 login-strengthening = Jačanje tvog šifriranja…
 login-strengthening-at = Jačanje tvog šifriranja… { $percent }%
+login-upgrading = Nadogradnja tvojih poruka…
+login-upgrading-at = Nadogradnja tvojih poruka… { $percent }%
+login-upgrading-note = To se događa samo jednom nakon ažuriranja. Na sporijim uređajima može potrajati nekoliko minuta, zato ne zatvaraj Vector.
+login-protecting = Zaštita tvojih podataka na ovom uređaju…
+login-protecting-at = Zaštita tvojih podataka na ovom uređaju… { $percent }%
+login-protect-failed = Zaštita podataka nije uspjela
+login-protect-failed-text = Vector nije mogao premjestiti tvoje ključeve u privjesak ključeva ovog uređaja, pa se ništa nije promijenilo i Vector radi kao prije.<br><br>Kopiraj zapisnike i pošalji ih razvijateljima Vectora da to popravimo.
+login-device-key-lost = Ovaj se račun ne može otvoriti
+login-device-key-lost-text = Podaci ovog računa šifrirani su ključem iz privjeska ključeva sustava, a ondje ga više nema. To se događa nakon poništavanja privjeska ili ako je mapa Vectora došla s drugog računala.<br><br>Pokušaj ponovno ili kreni ispočetka: time se podaci računa brišu s ovog uređaja pa se možeš ponovno prijaviti privatnim ključem. Poruke se vraćaju s releja.
+login-device-keychain-unreachable-text = Podaci ovog računa šifrirani su ključem iz privjeska ključeva sustava, a Vector do njega nije mogao doći. Tvoji su podaci na sigurnom.<br><br>Provjeri radi li privjesak ključeva i je li otključan pa pokušaj ponovno. Ako ne pomogne, zatvori Vector i ponovno ga otvori.
+login-device-key-lost-afresh = Kreni ispočetka
+login-device-key-lost-retry = Pokušaj ponovno
 login-enter-pin = Upiši svoj PIN za dešifriranje
 login-create-your-pin = Izradi svoj PIN
 login-reenter-pin = Ponovno upiši svoj PIN
@@ -111,10 +123,13 @@ login-signer-copied = Kopirano
 login-methods-title = Načini prijave
 login-methods-text = <b>QR kod</b><br>Koristi uređaj na kojem si već prijavljen. Na njemu otvori Postavke i odaberi Prijava na drugom uređaju, zatim skeniraj kod koji prikazuje ovaj uređaj ili ga upiši. Oba uređaja potvrđuju broj, pa tvoji ključevi putuju među njima bez da ih itko drugi može pročitati.<br><br><b>Privatni ključ</b><br>Zalijepi svoj nsec ili upiši frazu za oporavak. Dobro kad imaš sigurnosnu kopiju ključa, a nemaš drugi uređaj pri ruci.<br><br><b>Udaljeni potpisnik</b><br>Drži svoj ključ u aplikaciji potpisnika, poput Ambera ili nsec.app, koja odobrava što Vector potpisuje. Zalijepi njezinu bunker:// poveznicu ili je upari skeniranjem koda koji Vector prikazuje.
 login-loading-error = Pogreška učitavanja
+login-load-retrying = Chatovi se još nisu mogli učitati. Pokušavam ponovno…
 login-signer-open-title = Odobri u svom potpisniku
 login-signer-open-text = Tvoj potpisnik traži da otvoriš ovu stranicu. Otvara se u tvom pregledniku, izvan tvoje privatne mreže.<br><code>{ $link }</code>
 login-signer-offline = Udaljeni potpisnik nije na mreži. Provjeri svoju aplikaciju potpisnika.
 login-signer-online = Udaljeni potpisnik je opet na mreži.
+login-signer-unpaired = Potpisnik više ne prepoznaje Vector. Ponovno ga autoriziraj u Postavke → Sigurnost.
+login-signer-permissions = Potpisnik treba dopustiti još nekoliko stvari. Ponovno ga autoriziraj u Postavke → Sigurnost.
 
 ## Zašto prijava ili dodavanje računa nije uspjelo
 

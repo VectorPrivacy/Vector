@@ -23,7 +23,7 @@ settings-section-privacy = Privacidade
 settings-section-blocked = Usuários bloqueados
     .keys = bloqueados usuários bloquear desbloquear
 settings-section-display = Exibição
-    .keys = tema cor cores vector satoshi chatstr cosmic roxo neon xmr exibição tela imagem tipos fundo papel de parede wallpaper compositor emoticon sugestões hora sugestões contagem regressiva autocorreção corretor enviar enter tecla flutuante player menu principal navegação fixados barra lateral abas bandeja barra de menus minimizar inicialização iniciar com o sistema início automático boot startup fechar segundo plano ícone monocromático colorido
+    .keys = tema cor cores claro escuro cinza preto dispositivo sincronizar campo de mensagem destaque vector satoshi chatstr cosmic roxo neon xmr exibição tela imagem tipos fundo papel de parede wallpaper compositor emoticon sugestões hora sugestões contagem regressiva autocorreção corretor enviar enter tecla flutuante player menu principal navegação fixados barra lateral abas bandeja barra de menus minimizar inicialização iniciar com o sistema início automático boot startup fechar segundo plano ícone monocromático colorido
 settings-section-language = Idioma
     .keys = idioma idiomas língua tradução traduzir português inglês baixar download
 settings-section-translation = Tradução de mensagens
@@ -69,11 +69,28 @@ settings-group-composer = Escrita
 settings-group-media = Mídia
 settings-group-chat-list = Lista de conversas
 settings-group-auto-lock = Bloqueio automático
-settings-group-appearance = Aparência
 # The heading over the system tray rows (the menu bar on macOS).
 settings-group-tray = Bandeja do sistema
 settings-group-startup = Inicialização
 settings-theme = Tema
+settings-theme-default = Tema padrão
+settings-theme-custom = Tema personalizado
+settings-theme-custom-note = Substitui o tema padrão e o do dispositivo
+settings-theme-device = Usar o tema do dispositivo
+settings-theme-sync = Sincronizar o tema em todos os dispositivos
+settings-theme-light = Claro
+settings-theme-grey = Cinza
+settings-theme-slate = Ardósia
+settings-theme-charcoal = Carvão
+settings-theme-black = Preto
+settings-theme-pitch = Preto puro
+settings-composer-colour = Cor do campo de mensagem
+settings-composer-colour-green = Verde Vector
+settings-composer-colour-strong = Forte
+settings-composer-colour-medium = Média
+settings-composer-colour-soft = Suave
+settings-composer-colour-faint = Fraca
+settings-composer-colour-none = Nenhuma
 
 settings-toggle-ws-nav = Menu principal
 settings-toggle-display-image-types = Mostrar tipos de imagem
@@ -329,6 +346,12 @@ settings-signer-note = Sua chave de identidade fica no seu app assinador. O Vect
 settings-signer-offline = Assinador offline
 settings-signer-offline-note = Sua chave de identidade fica no seu app assinador. O Vector não guarda nada neste dispositivo.
 settings-signer-reauthorized = Assinador autorizado de novo.
+settings-signer-unpaired = Seu assinador não reconhece mais o Vector. Autorize-o de novo para continuar assinando e lendo mensagens.
+settings-signer-permissions = Seu assinador não permitiu tudo o que o Vector precisa, então algumas mensagens podem ficar esperando aprovação. Autorize-o de novo uma vez para resolver isso.
+settings-signer-waiting = { $count ->
+    [one] { $count } mensagem está esperando seu assinador.
+   *[other] { $count } mensagens estão esperando seu assinador.
+}
 settings-signer-not-offline = Esta não é uma conta de assinador offline.
 settings-signer-app-missing = Nenhum app assinador compatível está instalado. Instale o Amber e tente de novo.
 settings-signer-other-identity = O assinador devolveu uma identidade diferente da desta conta. Saia e adicione a conta de novo para usar outra identidade.
@@ -384,6 +407,9 @@ settings-update-allow-installs = Permita instalações pelo Vector e toque de no
 settings-update-confirm-install = Confirme a instalação para concluir
 # A badge on something just added. Shown in capitals.
 settings-new-badge = Novo
+settings-update-flatpak-missing = Suas fontes do Flatpak ainda não têm a nova versão. Tente mais tarde ou reinstale o Vector pelo vectorapp.io, se você o instalou a partir de um arquivo.
+settings-update-flatpak-permissions = Esta atualização precisa de novas permissões. Instale pelo seu app de software ou execute flatpak update.
+settings-update-flatpak-denied = O sistema não permitiu a atualização
 settings-update-check-failed = Falha ao verificar atualizações
 settings-update-download-stopped = O download foi interrompido
 # The banner across the top.
@@ -496,6 +522,10 @@ settings-sound-too-large = Arquivo grande demais
 settings-sound-too-large-text = Os sons de notificação devem ter menos de 1 MB. Escolha um trecho de áudio mais curto.
 settings-sound-too-long = Áudio longo demais
 settings-sound-too-long-text = Os sons de notificação devem ter no máximo 10 segundos.
+settings-sound-failed = Som indisponível
+settings-sound-unreadable = O Vector não conseguiu ler esse arquivo de áudio. Tente um clipe MP3, WAV ou OGG Vorbis.
+settings-sound-no-picker = O Vector não conseguiu abrir um seletor de arquivos neste sistema.
+settings-sound-no-output = O Vector não conseguiu reproduzir som na sua saída de áudio.
 
 ## Other settings notices
 
@@ -580,4 +610,9 @@ settings-overlay-games = Jogos e programas
 settings-overlay-search = Pesquisar jogos
 settings-overlay-miniapp = Mini App
 settings-overlay-program = Programa
-settings-overlay-none = Os jogos que você joga e os programas que você adiciona à Biblioteca aparecem aqui.
+settings-overlay-none = Os jogos que você joga e os programas que você adiciona aparecem aqui.
+settings-overlay-sandbox-title = O Flatpak precisa da sua permissão para os jogos
+settings-overlay-sandbox-x11 = Para aparecer por cima de um jogo, o Vector precisa de acesso ao X11. Isso também permite que o Vector veja outras janelas X11 e o que é digitado nelas.
+settings-overlay-sandbox-steam = Para saber qual jogo da Steam você está jogando, o Vector precisa ler as pastas da Steam, que incluem os nomes das suas contas.
+settings-overlay-sandbox-how = Execute este comando, ou ative as mesmas opções no Flatseal, e depois reinicie o Vector:
+settings-overlay-sandbox-copy = Copiar comando

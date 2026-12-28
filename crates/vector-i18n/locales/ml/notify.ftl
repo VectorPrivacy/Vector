@@ -3,6 +3,9 @@
 notify-new-message = പുതിയ സന്ദേശം
 notify-someone = ആരോ ഒരാൾ
 notify-you-have-a-new-message = നിങ്ങൾക്ക് ഒരു പുതിയ സന്ദേശമുണ്ട്
+notify-reply-failed = അയച്ചില്ല: { $text }
+notify-reply-locked = അയച്ചില്ല. മറുപടി നൽകാൻ Vector തുറക്കുക: { $text }
+notify-reply-slow = ഇപ്പോഴും അയയ്‌ക്കുന്നു: { $text }
 notify-web-offer-text = Vector പശ്ചാത്തലത്തിലായിരിക്കുമ്പോൾ സന്ദേശങ്ങൾ എത്തിയാൽ അറിയിക്കാനാകും.<br><br>ഇത് പിന്നീട് ക്രമീകരണങ്ങളിൽ മാറ്റാം.
 notify-web-allow = അനുവദിക്കുക
 notify-settings = അറിയിപ്പ് ക്രമീകരണങ്ങൾ

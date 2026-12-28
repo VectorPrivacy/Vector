@@ -36,6 +36,13 @@ poll-post = Wallafa Zaɓe
 poll-posting = Ana wallafawa...
 
 poll-needs-two = Zaɓe yana buƙatar tambaya da amsoshi akalla biyu.
+poll-add-to-post = Ƙara Ƙuri'a
+poll-change = Canza ƙuri'a
+poll-remove = Cire ƙuri'a
+poll-title-asks = Taken rubutunka shi ne tambayar.
+poll-post-needs-two = Ƙuri'a tana buƙatar aƙalla amsoshi biyu.
+poll-post-note = 📊 Wannan rubutu yana da ƙuri'a. Buɗe shi a sabuwar sigar Vector don kaɗa ƙuri'a.
+poll-title-fixed = Ba a iya canza taken ƙuri'a.
 
 poll-label = Zaɓe
 

@@ -30,7 +30,7 @@ settings-section-blocked = Blokitaj uzantoj
     .keys = blokitaj uzantoj bloki malbloki
 
 settings-section-display = Ekrano
-    .keys = montrado ekrano etoso temo koloro koloroj vector satoshi chatstr cosmic purple neon xmr montri bildoj formato fono fonbildo mesaĝkampo miensimboloj emotikonoj emoĝioj proponoj tempo horo retronombrado korektado aŭtomata sendi enter enigklavo ŝveba fenestro ĉefa menuo navigado alpingloj flanka panelo langetoj sistempleto pleto menubreto lanĉi starto komputilo minimumigi malgrandigi kaŝi fermi fone bildsimbolo piktogramo unukolora kolora
+    .keys = montrado ekrano etoso temo koloro koloroj hela malhela griza nigra aparato sinkronigi akcento vector satoshi chatstr cosmic purple neon xmr montri bildoj formato fono fonbildo mesaĝkampo miensimboloj emotikonoj emoĝioj proponoj tempo horo retronombrado korektado aŭtomata sendi enter enigklavo ŝveba fenestro ĉefa menuo navigado alpingloj flanka panelo langetoj sistempleto pleto menubreto lanĉi starto komputilo minimumigi malgrandigi kaŝi fermi fone bildsimbolo piktogramo unukolora kolora
 
 settings-section-language = Lingvo
     .keys = lingvo lingvoj traduko traduki tradukado esperanto language elŝuti
@@ -98,13 +98,30 @@ settings-group-chat-list = Babillisto
 
 settings-group-auto-lock = Aŭtomata ŝlosado
 
-settings-group-appearance = Aspekto
 
 settings-group-tray = Sistempleto
 
 settings-group-startup = Lanĉo
 
 settings-theme = Etoso
+settings-theme-default = Defaŭlta etoso
+settings-theme-custom = Propra etoso
+settings-theme-custom-note = Superregas la defaŭltan etoson kaj tiun de la aparato
+settings-theme-device = Uzi la etoson de la aparato
+settings-theme-sync = Sinkronigi la etoson en ĉiuj aparatoj
+settings-theme-light = Hela
+settings-theme-grey = Griza
+settings-theme-slate = Ardeza
+settings-theme-charcoal = Antracita
+settings-theme-black = Nigra
+settings-theme-pitch = Tute nigra
+settings-composer-colour = Koloro de la mesaĝkampo
+settings-composer-colour-green = Vector-verda
+settings-composer-colour-strong = Forta
+settings-composer-colour-medium = Meza
+settings-composer-colour-soft = Milda
+settings-composer-colour-faint = Malforta
+settings-composer-colour-none = Neniu
 
 settings-toggle-ws-nav = Ĉefa menuo
 
@@ -475,6 +492,12 @@ settings-signer-offline = Loka subskribilo
 settings-signer-offline-note = Via identiga ŝlosilo restas en via subskribilo. Vector konservas neniun ŝlosilon en ĉi tiu aparato.
 
 settings-signer-reauthorized = Subskribilo rerajtigita.
+settings-signer-unpaired = Via subskribilo ne plu konas Vector. Rerajtigu ĝin por plu subskribi kaj legi mesaĝojn.
+settings-signer-permissions = Via subskribilo ne permesis ĉion, kion Vector bezonas, do iuj mesaĝoj eble atendos aprobon. Rerajtigu ĝin unufoje por solvi tion.
+settings-signer-waiting = { $count ->
+    [one] { $count } mesaĝo atendas vian subskribilon.
+   *[other] { $count } mesaĝoj atendas vian subskribilon.
+}
 
 settings-signer-not-offline = Ĉi tiu konto ne uzas lokan subskribilon.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Permesu instaladon el Vector, poste premu denov
 settings-update-confirm-install = Konfirmu la instaladon por fini
 
 settings-new-badge = Nova
+settings-update-flatpak-missing = Viaj Flatpak-fontoj ankoraŭ ne havas la novan version. Provu denove poste, aŭ reinstalu Vector el vectorapp.io, se vi instalis ĝin el dosiero.
+settings-update-flatpak-permissions = Ĉi tiu ĝisdatigo bezonas novajn permesojn. Instalu ĝin per via programara aplikaĵo, aŭ rulu flatpak update.
+settings-update-flatpak-denied = La sistemo ne permesis la ĝisdatigon
 
 settings-update-check-failed = Ne eblis serĉi ĝisdatigojn
 
@@ -720,6 +746,10 @@ settings-sound-too-large-text = Sciigsono devas esti malpli ol 1 MB. Elektu pli 
 settings-sound-too-long = La sono estas tro longa
 
 settings-sound-too-long-text = Sciigsono povas daŭri maksimume 10 sekundojn.
+settings-sound-failed = Sono nedisponebla
+settings-sound-unreadable = Vector ne povis legi tiun sondosieron. Provu sonpecon en formato MP3, WAV aŭ OGG Vorbis.
+settings-sound-no-picker = Vector ne povis malfermi dosierelektilon en ĉi tiu sistemo.
+settings-sound-no-output = Vector ne povis ludi sonon per via soneligo.
 
 settings-link-copied = Ligilo al la agordo kopiita
 
@@ -831,4 +861,9 @@ settings-overlay-miniapp = Miniaplikaĵo
 
 settings-overlay-program = Programo
 
-settings-overlay-none = Ĉi tie aperas ludoj, kiujn vi ludas, kaj programoj, kiujn vi aldonas al la biblioteko.
+settings-overlay-none = Ĉi tie aperas ludoj, kiujn vi ludas, kaj programoj, kiujn vi aldonas.
+settings-overlay-sandbox-title = Flatpak bezonas vian permeson por ludoj
+settings-overlay-sandbox-x11 = Por aperi super ludo, Vector bezonas aliron al X11. Tio ankaŭ ebligas al Vector vidi aliajn X11-fenestrojn kaj tion, kion oni tajpas en ilin.
+settings-overlay-sandbox-steam = Por scii, kiun Steam-ludon vi ludas, Vector devas legi la dosierujojn de Steam, kiuj enhavas la nomojn de viaj kontoj.
+settings-overlay-sandbox-how = Rulu ĉi tiun komandon, aŭ ŝaltu la samajn ŝaltilojn en Flatseal, poste restartigu Vector:
+settings-overlay-sandbox-copy = Kopii la komandon

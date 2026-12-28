@@ -41,6 +41,8 @@ roles-perm-manage-messages = Spravovat zprávy
 
 roles-perm-pin = Připínat zprávy
     .desc = Připínat zprávy do kanálu, aby je všichni viděli.
+roles-perm-manage-threads = Spravovat vlákna
+    .desc = Zamykat příspěvky, upravovat název a štítky kteréhokoli příspěvku.
 
 roles-perm-timeout = Dávat členům timeout
     .desc = Na čas umlčet členy pod sebou.

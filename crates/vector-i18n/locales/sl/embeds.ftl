@@ -57,6 +57,7 @@ embed-content-warning-reason = Opozorilo o vsebini: { $reason }
 embed-show = Pokaži
 
 embed-video-failed = Videoposnetka ni bilo mogoče prenesti. Tapni za nov poskus.
+embed-video-proxy-port = Posredniški strežnik za medije ne more pridobivati z vrat { $port }.
 
 embed-replying-to = Odgovor na
 

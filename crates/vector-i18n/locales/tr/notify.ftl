@@ -3,6 +3,9 @@
 notify-new-message = Yeni mesaj
 notify-someone = Biri
 notify-you-have-a-new-message = Yeni bir mesajın var
+notify-reply-failed = Gönderilemedi: { $text }
+notify-reply-locked = Gönderilmedi. Yanıtlamak için Vector'ı aç: { $text }
+notify-reply-slow = Hâlâ gönderiliyor: { $text }
 notify-web-offer-text = Vector arka plandayken mesaj geldiğinde sana haber verebilir.<br><br>Bunu sonra Ayarlar'dan değiştirebilirsin.
 notify-web-allow = İzin ver
 

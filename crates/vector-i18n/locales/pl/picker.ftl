@@ -14,6 +14,17 @@ picker-edit-pack = Edytuj pakiet
 picker-gifs-no-trending = Nie znaleziono popularnych GIF-ów
 picker-gifs-none = Nie znaleziono GIF-ów dla „{ $query }”
 picker-gifs-failed = Nie udało się wczytać GIF-ów
+picker-gifs-favourites = Ulubione
+picker-gifs-favourites-count = { $count ->
+    [one] { $count } GIF
+    [few] { $count } GIF-y
+    [many] { $count } GIF-ów
+   *[other] { $count } GIF-a
+}
+picker-gifs-back = Wstecz
+gif-favourite = Dodaj GIF do ulubionych
+gif-unfavourite = Usuń GIF z ulubionych
+gif-favourites-full = Nie ma już miejsca na ulubione GIF-y
 picker-gifs-search-failed = Wyszukiwanie nie powiodło się
 picker-kaomoji-none = Brak kaomoji dla „{ $query }”
 
@@ -25,3 +36,4 @@ picker-pack-missing-2 = Ten pakiet chyba zniknął.
 picker-pack-missing-3 = Nie można już znaleźć tego pakietu.
 picker-pack-dead-note = Stare wiadomości nadal pokażą jego emoji.
 picker-pack-remove = Usuń pakiet
+picker-copy-url = Kopiuj adres URL

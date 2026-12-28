@@ -16,6 +16,10 @@ command-face = Dodaj { $face } svojoj poruci
 command-coinflip = Baci novčić: glava ili pismo
 command-coinflip-heads = 🪙 Bacanje novčića: **Glava**
 command-coinflip-tails = 🪙 Bacanje novčića: **Pismo**
+command-translate = Prevedi svoju poruku pa je uredi prije slanja
+command-translate-language = Jezik ili njegov kôd, npr. “ja” ili “German”
+command-translate-text = Što prevesti
+command-translate-unknown = /translate: „{ $language }” nije jezik na koji Vector zna prevoditi
 
 ## Kad se argumenti naredbe ne uklapaju. $name je naziv argumenta.
 

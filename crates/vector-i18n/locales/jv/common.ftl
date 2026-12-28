@@ -13,6 +13,7 @@ dialog-open = Bukak
 dialog-rename = Ganti Jeneng
 
 dialog-save = Simpen
+dialog-shift-skip = Tips: tahan Shift nalika ngeklik kanggo ngliwati konfirmasi iki.
 
 window-minimize = Cilikake
 
@@ -100,5 +101,8 @@ picker-filter-images = Gambar
 picker-filter-image = Gambar
 
 picker-filter-audio = Berkas Audio
+picker-filter-program = Program
 
 picker-filter-files = Berkas
+select-search = Goleki
+select-no-match = Ora ketemu

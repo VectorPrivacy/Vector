@@ -22,6 +22,13 @@ poll-visible-note = Les membres peuvent voir qui a voté pour quoi.
 poll-post = Publier le sondage
 poll-posting = Publication…
 poll-needs-two = Un sondage a besoin d’une question et d’au moins deux réponses.
+poll-add-to-post = Ajouter un sondage
+poll-change = Modifier le sondage
+poll-remove = Retirer le sondage
+poll-title-asks = Le titre de votre post sert de question.
+poll-post-needs-two = Un sondage a besoin d’au moins deux réponses.
+poll-post-note = 📊 Ce post contient un sondage. Ouvrez-le dans la dernière version de Vector pour voter.
+poll-title-fixed = Le titre d’un sondage ne peut pas être modifié.
 
 poll-label = Sondage
 poll-label-multiple = Sondage · Choix multiple

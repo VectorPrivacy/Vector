@@ -135,3 +135,17 @@ keys-key-space = Space
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = ਕੰਟਰੋਲਰ
+keys-pad-hint = ਕਿਸੇ ਸ਼ਾਰਟਕੱਟ 'ਤੇ ਕਲਿੱਕ ਕਰੋ, ਫਿਰ ਇੱਕ ਬਟਨ ਜਾਂ ਦੋ ਬਟਨ ਇਕੱਠੇ ਦਬਾਓ।
+keys-pad-press = ਬਟਨ ਦਬਾਓ…
+keys-pad-click = ਕਲਿੱਕ
+keys-pad-move = ਪੁਆਇੰਟਰ ਹਿਲਾਓ
+keys-pad-scroll = ਸਕ੍ਰੋਲ
+keys-pad-arrows = ਐਰੋ ਕੀਜ਼
+keys-pad-menu = ਹੋਰ ਵਿਕਲਪ
+keys-pad-back = ਪਿੱਛੇ
+keys-pad-keyboard = ਆਨ-ਸਕ੍ਰੀਨ ਕੀਬੋਰਡ
+keys-pad-slow = ਹੌਲੀ
+keys-pad-fast = ਤੇਜ਼
+keys-pad-unbound = ਸੈੱਟ ਨਹੀਂ ਹੈ
+keys-pad-reset = ਕੰਟਰੋਲਰ ਰੀਸੈੱਟ ਕਰੋ

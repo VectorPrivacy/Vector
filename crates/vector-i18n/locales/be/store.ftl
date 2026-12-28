@@ -290,12 +290,19 @@ store-add-program = Дадаць праграму
 store-programs-empty = Праграм пакуль няма
 
 store-add-program-hint = Выберыце файл .exe гульні, каб адкрываць над ёй аверлэй
+store-add-program-hint-mac = Выберыце праграму гульні, каб адкрываць аверлэй паверх яе
+store-add-program-hint-linux = Выберыце праграму гульні, AppImage або .exe, каб адкрываць аверлэй паверх яе
 
 store-program-remove = Прыбраць з бібліятэкі
 
 store-program-not-exe = Паверх гэтай праграмы Vector працаваць не можа
 
 store-program-failed = Не ўдалося запусціць гэту праграму
+store-program-missing = Файла { $name } там больш няма. Прыбярыце яго з бібліятэкі і дадайце зноў
+store-program-not-executable = Файл { $name } не дазволена запускаць. Зрабіце яго выканальным ва ўласцівасцях файла або камандай chmod +x і паспрабуйце зноў
+store-program-needs-wine = Каб запускаць тут праграмы для Windows, усталюйце Wine
+store-program-closed = Праграма { $name } закрылася адразу пасля запуску
+store-program-closed-appimage = Праграма { $name } закрылася адразу пасля запуску. Некаторым AppImage патрэбны FUSE (libfuse2)
 
 store-overlay-shown = Аверлэй у гульні ўключаны. Націсніце, каб выключыць яго для гэтай гульні
 

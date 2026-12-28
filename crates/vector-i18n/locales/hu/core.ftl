@@ -1309,3 +1309,10 @@ core-miniapp-invalid-manifest = Érvénytelen manifest: { $error }
 core-search-prepare-failed = Nem sikerült előkészíteni a keresést: { $error }
 
 core-search-query-failed = Nem sikerült a keresés: { $error }
+core-signer-not-answering = Az aláíród nem válaszol. Ellenőrizd, hogy meg van-e nyitva és online-e.
+core-signer-undecided = Az aláíród nem kapott időben választ. Hagyd jóvá ott a kérést, majd próbáld újra.
+core-signer-relays-unreachable = Nem sikerült elérni az aláíród egyik reléjét sem. Ellenőrizd a kapcsolatot.
+core-signer-declined = Az aláíród ezt elutasította.
+core-signer-dismissed = Az aláíród bezárult, mielőtt választ adott volna.
+core-signer-needs-foreground = Az aláíródnak a jóváhagyásodra van szüksége. Nyisd meg a Vectort, és próbáld újra.
+core-signer-missing = Az aláíró alkalmazás már nincs telepítve. Telepítsd újra, majd próbáld meg ismét.

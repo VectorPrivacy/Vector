@@ -1311,3 +1311,10 @@ core-miniapp-invalid-manifest = Manifest yanlışdır: { $error }
 core-search-prepare-failed = Axtarış sorğusunu hazırlamaq mümkün olmadı: { $error }
 
 core-search-query-failed = Axtarış alınmadı: { $error }
+core-signer-not-answering = İmzalayıcınız cavab vermir. Onun açıq və onlayn olduğunu yoxlayın.
+core-signer-undecided = İmzalayıcınız vaxtında cavab almadı. Sorğunu orada təsdiqləyin, sonra yenidən cəhd edin.
+core-signer-relays-unreachable = İmzalayıcınızın relelərindən heç birinə qoşulmaq mümkün olmadı. Bağlantınızı yoxlayın.
+core-signer-declined = İmzalayıcınız bunu rədd etdi.
+core-signer-dismissed = İmzalayıcınız cavab verməmiş bağlandı.
+core-signer-needs-foreground = İmzalayıcınız təsdiqinizi gözləyir. Vector-u açıb yenidən cəhd edin.
+core-signer-missing = İmzalayıcı tətbiqiniz artıq quraşdırılmayıb. Onu yenidən quraşdırıb təkrar cəhd edin.

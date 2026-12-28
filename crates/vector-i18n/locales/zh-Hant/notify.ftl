@@ -2,6 +2,9 @@
 notify-new-message = 新訊息
 notify-someone = 某人
 notify-you-have-a-new-message = 你有一則新訊息
+notify-reply-failed = 未傳送：{ $text }
+notify-reply-locked = 未傳送。請開啟 Vector 回覆：{ $text }
+notify-reply-slow = 仍在傳送：{ $text }
 notify-web-offer-text = Vector 在背景執行時，可以在收到新訊息時通知你。<br><br>之後可以在設定中變更。
 notify-web-allow = 允許
 notify-settings = 通知設定

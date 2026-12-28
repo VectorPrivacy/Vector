@@ -52,8 +52,12 @@ presence-join = Далучыцца
 
 presence-join-full = Месцаў няма
 
-settings-section-presence = Статус і актыўнасць
-    .keys = прысутнасць у сетцы анлайн не на месцы заняты не турбаваць нябачнасць актыўнасць гуляе слухае музыка гульня статус кропка status online
+settings-section-presence = Статус
+    .keys = статус прысутнасць у сетцы анлайн не на месцы заняты не турбаваць нябачнасць актыўнасць гуляе слухае музыка гульня кропка presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-section-activity = Індыкатары дзеянняў
+    .keys = індыкатар набору піша запіс галасавога паведамлення адпраўка файла запампоўванне прагрэс словы статус typing indicator recording voice message sending file upload progress words status
+settings-activity-show = Паказваць, калі я
+settings-activity-private-note = У супольнасцях выключана, пакуль ваш статус бачаць толькі кантакты.
 
 settings-toggle-presence-private = Прыватны рэжым
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Паказваць супольна
 settings-toggle-presence-dmcall-contacts = Паказваць кантактам, калі я ў асабістым званку
 
 settings-toggle-presence-dmcall-communities = Паказваць супольнасцям, калі я ў асабістым званку
+settings-toggle-presence-typing-contacts = Паказваць кантактам, калі я пішу
+settings-toggle-presence-typing-communities = Паказваць супольнасцям, калі я пішу
+settings-toggle-presence-recording-contacts = Паказваць кантактам, калі я запісваю галасавое паведамленне
+settings-toggle-presence-recording-communities = Паказваць супольнасцям, калі я запісваю галасавое паведамленне
+settings-toggle-presence-sending-contacts = Паказваць кантактам, калі я адпраўляю файл
+settings-toggle-presence-sending-communities = Паказваць супольнасцям, калі я адпраўляю файл
 
 settings-toggle-presence-music-public = Публічна дзяліцца музыкай у Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Гульні і міні-праграмы
 settings-presence-voice-hint = Назву канала бачаць толькі яго ўдзельнікі
 
 settings-presence-dmcall-hint = З кім вы размаўляеце, не паказваецца
+settings-presence-typing = Пішу
+settings-presence-typing-hint = Відаць толькі ў чаце, дзе вы пішаце
+settings-presence-recording = Запісваю
+settings-presence-recording-hint = Галасавыя паведамленні і іх працягласць
+settings-presence-sending = Адпраўляю файлы
+settings-presence-sending-hint = Прыблізны прагрэс, назва файла не відаць
+settings-typing-words = Калі я пішу, паказваць
+settings-typing-words-own = Свае словы
+settings-typing-words-locked = Адкрываецца з любым значком Vector
+settings-help-typing-words = Словы пры наборы
+    .text = Замяніце «піша» на нешта больш яркае, напрыклад «<b>разважае</b>» або «<b>балбоча</b>».<br><br>Гатовыя варыянты адкрывае любы значок Vector. З узроўнем 3 можна напісаць свае, да 16 сімвалаў.
 
 settings-presence-dot-note = Кропку статусу яны бачаць заўсёды.
 

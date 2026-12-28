@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Ludi animaciajn emoĝiojn
 
 settings-help-game-overlay = Tavolo super ludoj
     .text = La ludotavolo de Vector malfermiĝas super viaj ludoj per propra klavkombino, por babiloj, vokoj, invitoj, videeroj kaj ekrankopioj. Malŝaltu ĝin ĉi tie por ĉiuj ludoj, aŭ sube por unu el ili. Kiun ludon montras via stato, vi difinas en Privateco.
+settings-help-theme-default = Defaŭlta etoso
+    .text = La propra aspekto de Vector, de <b>hela</b> ĝis <b>tute nigra</b>, kiu ŝparas energion en OLED-ekranoj.<br><br>Se vi elektas unu, la etoso de la aparato kaj ajna propra etoso estas forlasataj.
+settings-help-theme-custom = Propra etoso
+    .text = Aparta aspekto kun sia propra temo. Dum ĝi estas elektita, ĝi <b>superregas la defaŭltan etoson kaj tiun de la aparato</b>.<br><br>Elektu <b>Vector</b> por reveni.
+settings-help-theme-device = Uzi la etoson de la aparato
+    .text = Kiam ĝi estas ŝaltita, Vector sekvas la <b>helan aŭ malhelan reĝimon</b> de via aparato. En la malhela reĝimo ĝi uzas la laste elektitan malhelan etoson.
+settings-help-theme-sync = Sinkronigi la etoson en ĉiuj aparatoj
+    .text = Kiam ĝi estas ŝaltita, <b>ĉiuj aparatoj de via konto havas la saman etoson</b>, laŭ la plej lasta ŝanĝo. Se vi malŝaltas ĝin, ĉiu aparato konservas sian.<br><br>La agordo estas ĉifrita, do nur vi povas legi ĝin.
+settings-help-composer-colour = Koloro de la mesaĝkampo
+    .text = La koloro ĉirkaŭ la <b>mesaĝkampo kaj elektitaj kampoj</b> en la etoso Vector.<br><br><b>Vector-verda</b> estas la originala.

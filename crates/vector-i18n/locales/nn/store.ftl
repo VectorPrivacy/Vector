@@ -284,12 +284,19 @@ store-add-program = Legg til program
 store-programs-empty = Ingen program enno
 
 store-add-program-hint = Vel .exe-fila til eit spel for å bruke overlegget over det
+store-add-program-hint-mac = Vel appen til eit spel for å bruke overlegget over det
+store-add-program-hint-linux = Vel program, AppImage eller .exe-fil til eit spel for å bruke overlegget over det
 
 store-program-remove = Fjern frå biblioteket
 
 store-program-not-exe = Vector kan ikkje legge seg over dette programmet
 
 store-program-failed = Fekk ikkje starta programmet
+store-program-missing = { $name } finst ikkje lenger. Fjern det frå biblioteket og legg det til på nytt
+store-program-not-executable = { $name } har ikkje lov til å køyre. Gjer fila køyrbar i filegenskapane eller med chmod +x, og prøv igjen
+store-program-needs-wine = Installer Wine for å starte Windows-program her
+store-program-closed = { $name } lukka seg med ein gong det starta
+store-program-closed-appimage = { $name } lukka seg med ein gong det starta. Nokre AppImages krev at FUSE (libfuse2) er installert
 
 store-overlay-shown = Overlegget er på i dette spelet. Klikk for å slå det av
 

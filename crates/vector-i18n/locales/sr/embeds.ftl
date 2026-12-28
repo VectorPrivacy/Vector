@@ -57,6 +57,7 @@ embed-content-warning-reason = Осетљив садржај: { $reason }
 embed-show = Прикажи
 
 embed-video-failed = Видео није преузет. Додирни да покушаш поново.
+embed-video-proxy-port = Медијски прокси не може да преузима са порта { $port }.
 
 embed-replying-to = Одговор на
 

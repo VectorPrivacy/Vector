@@ -1,0 +1,37 @@
+### ha: machine-drafted, awaiting review by native speakers.
+
+menus-file = Fayil
+menus-edit = Gyara
+menus-view = Kallo
+menus-go = Je
+menus-call = Kira
+menus-window = Taga
+menus-help = Taimako
+menus-about = Game da Vector
+menus-settings = Saituna…
+menus-services = Ayyukan Tsarin
+menus-hide = Ɓoye Vector
+menus-hide-others = Ɓoye Sauran
+menus-show-all = Nuna Duka
+menus-quit = Fita daga Vector
+menus-close = Rufe Taga
+menus-undo = Janye
+menus-redo = Maimaita
+menus-cut = Yanke
+menus-copy = Kwafi
+menus-paste = Manna
+menus-select-all = Zaɓi Duka
+menus-full-screen = Kunna/Kashe Cikakken Allo
+menus-minimise = Ƙanƙanta
+menus-zoom = Faɗaɗa
+menus-all-to-front = Kawo Duka Gaba
+menus-docs = Takardun Vector
+menus-website = Shafin Yanar Gizon Vector
+menus-licences = Lasisin Buɗaɗɗen Tushe
+licences-intro = An gina Vector a kan manhajojin buɗaɗɗen tushe. Mun gode wa duk masu yin su.
+licences-search = Nemo sassa
+licences-main = Manyan sassa
+licences-others = Sauran komai
+licences-none = Babu sashen da ya dace.
+licences-website = Shafin yanar gizo
+licences-about = Sigar { $version } · { $licence }

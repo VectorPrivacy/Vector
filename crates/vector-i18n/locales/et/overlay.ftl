@@ -103,6 +103,10 @@ overlay-got-it = Selge
 overlay-close = Sulge
 
 overlay-quit = Välju
+game-bar-paused = Pausil
+game-bar-played = Pausil · mängitud { $minutes } min
+game-bar-played-hours = Pausil · mängitud { $hours } h { $minutes } min
+game-bar-resume = Jätka
 
 overlay-edit-layout = Muuda paigutust
 

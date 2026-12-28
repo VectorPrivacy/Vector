@@ -33,6 +33,7 @@ embed-content-warning = Amaran kandungan
 embed-content-warning-reason = Amaran kandungan: { $reason }
 embed-show = Tunjuk
 embed-video-failed = Tidak dapat memuat turun video. Ketik untuk cuba lagi.
+embed-video-proxy-port = Proksi media tidak boleh mengambil daripada port { $port }.
 embed-replying-to = Membalas
 embed-reply-post = sebuah pos
 embed-reply-comment = sebuah komen

@@ -1311,3 +1311,10 @@ core-miniapp-invalid-manifest = Ugyldig manifest: { $error }
 core-search-prepare-failed = Fekk ikkje gjort klar søket: { $error }
 
 core-search-query-failed = Søket feila: { $error }
+core-signer-not-answering = Signeringsappen svarer ikkje. Sjekk at han er open og pålogga.
+core-signer-undecided = Signeringsappen fekk ikkje svar i tide. Godkjenn førespurnaden der, og prøv igjen.
+core-signer-relays-unreachable = Får ikkje kontakt med nokon av reléa til signeringsappen. Sjekk tilkoplinga di.
+core-signer-declined = Signeringsappen avslo dette.
+core-signer-dismissed = Signeringsappen blei lukka før han rakk å svare.
+core-signer-needs-foreground = Signeringsappen treng godkjenninga di. Opne Vector og prøv igjen.
+core-signer-missing = Signeringsappen er ikkje installert lenger. Installer han på nytt og prøv igjen.

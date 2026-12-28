@@ -16,8 +16,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> yazıyor
     [2] <b>{ $first }</b> ve <b>{ $second }</b> yazıyor
     [3] <b>{ $first }</b>, <b>{ $second }</b> ve <b>{ $third }</b> yazıyor
-   *[other] Birkaç kişi yazıyor
+   *[other] { $count } kişi yazıyor
 }
+doing-recording = <b>{ $name }</b> sesli mesaj kaydediyor
+doing-recording-short = <b>{ $name }</b> ses kaydediyor
+doing-sending-file = <b>{ $name }</b> dosya gönderiyor
+doing-sending-image = <b>{ $name }</b> görsel gönderiyor
+doing-sending-video = <b>{ $name }</b> video gönderiyor
+doing-sending-audio = <b>{ $name }</b> ses dosyası gönderiyor
+doing-sending-voice = <b>{ $name }</b> sesli mesaj gönderiyor
+doing-and-others = { $said }, { $count ->
+    [one] { $count } kişi daha yazıyor
+   *[other] { $count } kişi daha yazıyor
+}
+doing-as-yapping = <b>{ $name }</b> çene çalıyor
+doing-as-scribing = <b>{ $name }</b> kaleme alıyor
+doing-as-pondering = <b>{ $name }</b> derin düşünüyor
+doing-as-waffling = <b>{ $name }</b> lafı uzatıyor
+doing-as-spilling-tea = <b>{ $name }</b> dedikodu yapıyor
+doing-as-ranting = <b>{ $name }</b> söyleniyor
+doing-as-cooking = <b>{ $name }</b> bir şeyler pişiriyor
+doing-as-scheming = <b>{ $name }</b> plan kuruyor
+doing-as-strongly-debating = <b>{ $name }</b> ateşli tartışıyor
+doing-as-daydreaming = <b>{ $name }</b> hayal kuruyor
+doing-as-overthinking = <b>{ $name }</b> kafaya takıyor
+doing-as-typing-with-paws = <b>{ $name }</b> patiyle yazıyor
+doing-words-typing = yazıyor
+doing-words-yapping = çene çalıyor
+doing-words-scribing = kaleme alıyor
+doing-words-pondering = derin düşünüyor
+doing-words-waffling = lafı uzatıyor
+doing-words-spilling-tea = dedikodu yapıyor
+doing-words-ranting = söyleniyor
+doing-words-cooking = bir şeyler pişiriyor
+doing-words-scheming = plan kuruyor
+doing-words-strongly-debating = ateşli tartışıyor
+doing-words-daydreaming = hayal kuruyor
+doing-words-overthinking = kafaya takıyor
+doing-words-typing-with-paws = patiyle yazıyor
+doing-own-hint = intikam planlıyor
+doing-preview-recording = Sesli mesaj kaydediliyor...
+doing-preview-file = Dosya gönderiliyor...
+doing-preview-image = Görsel gönderiliyor...
+doing-preview-video = Video gönderiliyor...
+doing-preview-audio = Ses dosyası gönderiliyor...
+doing-preview-voice = Sesli mesaj gönderiliyor...
 
 hidden-blocked = Engellenen mesaj
 hidden-unauthorized = Bu kanala yazma izni yok

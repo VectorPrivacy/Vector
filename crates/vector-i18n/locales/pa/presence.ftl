@@ -50,8 +50,12 @@ presence-join = ਸ਼ਾਮਲ ਹੋਵੋ
 
 presence-join-full = ਥਾਂ ਭਰ ਗਈ
 
-settings-section-presence = ਸਟੇਟਸ ਅਤੇ ਸਰਗਰਮੀ
-    .keys = ਸਟੇਟਸ ਆਨਲਾਈਨ ਆਫ਼ਲਾਈਨ ਹੁਣ ਨਹੀਂ ਹਨ ਰੁੱਝੇ ਪਰੇਸ਼ਾਨ ਨਾ ਕਰੋ ਅਦਿੱਖ ਸਰਗਰਮੀ ਗੇਮ ਖੇਡਣਾ ਸੁਣਨਾ ਸੰਗੀਤ ਗਾਣੇ ਬਿੰਦੀ status online away dnd
+settings-section-presence = ਸਟੇਟਸ
+    .keys = ਸਟੇਟਸ ਆਨਲਾਈਨ ਆਫ਼ਲਾਈਨ ਹੁਣ ਨਹੀਂ ਹਨ ਰੁੱਝੇ ਪਰੇਸ਼ਾਨ ਨਾ ਕਰੋ ਅਦਿੱਖ ਸਰਗਰਮੀ ਗੇਮ ਖੇਡਣਾ ਸੁਣਨਾ ਸੰਗੀਤ ਗਾਣੇ ਬਿੰਦੀ presence online away busy do not disturb invisible activity playing listening music game status dot dnd
+settings-section-activity = ਸਰਗਰਮੀ ਸੰਕੇਤ
+    .keys = ਟਾਈਪਿੰਗ ਵੌਇਸ ਮੈਸੇਜ ਰਿਕਾਰਡਿੰਗ ਫ਼ਾਈਲ ਭੇਜਣਾ ਅੱਪਲੋਡ ਪ੍ਰਗਤੀ ਸ਼ਬਦ ਸਟੇਟਸ typing indicator recording voice message sending file upload progress words status
+settings-activity-show = ਕੀ-ਕੀ ਦਿਖਾਉਣਾ ਹੈ
+settings-activity-private-note = ਜਦੋਂ ਸਿਰਫ਼ ਸੰਪਰਕ ਤੁਹਾਡਾ ਸਟੇਟਸ ਦੇਖ ਸਕਦੇ ਹਨ, ਇਹ ਕਮਿਊਨਿਟੀਆਂ ਵਿੱਚ ਬੰਦ ਰਹਿੰਦਾ ਹੈ।
 
 settings-toggle-presence-private = ਪ੍ਰਾਈਵੇਟ ਮੋਡ
 
@@ -70,6 +74,12 @@ settings-toggle-presence-voice-communities = ਕਮਿਊਨਿਟੀਆਂ ਨ�
 settings-toggle-presence-dmcall-contacts = ਸੰਪਰਕਾਂ ਨੂੰ ਦਿਖਾਓ ਜਦੋਂ ਮੈਂ DM ਕਾਲ ਵਿੱਚ ਹੋਵਾਂ
 
 settings-toggle-presence-dmcall-communities = ਕਮਿਊਨਿਟੀਆਂ ਨੂੰ ਦਿਖਾਓ ਜਦੋਂ ਮੈਂ DM ਕਾਲ ਵਿੱਚ ਹੋਵਾਂ
+settings-toggle-presence-typing-contacts = ਜਦੋਂ ਮੈਂ ਟਾਈਪ ਕਰਾਂ ਤਾਂ ਸੰਪਰਕਾਂ ਨੂੰ ਦਿਖਾਓ
+settings-toggle-presence-typing-communities = ਜਦੋਂ ਮੈਂ ਟਾਈਪ ਕਰਾਂ ਤਾਂ ਕਮਿਊਨਿਟੀਆਂ ਵਿੱਚ ਦਿਖਾਓ
+settings-toggle-presence-recording-contacts = ਜਦੋਂ ਮੈਂ ਵੌਇਸ ਮੈਸੇਜ ਰਿਕਾਰਡ ਕਰਾਂ ਤਾਂ ਸੰਪਰਕਾਂ ਨੂੰ ਦਿਖਾਓ
+settings-toggle-presence-recording-communities = ਜਦੋਂ ਮੈਂ ਵੌਇਸ ਮੈਸੇਜ ਰਿਕਾਰਡ ਕਰਾਂ ਤਾਂ ਕਮਿਊਨਿਟੀਆਂ ਵਿੱਚ ਦਿਖਾਓ
+settings-toggle-presence-sending-contacts = ਜਦੋਂ ਮੈਂ ਫ਼ਾਈਲ ਭੇਜਾਂ ਤਾਂ ਸੰਪਰਕਾਂ ਨੂੰ ਦਿਖਾਓ
+settings-toggle-presence-sending-communities = ਜਦੋਂ ਮੈਂ ਫ਼ਾਈਲ ਭੇਜਾਂ ਤਾਂ ਕਮਿਊਨਿਟੀਆਂ ਵਿੱਚ ਦਿਖਾਓ
 
 settings-toggle-presence-music-public = ਮੇਰਾ ਸੰਗੀਤ Nostr 'ਤੇ ਸਭ ਨੂੰ ਦਿਖਾਓ
 
@@ -102,6 +112,17 @@ settings-presence-playing-hint = ਗੇਮਾਂ ਅਤੇ ਮਿੰਨੀ ਐ�
 settings-presence-voice-hint = ਚੈਨਲ ਦਾ ਨਾਮ ਸਿਰਫ਼ ਉਸਦੇ ਮੈਂਬਰਾਂ ਨੂੰ ਦਿਸਦਾ ਹੈ
 
 settings-presence-dmcall-hint = ਕਿਸ ਨਾਲ ਗੱਲ ਹੋ ਰਹੀ ਹੈ, ਇਹ ਕਦੇ ਨਹੀਂ ਦਿਸਦਾ
+settings-presence-typing = ਟਾਈਪਿੰਗ
+settings-presence-typing-hint = ਸਿਰਫ਼ ਉਸ ਚੈਟ ਵਿੱਚ ਜਿੱਥੇ ਤੁਸੀਂ ਲਿਖ ਰਹੇ ਹੋ
+settings-presence-recording = ਰਿਕਾਰਡਿੰਗ
+settings-presence-recording-hint = ਵੌਇਸ ਮੈਸੇਜ, ਅਤੇ ਹੁਣ ਤੱਕ ਕਿੰਨਾ ਸਮਾਂ ਹੋਇਆ
+settings-presence-sending = ਫ਼ਾਈਲਾਂ ਭੇਜਣਾ
+settings-presence-sending-hint = ਅੰਦਾਜ਼ਨ ਪ੍ਰਗਤੀ, ਫ਼ਾਈਲ ਦਾ ਨਾਂ ਕਦੇ ਨਹੀਂ
+settings-typing-words = ਜਦੋਂ ਮੈਂ ਟਾਈਪ ਕਰਾਂ ਤਾਂ ਦਿਖਾਓ
+settings-typing-words-own = ਤੁਹਾਡੇ ਆਪਣੇ ਸ਼ਬਦ
+settings-typing-words-locked = ਕਿਸੇ ਵੀ Vector ਬੈਜ ਨਾਲ ਮਿਲਦਾ ਹੈ
+settings-help-typing-words = ਟਾਈਪਿੰਗ ਵਾਲੇ ਸ਼ਬਦ
+    .text = "ਟਾਈਪਿੰਗ" ਦੀ ਥਾਂ ਕੁਝ ਮਜ਼ੇਦਾਰ ਰੱਖੋ, ਜਿਵੇਂ "<b>ਡੂੰਘੀ ਸੋਚ</b>" ਜਾਂ "<b>ਗੱਪਾਂ</b>"।<br><br>ਕੋਈ ਵੀ Vector ਬੈਜ ਤਿਆਰ ਸ਼ਬਦ ਅਨਲੌਕ ਕਰ ਦਿੰਦਾ ਹੈ। ਟੀਅਰ 3 ਵਾਲੇ 16 ਅੱਖਰਾਂ ਤੱਕ ਆਪਣੇ ਸ਼ਬਦ ਲਿਖ ਸਕਦੇ ਹਨ।
 
 settings-presence-dot-note = ਤੁਹਾਡੀ ਸਟੇਟਸ ਬਿੰਦੀ ਉਨ੍ਹਾਂ ਨੂੰ ਹਮੇਸ਼ਾ ਦਿਸਦੀ ਹੈ।
 

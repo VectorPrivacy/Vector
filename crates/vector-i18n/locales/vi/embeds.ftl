@@ -33,6 +33,7 @@ embed-content-warning = Cảnh báo nội dung
 embed-content-warning-reason = Cảnh báo nội dung: { $reason }
 embed-show = Hiện
 embed-video-failed = Không tải xuống được video. Chạm để thử lại.
+embed-video-proxy-port = Proxy media không tải được từ cổng { $port }.
 embed-replying-to = Trả lời
 embed-reply-post = một bài đăng
 embed-reply-comment = một bình luận

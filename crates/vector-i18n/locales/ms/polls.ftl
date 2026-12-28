@@ -20,6 +20,13 @@ poll-visible-note = Ahli boleh melihat siapa mengundi apa.
 poll-post = Siarkan Undian
 poll-posting = Menyiarkan...
 poll-needs-two = Undian memerlukan soalan dan sekurang-kurangnya dua jawapan.
+poll-add-to-post = Tambah undian
+poll-change = Tukar undian
+poll-remove = Buang undian
+poll-title-asks = Tajuk kiriman anda ialah soalannya.
+poll-post-needs-two = Undian memerlukan sekurang-kurangnya dua jawapan.
+poll-post-note = 📊 Kiriman ini ada undian. Buka dalam versi Vector terkini untuk mengundi.
+poll-title-fixed = Tajuk undian tidak boleh diubah.
 
 poll-label = Undian
 poll-label-multiple = Undian · Pilihan berbilang

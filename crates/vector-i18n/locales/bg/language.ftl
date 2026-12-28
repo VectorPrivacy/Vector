@@ -19,6 +19,10 @@ language-index-unsigned = Списъкът с езици не е подписа�
 language-pack-mismatch = Изтегленото не съвпада със списъка с езици
 language-pack-unsaved = Езикът не можа да се запази на това устройство
 language-not-listed = Още не е готов за изтегляне
+language-change = Смени
+language-search = Търси езици
+language-search-none = Няма съвпадащ език
+language-fonts-missing = Няма инсталиран шрифт за тази писменост, затова може да се виждат квадратчета. Инсталирай { $package } и рестартирай Vector.
 
 language-offer = Vector е наличен на <b>{ $name }</b>. Да превключим ли?
 language-offer-switch = Превключи

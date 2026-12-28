@@ -14,6 +14,8 @@ packs-full-hint = ആദ്യം ഒരു പായ്ക്ക് നീക�
 packs-name-placeholder = പായ്ക്കിന്റെ പേര്
 packs-save = പായ്ക്ക് സേവ് ചെയ്യുക
 packs-upload = ഇമോജി അപ്‌ലോഡ് ചെയ്യുക
+packs-upload-drop = അല്ലെങ്കിൽ ഫയലുകളോ ഫോൾഡറോ zip-ഓ ഇവിടെ ഇടുക
+packs-upload-many = പലതും അല്ലെങ്കിൽ ഒരു zip തിരഞ്ഞെടുക്കുക
 packs-upload-full = പരമാവധി { $max } എത്തി
 packs-icon-gone = ഈ പായ്ക്ക് ഐക്കൺ ഇനി ലഭ്യമല്ല (ഇല്ലാതാക്കിയിരിക്കാം).
 packs-emoji-gone = ഈ ഇമോജി ഇനി ലഭ്യമല്ല (ഇല്ലാതാക്കിയിരിക്കാം).
@@ -99,3 +101,44 @@ packs-file-too-large = ഫയൽ { $size } KB ആണ്, പരമാവധി {
 packs-file-empty = ഫയൽ ശൂന്യമാണ്.
 packs-no-media-servers = Blossom സെർവറുകളൊന്നും സജ്ജമാക്കിയിട്ടില്ല.
 packs-needs-emoji = പായ്ക്കിന് കുറഞ്ഞത് ഒരു ഇമോജി വേണം.
+packs-import-title = ഇമോജികൾ ഇമ്പോർട്ട് ചെയ്യുക
+packs-import-reading = നിങ്ങളുടെ ചിത്രങ്ങൾ വായിക്കുന്നു…
+packs-import-count = { $count } എണ്ണം തിരഞ്ഞെടുത്തു, { $room } ഒഴിവുണ്ട്
+packs-import-fill = ചതുരം നിറയ്‌ക്കുക
+packs-import-keep = ഫ്രെയിമിംഗ് നിലനിർത്തുക
+packs-import-upload = { $count ->
+    [one] { $count } ഇമോജി അപ്‌ലോഡ് ചെയ്യുക
+   *[other] { $count } ഇമോജികൾ അപ്‌ലോഡ് ചെയ്യുക
+}
+packs-import-over = { $over ->
+    [one] ഈ പാക്കിന് { $over } ഇമോജി അധികമാണ്.
+   *[other] ഈ പാക്കിന് { $over } ഇമോജികൾ അധികമാണ്.
+}
+packs-import-trim = അധികമുള്ളവ ഒഴിവാക്കുക
+packs-import-skipped = { $count ->
+    [one] ചിത്രമല്ലാത്ത { $count } ഫയൽ ഒഴിവാക്കി.
+   *[other] ചിത്രമല്ലാത്ത { $count } ഫയലുകൾ ഒഴിവാക്കി.
+}
+packs-import-cut = ആദ്യത്തെ { $max } ചിത്രങ്ങൾ മാത്രം എടുത്തു.
+packs-import-bad-zip = ഒരു zip തുറക്കാനായില്ല, അല്ലെങ്കിൽ അത് വളരെ വലുതാണ്.
+packs-import-empty = അവിടെ ചിത്രങ്ങളൊന്നും കണ്ടെത്തിയില്ല.
+packs-import-hint = പേര് മാറ്റാനോ ക്രോപ്പ് ചെയ്യാനോ ഒരു ഇമോജി തിരഞ്ഞെടുക്കുക.
+packs-import-crop = ക്രോപ്പ്
+packs-import-uncrop = ക്രോപ്പ് പഴയപടിയാക്കുക
+packs-import-remove = നീക്കുക
+packs-import-renamed = ആ പേര് ഇതിനകം ഉപയോഗത്തിലായതിനാൽ ഒരു സംഖ്യ ചേർത്തു.
+packs-import-wide = ഇതിന് നല്ല വീതിയോ ഉയരമോ ഉള്ളതിനാൽ ചെറുതായി തോന്നാം.
+packs-import-duplicate = രണ്ട് ഇമോജികൾക്ക് ഒരേ പേര് പറ്റില്ല.
+packs-import-unreadable = ഈ ചിത്രം വായിക്കാനായില്ല.
+packs-import-too-large = ഈ ചിത്രം എടുക്കാനാകാത്തത്ര വലുതാണ്.
+packs-import-too-long = ഈ അനിമേഷനിൽ ഫ്രെയിമുകൾ വളരെ കൂടുതലാണ്.
+packs-import-too-big = ചുരുക്കിയിട്ടും 256 KB-യിൽ കൂടുതലാണ്. ക്രോപ്പ് ചെയ്ത് നോക്കൂ.
+packs-import-left-out = { $count ->
+    [one] { $count } ചിത്രം ഉപയോഗിക്കാനാകില്ല, അത് ഒഴിവാക്കും.
+   *[other] { $count } ചിത്രങ്ങൾ ഉപയോഗിക്കാനാകില്ല, അവ ഒഴിവാക്കും.
+}
+packs-retry = { $count ->
+    [one] { $count } അപ്‌ലോഡ് വീണ്ടും ശ്രമിക്കുക
+   *[other] { $count } അപ്‌ലോഡുകൾ വീണ്ടും ശ്രമിക്കുക
+}
+packs-upload-partial = { $total } ഇമോജികളിൽ { $failed } എണ്ണം അപ്‌ലോഡ് ആയില്ല. ബാക്കിയുള്ളവ ഇവിടെ സേവ് ചെയ്തിട്ടുണ്ട്: പാക്ക് പൂർത്തിയാക്കാൻ വീണ്ടും ശ്രമിക്കുക.

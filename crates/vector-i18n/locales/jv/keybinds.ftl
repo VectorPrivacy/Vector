@@ -24,8 +24,13 @@ keys-show-sheet = Tuduhake Contekan
 keys-replace = Ganti
 
 keys-conflict = { $chord } wis dienggo “{ $action }”. Yen diganti, tumindak kuwi ora nduwe pintasan.
+keys-taken = Desktopmu nganggo { $chord } kanggo “{ $action }”. Pilih pintasan liya.
+keys-taken-app = Aplikasi liya wis nganggo { $chord }. Pilih pintasan liya.
+keys-unavailable = Desktopmu ora menehi Vector { $chord } ing game Wayland. Pilih liyane.
+keys-taken-title = Pintasan overlay ora kasedhiya
 
 keys-refused-plain = Pintasan butuh tombol modifier sing ditahan, kaya Ctrl, Alt utawa Shift, supaya ora ngganggu ngetik. Esc lan tombol fungsi bisa dienggo dhewe.
+keys-refused-plain-game = Pintasan overlay butuh tombol pangowah sing ditahan, kaya Ctrl, Alt utawa Shift, supaya ora ngganggu game. Tombol fungsi bisa dewekan.
 
 keys-refused-reserved = { $chord } disimpen kanggo nyunting teks ing kothak pesen.
 
@@ -40,6 +45,10 @@ keys-group-messages = Obrolan
 keys-group-voice = Swara lan Telpon
 
 keys-group-app = Aplikasi
+keys-group-game = Overlay Game
+keys-game-summon = Bukak utawa Tutup Overlay
+keys-game-clip = Simpen Klip Wektu Pungkasan
+keys-game-shot = Jupuk Screenshot Game
 
 keys-quick-switcher = Pangganti Cepet
 
@@ -126,3 +135,17 @@ keys-key-space = Spasi
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Controller
+keys-pad-hint = Klik pintasan, banjur pencet siji tombol, utawa loro bareng.
+keys-pad-press = Pencet tombol…
+keys-pad-click = Klik
+keys-pad-move = Obahake Kursor
+keys-pad-scroll = Gulung
+keys-pad-arrows = Tombol Panah
+keys-pad-menu = Pilihan Liyane
+keys-pad-back = Bali
+keys-pad-keyboard = Keyboard Layar
+keys-pad-slow = Luwih alon
+keys-pad-fast = Luwih cepet
+keys-pad-unbound = Durung disetel
+keys-pad-reset = Reset Controller

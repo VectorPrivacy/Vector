@@ -135,3 +135,17 @@ keys-key-space = Διάστημα
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Χειριστήριο
+keys-pad-hint = Κάνε κλικ σε μια συντόμευση και πάτησε ένα κουμπί ή δύο μαζί.
+keys-pad-press = Πάτησε κουμπιά…
+keys-pad-click = Κλικ
+keys-pad-move = Μετακίνηση δείκτη
+keys-pad-scroll = Κύλιση
+keys-pad-arrows = Βελάκια
+keys-pad-menu = Περισσότερες επιλογές
+keys-pad-back = Πίσω
+keys-pad-keyboard = Πληκτρολόγιο οθόνης
+keys-pad-slow = Πιο αργά
+keys-pad-fast = Πιο γρήγορα
+keys-pad-unbound = Δεν έχει οριστεί
+keys-pad-reset = Επαναφορά χειριστηρίου

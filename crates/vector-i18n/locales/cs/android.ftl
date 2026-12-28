@@ -75,6 +75,7 @@ android-biometric-enable = Povolit biometrické odemykání
 android-biometric-unlock = Odemknout Vector
 
 android-miniapp-exit = Zavřít Mini App
+android-miniapp-overlay = Otevřít overlay
 
 android-miniapp-resume = Zpět do Mini App
 

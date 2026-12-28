@@ -10,6 +10,7 @@ composer-staged-edit = { $name } bearbeiten
 composer-staged-remove = { $name } entfernen
 composer-attach-file = Datei
 composer-attach-folder = Ordner
+composer-attach-folder-failed = Dieser Ordner konnte nicht gelesen werden
 composer-attach-commands = Befehle
 composer-attach-miniapps = Mini-Apps
 composer-no-words = In der Aufnahme war nichts zu verstehen

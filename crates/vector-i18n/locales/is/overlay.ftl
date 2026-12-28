@@ -103,6 +103,10 @@ overlay-got-it = Í lagi
 overlay-close = Loka
 
 overlay-quit = Hætta
+game-bar-paused = Í bið
+game-bar-played = Í bið · spilað í { $minutes } mín.
+game-bar-played-hours = Í bið · spilað í { $hours } klst. { $minutes } mín.
+game-bar-resume = Halda áfram
 
 overlay-edit-layout = Breyta uppsetningu
 

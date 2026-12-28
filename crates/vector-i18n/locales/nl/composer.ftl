@@ -13,6 +13,7 @@ composer-staged-remove = { $name } verwijderen
 
 composer-attach-file = Bestand
 composer-attach-folder = Map
+composer-attach-folder-failed = Die map kon niet worden gelezen
 composer-attach-commands = Commando's
 composer-attach-miniapps = Mini-apps
 

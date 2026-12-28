@@ -9,6 +9,7 @@ dialog-close = Zamknij
 dialog-open = Otwórz
 dialog-rename = Zmień nazwę
 dialog-save = Zapisz
+dialog-shift-skip = Wskazówka: przytrzymaj Shift przy kliknięciu, aby pominąć to potwierdzenie.
 
 ## The window's title bar
 
@@ -92,4 +93,7 @@ community-unnamed = Społeczność
 picker-filter-images = Obrazy
 picker-filter-image = Obraz
 picker-filter-audio = Pliki audio
+picker-filter-program = Programy
 picker-filter-files = Pliki
+select-search = Szukaj
+select-no-match = Brak wyników

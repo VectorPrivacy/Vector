@@ -41,6 +41,10 @@ time-ago-days = { $count ->
     [one] { $count } ദിവസം മുമ്പ്
    *[other] { $count } ദിവസം മുമ്പ്
 }
+time-ago-weeks = { $count ->
+    [one] { $count } ആഴ്ച മുമ്പ്
+   *[other] { $count } ആഴ്ച മുമ്പ്
+}
 time-ago-months = { $count ->
     [one] { $count } മാസം മുമ്പ്
    *[other] { $count } മാസം മുമ്പ്

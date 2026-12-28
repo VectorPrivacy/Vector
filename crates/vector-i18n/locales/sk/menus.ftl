@@ -1,0 +1,37 @@
+### sk: machine-drafted, awaiting review by native speakers.
+
+menus-file = Súbor
+menus-edit = Upraviť
+menus-view = Zobrazenie
+menus-go = Prejsť
+menus-call = Hovor
+menus-window = Okno
+menus-help = Pomoc
+menus-about = O aplikácii Vector
+menus-settings = Nastavenia…
+menus-services = Služby
+menus-hide = Skryť Vector
+menus-hide-others = Skryť ostatné
+menus-show-all = Zobraziť všetko
+menus-quit = Ukončiť Vector
+menus-close = Zavrieť okno
+menus-undo = Späť
+menus-redo = Znova
+menus-cut = Vystrihnúť
+menus-copy = Kopírovať
+menus-paste = Prilepiť
+menus-select-all = Vybrať všetko
+menus-full-screen = Prepnúť celú obrazovku
+menus-minimise = Minimalizovať
+menus-zoom = Zväčšiť
+menus-all-to-front = Preniesť všetko do popredia
+menus-docs = Dokumentácia Vector
+menus-website = Web Vectora
+menus-licences = Licencie open source
+licences-intro = Vector je postavený na softvéri s otvoreným zdrojovým kódom. Ďakujeme všetkým, ktorí ho tvoria.
+licences-search = Hľadať súčasti
+licences-main = Hlavné súčasti
+licences-others = Všetko ostatné
+licences-none = Žiadne súčasti nevyhovujú.
+licences-website = Webová stránka
+licences-about = Verzia { $version } · { $licence }

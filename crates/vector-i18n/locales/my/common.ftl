@@ -13,6 +13,7 @@ dialog-open = ဖွင့်ရန်
 dialog-rename = အမည်ပြောင်းရန်
 
 dialog-save = သိမ်းရန်
+dialog-shift-skip = အကြံပြုချက်- ဤအတည်ပြုချက်ကို ကျော်ရန် Shift ဖိထားပြီး နှိပ်ပါ။
 
 window-minimize = ချုံ့ရန်
 
@@ -100,5 +101,8 @@ picker-filter-images = ပုံများ
 picker-filter-image = ပုံ
 
 picker-filter-audio = အသံဖိုင်များ
+picker-filter-program = ပရိုဂရမ်များ
 
 picker-filter-files = ဖိုင်များ
+select-search = ရှာရန်
+select-no-match = ရှာမတွေ့ပါ

@@ -52,8 +52,12 @@ presence-join = Prisijungti
 
 presence-join-full = Vietų nėra
 
-settings-section-presence = Būsena ir veikla
+settings-section-presence = Būsena
     .keys = būsena prisijungta pasitraukta užimta netrukdyti nematoma veikla žaidžia klauso muzika žaidimas taškas status online
+settings-section-activity = Veiklos indikatoriai
+    .keys = rašymo indikatorius įrašymas balso žinutė failo siuntimas įkėlimo eiga žodžiai būsena typing
+settings-activity-show = Rodyti mano veiklą
+settings-activity-private-note = Bendruomenėse išjungta, kol tavo būseną mato tik kontaktai.
 
 settings-toggle-presence-private = Privatus režimas
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Rodyti bendruomenėms, kad esu bals
 settings-toggle-presence-dmcall-contacts = Rodyti kontaktams, kad kalbu asmeniniu skambučiu
 
 settings-toggle-presence-dmcall-communities = Rodyti bendruomenėms, kad kalbu asmeniniu skambučiu
+settings-toggle-presence-typing-contacts = Rodyti kontaktams, kai rašau
+settings-toggle-presence-typing-communities = Rodyti bendruomenėms, kai rašau
+settings-toggle-presence-recording-contacts = Rodyti kontaktams, kai įrašinėju balso žinutę
+settings-toggle-presence-recording-communities = Rodyti bendruomenėms, kai įrašinėju balso žinutę
+settings-toggle-presence-sending-contacts = Rodyti kontaktams, kai siunčiu failą
+settings-toggle-presence-sending-communities = Rodyti bendruomenėms, kai siunčiu failą
 
 settings-toggle-presence-music-public = Viešai rodyti muziką per Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Žaidimai ir miniprogramėlės
 settings-presence-voice-hint = Kanalo pavadinimą mato tik jo nariai
 
 settings-presence-dmcall-hint = Niekada nerodoma, su kuo kalbi
+settings-presence-typing = Rašymas
+settings-presence-typing-hint = Tik pokalbyje, kuriame rašai
+settings-presence-recording = Įrašymas
+settings-presence-recording-hint = Balso žinutės ir kiek jau įrašyta
+settings-presence-sending = Failų siuntimas
+settings-presence-sending-hint = Apytikslė eiga, bet niekada ne failo pavadinimas
+settings-typing-words = Kai rašau, rodyti
+settings-typing-words-own = Savi žodžiai
+settings-typing-words-locked = Gaunama su bet kuriuo Vector ženkleliu
+settings-help-typing-words = Rašymo žodžiai
+    .text = Vietoj „rašo“ pasirink ką nors įdomiau, pavyzdžiui, „<b>mąsto</b>“ ar „<b>plepa</b>“.<br><br>Bet kuris Vector ženklelis atrakina paruoštus žodžius. 3 lygis gali įrašyti savus, iki 16 simbolių.
 
 settings-presence-dot-note = Tavo būsenos taškas jiems matomas visada.
 

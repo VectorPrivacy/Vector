@@ -52,8 +52,12 @@ presence-join = Sartu
 
 presence-join-full = Beteta
 
-settings-section-presence = Egoera eta jarduera
-    .keys = egoera jarduera konektatuta kanpoan lanpetuta ez molestatu ikusezina jokatzen entzuten musika jokoa puntua
+settings-section-presence = Egoera
+    .keys = egoera presentzia konektatuta kanpoan lanpetuta ez molestatu ikusezina jarduera jokatzen entzuten musika jokoa puntua
+settings-section-activity = Jarduera-adierazleak
+    .keys = idazten ari den adierazlea grabatzen ahots-mezua fitxategia bidaltzea igoeraren aurrerapena hitzak egoera
+settings-activity-show = Erakutsi noiz ari naizen
+settings-activity-private-note = Komunitateetan desaktibatuta, kontaktuek bakarrik ikusten duten bitartean zure egoera.
 
 settings-toggle-presence-private = Modu pribatua
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Erakutsi komunitateei ahots-kanal b
 settings-toggle-presence-dmcall-contacts = Erakutsi kontaktuei dei zuzen batean nagoela
 
 settings-toggle-presence-dmcall-communities = Erakutsi komunitateei dei zuzen batean nagoela
+settings-toggle-presence-typing-contacts = Erakutsi kontaktuei idazten ari naizenean
+settings-toggle-presence-typing-communities = Erakutsi komunitateei idazten ari naizenean
+settings-toggle-presence-recording-contacts = Erakutsi kontaktuei ahots-mezu bat grabatzen ari naizenean
+settings-toggle-presence-recording-communities = Erakutsi komunitateei ahots-mezu bat grabatzen ari naizenean
+settings-toggle-presence-sending-contacts = Erakutsi kontaktuei fitxategi bat bidaltzen ari naizenean
+settings-toggle-presence-sending-communities = Erakutsi komunitateei fitxategi bat bidaltzen ari naizenean
 
 settings-toggle-presence-music-public = Partekatu musika publikoki Nostr-en
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Jokoak eta Mini App-ak
 settings-presence-voice-hint = Kanalaren izena bertako kideek bakarrik ikusten dute
 
 settings-presence-dmcall-hint = Ez du inoiz esaten norekin
+settings-presence-typing = Idazten
+settings-presence-typing-hint = Idazten ari zaren txatean bakarrik
+settings-presence-recording = Grabatzen
+settings-presence-recording-hint = Ahots-mezuak, eta ordura arteko iraupena
+settings-presence-sending = Fitxategiak bidaltzen
+settings-presence-sending-hint = Gutxi gorabeherako aurrerapena, fitxategiaren izena inoiz ez
+settings-typing-words = Idazten ari naizenean, erakutsi
+settings-typing-words-own = Zure hitzak
+settings-typing-words-locked = Vector-en edozein intsigniarekin dator
+settings-help-typing-words = Idazteko hitzak
+    .text = Aldatu “idazten” hitza nortasun handiagoko batekin, adibidez “<b>hausnarrean</b>” edo “<b>berriketan</b>”.<br><br>Vector-en edozein intsigniak prest dauden hitzak desblokeatzen ditu. 3. mailak zureak idazteko aukera ematen du, 16 karaktere arte.
 
 settings-presence-dot-note = Zure egoeraren puntua beti ikusten dute.
 

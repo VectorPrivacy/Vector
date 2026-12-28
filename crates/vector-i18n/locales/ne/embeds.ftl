@@ -57,6 +57,7 @@ embed-content-warning-reason = सामग्री चेतावनी: { $r
 embed-show = देखाउनुहोस्
 
 embed-video-failed = भिडियो डाउनलोड हुन सकेन। फेरि प्रयास गर्न ट्याप गर्नुहोस्।
+embed-video-proxy-port = मिडिया प्रोक्सीले पोर्ट { $port } बाट डाटा ल्याउन सक्दैन।
 
 embed-replying-to = जवाफ दिइएको:
 

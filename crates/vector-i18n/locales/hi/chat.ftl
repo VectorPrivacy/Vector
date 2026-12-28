@@ -14,8 +14,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> का मैसेज टाइप हो रहा है
     [2] <b>{ $first }</b> और <b>{ $second }</b> के मैसेज टाइप हो रहे हैं
     [3] <b>{ $first }</b>, <b>{ $second }</b> और <b>{ $third }</b> के मैसेज टाइप हो रहे हैं
-   *[other] कई लोग टाइप कर रहे हैं
+   *[other] { $count } लोगों के मैसेज टाइप हो रहे हैं
 }
+doing-recording = <b>{ $name }</b> का वॉइस मैसेज रिकॉर्ड हो रहा है
+doing-recording-short = <b>{ $name }</b> की रिकॉर्डिंग जारी
+doing-sending-file = <b>{ $name }</b> की तरफ़ से फ़ाइल आ रही है
+doing-sending-image = <b>{ $name }</b> की तरफ़ से फ़ोटो आ रही है
+doing-sending-video = <b>{ $name }</b> की तरफ़ से वीडियो आ रहा है
+doing-sending-audio = <b>{ $name }</b> की तरफ़ से ऑडियो फ़ाइल आ रही है
+doing-sending-voice = <b>{ $name }</b> की तरफ़ से वॉइस मैसेज आ रहा है
+doing-and-others = { $said }, { $count ->
+    [one] { $count } और जन टाइप कर रहे हैं
+   *[other] { $count } और लोग टाइप कर रहे हैं
+}
+doing-as-yapping = <b>{ $name }</b> की बकबक चालू
+doing-as-scribing = <b>{ $name }</b> की कलम चालू
+doing-as-pondering = <b>{ $name }</b> गहरी सोच में
+doing-as-waffling = <b>{ $name }</b> की राम कहानी
+doing-as-spilling-tea = <b>{ $name }</b> की गॉसिप चालू
+doing-as-ranting = <b>{ $name }</b> की भड़ास जारी
+doing-as-cooking = <b>{ $name }</b> की खिचड़ी पक रही
+doing-as-scheming = <b>{ $name }</b> की साज़िश जारी
+doing-as-strongly-debating = <b>{ $name }</b> बहस के मूड में
+doing-as-daydreaming = <b>{ $name }</b> के ख़याली पुलाव
+doing-as-overthinking = <b>{ $name }</b> सोच में उलझे
+doing-as-typing-with-paws = <b>{ $name }</b> के पंजे चालू
+doing-words-typing = टाइपिंग
+doing-words-yapping = बकबक
+doing-words-scribing = कलम घिसाई
+doing-words-pondering = गहरी सोच
+doing-words-waffling = राम कहानी
+doing-words-spilling-tea = गॉसिप
+doing-words-ranting = भड़ास
+doing-words-cooking = खिचड़ी पक रही
+doing-words-scheming = साज़िश
+doing-words-strongly-debating = ज़ोरदार बहस
+doing-words-daydreaming = ख़याली पुलाव
+doing-words-overthinking = ज़्यादा सोच-विचार
+doing-words-typing-with-paws = पंजों से टाइपिंग
+doing-own-hint = बदले की प्लानिंग
+doing-preview-recording = वॉइस मैसेज रिकॉर्ड हो रहा है...
+doing-preview-file = फ़ाइल आ रही है...
+doing-preview-image = फ़ोटो आ रही है...
+doing-preview-video = वीडियो आ रहा है...
+doing-preview-audio = ऑडियो फ़ाइल आ रही है...
+doing-preview-voice = वॉइस मैसेज आ रहा है...
 
 hidden-blocked = ब्लॉक किया गया मैसेज
 hidden-unauthorized = बिना अनुमति की पोस्ट

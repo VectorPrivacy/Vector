@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Animasiyalı emojiləri oxut
 
 settings-help-game-overlay = Oyundaxili panel
     .text = Vector-un paneli söhbətlər, zənglər, dəvətlər, kliplər və ekran şəkilləri üçün öz qısayolu ilə oyunların üzərində açılır. Onu burada bütün oyunlar üçün, aşağıda isə hər oyun üçün ayrıca söndürə bilərsiniz. Statusunuzda hansı oyunu oynadığınızın görünməsi isə “Məxfilik” bölməsində ayarlanır.
+settings-help-theme-default = Standart tema
+    .text = Vector-un öz görünüşü: <b>açıqdan</b> <b>zil qaraya</b> qədər. Zil qara OLED ekranlarda enerjiyə qənaət edir.<br><br>Onlardan birini seçdikdə cihaz teması və xüsusi tema söndürülür.
+settings-help-theme-custom = Xüsusi tema
+    .text = Özünəməxsus görünüşü olan tema. Seçildiyi müddətdə <b>standart temanı və cihaz temasını əvəz edir</b>.<br><br>Geri qayıtmaq üçün <b>Vector</b> seçin.
+settings-help-theme-device = Cihaz temasından istifadə et
+    .text = Aktiv olduqda Vector cihazınızın <b>işıqlı və ya qaranlıq rejiminə</b> uyğunlaşır. Qaranlıq rejimdə sonuncu seçdiyiniz tünd tema işlədilir.
+settings-help-theme-sync = Temanı bütün cihazlarda eyniləşdir
+    .text = Aktiv olduqda <b>hesabınızdakı bütün cihazlar eyni temada olur</b> və sonuncu dəyişiklik tətbiq edilir. Söndürsəniz, hər cihaz öz temasını saxlayır.<br><br>Bu ayar şifrələnir, onu yalnız siz oxuya bilərsiniz.
+settings-help-composer-colour = Yazı sahəsinin rəngi
+    .text = Vector temasında <b>yazı sahəsinin və seçilmiş xanaların</b> ətrafındakı rəng.<br><br><b>Vector yaşılı</b> ilkin rəngdir.

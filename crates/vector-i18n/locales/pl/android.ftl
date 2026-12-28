@@ -55,6 +55,7 @@ android-biometric-unlock = Odblokuj Vector
 ## Mini Apps
 
 android-miniapp-exit = Zamknij Mini aplikację
+android-miniapp-overlay = Otwórz nakładkę
 android-miniapp-resume = Wróć do Mini aplikacji
 android-miniapp-crashed = Mini aplikacja nieoczekiwanie przestała działać
 android-player-crashed = Odtwarzacz nieoczekiwanie przestał działać

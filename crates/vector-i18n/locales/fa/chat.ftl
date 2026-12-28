@@ -16,8 +16,52 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> دارد می‌نویسد
     [2] <b>{ $first }</b> و <b>{ $second }</b> دارند می‌نویسند
     [3] <b>{ $first }</b>، <b>{ $second }</b> و <b>{ $third }</b> دارند می‌نویسند
-   *[other] چند نفر دارند می‌نویسند
+    [one] { $count } نفر دارد می‌نویسد
+   *[other] { $count } نفر دارند می‌نویسند
 }
+doing-recording = <b>{ $name }</b> دارد پیام صوتی ضبط می‌کند
+doing-recording-short = <b>{ $name }</b> دارد ضبط می‌کند
+doing-sending-file = <b>{ $name }</b> دارد فایل می‌فرستد
+doing-sending-image = <b>{ $name }</b> دارد عکس می‌فرستد
+doing-sending-video = <b>{ $name }</b> دارد ویدیو می‌فرستد
+doing-sending-audio = <b>{ $name }</b> دارد فایل صوتی می‌فرستد
+doing-sending-voice = <b>{ $name }</b> دارد پیام صوتی می‌فرستد
+doing-and-others = { $said }، { $count ->
+    [one] { $count } نفر دیگر هم دارد می‌نویسد
+   *[other] { $count } نفر دیگر هم دارند می‌نویسند
+}
+doing-as-yapping = <b>{ $name }</b> وراجی می‌کند
+doing-as-scribing = <b>{ $name }</b> قلم می‌زند
+doing-as-pondering = <b>{ $name }</b> در فکر است
+doing-as-waffling = <b>{ $name }</b> آسمان‌ریسمان می‌بافد
+doing-as-spilling-tea = <b>{ $name }</b> غیبت می‌کند
+doing-as-ranting = <b>{ $name }</b> غر می‌زند
+doing-as-cooking = <b>{ $name }</b> آشی می‌پزد
+doing-as-scheming = <b>{ $name }</b> نقشه می‌کشد
+doing-as-strongly-debating = <b>{ $name }</b> داغ بحث می‌کند
+doing-as-daydreaming = <b>{ $name }</b> خیال‌بافی می‌کند
+doing-as-overthinking = <b>{ $name }</b> زیادی فکر می‌کند
+doing-as-typing-with-paws = <b>{ $name }</b> با پنجه تایپ می‌کند
+doing-words-typing = می‌نویسد
+doing-words-yapping = وراجی می‌کند
+doing-words-scribing = قلم می‌زند
+doing-words-pondering = در فکر است
+doing-words-waffling = آسمان‌ریسمان می‌بافد
+doing-words-spilling-tea = غیبت می‌کند
+doing-words-ranting = غر می‌زند
+doing-words-cooking = آشی می‌پزد
+doing-words-scheming = نقشه می‌کشد
+doing-words-strongly-debating = داغ بحث می‌کند
+doing-words-daydreaming = خیال‌بافی می‌کند
+doing-words-overthinking = زیادی فکر می‌کند
+doing-words-typing-with-paws = با پنجه تایپ می‌کند
+doing-own-hint = نقشه انتقام می‌کشد
+doing-preview-recording = در حال ضبط پیام صوتی...
+doing-preview-file = در حال فرستادن فایل...
+doing-preview-image = در حال فرستادن عکس...
+doing-preview-video = در حال فرستادن ویدیو...
+doing-preview-audio = در حال فرستادن فایل صوتی...
+doing-preview-voice = در حال فرستادن پیام صوتی...
 
 hidden-blocked = پیام کاربر بلاک‌شده
 hidden-unauthorized = بدون اجازه نوشته

@@ -3,6 +3,9 @@
 notify-new-message = Nieuw bericht
 notify-someone = Iemand
 notify-you-have-a-new-message = Je hebt een nieuw bericht
+notify-reply-failed = Niet verstuurd: { $text }
+notify-reply-locked = Niet verstuurd. Open Vector om te antwoorden: { $text }
+notify-reply-slow = Nog aan het versturen: { $text }
 notify-web-offer-text = Vector kan je een melding geven als er berichten binnenkomen terwijl de app op de achtergrond draait.<br><br>Je kunt dit later wijzigen in de instellingen.
 notify-web-allow = Toestaan
 

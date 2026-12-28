@@ -36,6 +36,13 @@ poll-post = ਪੋਲ ਪੋਸਟ ਕਰੋ
 poll-posting = ਪੋਸਟ ਹੋ ਰਿਹਾ ਹੈ...
 
 poll-needs-two = ਪੋਲ ਲਈ ਇੱਕ ਸਵਾਲ ਅਤੇ ਘੱਟੋ-ਘੱਟ ਦੋ ਜਵਾਬ ਚਾਹੀਦੇ ਹਨ।
+poll-add-to-post = ਪੋਲ ਜੋੜੋ
+poll-change = ਪੋਲ ਬਦਲੋ
+poll-remove = ਪੋਲ ਹਟਾਓ
+poll-title-asks = ਤੁਹਾਡੀ ਪੋਸਟ ਦਾ ਸਿਰਲੇਖ ਹੀ ਸਵਾਲ ਹੈ।
+poll-post-needs-two = ਪੋਲ ਵਿੱਚ ਘੱਟੋ-ਘੱਟ ਦੋ ਜਵਾਬ ਚਾਹੀਦੇ ਹਨ।
+poll-post-note = 📊 ਇਸ ਪੋਸਟ ਵਿੱਚ ਇੱਕ ਪੋਲ ਹੈ। ਵੋਟ ਪਾਉਣ ਲਈ ਇਸਨੂੰ Vector ਦੇ ਸਭ ਤੋਂ ਨਵੇਂ ਵਰਜਨ ਵਿੱਚ ਖੋਲ੍ਹੋ।
+poll-title-fixed = ਪੋਲ ਦਾ ਸਿਰਲੇਖ ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ।
 
 poll-label = ਪੋਲ
 

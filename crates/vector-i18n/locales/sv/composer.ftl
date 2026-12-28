@@ -18,6 +18,7 @@ composer-staged-remove = Ta bort { $name }
 composer-attach-file = Fil
 
 composer-attach-folder = Mapp
+composer-attach-folder-failed = Det gick inte att läsa mappen
 
 composer-attach-commands = Kommandon
 

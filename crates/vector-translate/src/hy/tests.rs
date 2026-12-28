@@ -11,6 +11,18 @@ fn prompts_follow_tencents_templates() {
 }
 
 #[test]
+fn kazakh_and_mongolian_are_cyrillic_unless_named_otherwise() {
+    assert!(prompt("kk", "en", "сәлем").unwrap().starts_with("Translate the following Cyrillic Kazakh text"));
+    assert!(prompt("en", "mn", "hi").unwrap().contains("into Cyrillic Mongolian"));
+    assert!(prompt("en", "kk-Arab", "hi").unwrap().contains("into Arabic Kazakh"));
+    assert!(prompt("en", "mn-Mong", "hi").unwrap().contains("into Traditional Mongolian"));
+    for l in languages() {
+        assert!(code(l).is_some(), "{l}");
+    }
+    assert!(!crate::untranslated("مرحبا بكم", "سالەم", "kk-Arab"));
+}
+
+#[test]
 fn a_computers_processor_is_held_to_less_than_a_graphics_card() {
     let (gpu, cpu) = (Device::Gpu, Device::Cpu { threads: 4 });
     assert_eq!(Fit::of(30., gpu, false), Fit::Recommended);

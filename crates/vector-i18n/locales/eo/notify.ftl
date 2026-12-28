@@ -5,6 +5,9 @@ notify-new-message = Nova mesaĝo
 notify-someone = Iu
 
 notify-you-have-a-new-message = Vi havas novan mesaĝon
+notify-reply-failed = Ne sendita: { $text }
+notify-reply-locked = Ne sendita. Malfermu Vector por respondi: { $text }
+notify-reply-slow = Ankoraŭ sendata: { $text }
 
 notify-web-offer-text = Vector povas sciigi vin pri novaj mesaĝoj, dum ĝi estas en la fono.<br><br>Vi povos ŝanĝi tion poste en Agordoj.
 

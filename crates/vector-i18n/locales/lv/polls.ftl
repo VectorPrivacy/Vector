@@ -37,6 +37,13 @@ poll-post = Publicēt aptauju
 poll-posting = Publicē…
 
 poll-needs-two = Aptaujai vajadzīgs jautājums un vismaz divas atbildes.
+poll-add-to-post = Pievienot aptauju
+poll-change = Mainīt aptauju
+poll-remove = Noņemt aptauju
+poll-title-asks = Jautājums ir tava ieraksta virsraksts.
+poll-post-needs-two = Aptaujai vajadzīgas vismaz divas atbildes.
+poll-post-note = 📊 Šim ierakstam ir aptauja. Lai balsotu, atver to jaunākajā Vector versijā.
+poll-title-fixed = Aptaujas virsrakstu nevar mainīt.
 
 poll-label = Aptauja
 

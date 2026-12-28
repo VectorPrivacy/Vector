@@ -30,7 +30,7 @@ settings-section-blocked = Заблакіраваныя карыстальнік
     .keys = заблакіраваныя карыстальнікі заблакіраваць разблакіраваць чорны спіс block
 
 settings-section-display = Экран
-    .keys = тэма колер афармленне vector satoshi chatstr cosmic purple neon xmr тып выявы фон шпалеры поле ўводу смайлікі эмодзі падказкі часу адлік аўтавыпраўленне адпраўка enter плывучы плэер галоўнае меню навігацыя замацаванае бакавая панэль укладкі трэй вобласць апавяшчэнняў запуск камп’ютара аўтазапуск згарнуць закрыць значок манахромны каляровы theme tray startup
+    .keys = тэма колер афармленне светлая цёмная шэрая чорная прылада сінхранізацыя поле ўводу акцэнт тып выявы фон шпалеры смайлікі эмодзі падказкі часу адлік аўтавыпраўленне адпраўка enter плывучы плэер галоўнае меню навігацыя замацаванае бакавая панэль укладкі трэй вобласць апавяшчэнняў запуск камп’ютара аўтазапуск згарнуць закрыць фон значок манахромны каляровы theme colour color light dark grey black device sync composer accent vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar startup login boot autostart minimise minimize close background icon monochrome coloured
 
 settings-section-language = Мова
     .keys = мова мовы пераклад беларуская англійская спампаваць language
@@ -98,13 +98,30 @@ settings-group-chat-list = Спіс чатаў
 
 settings-group-auto-lock = Аўтаблакіроўка
 
-settings-group-appearance = Выгляд
 
 settings-group-tray = Вобласць апавяшчэнняў
 
 settings-group-startup = Запуск
 
 settings-theme = Тэма афармлення
+settings-theme-default = Стандартная тэма
+settings-theme-custom = Свая тэма
+settings-theme-custom-note = Замяняе стандартную тэму і тэму прылады
+settings-theme-device = Выкарыстоўваць тэму прылады
+settings-theme-sync = Сінхранізаваць тэму на ўсіх прыладах
+settings-theme-light = Светлая
+settings-theme-grey = Шэрая
+settings-theme-slate = Сланцавая
+settings-theme-charcoal = Вугальная
+settings-theme-black = Чорная
+settings-theme-pitch = Цалкам чорная
+settings-composer-colour = Колер поля ўводу
+settings-composer-colour-green = Зялёны Vector
+settings-composer-colour-strong = Насычаны
+settings-composer-colour-medium = Сярэдні
+settings-composer-colour-soft = Мяккі
+settings-composer-colour-faint = Ледзь прыкметны
+settings-composer-colour-none = Без колеру
 
 settings-toggle-ws-nav = Галоўнае меню
 
@@ -475,6 +492,14 @@ settings-signer-offline = Лакальны падпісант
 settings-signer-offline-note = Ваш ключ застаецца ў праграме-падпісанце. Vector нічога не захоўвае на гэтай прыладзе.
 
 settings-signer-reauthorized = Падпісант зноў аўтарызаваны.
+settings-signer-unpaired = Падпісант больш не ведае Vector. Аўтарызуйце яго зноў, каб і далей падпісваць і чытаць паведамленні.
+settings-signer-permissions = Падпісант дазволіў не ўсё, што патрэбна Vector, таму некаторыя паведамленні могуць чакаць ухвалення. Каб гэта выправіць, адзін раз аўтарызуйце яго зноў.
+settings-signer-waiting = { $count ->
+    [one] { $count } паведамленне чакае падпісанта.
+    [few] { $count } паведамленні чакаюць падпісанта.
+    [many] { $count } паведамленняў чакаюць падпісанта.
+   *[other] { $count } паведамлення чакаюць падпісанта.
+}
 
 settings-signer-not-offline = Гэты ўліковы запіс не выкарыстоўвае лакальнага падпісанта.
 
@@ -567,6 +592,9 @@ settings-update-allow-installs = Дазвольце ўсталёўку з Vector
 settings-update-confirm-install = Пацвердзіце ўсталёўку, каб завяршыць
 
 settings-new-badge = Новае
+settings-update-flatpak-missing = У вашых крыніцах Flatpak яшчэ няма новай версіі. Паспрабуйце пазней, а калі вы ўсталёўвалі Vector з файла, пераўсталюйце яго з vectorapp.io.
+settings-update-flatpak-permissions = Гэтаму абнаўленню патрэбны новыя дазволы. Усталюйце яго праз краму праграм або выканайце flatpak update.
+settings-update-flatpak-denied = Сістэма не дазволіла абнаўленне
 
 settings-update-check-failed = Не ўдалося праверыць абнаўленні
 
@@ -722,6 +750,10 @@ settings-sound-too-large-text = Гук апавяшчэння павінен б�
 settings-sound-too-long = Запіс задоўгі
 
 settings-sound-too-long-text = Гук апавяшчэння не можа быць даўжэйшы за 10 секунд.
+settings-sound-failed = Гук недаступны
+settings-sound-unreadable = Vector не змог прачытаць гэты аўдыяфайл. Паспрабуйце MP3, WAV або OGG Vorbis.
+settings-sound-no-picker = Vector не змог адкрыць акно выбару файла ў гэтай сістэме.
+settings-sound-no-output = Vector не змог прайграць гук праз вашу прыладу вываду.
 
 settings-link-copied = Спасылка на наладу скапіявана
 
@@ -830,4 +862,9 @@ settings-overlay-miniapp = Міні-праграма
 
 settings-overlay-program = Праграма
 
-settings-overlay-none = Тут з’явяцца гульні, у якія вы гуляеце, і праграмы, якія вы дадалі ў бібліятэку.
+settings-overlay-none = Тут з’явяцца гульні, у якія вы гуляеце, і праграмы, якія вы дадасце.
+settings-overlay-sandbox-title = Flatpak патрэбны ваш дазвол для гульняў
+settings-overlay-sandbox-x11 = Каб паказвацца паверх гульні, Vector патрэбны доступ да X11. Разам з ім Vector зможа бачыць іншыя вокны X11 і тое, што ў іх набіраюць.
+settings-overlay-sandbox-steam = Каб ведаць, у якую гульню Steam вы гуляеце, Vector трэба чытаць папкі Steam, а ў іх ёсць імёны вашых уліковых запісаў.
+settings-overlay-sandbox-how = Выканайце гэтую каманду або ўключыце тыя самыя пераключальнікі ў Flatseal, а потым перазапусціце Vector:
+settings-overlay-sandbox-copy = Скапіяваць каманду

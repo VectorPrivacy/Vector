@@ -2768,13 +2768,12 @@ fn invite_card(ctx: &Ctx, m: &Message, key: String) -> AnyElement {
                             Some(Preview::Ready(i)) => i.icon.clone().map(std::path::PathBuf::from),
                             _ => None,
                         }) {
-                        Some(path) => img(path).object_fit(gpui::ObjectFit::Cover),
-                        None => img(crate::theme::group_face()),
+                        Some(path) => img(path).object_fit(gpui::ObjectFit::Cover).plate(gpui::Plate { fill: white_a(0.05), ..Default::default() }),
+                        None => img(crate::theme::group_face()).bg(white_a(0.05)),
                     }
                     .size(px(42.))
                     .flex_shrink_0()
                     .rounded_full()
-                    .bg(white_a(0.05))
                     .when(invalid, |d| d.opacity(0.5)),
                 )
                 .child(

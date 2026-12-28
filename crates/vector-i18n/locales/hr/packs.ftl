@@ -26,6 +26,8 @@ packs-full-hint = Prvo ukloni paket.
 packs-name-placeholder = Naziv paketa
 packs-save = Spremi paket
 packs-upload = Prenesi emoji
+packs-upload-drop = ili ispusti datoteke, mapu ili zip
+packs-upload-many = odaberi više njih ili zip
 packs-upload-full = Dosegnut maksimum od { $max }
 packs-icon-gone = Ova ikona paketa više nije dostupna (možda je izbrisana).
 packs-emoji-gone = Ovaj emoji više nije dostupan (možda je izbrisan).
@@ -137,3 +139,49 @@ packs-file-too-large = Datoteka je { $size } KB, maksimum je { $max } KB.
 packs-file-empty = Datoteka je prazna.
 packs-no-media-servers = Nisu postavljeni Blossom poslužitelji.
 packs-needs-emoji = Paket treba barem jedan emoji.
+packs-import-title = Uvoz emojija
+packs-import-reading = Čitanje tvojih slika…
+packs-import-count = Odabrano: { $count }, slobodnih mjesta: { $room }
+packs-import-fill = Ispuni kvadrat
+packs-import-keep = Zadrži kadar
+packs-import-upload = { $count ->
+    [one] Prenesi { $count } emoji
+    [few] Prenesi { $count } emojija
+   *[other] Prenesi { $count } emojija
+}
+packs-import-over = { $over ->
+    [one] { $over } emoji previše za ovaj paket.
+    [few] { $over } emojija previše za ovaj paket.
+   *[other] { $over } emojija previše za ovaj paket.
+}
+packs-import-trim = Izostavi višak
+packs-import-skipped = { $count ->
+    [one] Preskočena je { $count } datoteka koja nije slika.
+    [few] Preskočene su { $count } datoteke koje nisu slike.
+   *[other] Preskočeno je { $count } datoteka koje nisu slike.
+}
+packs-import-cut = Uzete su samo prve slike: { $max }.
+packs-import-bad-zip = Zip se nije mogao otvoriti ili je prevelik.
+packs-import-empty = Ondje nema slika.
+packs-import-hint = Odaberi emoji da ga preimenuješ ili izrežeš.
+packs-import-crop = Izreži
+packs-import-uncrop = Poništi izrezivanje
+packs-import-remove = Ukloni
+packs-import-renamed = Taj je naziv zauzet, pa je dodan broj.
+packs-import-wide = Ova je slika vrlo široka ili visoka, pa može izgledati sitno.
+packs-import-duplicate = Dva emojija ne mogu imati isti naziv.
+packs-import-unreadable = Ova se slika nije mogla pročitati.
+packs-import-too-large = Ova je slika prevelika za učitavanje.
+packs-import-too-long = Ova animacija ima previše sličica.
+packs-import-too-big = I nakon smanjivanja veća je od 256 KB. Pokušaj je izrezati.
+packs-import-left-out = { $count ->
+    [one] { $count } slika ne može se upotrijebiti i bit će izostavljena.
+    [few] { $count } slike ne mogu se upotrijebiti i bit će izostavljene.
+   *[other] { $count } slika ne može se upotrijebiti i bit će izostavljeno.
+}
+packs-retry = { $count ->
+    [one] Ponovi { $count } prijenos
+    [few] Ponovi { $count } prijenosa
+   *[other] Ponovi { $count } prijenosa
+}
+packs-upload-partial = Nisu preneseni emojiji: { $failed } od { $total }. Ostali su spremljeni ovdje: ponovi da dovršiš paket.

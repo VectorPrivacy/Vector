@@ -18,6 +18,8 @@ channel-editor-section-private = Sirri
 
 channel-editor-section-timer = Lokacin Gogewa ta Kai
     .keys = lokacin gogewa kai ɓacewa ƙarewa na ɗan lokaci goge
+channel-editor-section-forum = Dandali
+    .keys = dandali alama rubutu jeri kulle rashin aiki zare forum tags posts sort order lock inactivity threads
 
 channel-editor-section-sync = Daidaita da Rukuni
     .keys = daidaita rukuni gado
@@ -54,6 +56,8 @@ channel-editor-perm-history = Karanta Tarihin Saƙonni
 
 channel-editor-perm-manage = Sarrafa Saƙonni
     .desc = Ɓoye saƙonnin membobin da ke ƙarƙashinsu a nan.
+channel-editor-perm-manage-threads = Sarrafa zaren tattaunawa
+    .desc = Kulle rubutu, gyara take da alamomin kowane rubutu.
 
 channel-editor-perm-connect = Haɗa
     .desc = Shiga kiran tashar.
@@ -86,6 +90,8 @@ channel-editor-view-chat = Rubutu
 
 channel-editor-view-voice = Murya
     .desc = Yana buɗe kiransa, tare da hira a gefe.
+channel-editor-view-forum = Dandali
+    .desc = Rubuce-rubuce masu take, kowanne da sharhinsa.
 
 channel-editor-category-name = Sunan Rukuni
 

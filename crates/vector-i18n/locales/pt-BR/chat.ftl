@@ -24,8 +24,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> está digitando
     [2] <b>{ $first }</b> e <b>{ $second }</b> estão digitando
     [3] <b>{ $first }</b>, <b>{ $second }</b> e <b>{ $third }</b> estão digitando
-   *[other] Várias pessoas estão digitando
+   *[other] { $count } pessoas estão digitando
 }
+doing-recording = <b>{ $name }</b> está gravando uma mensagem de voz
+doing-recording-short = <b>{ $name }</b> está gravando
+doing-sending-file = <b>{ $name }</b> está enviando um arquivo
+doing-sending-image = <b>{ $name }</b> está enviando uma imagem
+doing-sending-video = <b>{ $name }</b> está enviando um vídeo
+doing-sending-audio = <b>{ $name }</b> está enviando um arquivo de áudio
+doing-sending-voice = <b>{ $name }</b> está enviando uma mensagem de voz
+doing-and-others = { $said }; { $count ->
+    [one] mais { $count } pessoa digitando
+   *[other] mais { $count } pessoas digitando
+}
+doing-as-yapping = <b>{ $name }</b> está tagarelando
+doing-as-scribing = <b>{ $name }</b> está rabiscando
+doing-as-pondering = <b>{ $name }</b> está matutando
+doing-as-waffling = <b>{ $name }</b> está enrolando
+doing-as-spilling-tea = <b>{ $name }</b> solta fofoca
+doing-as-ranting = <b>{ $name }</b> está reclamando
+doing-as-cooking = <b>{ $name }</b> está cozinhando
+doing-as-scheming = <b>{ $name }</b> está tramando algo
+doing-as-strongly-debating = <b>{ $name }</b> debate pra valer
+doing-as-daydreaming = <b>{ $name }</b> viaja na lua
+doing-as-overthinking = <b>{ $name }</b> pensa demais
+doing-as-typing-with-paws = <b>{ $name }</b> digita de patinhas
+doing-words-typing = digitando
+doing-words-yapping = tagarelando
+doing-words-scribing = rabiscando
+doing-words-pondering = matutando
+doing-words-waffling = enrolando
+doing-words-spilling-tea = soltando fofoca
+doing-words-ranting = reclamando
+doing-words-cooking = cozinhando
+doing-words-scheming = tramando algo
+doing-words-strongly-debating = debatendo pra valer
+doing-words-daydreaming = no mundo da lua
+doing-words-overthinking = pensando demais
+doing-words-typing-with-paws = digitando de patinhas
+doing-own-hint = planejando vingança
+doing-preview-recording = Gravando uma mensagem de voz...
+doing-preview-file = Enviando um arquivo...
+doing-preview-image = Enviando uma imagem...
+doing-preview-video = Enviando um vídeo...
+doing-preview-audio = Enviando um arquivo de áudio...
+doing-preview-voice = Enviando uma mensagem de voz...
 
 ## Messages shown collapsed, on the button that reveals them
 

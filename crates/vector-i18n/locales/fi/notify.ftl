@@ -4,6 +4,9 @@
 notify-new-message = Uusi viesti
 notify-someone = Joku
 notify-you-have-a-new-message = Sinulla on uusi viesti
+notify-reply-failed = Ei lähetetty: { $text }
+notify-reply-locked = Ei lähetetty. Vastaa avaamalla Vector: { $text }
+notify-reply-slow = Lähetys on yhä kesken: { $text }
 notify-web-offer-text = Vector voi ilmoittaa uusista viesteistä myös ollessaan taustalla.<br><br>Voit muuttaa tätä myöhemmin asetuksissa.
 notify-web-allow = Salli
 

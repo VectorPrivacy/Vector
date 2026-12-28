@@ -18,9 +18,52 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> skrifar
     [2] <b>{ $first }</b> og <b>{ $second }</b> skrifa
     [3] <b>{ $first }</b>, <b>{ $second }</b> og <b>{ $third }</b> skrifa
-    [one] Nokkrir eru að skrifa
-   *[other] Nokkrir eru að skrifa
+    [one] { $count } manneskja er að skrifa
+   *[other] { $count } manns eru að skrifa
 }
+doing-recording = <b>{ $name }</b> tekur upp raddskilaboð
+doing-recording-short = <b>{ $name }</b> tekur upp
+doing-sending-file = <b>{ $name }</b> sendir skrá
+doing-sending-image = <b>{ $name }</b> sendir mynd
+doing-sending-video = <b>{ $name }</b> sendir myndband
+doing-sending-audio = <b>{ $name }</b> sendir hljóðskrá
+doing-sending-voice = <b>{ $name }</b> sendir raddskilaboð
+doing-and-others = { $said }, og { $count ->
+    [one] { $count } í viðbót skrifar
+   *[other] { $count } í viðbót skrifa
+}
+doing-as-yapping = <b>{ $name }</b> blaðrar
+doing-as-scribing = <b>{ $name }</b> párar
+doing-as-pondering = <b>{ $name }</b> veltir vöngum
+doing-as-waffling = <b>{ $name }</b> malar
+doing-as-spilling-tea = <b>{ $name }</b> slúðrar
+doing-as-ranting = <b>{ $name }</b> rausar
+doing-as-cooking = <b>{ $name }</b> eldar eitthvað
+doing-as-scheming = <b>{ $name }</b> bruggar ráð
+doing-as-strongly-debating = <b>{ $name }</b> rökræðir stíft
+doing-as-daydreaming = <b>{ $name }</b> dagdreymir
+doing-as-overthinking = <b>{ $name }</b> ofhugsar
+doing-as-typing-with-paws = <b>{ $name }</b> pikkar með loppum
+doing-words-typing = skrifar
+doing-words-yapping = blaðrar
+doing-words-scribing = párar
+doing-words-pondering = veltir vöngum
+doing-words-waffling = malar
+doing-words-spilling-tea = slúðrar
+doing-words-ranting = rausar
+doing-words-cooking = eldar eitthvað
+doing-words-scheming = bruggar ráð
+doing-words-strongly-debating = rökræðir stíft
+doing-words-daydreaming = dagdreymir
+doing-words-overthinking = ofhugsar
+doing-words-typing-with-paws = pikkar með loppum
+doing-own-hint = bruggar hefnd
+doing-preview-recording = Tekur upp raddskilaboð...
+doing-preview-file = Sendir skrá...
+doing-preview-image = Sendir mynd...
+doing-preview-video = Sendir myndband...
+doing-preview-audio = Sendir hljóðskrá...
+doing-preview-voice = Sendir raddskilaboð...
 
 hidden-blocked = Skilaboð frá notanda sem þú lokaðir á
 

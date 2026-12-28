@@ -10,6 +10,7 @@ composer-staged-remove = Fjern { $name }
 
 composer-attach-file = Fil
 composer-attach-folder = Mappe
+composer-attach-folder-failed = Kunne ikke lese mappen
 composer-attach-commands = Kommandoer
 composer-attach-miniapps = Miniapper
 

@@ -43,6 +43,7 @@ embed-content-warning = Advertència de contingut
 embed-content-warning-reason = Advertència de contingut: { $reason }
 embed-show = Mostra
 embed-video-failed = No s’ha pogut baixar el vídeo. Toca per tornar-ho a provar.
+embed-video-proxy-port = El proxy multimèdia no pot baixar contingut del port { $port }.
 embed-replying-to = Responent a
 embed-reply-post = una publicació
 embed-reply-comment = un comentari

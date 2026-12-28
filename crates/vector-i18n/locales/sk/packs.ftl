@@ -12,6 +12,8 @@ packs-full-hint = Najprv odstráň balíček.
 packs-name-placeholder = Názov balíčka
 packs-save = Uložiť balíček
 packs-upload = Nahrať emoji
+packs-upload-drop = alebo presuň súbory, priečinok či zip
+packs-upload-many = vyber viac súborov alebo zip
 packs-upload-full = Dosiahnutý maximálny počet: { $max }
 packs-icon-gone = Táto ikona balíčka už nie je dostupná (možno bola odstránená).
 packs-emoji-gone = Toto emoji už nie je dostupné (možno bolo odstránené).
@@ -107,3 +109,54 @@ packs-file-too-large = Súbor má { $size } KB, maximum je { $max } KB.
 packs-file-empty = Súbor je prázdny.
 packs-no-media-servers = Nie sú nastavené žiadne servery Blossom.
 packs-needs-emoji = Balíček potrebuje aspoň jedno emoji.
+packs-import-title = Importovať emoji
+packs-import-reading = Čítajú sa obrázky…
+packs-import-count = Vybrané: { $count }, voľné miesta: { $room }
+packs-import-fill = Vyplniť štvorec
+packs-import-keep = Zachovať orámovanie
+packs-import-upload = { $count ->
+    [one] Nahrať { $count } emoji
+    [few] Nahrať { $count } emoji
+    [many] Nahrať { $count } emoji
+   *[other] Nahrať { $count } emoji
+}
+packs-import-over = { $over ->
+    [one] { $over } emoji sa do tohto balíčka nezmestí.
+    [few] { $over } emoji sa do tohto balíčka nezmestia.
+    [many] { $over } emoji sa do tohto balíčka nezmestí.
+   *[other] { $over } emoji sa do tohto balíčka nezmestí.
+}
+packs-import-trim = Vynechať nadbytočné
+packs-import-skipped = { $count ->
+    [one] Preskočil sa { $count } súbor, ktorý nie je obrázok.
+    [few] Preskočili sa { $count } súbory, ktoré nie sú obrázky.
+    [many] Preskočilo sa { $count } súboru, ktorý nie je obrázok.
+   *[other] Preskočilo sa { $count } súborov, ktoré nie sú obrázky.
+}
+packs-import-cut = Vzali sa iba prvé obrázky, v počte { $max }.
+packs-import-bad-zip = Zip sa nepodarilo otvoriť alebo je príliš veľký.
+packs-import-empty = Nenašli sa tam žiadne obrázky.
+packs-import-hint = Vyber emoji a premenuj ho alebo orež.
+packs-import-crop = Orezať
+packs-import-uncrop = Zrušiť orezanie
+packs-import-remove = Odstrániť
+packs-import-renamed = Ten názov bol obsadený, preto pribudlo číslo.
+packs-import-wide = Tento obrázok je veľmi široký alebo vysoký, takže môže vyzerať malý.
+packs-import-duplicate = Dve emoji nemôžu mať rovnaký názov.
+packs-import-unreadable = Tento obrázok sa nepodarilo prečítať.
+packs-import-too-large = Tento obrázok je na spracovanie príliš veľký.
+packs-import-too-long = Táto animácia má priveľa snímok.
+packs-import-too-big = Aj po zmenšení má viac ako 256 KB. Skús ho orezať.
+packs-import-left-out = { $count ->
+    [one] { $count } obrázok sa nedá použiť a vynechá sa.
+    [few] { $count } obrázky sa nedajú použiť a vynechajú sa.
+    [many] { $count } obrázka sa nedá použiť a vynechá sa.
+   *[other] { $count } obrázkov sa nedá použiť a vynechá sa.
+}
+packs-retry = { $count ->
+    [one] Zopakovať nahrávanie ({ $count })
+    [few] Zopakovať nahrávanie ({ $count })
+    [many] Zopakovať nahrávanie ({ $count })
+   *[other] Zopakovať nahrávanie ({ $count })
+}
+packs-upload-partial = Nenahrané emoji: { $failed } z { $total }. Ostatné sú tu uložené: skús to znova a balíček dokončíš.

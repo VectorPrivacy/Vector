@@ -52,8 +52,12 @@ presence-join = जोडिनुहोस्
 
 presence-join-full = भरियो
 
-settings-section-presence = स्टाटस र गतिविधि
-    .keys = स्टाटस अनलाइन अफलाइन व्यस्त बाधा नदिनुहोस् लुकेको गतिविधि खेल्दै सुन्दै गीत गेम presence online away busy dnd invisible activity playing listening music game status
+settings-section-presence = स्टाटस
+    .keys = स्टाटस अनलाइन अफलाइन व्यस्त बाधा नदिनुहोस् लुकेको गतिविधि खेल्दै सुन्दै गीत गेम presence online away busy do not disturb invisible activity playing listening music game status dot dnd
+settings-section-activity = गतिविधि सङ्केत
+    .keys = टाइपिङ भ्वाइस म्यासेज रेकर्डिङ फाइल पठाउने अपलोड प्रगति शब्द स्टाटस typing indicator recording voice message sending file upload progress words status
+settings-activity-show = के-के देखाउने
+settings-activity-private-note = सम्पर्कहरूले मात्र तपाईंको स्टाटस देख्न सक्दा समुदायमा यो बन्द रहन्छ।
 
 settings-toggle-presence-private = निजी मोड
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = भ्वाइस च्यान�
 settings-toggle-presence-dmcall-contacts = DM कलमा हुँदा सम्पर्कहरूलाई देखाउने
 
 settings-toggle-presence-dmcall-communities = DM कलमा हुँदा समुदायहरूलाई देखाउने
+settings-toggle-presence-typing-contacts = मैले टाइप गर्दा सम्पर्कहरूलाई देखाउने
+settings-toggle-presence-typing-communities = मैले टाइप गर्दा समुदायहरूमा देखाउने
+settings-toggle-presence-recording-contacts = मैले भ्वाइस म्यासेज रेकर्ड गर्दा सम्पर्कहरूलाई देखाउने
+settings-toggle-presence-recording-communities = मैले भ्वाइस म्यासेज रेकर्ड गर्दा समुदायहरूमा देखाउने
+settings-toggle-presence-sending-contacts = मैले फाइल पठाउँदा सम्पर्कहरूलाई देखाउने
+settings-toggle-presence-sending-communities = मैले फाइल पठाउँदा समुदायहरूमा देखाउने
 
 settings-toggle-presence-music-public = सुनेको गीत Nostr मा सबैलाई देखाउने
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = गेम र मिनी एप
 settings-presence-voice-hint = च्यानलको नाम त्यसका सदस्यले मात्र देख्छन्
 
 settings-presence-dmcall-hint = कोसँग भनेर कहिल्यै देखाइँदैन
+settings-presence-typing = टाइपिङ
+settings-presence-typing-hint = तपाईं लेखिरहेको च्याटमा मात्र
+settings-presence-recording = रेकर्डिङ
+settings-presence-recording-hint = भ्वाइस म्यासेज, र अहिलेसम्म कति लामो भयो
+settings-presence-sending = फाइल पठाउँदा
+settings-presence-sending-hint = अन्दाजी प्रगति, फाइलको नाम कहिल्यै होइन
+settings-typing-words = मैले टाइप गर्दा देखाउने
+settings-typing-words-own = आफ्नै शब्द
+settings-typing-words-locked = जुनसुकै Vector ब्याजसँग पाइन्छ
+settings-help-typing-words = टाइपिङका शब्द
+    .text = "टाइपिङ" को सट्टा केही रमाइलो राख्नुहोस्, जस्तै "<b>गहिरो सोच</b>" वा "<b>गफ</b>"।<br><br>जुनसुकै Vector ब्याजले तयारी शब्दहरू खुल्छन्। टियर 3 भएकाले 16 अक्षरसम्मका आफ्नै शब्द लेख्न सक्छन्।
 
 settings-presence-dot-note = तपाईंको स्टाटसको थोप्लो भने उनीहरूले सधैँ देख्छन्।
 

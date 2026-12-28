@@ -57,6 +57,7 @@ embed-content-warning-reason = Įspėjimas dėl turinio: { $reason }
 embed-show = Rodyti
 
 embed-video-failed = Nepavyko atsisiųsti vaizdo įrašo. Paliesk ir bandyk dar kartą.
+embed-video-proxy-port = Medijos tarpinis serveris negali nieko parsiųsti per prievadą { $port }.
 
 embed-replying-to = Atsakymas į
 

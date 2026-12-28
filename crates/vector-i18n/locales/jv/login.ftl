@@ -81,6 +81,18 @@ login-encrypting = Ngenkripsi kuncimu...
 login-strengthening = Nguwatake enkripsimu…
 
 login-strengthening-at = Nguwatake enkripsimu… { $percent }%
+login-upgrading = Nganyari pesenmu…
+login-upgrading-at = Nganyari pesenmu… { $percent }%
+login-upgrading-note = Iki mung sepisan sawise dianyari. Ing piranti sing alon bisa sawetara menit, mula Vector aja ditutup.
+login-protecting = Nglindhungi datamu ing piranti iki…
+login-protecting-at = Nglindhungi datamu ing piranti iki… { $percent }%
+login-protect-failed = Ora Bisa Nglindhungi Datamu
+login-protect-failed-text = Vector ora bisa mindhahake kuncimu menyang keychain piranti iki, mula ora ana sing owah lan Vector isih mlaku kaya sadurunge.<br><br>Salin log-mu lan kirim menyang pangembang Vector supaya bisa didandani.
+login-device-key-lost = Akun Iki Ora Bisa Dibukak
+login-device-key-lost-text = Data akun iki disegel nganggo kunci sing disimpen ing keychain sistemmu, lan keychain wis ora nyimpen maneh. Iki kedadeyan sawise keychain direset, utawa yen folder Vector asale saka komputer liya.<br><br>Coba maneh, utawa miwiti saka nol: iki mbusak data akun saka piranti iki supaya kowe bisa mlebu maneh nganggo kunci pribadimu. Pesenmu bali saka relay.
+login-device-keychain-unreachable-text = Data akun iki disegel nganggo kunci sing disimpen ing keychain sistemmu, lan Vector ora bisa nggayuh. Datamu aman.<br><br>Pesthekake keychain-mu mlaku lan ora dikunci, banjur coba maneh. Yen isih ora bisa, metu saka Vector lan bukak maneh.
+login-device-key-lost-afresh = Miwiti saka Nol
+login-device-key-lost-retry = Coba Maneh
 
 login-enter-pin = Lebokna PIN Dekripsimu
 
@@ -183,6 +195,7 @@ login-methods-title = Cara Mlebu
 login-methods-text = <b>Kode QR</b><br>Gunakake piranti sing wis mlebu. Ing kana, bukak Setelan lan pilih Mlebu ing Piranti Liya, banjur pindai kode sing katon ing piranti iki utawa ketik. Loro piranti konfirmasi nomer, mula kunci-kuncimu pindhah antarane piranti tanpa ana wong liya sing bisa maca.<br><br><b>Kunci Pribadi</b><br>Tempel nsec utawa ketik seed phrase. Cocog yen kunci wis dicadhangake lan ora ana piranti liya.<br><br><b>Signer Jarak Jauh</b><br>Simpen kunci ing aplikasi signer kaya Amber utawa nsec.app, sing nyetujoni apa sing ditandatangani Vector. Tempel link bunker://-e, utawa pasangake kanthi mindai kode sing katon ing Vector.
 
 login-loading-error = Kesalahan Mbukak
+login-load-retrying = Obrolanmu durung bisa dimuat. Nyoba maneh…
 
 login-signer-open-title = Setujoni ing signermu
 
@@ -191,6 +204,8 @@ login-signer-open-text = Signermu njaluk kowe mbukak kaca iki. Kaca iki dibukak 
 login-signer-offline = Signer jarak jauh offline. Priksa aplikasi signermu.
 
 login-signer-online = Signer jarak jauh online maneh.
+login-signer-unpaired = Signer-mu wis ora kenal Vector. Wenehi ijin maneh ing Setelan → Keamanan.
+login-signer-permissions = Signer-mu kudu ngidini sawetara bab maneh. Wenehi ijin maneh ing Setelan → Keamanan.
 
 login-invalid-nsec = nsec ora sah
 

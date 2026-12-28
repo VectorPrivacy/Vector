@@ -16,8 +16,48 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> 正在输入
     [2] <b>{ $first }</b> 和 <b>{ $second }</b> 正在输入
     [3] <b>{ $first }</b>、<b>{ $second }</b> 和 <b>{ $third }</b> 正在输入
-   *[other] 多人正在输入
+   *[other] { $count } 人正在输入
 }
+doing-recording = <b>{ $name }</b> 正在录制语音消息
+doing-recording-short = <b>{ $name }</b> 正在录音
+doing-sending-file = <b>{ $name }</b> 正在发送文件
+doing-sending-image = <b>{ $name }</b> 正在发送图片
+doing-sending-video = <b>{ $name }</b> 正在发送视频
+doing-sending-audio = <b>{ $name }</b> 正在发送音频文件
+doing-sending-voice = <b>{ $name }</b> 正在发送语音消息
+doing-and-others = { $said }，另有 { $count } 人正在输入
+doing-as-yapping = <b>{ $name }</b> 正在叭叭
+doing-as-scribing = <b>{ $name }</b> 正在奋笔疾书
+doing-as-pondering = <b>{ $name }</b> 正在沉思
+doing-as-waffling = <b>{ $name }</b> 正在长篇大论
+doing-as-spilling-tea = <b>{ $name }</b> 正在爆料
+doing-as-ranting = <b>{ $name }</b> 正在吐槽
+doing-as-cooking = <b>{ $name }</b> 正在憋大招
+doing-as-scheming = <b>{ $name }</b> 正在打小算盘
+doing-as-strongly-debating = <b>{ $name }</b> 正在激烈辩论
+doing-as-daydreaming = <b>{ $name }</b> 正在做白日梦
+doing-as-overthinking = <b>{ $name }</b> 正在胡思乱想
+doing-as-typing-with-paws = <b>{ $name }</b> 正在用爪子打字
+doing-words-typing = 正在输入
+doing-words-yapping = 正在叭叭
+doing-words-scribing = 正在奋笔疾书
+doing-words-pondering = 正在沉思
+doing-words-waffling = 正在长篇大论
+doing-words-spilling-tea = 正在爆料
+doing-words-ranting = 正在吐槽
+doing-words-cooking = 正在憋大招
+doing-words-scheming = 正在打小算盘
+doing-words-strongly-debating = 正在激烈辩论
+doing-words-daydreaming = 正在做白日梦
+doing-words-overthinking = 正在胡思乱想
+doing-words-typing-with-paws = 正在用爪子打字
+doing-own-hint = 正在密谋复仇
+doing-preview-recording = 正在录制语音消息…
+doing-preview-file = 正在发送文件…
+doing-preview-image = 正在发送图片…
+doing-preview-video = 正在发送视频…
+doing-preview-audio = 正在发送音频文件…
+doing-preview-voice = 正在发送语音消息…
 
 hidden-blocked = 已屏蔽用户的消息
 hidden-unauthorized = 发送者没有权限

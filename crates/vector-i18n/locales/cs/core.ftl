@@ -139,6 +139,7 @@ core-call-no-incoming-call-accept = Žádný příchozí hovor k přijetí
 core-call-no-call = Žádný hovor
 
 core-call-they-cannot-receive-video = Nemohou přijímat video
+core-call-their-vector-cannot-play = Vector na druhé straně neumí tvoje video přehrát. Novější verze to umí.
 
 core-call-screen-recording-off-vector = Nahrávání obrazovky je pro Vector vypnuto v systémovém nastavení
 
@@ -536,6 +537,7 @@ core-community-copy-invite-list-read = Kopii tvého seznamu pozvánek se nepoda�
 core-community-channel-pins-sealed-under = Připnutí tohoto kanálu jsou zapečetěna klíčem, který nemáš; připnutím bys je smazal(a)
 
 core-community-channel-already-holds-pins = Tento kanál už má { $max } připnutí; nejdřív jedno odepni
+core-dm-already-holds-pins = V tomto chatu už je maximum připnutých zpráv ({ $max }). Nejdřív některou odepni.
 
 core-community-message-not-found-device = Zpráva nebyla nalezena v historii tohoto zařízení
 
@@ -582,6 +584,7 @@ core-community-rescue-requires-split-community = Záchrana vyžaduje rozdělenou
 core-community-dissolved-accepts-no-new = Tato komunita je rozpuštěna — nepřijímá žádné nové moderátorské akce
 
 core-community-hide-message-channel = Tuto zprávu v tomto kanálu skrýt nemůžeš
+core-community-hide-system-channel = V tomto kanálu nemůžeš skrývat systémové zprávy
 
 core-community-only-owner-dissolve-community = Komunitu může rozpustit jen vlastník
 
@@ -1358,3 +1361,10 @@ core-miniapp-invalid-manifest = Neplatný manifest: { $error }
 core-search-prepare-failed = Přípravu vyhledávacího dotazu se nepodařilo provést: { $error }
 
 core-search-query-failed = Vyhledávací dotaz se nepodařilo spustit: { $error }
+core-signer-not-answering = Podepisovatel neodpovídá. Zkontroluj, že je otevřený a online.
+core-signer-undecided = Podepisovatel nedostal odpověď včas. Schval tam žádost a zkus to znovu.
+core-signer-relays-unreachable = Nepodařilo se spojit s žádným relayem podepisovatele. Zkontroluj připojení.
+core-signer-declined = Podepisovatel to odmítl.
+core-signer-dismissed = Podepisovatel se zavřel dřív, než odpověděl.
+core-signer-needs-foreground = Podepisovatel potřebuje tvoje schválení. Otevři Vector a zkus to znovu.
+core-signer-missing = Aplikace podepisovatele už není nainstalovaná. Nainstaluj ji znovu a zkus to.

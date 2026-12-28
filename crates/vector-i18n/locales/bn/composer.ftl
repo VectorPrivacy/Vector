@@ -9,6 +9,7 @@ composer-staged-edit = { $name } এডিট করুন
 composer-staged-remove = { $name } সরান
 composer-attach-file = ফাইল
 composer-attach-folder = ফোল্ডার
+composer-attach-folder-failed = ওই ফোল্ডারটি পড়া যায়নি
 composer-attach-commands = কমান্ড
 composer-attach-miniapps = মিনি অ্যাপ
 composer-no-words = রেকর্ডিংয়ে কোনো কথা শোনা যায়নি

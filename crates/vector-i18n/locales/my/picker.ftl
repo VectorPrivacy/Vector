@@ -26,6 +26,14 @@ picker-gifs-no-trending = ခေတ်စား GIF မတွေ့ပါ
 picker-gifs-none = "{ $query }" အတွက် GIF မတွေ့ပါ
 
 picker-gifs-failed = GIF များ မဖွင့်နိုင်ပါ
+picker-gifs-favourites = အနှစ်သက်ဆုံး
+picker-gifs-favourites-count = { $count ->
+   *[other] GIF { $count } ခု
+}
+picker-gifs-back = နောက်သို့
+gif-favourite = GIF ကို အနှစ်သက်ဆုံးထဲ ထည့်ရန်
+gif-unfavourite = GIF ကို အနှစ်သက်ဆုံးမှ ဖယ်ရန်
+gif-favourites-full = သင့်အနှစ်သက်ဆုံး GIF များ ပြည့်နေပြီ
 
 picker-gifs-search-failed = ရှာဖွေမှု မအောင်မြင်ပါ
 
@@ -46,3 +54,4 @@ picker-pack-missing-3 = ဤပက်ကေ့ချ်ကို ရှာမတ�
 picker-pack-dead-note = မက်ဆေ့ချ်ဟောင်းများတွင် ၎င်း၏ အီမိုဂျီများ ဆက်ပေါ်နေမည်။
 
 picker-pack-remove = ပက်ကေ့ချ် ဖယ်ရှားရန်
+picker-copy-url = URL ကူးရန်

@@ -2,6 +2,9 @@
 notify-new-message = 新着メッセージ
 notify-someone = 誰か
 notify-you-have-a-new-message = 新着メッセージがあります
+notify-reply-failed = 未送信：{ $text }
+notify-reply-locked = 未送信です。Vectorを開いて返信してください：{ $text }
+notify-reply-slow = まだ送信中です：{ $text }
 notify-web-offer-text = Vectorを開いていないときも、メッセージが届いたらお知らせします。<br><br>この設定はあとから変更できます。
 notify-web-allow = 許可
 notify-settings = 通知設定

@@ -14,6 +14,10 @@ command-face = Tambah { $face } pada mesej anda
 command-coinflip = Lambung syiling: kepala atau ekor
 command-coinflip-heads = 🪙 Lambungan syiling: **Kepala**
 command-coinflip-tails = 🪙 Lambungan syiling: **Ekor**
+command-translate = Terjemah mesej anda, kemudian sunting sebelum dihantar
+command-translate-language = Bahasa atau kodnya, seperti “ja” atau “German”
+command-translate-text = Teks untuk diterjemah
+command-translate-unknown = /translate: “{ $language }” bukan bahasa yang boleh diterjemah oleh Vector
 
 command-arg-too-long = "{ $name }" terlalu panjang (maksimum 1024 aksara)
 command-arg-whole-number = "{ $name }" mesti nombor bulat

@@ -18,7 +18,7 @@ settings-section-privacy = الخصوصية
 settings-section-blocked = المستخدمون المحظورون
     .keys = محظور محظورون حظر إلغاء الحظر blocked users block unblock
 settings-section-display = العرض
-    .keys = سمة لون ألوان مظهر عرض صورة خلفية خلفية المحادثة مؤلف رموز تعبيرية اقتراحات وقت عد تنازلي تصحيح تلقائي إرسال بالإدخال مفتاح Enter مشغل عائم القائمة الرئيسية التنقل تثبيت الشريط الجانبي علامات تبويب علبة النظام شريط القائمة بدء التشغيل تلقائي startup login boot autostart تصغير إغلاق أيقونة أحادية اللون theme colour color vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar minimise minimize close icon monochrome coloured
+    .keys = سمة لون ألوان مظهر فاتح داكن رمادي أسود الجهاز مزامنة مربع الكتابة لون التمييز نوع الصورة خلفية خلفية المحادثة مؤلف رموز تعبيرية اقتراحات وقت عد تنازلي تصحيح تلقائي إرسال بالإدخال مفتاح Enter مشغل عائم القائمة الرئيسية التنقل تثبيت الشريط الجانبي علامات تبويب علبة النظام شريط القائمة بدء التشغيل تلقائي تصغير إغلاق أيقونة أحادية اللون theme colour color light dark grey black device sync composer accent vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar startup login boot autostart minimise minimize close background icon monochrome coloured
 settings-section-language = اللغة
     .keys = لغة لغات ترجمة لغة التطبيق تنزيل عربي إنجليزي language languages translation translate locale english download
 settings-section-translation = ترجمة الرسائل
@@ -62,10 +62,27 @@ settings-group-composer = كتابة الرسائل
 settings-group-media = الوسائط
 settings-group-chat-list = قائمة المحادثات
 settings-group-auto-lock = القفل التلقائي
-settings-group-appearance = المظهر
 settings-group-tray = علبة النظام
 settings-group-startup = بدء التشغيل
 settings-theme = السمة
+settings-theme-default = السمة الافتراضية
+settings-theme-custom = سمة مخصصة
+settings-theme-custom-note = تحلّ محل السمة الافتراضية وسمة الجهاز
+settings-theme-device = استخدام سمة الجهاز
+settings-theme-sync = مزامنة السمة على كل الأجهزة
+settings-theme-light = فاتح
+settings-theme-grey = رمادي
+settings-theme-slate = إردوازي
+settings-theme-charcoal = فحمي
+settings-theme-black = أسود
+settings-theme-pitch = أسود حالك
+settings-composer-colour = لون مربع الكتابة
+settings-composer-colour-green = أخضر Vector
+settings-composer-colour-strong = قوي
+settings-composer-colour-medium = متوسط
+settings-composer-colour-soft = ناعم
+settings-composer-colour-faint = خافت
+settings-composer-colour-none = بلا لون
 
 settings-toggle-ws-nav = القائمة الرئيسية
 settings-toggle-display-image-types = إظهار نوع الصورة
@@ -275,6 +292,16 @@ settings-signer-note = مفتاحك موجود في تطبيق التوقيع. �
 settings-signer-offline = تطبيق توقيع على الجهاز
 settings-signer-offline-note = يبقى مفتاحك في تطبيق التوقيع. لا يحتفظ Vector بأي شيء على هذا الجهاز.
 settings-signer-reauthorized = أُعيد ربط تطبيق التوقيع.
+settings-signer-unpaired = لم يعد تطبيق التوقيع يتعرّف على Vector. أعد ربطه لتستمر في توقيع الرسائل وقراءتها.
+settings-signer-permissions = لم يسمح تطبيق التوقيع بكل ما يحتاجه Vector، لذا قد تنتظر بعض الرسائل الموافقة. أعد ربطه مرة واحدة لإصلاح ذلك.
+settings-signer-waiting = { $count ->
+    [zero] لا توجد رسائل بانتظار تطبيق التوقيع.
+    [one] رسالة واحدة بانتظار تطبيق التوقيع.
+    [two] رسالتان بانتظار تطبيق التوقيع.
+    [few] { $count } رسائل بانتظار تطبيق التوقيع.
+    [many] { $count } رسالة بانتظار تطبيق التوقيع.
+   *[other] { $count } رسالة بانتظار تطبيق التوقيع.
+}
 settings-signer-not-offline = لا يستخدم هذا الحساب تطبيق توقيع على الجهاز.
 settings-signer-app-missing = لا يوجد على جهازك تطبيق توقيع متوافق. ثبّت Amber وحاول مجددًا.
 settings-signer-other-identity = أرسل تطبيق التوقيع حسابًا مختلفًا عن هذا. لاستخدام حساب آخر، سجّل الخروج ثم أضف الحساب من جديد.
@@ -324,6 +351,9 @@ settings-update-install = تثبيت التحديث
 settings-update-allow-installs = اسمح بالتثبيت من Vector ثم انقر مرة أخرى
 settings-update-confirm-install = أكّد التثبيت لإنهائه
 settings-new-badge = جديد
+settings-update-flatpak-missing = لا يتوفر الإصدار الجديد في مصادر Flatpak لديك بعد. حاول لاحقًا، أو أعد تثبيت Vector من vectorapp.io إن كنت ثبّتّه من ملف.
+settings-update-flatpak-permissions = يحتاج هذا التحديث إلى صلاحيات جديدة. ثبّته من تطبيق البرامج لديك، أو نفّذ flatpak update.
+settings-update-flatpak-denied = لم يسمح النظام بالتحديث
 settings-update-check-failed = فشل التحقق من التحديثات
 settings-update-download-stopped = توقف التنزيل
 settings-update-banner = يتوفر تحديث جديد لـ Vector ({ $version }). نزّله الآن
@@ -411,6 +441,10 @@ settings-sound-too-large = الملف كبير جدًا
 settings-sound-too-large-text = يجب أن تكون أصوات الإشعارات أقل من 1 ميغابايت. اختر مقطعًا صوتيًا أقصر.
 settings-sound-too-long = الصوت طويل جدًا
 settings-sound-too-long-text = يجب ألا تتجاوز أصوات الإشعارات 10 ثوانٍ.
+settings-sound-failed = الصوت غير متاح
+settings-sound-unreadable = تعذّر على Vector قراءة ذلك الملف الصوتي. جرّب ملف MP3 أو WAV أو OGG Vorbis.
+settings-sound-no-picker = تعذّر على Vector فتح نافذة اختيار الملفات على هذا النظام.
+settings-sound-no-output = تعذّر على Vector تشغيل الصوت على مخرج الصوت لديك.
 
 settings-link-copied = تم نسخ رابط الإعدادات
 settings-logs-copied = تم نسخ السجلات إلى الحافظة (عددها: { $count })
@@ -469,4 +503,9 @@ settings-overlay-games = الألعاب والبرامج
 settings-overlay-search = البحث في الألعاب
 settings-overlay-miniapp = تطبيق مصغّر
 settings-overlay-program = برنامج
-settings-overlay-none = تظهر هنا الألعاب التي تلعبها والبرامج التي تضيفها إلى المكتبة.
+settings-overlay-none = تظهر هنا الألعاب التي تلعبها والبرامج التي تضيفها.
+settings-overlay-sandbox-title = يحتاج Flatpak إلى إذنك للألعاب
+settings-overlay-sandbox-x11 = ليظهر Vector فوق اللعبة يحتاج إلى الوصول إلى X11. وهذا يتيح له أيضًا رؤية نوافذ X11 الأخرى وما يُكتب فيها.
+settings-overlay-sandbox-steam = لمعرفة لعبة Steam التي تلعبها، يحتاج Vector إلى قراءة مجلدات Steam، وهي تتضمن أسماء حساباتك.
+settings-overlay-sandbox-how = نفّذ هذا الأمر، أو فعّل المفاتيح نفسها في Flatseal، ثم أعد تشغيل Vector:
+settings-overlay-sandbox-copy = نسخ الأمر

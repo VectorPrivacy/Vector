@@ -19,6 +19,7 @@ composer-staged-remove = Hiq { $name }
 composer-attach-file = Skedar
 
 composer-attach-folder = Dosje
+composer-attach-folder-failed = Kjo dosje nuk u lexua dot
 
 composer-attach-commands = Komanda
 

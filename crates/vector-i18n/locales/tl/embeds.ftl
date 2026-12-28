@@ -33,6 +33,7 @@ embed-content-warning = Babala sa content
 embed-content-warning-reason = Babala sa content: { $reason }
 embed-show = Ipakita
 embed-video-failed = Hindi ma-download ang video. I-tap para subukan ulit.
+embed-video-proxy-port = Hindi makakuha ang media proxy mula sa port { $port }.
 embed-replying-to = Sumasagot sa
 embed-reply-post = isang post
 embed-reply-comment = isang comment

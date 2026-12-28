@@ -45,6 +45,7 @@ translate-download-failed = ဒေါင်းလုဒ်မလုပ်နိ�
 translate-retry = ထပ်ကြိုးစားရန်
 
 translate-unsaved = ဘာသာပြန်ခြင်းကို ဤစက်တွင် မရနိုင်ပါ
+translate-low-memory = ယခု အရည်အသွေးအမြင့်ဆုံးအတွက် လွတ်မှတ်ဉာဏ် မလုံလောက်ပါ
 
 translate-mismatch = ဒေါင်းလုဒ်သည် မျှော်လင့်သောဖိုင် မဟုတ်ပါ
 
@@ -53,6 +54,8 @@ settings-translate-intro = မက်ဆေ့ချ်များကို ဤ�
 settings-translate-into = မက်ဆေ့ချ်များကို ဘာသာပြန်မည့် ဘာသာစကား
 
 settings-translate-engine = အင်ဂျင်
+settings-translate-engine-fast = မြန်
+settings-translate-engine-fast-detail = ပေါ့ပါးမြန်ဆန်ပြီး ဘာသာစကားတစ်ခုလျှင် { $size } ခန့်။ မြန်ပြီး ဘက်ထရီသက်သာသော ဘာသာပြန်မှုအတွက် သင့်တော်သည်။
 
 
 
@@ -71,6 +74,9 @@ settings-translate-add = ဘာသာစကား ထည့်ရန်
 settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = ဘာသာစကား ရွေးပါ
+settings-translate-engine-high-quality = အရည်အသွေးမြင့်
+settings-translate-engine-high-quality-detail = ဘာသာစကား 102 ခုတွင် ပိုတိကျသော်လည်း ပိုနှေးသည်။ { $size } တစ်ကြိမ် ဒေါင်းလုဒ်ရန်။
+settings-translate-hy-web = ဘာသာစကား 102 ခုတွင် ပိုတိကျသော ဘာသာပြန်မှုများ။ သုံးရန် Windows, macOS, Linux သို့မဟုတ် Android အတွက် Vector ကို ရယူပါ။
 
 
 
@@ -83,3 +89,5 @@ settings-translate-hy-get = ရယူရန် · { $size }
 settings-translate-hy-downloading = ဒေါင်းလုဒ်လုပ်နေသည်… { $percent }%
 
 settings-translate-hy-measuring = ဤစက်၏ အမြန်နှုန်း စစ်ဆေးနေသည်…
+settings-translate-hy-best = အရည်အသွေးအမြင့်ဆုံး
+settings-translate-hy-best-detail = ဘာသာစကား 102 ခုတွင် အပြည့်အဝ ဆက်သွယ်နိုင်ရန် အတိကျဆုံး။ { $size } တစ်ကြိမ် ဒေါင်းလုဒ်ရန်။

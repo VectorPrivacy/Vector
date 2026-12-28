@@ -37,6 +37,10 @@ language-pack-mismatch = Abin da aka sauke bai dace da jerin harsunan ba
 language-pack-unsaved = Ba a iya adana harshen a wannan na'ura ba
 
 language-not-listed = Bai shirya don saukewa ba tukuna
+language-change = Canza
+language-search = Nemo harsuna
+language-search-none = Babu harshen da ya dace
+language-fonts-missing = Babu font ɗin da aka shigar da zai nuna wannan rubutun, don haka yana iya fitowa kamar akwatuna. Shigar da { $package } ka sake kunna Vector.
 
 language-offer = Vector yana nan a cikin <b>{ $name }</b>. Za a canza?
 

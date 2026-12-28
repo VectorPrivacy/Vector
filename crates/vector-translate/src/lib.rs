@@ -431,7 +431,7 @@ const SCRIPTS: &[Script] = &[
     (&['\u{0b00}'..='\u{0b7f}'], &["or"], true),
     (&['\u{0980}'..='\u{09ff}'], &["bn", "as"], true),
     (&['\u{0900}'..='\u{097f}'], &["hi", "mr", "ne"], false),
-    (&['\u{0600}'..='\u{06ff}', '\u{0750}'..='\u{077f}'], &["ar", "fa", "ur", "ps", "ckb", "ug", "sd"], false),
+    (&['\u{0600}'..='\u{06ff}', '\u{0750}'..='\u{077f}'], &["ar", "fa", "ur", "ps", "ckb", "ug", "sd", "kk-Arab"], false),
     (&['\u{0400}'..='\u{04ff}'], &["ru", "uk", "bg", "sr", "be", "mk", "kk", "ky", "tg", "mn", "tt", "ba"], false),
 ];
 
@@ -481,7 +481,8 @@ pub fn untranslated(src: &str, out: &str, to: &str) -> bool {
 
 /// Whether `lang` is written in [`SCRIPTS`]`[script]`; Japanese is written in Han and kana.
 fn written_in(script: usize, lang: &str) -> bool {
-    let base = lang.split('-').next().unwrap_or(lang);
+    // These two name a script their base language isn't usually written in.
+    let base = if matches!(lang, "kk-Arab" | "mn-Mong") { lang } else { lang.split('-').next().unwrap_or(lang) };
     SCRIPTS[script].1.contains(&base) || (base == "ja" && matches!(script, KANA | HAN))
 }
 

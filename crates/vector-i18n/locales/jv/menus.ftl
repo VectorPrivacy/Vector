@@ -1,0 +1,37 @@
+### jv: machine-drafted, awaiting review by native speakers.
+
+menus-file = Berkas
+menus-edit = Sunting
+menus-view = Tampilan
+menus-go = Menyang
+menus-call = Telpon
+menus-window = Jendela
+menus-help = Pitulung
+menus-about = Bab Vector
+menus-settings = Setelan…
+menus-services = Layanan
+menus-hide = Delikake Vector
+menus-hide-others = Delikake Liyane
+menus-show-all = Tuduhake Kabeh
+menus-quit = Metu saka Vector
+menus-close = Tutup Jendela
+menus-undo = Urungake
+menus-redo = Baleni
+menus-cut = Kethok
+menus-copy = Salin
+menus-paste = Tempel
+menus-select-all = Pilih Kabeh
+menus-full-screen = Ganti Layar Kebak
+menus-minimise = Cilikake
+menus-zoom = Zoom
+menus-all-to-front = Gawa Kabeh menyang Ngarep
+menus-docs = Dokumentasi Vector
+menus-website = Situs Web Vector
+menus-licences = Lisensi Open Source
+licences-intro = Vector digawe nganggo piranti lunak open source. Matur nuwun kanggo kabeh sing nggawe.
+licences-search = Goleki komponen
+licences-main = Komponen utama
+licences-others = Liya-liyane
+licences-none = Ora ana komponen sing cocog.
+licences-website = Situs web
+licences-about = Versi { $version } · { $licence }

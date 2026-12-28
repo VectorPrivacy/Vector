@@ -30,7 +30,7 @@ settings-section-blocked = Blockerade användare
     .keys = blockerade användare blockera sluta blockera
 
 settings-section-display = Visning
-    .keys = tema färg vector satoshi chatstr cosmic lila neon xmr visa bildtyper bakgrund bakgrundsbild skrivfält smiley emoji förslag tid nedräkning autokorrigering skicka med enter returtangent flytande spelare huvudmeny navigering fästa sidofält flikar systemfält menyrad start starta med datorn autostart minimera stäng ikon enfärgad färgad
+    .keys = tema färg ljus mörk grå svart enhet synka skrivfält accent vector satoshi chatstr cosmic lila neon xmr visa bildtyper bakgrund bakgrundsbild smiley emoji förslag tid nedräkning autokorrigering skicka med enter returtangent flytande spelare huvudmeny navigering fästa sidofält flikar systemfält menyrad start inloggning starta med datorn autostart minimera stäng ikon enfärgad färgad
 
 settings-section-language = Språk
     .keys = språk översättning översätt locale svenska engelska ladda ner
@@ -98,12 +98,29 @@ settings-group-chat-list = Chattlista
 
 settings-group-auto-lock = Autolås
 
-settings-group-appearance = Utseende
 
 settings-group-tray = Systemfält
 settings-group-startup = Start
 
 settings-theme = Tema
+settings-theme-default = Standardtema
+settings-theme-custom = Eget tema
+settings-theme-custom-note = Åsidosätter standard- och enhetstemat
+settings-theme-device = Använd enhetens tema
+settings-theme-sync = Synka temat till alla enheter
+settings-theme-light = Ljus
+settings-theme-grey = Grå
+settings-theme-slate = Skiffer
+settings-theme-charcoal = Grafit
+settings-theme-black = Svart
+settings-theme-pitch = Kolsvart
+settings-composer-colour = Skrivfältets färg
+settings-composer-colour-green = Vectorgrön
+settings-composer-colour-strong = Stark
+settings-composer-colour-medium = Medel
+settings-composer-colour-soft = Mjuk
+settings-composer-colour-faint = Svag
+settings-composer-colour-none = Ingen
 
 settings-toggle-ws-nav = Huvudmeny
 
@@ -471,6 +488,12 @@ settings-signer-offline = Offline-signerare
 settings-signer-offline-note = Din identitetsnyckel finns kvar i signeringsappen. Vector har ingen nyckel på den här enheten.
 
 settings-signer-reauthorized = Signeraren är godkänd igen.
+settings-signer-unpaired = Signeraren känner inte längre igen Vector. Godkänn den igen för att kunna fortsätta signera och läsa meddelanden.
+settings-signer-permissions = Signeraren har inte tillåtit allt Vector behöver, så vissa meddelanden kan bli väntande på godkännande. Godkänn den igen en gång för att lösa det.
+settings-signer-waiting = { $count ->
+    [one] { $count } meddelande väntar på signeraren.
+   *[other] { $count } meddelanden väntar på signeraren.
+}
 
 settings-signer-not-offline = Kontot använder ingen offline-signerare.
 
@@ -562,6 +585,9 @@ settings-update-allow-installs = Tillåt installation från Vector och tryck ige
 settings-update-confirm-install = Bekräfta installationen för att bli klar
 
 settings-new-badge = Ny
+settings-update-flatpak-missing = Dina Flatpak-källor har inte den nya versionen än. Försök igen senare, eller installera om Vector från vectorapp.io om du installerade det från en fil.
+settings-update-flatpak-permissions = Uppdateringen kräver nya behörigheter. Installera den från din programvaruapp eller kör flatpak update.
+settings-update-flatpak-denied = Systemet tillät inte uppdateringen
 
 settings-update-check-failed = Det gick inte att söka efter uppdateringar
 
@@ -715,6 +741,10 @@ settings-sound-too-large-text = Aviseringsljud får vara högst 1 MB. Välj ett 
 settings-sound-too-long = Ljudet är för långt
 
 settings-sound-too-long-text = Aviseringsljud får vara högst 10 sekunder.
+settings-sound-failed = Ljudet är inte tillgängligt
+settings-sound-unreadable = Vector kunde inte läsa ljudfilen. Prova ett klipp i MP3, WAV eller OGG Vorbis.
+settings-sound-no-picker = Vector kunde inte öppna en filväljare på det här systemet.
+settings-sound-no-output = Vector kunde inte spela upp ljud på din ljudutgång.
 
 settings-link-copied = Länken till inställningen har kopierats
 
@@ -806,4 +836,9 @@ settings-overlay-games = Spel och program
 settings-overlay-search = Sök spel
 settings-overlay-miniapp = Miniapp
 settings-overlay-program = Program
-settings-overlay-none = Spel som du spelar och program som du lägger till i biblioteket visas här.
+settings-overlay-none = Spel som du spelar och program som du lägger till visas här.
+settings-overlay-sandbox-title = Flatpak behöver ditt tillstånd för spel
+settings-overlay-sandbox-x11 = För att visas över ett spel behöver Vector åtkomst till X11. Då kan Vector också se andra X11-fönster och vad som skrivs i dem.
+settings-overlay-sandbox-steam = För att veta vilket Steam-spel du spelar behöver Vector läsa Steams mappar, där även dina kontonamn finns.
+settings-overlay-sandbox-how = Kör det här kommandot, eller slå på samma reglage i Flatseal, och starta sedan om Vector:
+settings-overlay-sandbox-copy = Kopiera kommandot
