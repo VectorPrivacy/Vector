@@ -486,6 +486,8 @@ pub struct VectorApp {
     /// The call's own numbers, whole, for a test call's log.
     #[cfg(feature = "devctl")]
     dev_call_stats: Value,
+    #[cfg(feature = "devctl")]
+    dev_drill: bool,
     voice_seen: crate::voice::Seen,
     /// Members' pictures the worker decodes, by key (hex) and track.
     voice_wanted: std::collections::HashSet<(String, usize)>,
@@ -1007,6 +1009,11 @@ impl VectorApp {
             window
                 .observe_window_visibility(move |vis, _, cx| {
                     app.update(cx, |app, _| {
+                        // A self-running test call is watched by nobody, and measures both ways.
+                        #[cfg(feature = "devctl")]
+                        if app.dev_drill {
+                            return;
+                        }
                         if app.video.link_open() {
                             let hidden = !vis.is_visible();
                             drop(backend::run(async move { vector_core::calls::session::set_video_pause(hidden).await }));
@@ -1563,6 +1570,8 @@ impl VectorApp {
             call_seen: Default::default(),
             #[cfg(feature = "devctl")]
             dev_call_stats: Value::Null,
+            #[cfg(feature = "devctl")]
+            dev_drill: false,
             voice_seen: Default::default(),
             voice_wanted: Default::default(),
             call_audio: None,
@@ -27506,6 +27515,7 @@ impl VectorApp {
         use crate::call::Phase;
         // Seconds into the call. The two ends break their hardware apart, so each fault is seen alone.
         let caller = !peer.is_empty();
+        self.dev_drill = true;
         let mut steps = vec![(2, "camera"), (40, "screen"), (60, "choice:smooth"), (80, "choice:low"), (100, "screen:off"), (100, "choice:auto")];
         steps.extend(if caller { vec![(110, "fail:encoder"), (145, "hangup")] } else { vec![(125, "fail:decoder")] });
         cx.spawn(async move |this, cx| {
