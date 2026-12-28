@@ -1,0 +1,343 @@
+//! Call video through a phone's own codecs, or OpenH264 with `soft`: what comes out, how good, how
+//! late and at what cost. For a phone or an emulator, no app needed:
+//!
+//!     cp ../../../Cargo.lock . && cargo build --release --target aarch64-linux-android
+//!     adb push target/aarch64-linux-android/release/hwcheck $NDK/.../libc++_shared.so /data/local/tmp/
+//!     adb shell 'cd /data/local/tmp && LD_LIBRARY_PATH=. ./hwcheck; LD_LIBRARY_PATH=. ./hwcheck soft'
+//!
+//! `VECTOR_HW_VIDEO=any` takes Android's software codecs too, which is all an emulator has.
+
+#![allow(dead_code)]
+#[path = "../../../src/headers.rs"]
+mod headers;
+#[path = "../../../src/callvideo/hw/mod.rs"]
+mod hw;
+#[path = "../../../src/callvideo/yuv.rs"]
+mod yuv;
+/// What the app's worker names for these two.
+mod worker {
+    pub const MAX_DECODE_PX: usize = 4096 * 2304;
+}
+
+use std::time::{Duration, Instant};
+
+use openh264::formats::YUVSource;
+use vector_core::calls::h264::{Encoder, Gate, Rate, Sender};
+use vector_core::calls::wire::{VIDEO_HEADER_LEN, VideoCodec, VideoHeader, VideoKind};
+
+struct Log;
+impl log::Log for Log {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, r: &log::Record) {
+        println!("  [{}] {}", r.level(), r.args());
+    }
+    fn flush(&self) {}
+}
+
+/// Codec services call back over binder, which an app has running and a bare program hasn't.
+#[cfg(target_os = "android")]
+fn binder() {
+    unsafe {
+        let lib = libc::dlopen(c"libbinder_ndk.so".as_ptr(), libc::RTLD_NOW);
+        if lib.is_null() {
+            println!("no libbinder_ndk");
+            return;
+        }
+        let max = libc::dlsym(lib, c"ABinderProcess_setThreadPoolMaxThreadCount".as_ptr());
+        let start = libc::dlsym(lib, c"ABinderProcess_startThreadPool".as_ptr());
+        if max.is_null() || start.is_null() {
+            println!("no binder pool calls");
+            return;
+        }
+        std::mem::transmute::<_, extern "C" fn(u32) -> bool>(max)(2);
+        std::mem::transmute::<_, extern "C" fn()>(start)();
+    }
+}
+#[cfg(not(target_os = "android"))]
+fn binder() {}
+
+fn own_cpu() -> f64 {
+    unsafe {
+        let mut u: libc::rusage = std::mem::zeroed();
+        libc::getrusage(libc::RUSAGE_SELF, &mut u);
+        let s = |t: libc::timeval| t.tv_sec as f64 * 1e3 + t.tv_usec as f64 / 1e3;
+        s(u.ru_utime) + s(u.ru_stime)
+    }
+}
+
+/// Busy milliseconds of every core, which counts the codec's own process too.
+fn all_cpu() -> f64 {
+    let Ok(s) = std::fs::read_to_string("/proc/stat") else { return 0.0 };
+    let n: Vec<f64> = s
+        .lines()
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .skip(1)
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    if n.len() < 8 {
+        return 0.0;
+    }
+    (n[0] + n[1] + n[2] + n[5] + n[6] + n[7]) * 10.0
+}
+
+fn picture(w: usize, h: usize, t: usize) -> Vec<u8> {
+    let mut p = Vec::with_capacity(w * h * 3 / 2);
+    for y in 0..h {
+        for x in 0..w {
+            let (cx, cy) = (x + t * 4, y + t);
+            let tex = ((cx * 7) ^ (cy * 5)) & 15;
+            p.push((40 + (cx / 5 + cy / 3) % 160 + tex) as u8);
+        }
+    }
+    for plane in 0..2 {
+        for y in 0..h / 2 {
+            for x in 0..w / 2 {
+                p.push((70 + plane * 40 + ((x + t * 2) / 4 + y / 4) % 60) as u8);
+            }
+        }
+    }
+    p
+}
+
+fn psnr(a: impl Iterator<Item = u8>, b: impl Iterator<Item = u8>) -> f64 {
+    let (s, n) = a
+        .zip(b)
+        .fold((0f64, 0f64), |(s, n), (a, b)| (s + (a as f64 - b as f64).powi(2), n + 1.0));
+    10.0 * (255.0f64 * 255.0 / (s / n).max(1e-9)).log10()
+}
+
+fn mid(v: &mut [f64], q: f64) -> f64 {
+    if v.is_empty() {
+        return f64::NAN;
+    }
+    v.sort_by(f64::total_cmp);
+    v[((v.len() - 1) as f64 * q) as usize]
+}
+
+fn idle() -> f64 {
+    let a = all_cpu();
+    std::thread::sleep(Duration::from_secs(1));
+    all_cpu() - a
+}
+
+fn encode((w, h): (usize, usize), kbps: u32, n: usize) {
+    let pics: Vec<_> = (0..n).map(|t| picture(w, h, t)).collect();
+    let base = idle();
+    let mut s = Sender::new(VideoKind::Camera);
+    s.set_rate(Rate {
+        kbps,
+        width: w as u32,
+        height: h as u32,
+        fps: 30,
+    });
+    s.start(30, kbps);
+    let gate = Gate {
+        codec: Some(VideoCodec::H264),
+        paused: false,
+        held: false,
+    };
+    let (mut sent, mut late) = (Vec::new(), Vec::new());
+    let (own, all, t0) = (own_cpu(), all_cpu(), Instant::now());
+    let mut blocked = 0f64;
+    for (t, pic) in pics.iter().enumerate() {
+        let at = t0 + Duration::from_micros(t as u64 * 33_333);
+        while Instant::now() < at {
+            if s.waiting() {
+                while let Some(f) = s.poll() {
+                    sent.push(f);
+                    late.push(
+                        (t0.elapsed().as_micros() as u64 - VideoHeader::parse(&sent.last().unwrap()[1..]).unwrap().ts_us) as f64 / 1e3,
+                    );
+                }
+            }
+            std::thread::sleep(Duration::from_millis(3).min(at.saturating_duration_since(Instant::now())));
+        }
+        if t == n / 2 {
+            s.set_rate(Rate {
+                kbps: kbps / 2,
+                width: w as u32,
+                height: h as u32,
+                fps: 30,
+            });
+        }
+        if t == n * 3 / 4 {
+            s.want_key();
+        }
+        let b = Instant::now();
+        let got = s.frame(pic, w, h, t as u64 * 33_333, gate);
+        blocked = blocked.max(b.elapsed().as_secs_f64() * 1e3);
+        if let Some(f) = got {
+            sent.push(f);
+            late.push(t0.elapsed().as_micros() as f64 / 1e3 - t as f64 * 33.333);
+        }
+    }
+    let until = Instant::now() + Duration::from_millis(300);
+    while s.waiting() && Instant::now() < until {
+        if let Some(f) = s.poll() {
+            sent.push(f);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    let (own, all) = ((own_cpu() - own) / n as f64, (all_cpu() - all - base * secs) / n as f64);
+    let mut dec = openh264::decoder::Decoder::new().unwrap();
+    let (mut q, mut keys, mut bytes) = (Vec::new(), Vec::new(), [0usize; 2]);
+    for f in &sent {
+        let hd = VideoHeader::parse(&f[1..]).unwrap();
+        let t = (hd.ts_us as usize + 10) / 33_333;
+        bytes[usize::from(t >= n / 2)] += f.len();
+        if hd.is_key() {
+            keys.push((t, f.len()));
+        }
+        match dec.decode(&f[1 + VIDEO_HEADER_LEN..]) {
+            Ok(Some(p)) if p.dimensions() == (w, h) => q.push(psnr(
+                p.y().chunks(p.strides().0).take(h).flat_map(|r| r[..w].iter().copied()),
+                pics[t][..w * h].iter().copied(),
+            )),
+            Ok(Some(p)) => println!("  frame {t}: came out {:?}", p.dimensions()),
+            Ok(None) => println!("  frame {t}: nothing out"),
+            Err(e) => println!("  frame {t}: {e}"),
+        }
+    }
+    let half = n as f64 / 60.0;
+    println!(
+        "ENC {w}x{h} sent {}/{n} keys {keys:?} kbps {:.0}->{:.0} (asked {kbps}->{}) psnr min {:.1} med {:.1} | late med {:.1} p95 {:.1} ms, longest hold {blocked:.1} ms | own cpu {own:.2} ms, whole phone {all:.2} ms a frame",
+        sent.len(),
+        bytes[0] as f64 * 8.0 / 1e3 / half,
+        bytes[1] as f64 * 8.0 / 1e3 / half,
+        kbps / 2,
+        mid(&mut q, 0.0),
+        mid(&mut q, 0.5),
+        mid(&mut late, 0.5),
+        mid(&mut late, 0.95)
+    );
+}
+
+fn decode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
+    let mut enc = Encoder::new(VideoKind::Camera, (w, h), kbps, 30).unwrap();
+    let mut aus = Vec::new();
+    for t in 0..n {
+        let mut au = Vec::new();
+        if t == n / 2 {
+            enc.force_key();
+        }
+        if enc.encode(&picture(w, h, t), t as u64 * 33_333, &mut au).unwrap().is_some() {
+            aus.push((t, au));
+        }
+    }
+    let base = idle();
+    let mut soft = openh264::decoder::Decoder::new().unwrap();
+    let mut chip = if hard {
+        match hw::Chip::open(&aus[0].1) {
+            Some(c) => Some(c),
+            None => {
+                println!("DEC {w}x{h}: no hardware");
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    let mut shown: Vec<(u64, Vec<u8>)> = Vec::new();
+    let mut late = Vec::new();
+    let (own, all, t0) = (own_cpu(), all_cpu(), Instant::now());
+    let now = || t0.elapsed().as_micros() as u64;
+    let mut blocked = 0f64;
+    let mut count = 0;
+    let keep = [5usize, n / 2, n - 5];
+    let mut show = |ts: u64, bgra: Vec<u8>, late: &mut Vec<f64>| {
+        late.push((now() as f64 - ts as f64) / 1e3);
+        count += 1;
+        if keep.contains(&((ts as usize + 10) / 33_333)) {
+            shown.push((ts, bgra));
+        }
+    };
+    'all: for (i, (t, au)) in aus.iter().enumerate() {
+        let at = t0 + Duration::from_micros(*t as u64 * 33_333);
+        while Instant::now() < at {
+            if let Some(c) = chip.as_mut().filter(|c| c.waiting()) {
+                match c.newest(now()) {
+                    Ok(Some(p)) => show(p.ts_us, p.bgra, &mut late),
+                    Ok(None) => {}
+                    Err(e) => {
+                        println!("DEC {w}x{h} frame {i}: {e}");
+                        break 'all;
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(3).min(at.saturating_duration_since(Instant::now())));
+        }
+        let ts = *t as u64 * 33_333;
+        let b = Instant::now();
+        match chip.as_mut() {
+            Some(c) => {
+                if let Err(e) = c.push(au, ts, i == 0 || *t == n / 2, now()) {
+                    println!("DEC {w}x{h} frame {i}: {e}");
+                    break 'all;
+                }
+            }
+            None => {
+                let p = soft.decode(au).unwrap().unwrap();
+                let (ys, cs, _) = p.strides();
+                let bgra = yuv::to_bgra(p.y(), p.u(), p.v(), (ys, cs), w, h);
+                show(ts, bgra, &mut late);
+            }
+        }
+        blocked = blocked.max(b.elapsed().as_secs_f64() * 1e3);
+    }
+    let until = Instant::now() + Duration::from_millis(300);
+    while let Some(c) = chip.as_mut().filter(|c| c.waiting() && Instant::now() < until) {
+        if let Ok(Some(p)) = c.newest(now()) {
+            show(p.ts_us, p.bgra, &mut late);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    let (own, all) = (
+        (own_cpu() - own) / aus.len() as f64,
+        (all_cpu() - all - base * secs) / aus.len() as f64,
+    );
+    // What OpenH264 makes of the same bytes.
+    let mut soft = openh264::decoder::Decoder::new().unwrap();
+    let mut q = Vec::new();
+    for (t, au) in &aus {
+        let p = soft.decode(au).unwrap().unwrap();
+        if let Some((_, got)) = shown.iter().find(|(ts, _)| *ts == *t as u64 * 33_333) {
+            let (ys, cs, _) = p.strides();
+            q.push(psnr(
+                yuv::to_bgra(p.y(), p.u(), p.v(), (ys, cs), w, h).into_iter(),
+                got.iter().copied(),
+            ));
+        }
+    }
+    println!(
+        "DEC {w}x{h} shown {count}/{} vs OpenH264 {:.1} dB over {} | late med {:.1} p95 {:.1} ms, longest hold {blocked:.1} ms | own cpu {own:.2} ms, whole phone {all:.2} ms a frame",
+        aus.len(),
+        mid(&mut q, 0.0),
+        q.len(),
+        mid(&mut late, 0.5),
+        mid(&mut late, 0.95)
+    );
+}
+
+fn main() {
+    static LOG: Log = Log;
+    log::set_logger(&LOG).unwrap();
+    log::set_max_level(log::LevelFilter::Info);
+    let hard = std::env::args().nth(1).as_deref() != Some("soft");
+    println!("== {}", if hard { "hardware first" } else { "OpenH264" });
+    binder();
+    if hard {
+        hw::register();
+    }
+    for (size, kbps) in [((640, 352), 800), ((352, 640), 800), ((1280, 720), 2000), ((1904, 1072), 4000)] {
+        encode(size, kbps, 120);
+    }
+    for (size, kbps) in [((640, 360), 800), ((360, 640), 800), ((1280, 720), 2000), ((1920, 1080), 4000)] {
+        decode(size, kbps, 120, hard);
+    }
+}

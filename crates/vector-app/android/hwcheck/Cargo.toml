@@ -1,0 +1,29 @@
+# What a phone's own H.264 encoder and decoder make of call video, run from adb (src/main.rs).
+[package]
+name = "hwcheck"
+publish = false
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+vector-core = { path = "../../../vector-core", default-features = false, features = ["calls", "h264"] }
+openh264 = "0.9"
+rayon = "1"
+memchr = "2"
+log = "0.4"
+libc = "0.2"
+[profile.release]
+opt-level = 3
+debug = 0
+strip = true
+panic = "abort"
+[workspace]
+[patch.crates-io]
+# cpufeatures 0.3 with Windows ARM64 detection (vendor/cpufeatures/VECTOR.md).
+cpufeatures = { path = "../../../vendor/cpufeatures" }
+# nostr: SecretKey's Drop used non_secure_erase, which the compiler can optimise away; the fork
+# zeroizes with volatile writes. nostr-sdk: its verification cache re-hashes the event ID, and a
+# gift wrap's ID is checked but not its throwaway-key signature (NIP-59; readers verify the seal);
+# one shared cache, each entry bound to the signature it verified.
+nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
