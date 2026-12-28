@@ -135,7 +135,7 @@ fn switch(on: bool) -> impl IntoElement {
         .h(px(19.2))
         .rounded(px(9.6))
         .bg(track)
-        .child(div().absolute().top(px(1.6)).left(px(if on { 22.4 } else { 1.6 })).size(px(16.)).rounded_full().bg(c(0xffffff)))
+        .child(div().absolute().top(px(1.6)).left(px(if on { 22.4 } else { 1.6 })).size(px(16.)).rounded_full().bg(c(if on { crate::theme::TOGGLE_KNOB } else { 0xffffff })))
 }
 
 pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyElement {

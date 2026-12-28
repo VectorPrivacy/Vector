@@ -888,6 +888,8 @@ enum CallGo {
     Accept,
 }
 
+#[path = "ui_composerdemo.rs"]
+mod composerdemo_ops;
 #[path = "ui_art.rs"]
 mod art_ops;
 #[path = "ui_keys.rs"]
@@ -988,29 +990,7 @@ impl VectorApp {
             store.own_dot = Some(None);
         }
         let store: Shared = Rc::new(RefCell::new(store));
-        let input = cx.new(|cx| {
-            let mut t = TextInput::localised(t::composer_placeholder, cx)
-                .with_look(crate::scale::composer_look())
-                .multiline(px(126.))
-                .held()
-                .twemoji()
-                .decorated()
-                .format_bar()
-                .spellchecked()
-                .long_paste_as_file();
-            let names = Rc::downgrade(&store);
-            t.set_npub_labels(Rc::new(move |npub: &str| {
-                names
-                    .upgrade()
-                    .and_then(|s| s.try_borrow().ok().map(|s| s.name(npub)))
-                    .unwrap_or_else(|| crate::commsettings::short_npub(npub))
-            }));
-            let places = Rc::downgrade(&store);
-            t.set_link_labels(Rc::new(move |url: &str, here: Option<&str>| {
-                places.upgrade().and_then(|s| s.try_borrow().ok().and_then(|s| crate::golinks::composer_label(&s, url, here)))
-            }));
-            t
-        });
+        let input = cx.new(|cx| composer_input(&store, cx).long_paste_as_file());
         {
             // Nobody here watches theirs while we're out of sight: the peer may stop spending upload.
             let app = cx.entity().downgrade();
@@ -5941,6 +5921,16 @@ impl VectorApp {
     }
 
     fn open_chat(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let shut = {
+            let store = self.store.borrow();
+            store.hidden_channel(&id).then(|| store.community_of(&id).map(|c| c.community_id.clone())).flatten()
+        };
+        if let Some(community) = shut {
+            if self.community.as_ref().is_none_or(|v| v.id != community) {
+                self.open_community(community, window, cx);
+            }
+            return;
+        }
         // A DM opens before its first message, so its pending send has a chat to land in.
         if id.starts_with("npub1") {
             self.store.borrow_mut().ensure_dm(&id);
@@ -14342,6 +14332,7 @@ impl VectorApp {
                 lock.map(SharedString::from),
                 self.game_button(cx),
                 self.open.as_deref().and_then(|ch| translate_ops::Translating::find(&self.translating, ch, self.input.read(cx).text())),
+                false,
                 cx,
             )))
     }
@@ -14827,8 +14818,33 @@ fn divider(label: impl IntoElement, line: gpui::Hsla, opacity: f32) -> AnyElemen
         .into_any_element()
 }
 
+/// The chat box's field, as every place that shows the composer builds it.
+fn composer_input(store: &Shared, cx: &mut Context<TextInput>) -> TextInput {
+    let mut t = TextInput::localised(t::composer_placeholder, cx)
+        .with_look(crate::scale::composer_look())
+        .multiline(px(126.))
+        .held()
+        .twemoji()
+        .decorated()
+        .format_bar()
+        .spellchecked();
+    let names = Rc::downgrade(store);
+    t.set_npub_labels(Rc::new(move |npub: &str| {
+        names
+            .upgrade()
+            .and_then(|s| s.try_borrow().ok().map(|s| s.name(npub)))
+            .unwrap_or_else(|| crate::commsettings::short_npub(npub))
+    }));
+    let places = Rc::downgrade(store);
+    t.set_link_labels(Rc::new(move |url: &str, here: Option<&str>| {
+        places.upgrade().and_then(|s| s.try_borrow().ok().and_then(|s| crate::golinks::composer_label(&s, url, here)))
+    }));
+    t
+}
+
 /// `#chat-box.input-box`: the gradient frame around the composer, with the reply bar
-/// tucked behind its top while replying, and edit's cancel in place of attach.
+/// tucked behind its top while replying, and edit's cancel in place of attach. A `demo` is
+/// drawn the same but its buttons reach no chat: Send only empties the field.
 fn composer(
     input: Entity<TextInput>,
     mode: &Mode,
@@ -14846,6 +14862,7 @@ fn composer(
     lock: Option<SharedString>,
     game: Option<AnyElement>,
     translating: Option<translate_ops::Fill>,
+    demo: bool,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     use crate::recorder::State as R;
@@ -14886,15 +14903,20 @@ fn composer(
     };
     let replying = matches!(mode, Mode::Reply { .. });
     let editing = matches!(mode, Mode::Edit { .. });
-    let opened = crate::kit::ease("reply-bar".into(), if replying { 1. } else { 0. }, 0.22, crate::kit::bezier(0.33, 1., 0.68, 1.));
-    let trayed = crate::kit::ease("staged-tray".into(), if tray.as_ref().is_some_and(|t| t.1) && !editing { 1. } else { 0. }, 0.22, crate::kit::bezier(0.33, 1., 0.68, 1.));
+    let eased = |id: &'static str, to: bool, secs: f32, curve: &dyn Fn(f32) -> f32| {
+        if demo { 0. } else { crate::kit::ease(id.into(), if to { 1. } else { 0. }, secs, curve) }
+    };
+    let opened = eased("reply-bar", replying, 0.22, &crate::kit::bezier(0.33, 1., 0.68, 1.));
+    let trayed = eased("staged-tray", tray.as_ref().is_some_and(|t| t.1) && !editing, 0.22, &crate::kit::bezier(0.33, 1., 0.68, 1.));
     let tray_h = crate::staged::TRAY * trayed;
-    let shown = crate::kit::ease("reply-bar-fade".into(), if replying { 1. } else { 0. }, 0.18, crate::kit::css_ease());
+    let shown = eased("reply-bar-fade", replying, 0.18, &crate::kit::css_ease());
     thread_local! {
         // The bar keeps its last reply while it folds away.
         static LAST_REPLY: std::cell::RefCell<Option<Mode>> = const { std::cell::RefCell::new(None) };
     }
-    let held = if replying {
+    let held = if demo {
+        None
+    } else if replying {
         LAST_REPLY.with_borrow_mut(|l| if l.as_ref() != Some(mode) { *l = Some(mode.clone()) });
         None
     } else if opened > 0. {
@@ -14907,6 +14929,7 @@ fn composer(
     // A tap off the frame drops the keyboard, as a page blurs its field; its own buttons keep it.
     let blur_out = cfg!(target_os = "android") && picker.is_none() && attach.is_none() && popup.is_none();
     let typing = input.clone();
+    let send_into = input.clone();
     let mut boxed = div()
         .children(crate::kit::many_stops(crate::theme::Grad::Input))
         .child(
@@ -15084,7 +15107,7 @@ fn composer(
                         .h(px(45.))
                         .into_any_element()
                 } else {
-                    attach_button(attach.as_ref().is_some_and(|a| a.closing.is_none()), attach_turned, cx).into_any_element()
+                    attach_button(attach.as_ref().is_some_and(|a| a.closing.is_none()), attach_turned, demo, cx).into_any_element()
                 })))
                 .when_some(game.filter(|_| !busy && !commanding && !locked && !editing), |d, g| d.child(div().flex_none().opacity(back).child(g)))
                 .when_some(form, |d, form| d.child(div().flex_1().min_w_0().child(form)))
@@ -15132,14 +15155,15 @@ fn composer(
                     .id("composer-emoji")
                     .opacity(back)
                     .aria_label(t::composer_emoji())
-                    .cursor_pointer()
-                    .child(kit::pressed(cx.listener(|app, pressed: &bool, window, cx| match pressed {
-                        true => app.ready_picker(window, cx),
-                        false => app.unready_picker(cx),
-                    })))
-                    .on_click(
-                        cx.listener(|app, _, window, cx| app.toggle_picker(None, window, cx)),
-                    ),
+                    .when(!demo, |d| d
+                        .cursor_pointer()
+                        .child(kit::pressed(cx.listener(|app, pressed: &bool, window, cx| match pressed {
+                            true => app.ready_picker(window, cx),
+                            false => app.unready_picker(cx),
+                        })))
+                        .on_click(
+                            cx.listener(|app, _, window, cx| app.toggle_picker(None, window, cx)),
+                        )),
                 ))
                 .when(!locked && (!hides_mic || previewing) && (send.0 || previewing || backend::mic_available()), |d| {
                     d.child(send_or_mic(
@@ -15150,6 +15174,7 @@ fn composer(
                         translating,
                         send_probe,
                         on_rec.clone(),
+                        demo.then_some(send_into),
                         cx,
                     ))
                 })
@@ -15199,8 +15224,11 @@ fn send_or_mic(
     translating: Option<translate_ops::Fill>,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     on_rec: crate::recorder::On,
+    // A demo's field: Send submits into it, and nothing else is wired.
+    demo: Option<Entity<TextInput>>,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
+    let demoed = demo.is_some();
     let face = |send: bool| {
         if send {
             svg()
@@ -15263,7 +15291,11 @@ fn send_or_mic(
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
+        .when(send || !demoed, |d| d.cursor_pointer())
+        .when_some(demo.filter(|_| send), |d, field| {
+            d.on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                .on_click(move |_, window, cx| field.update(cx, |i, cx| i.submit(window, cx)))
+        })
         .when(voice_send, |d| {
             d.on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(cx.listener(|app, _, _, cx| {
@@ -15273,7 +15305,7 @@ fn send_or_mic(
                 }))
         })
         .when(voice_send && dictating, |d| d.opacity(0.35).cursor_default())
-        .when(send && !voice_send, |d| {
+        .when(send && !voice_send && !demoed, |d| {
             d.on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|app, _, w, cx| {
@@ -15297,7 +15329,7 @@ fn send_or_mic(
             }))
         })
         .child(gpui::canvas(move |b, _, _| probe.set(Some(b)), |_, _, _, _| {}).absolute().size_full())
-        .when(!send, move |d| {
+        .when(!send && !demoed, move |d| {
             let touch = on_rec.clone();
             d.on_mouse_down(gpui::MouseButton::Left, move |e, w, cx| {
                 w.prevent_default();
@@ -15318,7 +15350,7 @@ fn turning() -> impl IntoElement {
 }
 
 /// `#chat-input-file`: the plus, turned to a cross while the panel is open.
-fn attach_button(open: bool, turned: Option<web_time::Instant>, cx: &mut Context<VectorApp>) -> impl IntoElement {
+fn attach_button(open: bool, turned: Option<web_time::Instant>, demo: bool, cx: &mut Context<VectorApp>) -> impl IntoElement {
     let t = turned.map_or(1., |at| (at.elapsed().as_secs_f32() / 0.4).min(1.));
     // cubic-bezier(0.34, 1.56, 0.64, 1): an overshoot, eased back.
     let k = 1. - (1. - t).powi(3) + 0.35 * (std::f32::consts::PI * t).sin() * (1. - t);
@@ -15332,8 +15364,7 @@ fn attach_button(open: bool, turned: Option<web_time::Instant>, cx: &mut Context
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
-        .on_click(cx.listener(|app, _, _, cx| app.toggle_attach(cx)))
+        .when(!demo, |d| d.cursor_pointer().on_click(cx.listener(|app, _, _, cx| app.toggle_attach(cx))))
         .child(
             svg()
                 .path("icons/plus.svg")
@@ -16084,7 +16115,7 @@ impl VectorApp {
             };
             let last = last_channels(&store.my_npub).remove(&id).filter(|ch| com.channel(ch).is_some_and(|c| c.visible()));
             (
-                to.or(last).or_else(|| com.landing().map(|c| c.channel_id.clone())),
+                to.filter(|ch| !store.hidden_channel(ch)).or(last).or_else(|| com.landing().map(|c| c.channel_id.clone())),
                 com.members.clone(),
             )
         };
@@ -16248,6 +16279,9 @@ impl VectorApp {
     }
 
     fn open_channel(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.store.borrow().hidden_channel(&id) {
+            return self.open_chat(id.into(), window, cx);
+        }
         if self.store.borrow().chat(&id).is_none() {
             let rx = backend::run(messaging::chat_snapshot(id.clone()));
             let want = id.clone();
@@ -21849,6 +21883,16 @@ impl VectorApp {
         crate::trim::soon();
     }
 
+    /// The Roster can take View from the channel on screen, or arrive after it opened.
+    fn shut_hidden_chat(&mut self) {
+        if self.open.as_deref().is_some_and(|id| self.store.borrow().hidden_channel(id)) {
+            self.open = None;
+            if self.live {
+                messaging::set_active_chat(None);
+            }
+        }
+    }
+
     fn leave_community(&mut self) {
         if self.community.take().is_some() {
             self.open = None;
@@ -21982,6 +22026,7 @@ impl VectorApp {
                 this.resolve_art(None, cx);
                 this.prefetch_banners(cx);
                 this.prefetch_rosters(cx);
+                this.shut_hidden_chat();
                 let gone = this
                     .community
                     .as_ref()
@@ -22499,8 +22544,10 @@ impl VectorApp {
         self.leave_panes(cx);
         #[cfg(not(target_family = "wasm"))]
         backend::translate::look_ahead();
+        let composer_demo = self.composer_demo(window, cx);
         self.settings = Some(Settings {
             cat,
+            composer_demo,
             search,
             scroll: gpui::ScrollHandle::new(),
             offers: crate::settings::Offers {
@@ -27801,6 +27848,39 @@ fn restyle(look: &mut crate::appearance::Look, live: bool, window: &mut Window, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn a_channel_without_view_is_never_on_screen(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (community, channel) = store
+            .communities
+            .iter()
+            .find_map(|c| c.channels.iter().find(|ch| store.chat(&ch.channel_id).is_some()).map(|ch| (c.community_id.clone(), ch.channel_id.clone())))
+            .unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        let open = |cx: &mut gpui::VisualTestContext| app.read_with(cx, |a, _| a.open.clone());
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(channel.clone().into(), window, cx));
+        cx.run_until_parked();
+        assert_eq!(open(&mut cx).as_deref(), Some(channel.as_str()));
+        app.update_in(&mut cx, |a, _, _| {
+            let mut store = a.store.borrow_mut();
+            let com = store.communities.edit().iter_mut().find(|c| c.community_id == community).unwrap();
+            com.channels.iter_mut().find(|c| c.channel_id == channel).unwrap().my_permissions = Some("0".into());
+            drop(store);
+            a.shut_hidden_chat();
+        });
+        assert_eq!(open(&mut cx), None, "View taken while it was open");
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(channel.clone().into(), window, cx));
+        cx.run_until_parked();
+        assert_ne!(open(&mut cx).as_deref(), Some(channel.as_str()), "opened by name");
+        app.update_in(&mut cx, |a, window, cx| a.open_community_to(community.clone(), Some(channel.clone()), window, cx));
+        cx.run_until_parked();
+        assert_ne!(open(&mut cx).as_deref(), Some(channel.as_str()), "opened through its Community");
+    }
 
     #[gpui::test]
     fn a_link_waits_for_the_accounts_chats(cx: &mut gpui::TestAppContext) {

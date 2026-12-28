@@ -471,6 +471,7 @@ impl Nip55Signer {
         key: OpKey,
         data: String,
         counterparty: String,
+        may_prompt: bool,
     ) -> Result<Answer, SignerError> {
         let Some(backend) = nip55_backend() else {
             self.flip(Nip55State::Missing);
@@ -487,6 +488,9 @@ impl Nip55Signer {
             if let Some(answer) = self.ask_silently(backend, &op).await? {
                 return Ok(answer);
             }
+        }
+        if !may_prompt {
+            return Err(Nip55Error::NeedsForeground.into());
         }
         self.prompt(backend, op, refused_before).await
     }
@@ -553,9 +557,26 @@ impl Nip55Signer {
         Ok(answer?)
     }
 
+    /// Sign `unsigned`. Without `may_prompt`, only what the signer allows on its own.
+    pub(crate) async fn sign(&self, unsigned: UnsignedEvent, may_prompt: bool) -> Result<Event, SignerError> {
+        let key = ("sign_event", Some(unsigned.kind.as_u16()));
+        let (signature, signed) = self.run("SIGN_EVENT", key, unsigned.as_json(), String::new(), may_prompt).await?;
+        let bad = |e: &dyn std::fmt::Display| SignerError::from(Nip55Error::BadReply(e.to_string()));
+        let signed = match (signed, signature) {
+            (Some(json), _) => crate::event_json::event(&json).map_err(|e| bad(&e))?,
+            // Some signers answer with the signature alone.
+            (None, Some(sig)) => {
+                let sig = Signature::from_hex(&sig).map_err(|e| bad(&e))?;
+                unsigned.clone().add_signature(sig).map_err(|e| bad(&e))?
+            }
+            (None, None) => return Err(bad(&"no signed event")),
+        };
+        crate::signer::accept_signed(&unsigned, self.user_pubkey, signed)
+    }
+
     /// An encrypt or decrypt with `other`.
     async fn cipher(&self, method: &'static str, intent_type: &'static str, other: &PublicKey, content: &str) -> Result<String, SignerError> {
-        let (result, _) = self.run(method, (intent_type, None), content.to_string(), other.to_hex()).await?;
+        let (result, _) = self.run(method, (intent_type, None), content.to_string(), other.to_hex(), true).await?;
         match result {
             // Amber's answer when it can't, in place of an error.
             Some(r) if r == "Could not decrypt the message" => Err(Nip55Error::BadReply(r).into()),
@@ -589,19 +610,7 @@ impl AsyncSignEvent for Nip55Signer {
 
     fn sign_event_async(&self, unsigned: UnsignedEvent) -> BoxedFuture<'_, Result<Event, Self::Error>> {
         Box::pin(async move {
-            let key = ("sign_event", Some(unsigned.kind.as_u16()));
-            let (signature, signed) = self.run("SIGN_EVENT", key, unsigned.as_json(), String::new()).await?;
-            let bad = |e: &dyn std::fmt::Display| SignerError::from(Nip55Error::BadReply(e.to_string()));
-            let signed = match (signed, signature) {
-                (Some(json), _) => crate::event_json::event(&json).map_err(|e| bad(&e))?,
-                // Some signers answer with the signature alone.
-                (None, Some(sig)) => {
-                    let sig = Signature::from_hex(&sig).map_err(|e| bad(&e))?;
-                    unsigned.clone().add_signature(sig).map_err(|e| bad(&e))?
-                }
-                (None, None) => return Err(bad(&"no signed event")),
-            };
-            crate::signer::accept_signed(&unsigned, self.user_pubkey, signed)
+            self.sign(unsigned, true).await
         })
     }
 }

@@ -69,12 +69,14 @@ pub const SEND_TO: u32 = TOKEN + 12;
 pub const INPUT_TO: u32 = TOKEN + 13;
 /// The border of a focused field.
 pub const FOCUS: u32 = TOKEN + 14;
-const TOKENS: usize = 15;
+/// `--toggle-knob`: the knob of a switch that is on.
+pub const TOGGLE_KNOB: u32 = TOKEN + 15;
+const TOKENS: usize = 16;
 
 /// Vector's own values, also what a theme leaves out falls back to.
 const VECTOR: [u32; TOKENS] = [
     0x33db98, 0x59fcb3, 0xff2ea9, 0x052b1e, 0x6dd89d, 0x59fcb3, 0x2b976c, 0x33db98, 0x00ff9d, 0x33db98, 0x00ff9d,
-    0x33db98, 0x00ff9d, 0x2b976c, 0x59fcb3,
+    0x33db98, 0x00ff9d, 0x2b976c, 0x59fcb3, 0xffffff,
 ];
 
 static PALETTE: [std::sync::atomic::AtomicU32; TOKENS] = {
@@ -299,6 +301,7 @@ fn palette(css: &str) -> [u32; TOKENS] {
     // styles.css's default, which only Vector's sheet overrides.
     out[(DANGER - TOKEN) as usize] = var("danger-color").unwrap_or(0xfc595c);
     set(&mut out, BADGE_INK, var("badge-ink"));
+    set(&mut out, TOGGLE_KNOB, var("toggle-knob"));
     set(&mut out, SLIDER, var("slider-fill").or(var("icon-color-primary")));
     for (selector, from, to) in [
         (".input-box", INPUT_FROM, ACCENT_DEEP),
@@ -479,6 +482,11 @@ mod tests {
             ] {
                 assert!(got >= want, "{id}: {name} {got:.2} < {want}");
             }
+        }
+        let gif = palette(SHEETS[6].1);
+        let of = |t: u32| gif[(t - TOKEN) as usize];
+        for end in [TOGGLE_FROM, TOGGLE_TO] {
+            assert!(contrast(of(TOGGLE_KNOB), of(end)) >= 3., "gifverse: knob on its pale track");
         }
         for grey in [LIST_TIME, CHROME_HELP] {
             assert!(contrast(grey, HOVER) >= 4.5, "{grey:06x}");

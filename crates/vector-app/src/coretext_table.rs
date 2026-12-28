@@ -185,6 +185,7 @@
     ("no room to order these", |_| Some(t::core_community_no_room_order_these().to_string())),
     ("making a channel private needs the community on the new roles", |_| Some(t::core_community_making_channel_private_needs().to_string())),
     ("you can only edit a private channel you can read", |_| Some(t::core_community_only_edit_private_channel().to_string())),
+    ("turn View Channel back on for everyone before making this channel public", |_| Some(t::core_community_turn_view_channel_back().to_string())),
     ("channel is public: every member already reads it", |_| Some(t::core_community_channel_public_every_member().to_string())),
     ("channel is public — every member already reads it", |_| Some(t::core_community_channel_is_public_every_member_already().to_string())),
     ("not authorized to manage this channel's access", |_| Some(t::core_community_not_authorized_manage_channel().to_string())),

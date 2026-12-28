@@ -8572,6 +8572,59 @@ async fn settle_access<T: Transport + ?Sized>(
     before: &crate::community::roles::CommunityRoles,
     after: &crate::community::roles::CommunityRoles,
 ) -> Result<(), String> {
+    let keys = settle_keys(transport, community, before, after).await;
+    // The change is already published: a Channel left open here is the follow's to lock.
+    if let Err(e) = lock_hidden(transport, community, after, Some(before)).await {
+        crate::log_warn!("v2: a hidden channel is still to be made private: {e}");
+    }
+    keys
+}
+
+/// Make private each Public Channel `roster` hides from `@everyone`: hiding one locks nobody out.
+/// A change passes the Roster it replaced, and converts only what it newly hid. Returns how many this call converted; one that fails never stops the rest.
+async fn lock_hidden<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    roster: &crate::community::roles::CommunityRoles,
+    before: Option<&crate::community::roles::CommunityRoles>,
+) -> Result<usize, String> {
+    let held = crate::db::community::load_community_v2(community.id())?.unwrap_or_else(|| community.clone());
+    if ensure_channel_manager(&held, &me_pk()?).is_err() {
+        return Ok(0);
+    }
+    let (mut locked, mut failed) = (0, None);
+    let newly = |chan: &str| roster.everyone_hidden(chan) && !before.is_some_and(|b| b.everyone_hidden(chan));
+    for ch in held.channels.iter().filter(|c| !c.private && newly(&crate::simd::hex::bytes_to_hex_32(&c.id.0))) {
+        match privatize_channel(transport, &held, &ch.id).await {
+            Ok(()) => locked += 1,
+            Err(e) => failed = Some(e),
+        }
+    }
+    failed.map_or(Ok(locked), Err)
+}
+
+/// [`lock_hidden`] over the stored Roster, for Channels hidden before their maker's client locked
+/// them. Acts only on a Control Plane read whole: a stale rule must not take a Channel private.
+pub(crate) async fn lock_hidden_channels<T: Transport + ?Sized>(transport: &T, community: &CommunityV2) -> Result<usize, String> {
+    let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+    let stored = crate::db::community::get_community_roles(&cid_hex)?;
+    let held = crate::db::community::load_community_v2(community.id())?.unwrap_or_else(|| community.clone());
+    if !held.channels.iter().any(|c| !c.private && stored.everyone_hidden(&crate::simd::hex::bytes_to_hex_32(&c.id.0))) {
+        return Ok(0);
+    }
+    let view = fetch_authority(transport, &held).await;
+    if require_activated(&view).is_err() || view.gapped {
+        return Ok(0);
+    }
+    lock_hidden(transport, &held, &view.roles, None).await
+}
+
+async fn settle_keys<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    before: &crate::community::roles::CommunityRoles,
+    after: &crate::community::roles::CommunityRoles,
+) -> Result<(), String> {
     if after.everyone.is_none() {
         return Ok(());
     }
@@ -10933,6 +10986,12 @@ pub async fn create_channel_in<T: Transport + ?Sized>(transport: &T, community: 
             }
         }
     }
+    // Hidden by the Community's own rules, before any change of this channel's.
+    if !private {
+        if let Err(e) = lock_hidden_channels(transport, community).await {
+            crate::log_warn!("v2: a hidden channel is still to be made private: {e}");
+        }
+    }
     Ok(id)
 }
 
@@ -11740,12 +11799,15 @@ pub async fn publicize_channel<T: Transport + ?Sized>(transport: &T, community: 
     if !ch.private {
         return Ok(());
     }
+    let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+    let roster = crate::db::community::get_community_roles(&cid_hex).unwrap_or_default();
+    if roster.everyone_hidden(&crate::simd::hex::bytes_to_hex_32(&channel_id.0)) {
+        return Err("turn View Channel back on for everyone before making this channel public".to_string());
+    }
     let mut meta = ch.metadata();
     meta.private = false;
     meta.extra.remove("creator");
     meta.extra.remove("public_until");
-    let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
-    let roster = crate::db::community::get_community_roles(&cid_hex).unwrap_or_default();
     if roster.everyone_reads_history(&crate::simd::hex::bytes_to_hex_32(&channel_id.0)) {
         if let Some(history) = merged_history(ch.published_history(), private_planes(community, ch)) {
             meta.extra.insert(super::community::HISTORY_FIELD.to_string(), history);
@@ -34431,6 +34493,100 @@ mod tests {
         let bytes = crate::community::v2::roles::overwrite_target_bytes(community.id(), &target).unwrap();
         let o = crate::community::roles::Overwrite { scope: crate::simd::hex::bytes_to_hex_32(&scope), target, allow: Permissions(allow), deny: Permissions(deny) };
         publish_control_edition(relay, community, vsk::CHANNEL_ACL, &crate::community::v2::derive::acl_locator(community.id(), &scope, &bytes), &crate::community::v2::roles::overwrite_content_json(&o)).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn hiding_a_locked_category_from_everyone_makes_its_channels_private() {
+        use crate::community::roles::OverwriteTarget as T;
+        let (bed, owner, member) = TestBed::new();
+        let held = |c: &CommunityV2| crate::db::community::load_community_v2(c.id()).unwrap().unwrap();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Hide", bed.relays.clone(), None).await.unwrap();
+        activate_roles_v2(&bed.relay, &community, crate::community::v2::roles::EVERYONE_DEFAULT).await.unwrap();
+        follow_control(&bed.relay, &community).await.unwrap();
+        let m = member.keys.public_key();
+        let team = create_role_v2(&bed.relay, &held(&community), "Team", 0, 0).await.unwrap();
+        set_member_roles(&bed.relay, &held(&community), &m, vec![team.clone()]).await.unwrap();
+        let cat = create_category(&bed.relay, &held(&community), "Staff").await.unwrap();
+        let ch = create_channel_in(&bed.relay, &held(&community), "plans", false, Some(cat)).await.unwrap();
+        set_channel_sync(&bed.relay, &held(&community), &ch, Some(cat)).await.unwrap();
+        send_message(&bed.relay, &held(&community), &ch, "before").await.unwrap();
+
+        // The rules as the editor writes them: the Role's allow first, then everyone locked out.
+        let (view, send) = (Permissions::VIEW_CHANNEL, Permissions::SEND_MESSAGES);
+        set_overwrite(&bed.relay, &held(&community), cat, T::Role(team), view | send, 0).await.unwrap();
+        assert!(!held(&community).channel(&ch).unwrap().private, "a Role's allow hides nothing");
+        set_overwrite(&bed.relay, &held(&community), cat, T::Everyone, 0, view | send | Permissions::ADD_REACTIONS | Permissions::CONNECT).await.unwrap();
+        let locked = held(&community).channel(&ch).cloned().unwrap();
+        assert!(locked.private && locked.key.is_some(), "{locked:?}");
+        send_message(&bed.relay, &held(&community), &ch, "after").await.unwrap();
+        assert!(publicize_channel(&bed.relay, &held(&community), &ch).await.is_err(), "not while everyone can't view it");
+
+        send_direct_invite(&bed.relay, &held(&community), &m, None, None).await.unwrap();
+        bed.swap_to(&member);
+        accept_direct_invite(&bed.relay, &fetch_direct_invite(&bed.relay, &bed.relays, &m).await).await.unwrap();
+        follow_control(&bed.relay, &held(&community)).await.unwrap();
+        follow_rekeys(&bed.relay, &held(&community), &crate::db::current_session()).await.unwrap();
+        collect_writers(&bed.relay, &held(&community)).await.unwrap();
+        let mine = held(&community).channel(&ch).cloned().unwrap();
+        assert!(mine.private && mine.key == locked.key, "the Role keeps its way in: {mine:?}");
+        let texts = channel_texts(&bed.relay, &held(&community), &ch).await;
+        assert!(texts.contains(&"before".to_string()) && texts.contains(&"after".to_string()), "{texts:?}");
+        send_message(&bed.relay, &held(&community), &ch, "from the team").await.unwrap();
+        bed.swap_to(&owner);
+        assert!(channel_texts(&bed.relay, &held(&community), &ch).await.contains(&"from the team".to_string()));
+    }
+
+    #[tokio::test]
+    async fn a_channel_hidden_without_being_locked_is_made_private_by_the_next_manager() {
+        use crate::community::roles::OverwriteTarget as T;
+        let (bed, owner, member) = TestBed::new();
+        let held = |c: &CommunityV2| crate::db::community::load_community_v2(c.id()).unwrap().unwrap();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Hidden", bed.relays.clone(), None).await.unwrap();
+        activate_roles_v2(&bed.relay, &community, crate::community::v2::roles::EVERYONE_DEFAULT).await.unwrap();
+        follow_control(&bed.relay, &community).await.unwrap();
+        let general = community.channels[0].id;
+        let m = member.keys.public_key();
+        send_message(&bed.relay, &held(&community), &general, "old").await.unwrap();
+        send_direct_invite(&bed.relay, &held(&community), &m, None, None).await.unwrap();
+
+        publish_overwrite_raw(&bed.relay, &held(&community), general.0, T::Everyone, 0, Permissions::VIEW_CHANNEL).await;
+        follow_control(&bed.relay, &held(&community)).await.unwrap();
+        assert!(!held(&community).channel(&general).unwrap().private, "as an older client leaves it");
+        let blind = BreaksAfterPublish { inner: &bed.relay, broken: true.into() };
+        assert_eq!(lock_hidden_channels(&blind, &held(&community)).await.unwrap(), 0, "nothing converts on a partial read");
+
+        // A plain member converts nothing.
+        bed.swap_to(&member);
+        accept_direct_invite(&bed.relay, &fetch_direct_invite(&bed.relay, &bed.relays, &m).await).await.unwrap();
+        follow_control(&bed.relay, &held(&community)).await.unwrap();
+        assert_eq!(lock_hidden_channels(&bed.relay, &held(&community)).await.unwrap(), 0);
+
+        bed.swap_to(&owner);
+        assert_eq!(lock_hidden_channels(&bed.relay, &held(&community)).await.unwrap(), 1);
+        assert_eq!(lock_hidden_channels(&bed.relay, &held(&community)).await.unwrap(), 0, "once");
+        send_message(&bed.relay, &held(&community), &general, "secret").await.unwrap();
+
+        bed.swap_to(&member);
+        follow_control(&bed.relay, &held(&community)).await.unwrap();
+        follow_rekeys(&bed.relay, &held(&community), &crate::db::current_session()).await.unwrap();
+        let mine = held(&community).channel(&general).cloned().unwrap();
+        assert!(mine.private && mine.key.is_none(), "{mine:?}");
+    }
+
+    #[tokio::test]
+    async fn taking_view_from_everyone_community_wide_locks_every_channel_and_new_ones() {
+        let (_tmp, _guard, _owner) = init_test_db();
+        let relay = MemoryRelay::new();
+        let community = create_community(&relay, "Closed", vec!["wss://r".into()], None).await.unwrap();
+        activate_roles_v2(&relay, &community, crate::community::v2::roles::EVERYONE_DEFAULT).await.unwrap();
+        follow_control(&relay, &community).await.unwrap();
+        let held = || crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+        set_everyone(&relay, &held(), crate::community::v2::roles::EVERYONE_DEFAULT & !Permissions::VIEW_CHANNEL).await.unwrap();
+        assert!(held().channels.iter().all(|c| c.private && c.key.is_some()));
+        let later = create_channel_in(&relay, &held(), "later", false, None).await.unwrap();
+        assert!(held().channel(&later).unwrap().private);
     }
 
     #[tokio::test]

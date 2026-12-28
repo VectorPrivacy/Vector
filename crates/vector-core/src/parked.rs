@@ -498,4 +498,19 @@ mod tests {
         assert_ne!(header("upload", b"b").await, header("delete", b"b").await);
         assert_eq!(fake.prompted(), 3);
     }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::await_holding_lock)]
+    async fn reading_from_a_server_prompts_nobody_and_signs_once() {
+        let (_guard, fake, _inbox) = sign_in(&[Tap::Allow]);
+        let header = async |server: &str| crate::blossom_info::get_header(&server.parse().unwrap(), Duration::from_secs(5)).await;
+        assert!(header("https://a.example/").await.is_none());
+        assert!(header("https://a.example/").await.is_none());
+        assert_eq!((fake.prompted(), fake.asked.load(Ordering::SeqCst)), (0, 1), "nor is the signer asked each time");
+        fake.allow_all();
+        let all = futures_util::future::join_all((0..50).map(|_| header("https://b.example/"))).await;
+        assert!(all[0].is_some() && all.iter().all(|h| *h == all[0]));
+        assert_ne!(header("https://c.example/").await, all[0], "each server gets its own");
+        assert_eq!((fake.prompted(), fake.asked.load(Ordering::SeqCst)), (0, 3));
+    }
 }
