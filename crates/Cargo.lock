@@ -7989,6 +7989,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vector-argon2id"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "blake2",
+ "zeroize",
+]
+
+[[package]]
 name = "vector-calls"
 version = "0.2.0"
 dependencies = [
@@ -8087,6 +8096,7 @@ dependencies = [
  "tor-rtcompat",
  "unicode-normalization",
  "url",
+ "vector-argon2id",
  "vector-calls",
  "vector-push",
  "wasm-bindgen",

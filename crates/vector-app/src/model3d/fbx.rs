@@ -6,12 +6,14 @@ use std::collections::HashMap;
 
 use glam::{Mat4, Quat, Vec3};
 
+use super::fbx_binary;
 use super::scene::*;
 
 const TICKS_PER_SECOND: f64 = 46_186_158_000.;
 
 #[derive(Clone)]
-enum Val {
+#[cfg_attr(test, derive(Debug, PartialEq))]
+pub(super) enum Val {
     Int(i64),
     Float(f64),
     Str(String),
@@ -61,10 +63,11 @@ impl Val {
 }
 
 #[derive(Default)]
-struct FNode {
-    name: String,
-    attrs: Vec<Val>,
-    kids: Vec<FNode>,
+#[cfg_attr(test, derive(Debug, PartialEq))]
+pub(super) struct FNode {
+    pub(super) name: String,
+    pub(super) attrs: Vec<Val>,
+    pub(super) kids: Vec<FNode>,
 }
 
 impl FNode {
@@ -82,33 +85,6 @@ impl FNode {
     }
     fn text(&self, name: &str) -> Option<&str> {
         self.kid(name).and_then(|k| k.attrs.first()).and_then(|a| a.str())
-    }
-}
-
-fn from_cel(n: fbxcel::tree::v7400::NodeHandle) -> FNode {
-    use fbxcel::low::v7400::AttributeValue as A;
-    FNode {
-        name: n.name().to_string(),
-        attrs: n
-            .attributes()
-            .iter()
-            .map(|a| match a {
-                A::Bool(b) => Val::Int(*b as i64),
-                A::I16(v) => Val::Int(*v as i64),
-                A::I32(v) => Val::Int(*v as i64),
-                A::I64(v) => Val::Int(*v),
-                A::F32(v) => Val::Float(*v as f64),
-                A::F64(v) => Val::Float(*v),
-                A::ArrBool(v) => Val::Ints(v.iter().map(|&b| b as i64).collect()),
-                A::ArrI32(v) => Val::Ints(v.iter().map(|&b| b as i64).collect()),
-                A::ArrI64(v) => Val::Ints(v.clone()),
-                A::ArrF32(v) => Val::Floats(v.iter().map(|&b| b as f64).collect()),
-                A::ArrF64(v) => Val::Floats(v.clone()),
-                A::String(s) => Val::Str(s.clone()),
-                A::Binary(b) => Val::Bin(b.clone()),
-            })
-            .collect(),
-        kids: n.children().map(from_cel).collect(),
     }
 }
 
@@ -242,15 +218,8 @@ fn parse_ascii(text: &str) -> Result<FNode, String> {
 }
 
 fn root(bytes: &[u8]) -> Result<FNode, String> {
-    if bytes.starts_with(b"Kaydara FBX Binary") {
-        let tree = fbxcel::tree::any::AnyTree::from_seekable_reader(std::io::Cursor::new(bytes)).map_err(|e| {
-            let t = e.to_string();
-            if t.to_ascii_lowercase().contains("version") { format!("FBX version not supported: {t}") } else { t }
-        })?;
-        match tree {
-            fbxcel::tree::any::AnyTree::V7400(_, tree, _) => Ok(from_cel(tree.root())),
-            _ => Err("FBX version not supported".into()),
-        }
+    if fbx_binary::is_binary(bytes) {
+        fbx_binary::parse(bytes)
     } else {
         let text = String::from_utf8_lossy(bytes);
         if let Some(v) = text.lines().take(5).find_map(|l| l.strip_prefix("; FBX ")).and_then(|l| l.split('.').next()).and_then(|m| m.trim().parse::<u32>().ok())

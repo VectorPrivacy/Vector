@@ -5,6 +5,7 @@
 mod anim;
 mod env;
 mod fbx;
+mod fbx_binary;
 mod gltf;
 mod gpu;
 mod mesh_formats;
@@ -342,6 +343,7 @@ mod tests {
             (b"solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n".to_vec(), "stl".into()),
             (b"v 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nvt 0 0\nvt 1 0\nvn 0 0 1\nf 1/1/1 2/2/1 3/1/1\nf 2 4 3\n".to_vec(), "obj".into()),
         ];
+        seeds.push((super::fbx_binary::tests::sample(7400), "fbx".into()));
         let fox = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("reference/media/fox.glb");
         seeds.extend(std::fs::read(&fox).ok().map(|b| (b, "glb".to_string())));
         if let Ok(dir) = std::env::var("MODEL3D_FUZZ_DIR") {

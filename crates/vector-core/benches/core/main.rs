@@ -10,6 +10,7 @@
 mod community;
 mod compact;
 mod db_reads;
+mod kdf;
 mod parse;
 mod pool;
 mod search;
@@ -67,6 +68,7 @@ const ALL: &[(&str, fn())] = &[
     ("db::page_pipeline", db_reads::page_pipeline),
     ("db::compose_parts", db_reads::compose_parts),
     ("parse::gift_wrap_layers", parse::gift_wrap_layers),
+    ("crypto::argon2id", kdf::argon2id),
     ("crypto::chacha20_raw", parse::chacha20_raw),
     ("crypto::nip44_decrypt", parse::nip44_decrypt),
     ("crypto::chacha20_backends", parse::chacha20_backends),
