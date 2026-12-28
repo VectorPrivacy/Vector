@@ -4669,6 +4669,12 @@ impl VectorApp {
                     view.update(cx, |v, cx| v.upgrading(total, completed, cx));
                 }
             }
+            "signer_waiting" => {
+                if let Some(s) = self.settings.as_mut().filter(|s| s.signer.is_some()) {
+                    s.signer_needs = backend::bunker::needs();
+                    cx.notify();
+                }
+            }
             "bunker_state" => {
                 let state = match payload.get("state").and_then(Value::as_str) {
                     Some("online") => "online",

@@ -202,6 +202,7 @@ async fn work(room: Arc<Room>) {
             continue;
         };
         let pass = open_due(&room, &*handler).await;
+        crate::traits::emit_event_json("signer_waiting", serde_json::json!({ "count": count() }));
         *locked(&room.stopped) = match &pass {
             Pass::Finished(_) => None,
             Pass::Stopped(fault) => Some(*fault),

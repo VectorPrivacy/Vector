@@ -570,6 +570,15 @@ impl Inner {
 
     /// Whose signer this is, asked once and held to the account on record.
     async fn identify(self: &Arc<Self>) -> Result<PublicKey, SignerError> {
+        if let Some(user) = self.identity.get() {
+            return Ok(*user);
+        }
+        let inner = self.clone();
+        // Not the caller's to drive: one that stops polling would hold up all who wait with it.
+        crate::db::spawn_bound(async move { inner.identify_once().await }).await.map_err(SignerError::unavailable)?
+    }
+
+    async fn identify_once(self: &Arc<Self>) -> Result<PublicKey, SignerError> {
         let asked = Instant::now();
         self.identity
             .get_or_try_init(|| async {
@@ -609,7 +618,20 @@ impl Inner {
         }
     }
 
-    async fn request(self: &Arc<Self>, method: &str, params: Vec<String>) -> Result<Value, SignerError> {
+    /// On a task of its own: a caller that stops polling would keep its slot from the others.
+    async fn request(self: &Arc<Self>, method: &'static str, params: Vec<String>) -> Result<Value, SignerError> {
+        struct Dropped(crate::rt::JoinHandle<Result<Value, SignerError>>);
+        impl Drop for Dropped {
+            fn drop(&mut self) {
+                self.0.abort();
+            }
+        }
+        let inner = self.clone();
+        let mut asking = Dropped(crate::db::spawn_bound(async move { inner.request_in_turn(method, params).await }));
+        (&mut asking.0).await.map_err(SignerError::unavailable)?
+    }
+
+    async fn request_in_turn(&self, method: &str, params: Vec<String>) -> Result<Value, SignerError> {
         let _slot = self.slots.acquire().await.map_err(SignerError::unavailable)?;
         let answer = self.ask(method, params, self.patience).await;
         // The same words may refuse this one request, or say the pairing is gone.

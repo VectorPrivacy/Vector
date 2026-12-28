@@ -327,6 +327,26 @@ async fn a_signer_that_is_there_is_not_asked_twice() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_caller_that_stops_polling_holds_up_nobody() {
+    let user = Keys::generate();
+    let own = user.clone();
+    let rig = Rig::with(Keys::generate(), user, move |m, p, _| vec![Act::Wait(30), Act::Say(proper(&own, m, p))]).await;
+    let signer = rig.known(5_000);
+    let peer = Keys::generate().public_key();
+    let mut idle: Vec<_> = (0..IN_FLIGHT).map(|_| Box::pin(signer.cipher("nip44_encrypt", &peer, "x"))).collect();
+    for call in &mut idle {
+        assert!(futures_util::poll!(call).is_pending());
+    }
+    let met = tokio::time::timeout(Duration::from_secs(5), signer.user()).await;
+    met.expect("the introduction goes on").unwrap();
+    for call in &mut idle {
+        assert!(futures_util::poll!(call).is_pending());
+    }
+    let last = tokio::time::timeout(Duration::from_secs(5), signer.cipher("nip44_encrypt", &peer, "x")).await;
+    last.expect("the slots are given back").unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn strangers_and_junk_disturb_nothing() {
     let user = Keys::generate();
     let own = user.clone();
