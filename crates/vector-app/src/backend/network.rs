@@ -933,7 +933,6 @@ fn probe_server(url: String) {
             return;
         };
         if vector_core::blossom_info::refresh_all(
-            signer.clone(),
             vec![url.clone()],
             Duration::from_secs(60),
         )
@@ -1049,8 +1048,7 @@ pub async fn server_snapshot(url: String, enabled: bool) -> (Option<Value>, Opti
 /// The server's information document for this account, refetched past half a minute.
 pub async fn server_info(url: String) -> Result<Option<Value>, String> {
     db::scoped(async move {
-        let signer = vector_core::signer::active_signer()?;
-        let info = vector_core::blossom_info::refresh(&signer, &url, Duration::from_secs(30)).await?;
+        let info = vector_core::blossom_info::refresh(&url, Duration::from_secs(30)).await?;
         Ok(info.and_then(|i| serde_json::to_value(i).ok()))
     })
     .await

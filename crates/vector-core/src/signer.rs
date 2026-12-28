@@ -192,6 +192,17 @@ pub enum ActiveSigner {
     Keys(Keys),
 }
 
+impl ActiveSigner {
+    /// Sign what nobody asked for and can be done without: a signer app that would have to
+    /// prompt for it is left alone.
+    pub(crate) async fn sign_unprompted(&self, unsigned: UnsignedEvent) -> Result<Event, SignerError> {
+        match self {
+            Self::Nip55(signer) => signer.sign(unsigned, false).await,
+            _ => self.sign_event_async(unsigned).await,
+        }
+    }
+}
+
 macro_rules! dispatch {
     ($self:ident, $method:ident $(, $arg:expr)*) => {
         match $self {
