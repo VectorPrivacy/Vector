@@ -949,7 +949,7 @@ pub fn toggle(
             .size(px(20.))
             .rounded_full()
             // Black shades to paper, so the knob stays white on a light ground.
-            .bg(if crate::theme::on_paper() { c(0x030303) } else if white { c(0xffffff) } else { c(0x333333) })
+            .bg(if crate::theme::on_paper() { c(0x030303) } else if white { c(crate::theme::TOGGLE_KNOB) } else { c(0x333333) })
             .shadow(vec![gpui::BoxShadow {
                 color: ca(0, 0, 0, 0.4),
                 offset: gpui::point(px(0.), px(1.)),
