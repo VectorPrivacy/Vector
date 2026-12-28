@@ -1285,6 +1285,18 @@ fn permissions(m: &ChannelEditor, store: &Store, on: &OnAct, cx: &App) -> Vec<An
         for (i, perm) in perms.iter().enumerate() {
             let closed = m.closed_to_everyone(perm.bit);
             let live = m.can_touch(perm.bit) && !closed && !m.busy;
+            // A public channel's key comes from the Community's: denying everyone View makes it
+            // private, and denying anyone else only hides it.
+            let denied = perm.bit == 13 && !m.private && m.bit(perm.bit) == Tri::Deny;
+            let desc = if closed {
+                t::channel_editor_perm_closed()
+            } else if denied && m.target == "everyone" {
+                t::channel_editor_perm_locks()
+            } else if denied {
+                t::channel_editor_perm_hides_only()
+            } else {
+                (perm.desc)()
+            };
             list = list.child(
                 div()
                     .py(px(6.))
@@ -1293,7 +1305,7 @@ fn permissions(m: &ChannelEditor, store: &Store, on: &OnAct, cx: &App) -> Vec<An
                     .gap(px(12.))
                     .when(i > 0, |d| d.border_t_1().border_color(c(0x1a1a1a)))
                     .when(!m.can_touch(perm.bit) || closed, |d| d.opacity(0.5))
-                    .child(perm_text((perm.name)(), if closed { t::channel_editor_perm_closed() } else { (perm.desc)() }))
+                    .child(perm_text((perm.name)(), desc))
                     .child(tri(m, perm, live, on)),
             );
         }

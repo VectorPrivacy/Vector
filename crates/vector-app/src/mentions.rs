@@ -224,6 +224,7 @@ pub fn channels(store: &Store, chat: &str) -> Vec<Item> {
     };
     c.channels
         .iter()
+        .filter(|ch| ch.visible())
         .map(|ch| Item {
             npub: ch.channel_id.clone(),
             name: if ch.name.is_empty() {

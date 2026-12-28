@@ -20,7 +20,9 @@ use reqwest::header::{ACCEPT, AUTHORIZATION};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::signer::VectorSigner;
+use tokio::sync::watch;
+
+use crate::signer::SignerFault;
 
 /// The extension name a server advertises when its document carries limits
 /// and a `caller` block.
@@ -276,47 +278,90 @@ pub fn note_upload(server_url: &str, bytes: u64) {
 // Fetch
 // ============================================================================
 
-/// A signed `get` authorization scoped to the server, so the document comes
-/// back personalised.
-async fn build_info_auth_header<T>(signer: &T, server: &Url) -> Result<reqwest::header::HeaderValue, String>
-where
-    T: VectorSigner,
-{
-    build_get_auth_header(signer, server, "Blossom server information").await
+/// How long a server's document waits for the signer, for an answer about this account.
+const INFO_PATIENCE: Duration = Duration::from_secs(5);
+
+/// How long one signed authorization to read from a server is used for.
+const GET_TTL: Duration = Duration::from_secs(60 * 60);
+
+/// How long before its expiry it stops being used.
+const GET_MARGIN: Duration = Duration::from_secs(60);
+
+/// How long a signer that didn't answer, or needs a person to, is left before it is asked again.
+const ASK_AGAIN: Duration = Duration::from_secs(10 * 60);
+
+type Answer = Option<Result<reqwest::header::HeaderValue, SignerFault>>;
+
+struct Asked {
+    at: Instant,
+    signed_at: u64,
+    answer: watch::Receiver<Answer>,
 }
 
-/// A signed `Authorization` for a `GET` scoped to `server`, good for two
-/// minutes: what the information document is fetched with, and what a
-/// proxied fetch carries so the proxy charges the account, not the address.
-pub async fn build_get_auth_header<T>(signer: &T, server: &Url, reason: &str) -> Result<reqwest::header::HeaderValue, String>
-where
-    T: VectorSigner,
-{
-    let ttl = Duration::from_secs(120);
-    crate::blossom::auth_header(signer, "get", crate::blossom::AuthScope::Server(server), reason, ttl).await
+impl Asked {
+    fn holds(&self, now: u64) -> bool {
+        match &*self.answer.borrow() {
+            // Its task went without answering.
+            None => self.answer.has_changed().is_ok(),
+            Some(Err(fault)) => self.at.elapsed() < if *fault == SignerFault::Refused { GET_TTL } else { ASK_AGAIN },
+            // Either way round: a corrected clock makes one signed before it no good.
+            Some(Ok(_)) => now.abs_diff(self.signed_at) < (GET_TTL - GET_MARGIN).as_secs(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct GetHeaders(Mutex<HashMap<String, Asked>>);
+
+/// A signed `Authorization` to read from `server`, so it answers this account rather than a
+/// stranger: what its information document and a proxied fetch carry. One signature serves
+/// them all for an hour. `None` when the signer hasn't given one within `patience`, or would
+/// have to ask a person: both requests work without it.
+pub async fn get_header(server: &Url, patience: Duration) -> Option<reqwest::header::HeaderValue> {
+    let (at, mut answer) = {
+        let headers = crate::db::current_session().scoped::<GetHeaders, GetHeaders>();
+        let mut headers = headers.0.lock().unwrap_or_else(|e| e.into_inner());
+        let now = crate::clock::timestamp().as_secs();
+        match headers.get(server.as_str()).filter(|asked| asked.holds(now)) {
+            Some(asked) => (asked.at, asked.answer.clone()),
+            None => {
+                let signer = crate::signer::active_signer().ok()?;
+                let (tx, answer) = watch::channel(None);
+                let url = server.clone();
+                crate::db::spawn_bound(async move {
+                    let signed = crate::blossom::sign_get_header(&signer, &url, GET_TTL).await;
+                    if let Err(e) = &signed {
+                        crate::log_debug!("[Blossom Info] reading {} as a stranger: {}", url, e);
+                    }
+                    tx.send_replace(Some(signed.map_err(|e| e.fault())));
+                });
+                let at = Instant::now();
+                headers.insert(server.to_string(), Asked { at, signed_at: now, answer: answer.clone() });
+                (at, answer)
+            }
+        }
+    };
+    let left = patience.saturating_sub(at.elapsed());
+    let answer = crate::rt::time::timeout(left, answer.wait_for(Option::is_some)).await.ok()?.ok()?.clone();
+    answer?.ok()
 }
 
 /// Ask `server_url` for its document. `Ok(None)` is a server without one.
-pub async fn fetch<T>(signer: &T, server_url: &str) -> Result<Option<ServerInfo>, String>
-where
-    T: VectorSigner,
-{
+pub async fn fetch(server_url: &str) -> Result<Option<ServerInfo>, String> {
     let base = Url::parse(&format!("{}/", server_url.trim_end_matches('/')))
         .map_err(|e| format!("Invalid server URL: {}", e))?;
     let doc_url = base
         .join(".well-known/blossom")
         .map_err(|e| format!("Invalid server URL: {}", e))?;
-    let auth = build_info_auth_header(signer, &base).await?;
+    let auth = get_header(&base, INFO_PATIENCE).await;
     // The user's lane: the request carries their signed authorization.
     let client = crate::net::build_http_client_for(crate::net::Lane::Account, Some(Duration::from_secs(8)), None, true)?;
     let asked_at = Instant::now();
-    let resp = match client
-        .get(doc_url)
-        .header(ACCEPT, "application/json")
-        .header(AUTHORIZATION, auth)
-        .send()
-        .await
-    {
+    let mut request = client.get(doc_url).header(ACCEPT, "application/json");
+    if let Some(auth) = auth {
+        request = request.header(AUTHORIZATION, auth);
+    }
+    let resp = match request.send().await {
         Ok(r) => r,
         Err(e) => {
             // Only an attempt that left this device says anything about the server: a network
@@ -342,14 +387,11 @@ where
 
 /// The document for `server_url`, fetched unless a copy younger than
 /// `max_age` is held.
-pub async fn refresh<T>(signer: &T, server_url: &str, max_age: Duration) -> Result<Option<ServerInfo>, String>
-where
-    T: VectorSigner,
-{
+pub async fn refresh(server_url: &str, max_age: Duration) -> Result<Option<ServerInfo>, String> {
     if age_of(server_url).is_some_and(|age| age < max_age) {
         return Ok(cached(server_url));
     }
-    let info = fetch(signer, server_url).await?;
+    let info = fetch(server_url).await?;
     match &info {
         Some(i) => crate::log_info!(
             "[Blossom Info] {} → {} {} (personalised: {}, tier: {})",
@@ -366,14 +408,10 @@ where
 }
 
 /// Refresh every server, concurrently. Returns how many have a document.
-pub async fn refresh_all<T>(signer: T, server_urls: Vec<String>, max_age: Duration) -> usize
-where
-    T: VectorSigner + Clone,
-{
+pub async fn refresh_all(server_urls: Vec<String>, max_age: Duration) -> usize {
     let futures = server_urls.into_iter().map(|server| {
-        let signer = signer.clone();
         async move {
-            match refresh(&signer, &server, max_age).await {
+            match refresh(&server, max_age).await {
                 Ok(Some(_)) => true,
                 Ok(None) => false,
                 Err(e) => {
