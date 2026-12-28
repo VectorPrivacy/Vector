@@ -1,31 +1,49 @@
-//! The machine's H.264 encoder behind a call's camera and screen. `VECTOR_HW_VIDEO=0` keeps
-//! OpenH264.
+//! VideoToolbox behind call video.
 
-use vector_core::calls::h264::{self, Hardware};
+use vector_core::calls::h264::{Coded, Hardware, HardwareEncoders};
 use vector_core::calls::wire::VideoKind;
 
+use super::Decoder;
 use crate::capture::replay::vt_enc::Encoder;
 
-pub fn register() {
-    if std::env::var("VECTOR_HW_VIDEO").as_deref() != Ok("0") {
-        h264::use_hardware(open);
-    }
-}
+pub const ENCODERS: Option<HardwareEncoders> = Some(HardwareEncoders { open, align: 2 });
 
 fn open(_: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Option<Box<dyn Hardware>> {
     let enc = Encoder::for_call(size, kbps, fps)?;
     log::info!("[video] {}x{} encodes in hardware", size.0, size.1); // i18n-exempt: developer log
-    Some(Box::new(enc))
+    Some(Box::new(Sync { enc, done: None }))
 }
 
-impl Hardware for Encoder {
+pub fn decoder(_: (usize, usize)) -> Option<Box<dyn Decoder>> {
+    None
+}
+
+/// VideoToolbox gives one out for each in, or it has stopped working: `push` has the result.
+struct Sync {
+    enc: Encoder,
+    done: Option<(Vec<u8>, Coded)>,
+}
+
+impl Hardware for Sync {
     fn set_rate(&mut self, kbps: u32, fps: u32) -> bool {
-        Encoder::set_rate(self, kbps, fps)
+        self.enc.set_rate(kbps, fps)
     }
 
-    fn encode(&mut self, pic: &[u8], ts_us: u64, key: bool, out: &mut Vec<u8>) -> Result<Option<bool>, ()> {
-        // VideoToolbox gives one out for each in, or it has stopped working.
-        self.encode_i420(pic, ts_us, key, out).map(Some).ok_or(())
+    fn push(&mut self, pic: &[u8], ts_us: u64, key: bool) -> Result<bool, ()> {
+        if self.done.is_some() {
+            return Ok(false);
+        }
+        let mut au = Vec::new();
+        let key = self.enc.encode_i420(pic, ts_us, key, &mut au).ok_or(())?;
+        self.done = Some((au, Coded { ts_us, key }));
+        Ok(true)
+    }
+
+    fn pull(&mut self, out: &mut Vec<u8>) -> Result<Option<Coded>, ()> {
+        Ok(self.done.take().map(|(au, coded)| {
+            out.extend_from_slice(&au);
+            coded
+        }))
     }
 }
 
@@ -66,7 +84,8 @@ mod tests {
                 }
                 let pic = picture(w, h, t);
                 let mut au = Vec::new();
-                let key = enc.encode(&pic, t as u64 * 33_333, t == 45, &mut au).unwrap().unwrap();
+                assert_eq!(enc.push(&pic, t as u64 * 33_333, t == 45), Ok(true));
+                let key = enc.pull(&mut au).unwrap().unwrap().key;
                 assert_eq!(key, t == 0 || t == 45, "frame {t} at {w}x{h}");
                 if key {
                     assert_eq!(&au[..4], &[0, 0, 0, 1]);
