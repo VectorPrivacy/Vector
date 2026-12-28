@@ -72,6 +72,13 @@ const FULL_MAX: (u32, u32) = (4096, 4096);
 const FULL_AREA: u64 = 4096 * 4096;
 /// The longest side one texture takes on every GPU we draw with; a longer still is cut in tiles.
 const TILE: u32 = 4096;
+/// How long a pointer stays still on a word before it selects rather than pans.
+const HOLD: Duration = Duration::from_millis(300);
+/// How far a held pointer may wander, in points, and still count as still.
+const HOLD_SLOP: f32 = 6.;
+/// The highlight's settle onto a held word: its length, and the extra it starts with.
+const LANDING: Duration = Duration::from_millis(160);
+const LANDING_GROW: f32 = 5.;
 const MIN_SCALE: f32 = 0.5;
 const MAX_SCALE: f32 = 5.;
 /// How far zoom goes past one image pixel to one physical pixel.
@@ -232,6 +239,12 @@ pub struct Viewer {
     area: Bounds<Pixels>,
     /// Image drag: the grab point less the translation.
     drag: Option<Point<f32>>,
+    /// A pointer down on the picture that is neither a pan nor a selection yet.
+    holding: Option<Point<f32>>,
+    /// Which press the running hold timer belongs to.
+    hold_seq: u32,
+    /// When a hold last took a word, for the highlight settling onto it.
+    took: Option<Instant>,
     /// Where a pinch's fingers last met.
     pinch_at: Option<Point<f32>>,
     /// A picture pinched below its fitted size, on its way back.
@@ -386,6 +399,9 @@ impl Viewer {
             t: point(0., 0.),
             area: Bounds::default(),
             drag: None,
+            holding: None,
+            hold_seq: 0,
+            took: None,
             pinch_at: None,
             pan_at: None,
             spring: None,
@@ -436,6 +452,9 @@ impl Viewer {
             t: point(0., 0.),
             area: Bounds::default(),
             drag: None,
+            holding: None,
+            hold_seq: 0,
+            took: None,
             pinch_at: None,
             pan_at: None,
             spring: None,
@@ -605,6 +624,32 @@ impl Viewer {
                     return;
                 }
             }
+        })
+        .detach();
+    }
+
+    /// A pointer down on the picture: movement pans it, and staying still on a word selects.
+    fn arm_hold(&mut self, at: Point<f32>, cx: &mut Context<Self>) {
+        self.holding = Some(at);
+        self.hold_seq = self.hold_seq.wrapping_add(1);
+        if !self.text.has_text() || self.text.word_at(&self.frame(), at.x, at.y, crate::livetext::GRAB).is_none() {
+            return;
+        }
+        let seq = self.hold_seq;
+        cx.spawn(async move |me, cx| {
+            cx.background_executor().timer(HOLD).await;
+            me.update(cx, |v, cx| {
+                if v.hold_seq != seq {
+                    return;
+                }
+                let Some(at) = v.holding else { return };
+                if v.text.hold(&v.frame(), at.x, at.y) {
+                    v.holding = None;
+                    v.took = Some(Instant::now());
+                    cx.notify();
+                }
+            })
+            .ok();
         })
         .detach();
     }
@@ -1043,10 +1088,10 @@ impl Viewer {
             .w(px(sw))
             .h(px(sh))
             .when(!settled, |d| d.invisible())
-            .cursor(if self.over_text {
-                gpui::CursorStyle::IBeam
-            } else if dragging {
+            .cursor(if dragging {
                 gpui::CursorStyle::ClosedHand
+            } else if self.over_text {
+                gpui::CursorStyle::IBeam
             } else {
                 gpui::CursorStyle::OpenHand
             })
@@ -1055,11 +1100,18 @@ impl Viewer {
                 cx.listener(|v, e: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
                     let p = v.local(e.position);
-                    if v.text.has_text() && v.text.press(&v.frame(), p.x, p.y, e.click_count) {
+                    v.holding = None;
+                    // A finger has its own long press, and a double click already means the text.
+                    let direct = crate::touchsel::touch() || e.click_count > 1;
+                    if direct && v.text.has_text() && v.text.press(&v.frame(), p.x, p.y, e.click_count) {
                         cx.notify();
                         return;
                     }
-                    v.drag = Some(point(p.x - v.t.x, p.y - v.t.y));
+                    if crate::touchsel::touch() {
+                        v.drag = Some(point(p.x - v.t.x, p.y - v.t.y));
+                    } else {
+                        v.arm_hold(p, cx);
+                    }
                     cx.notify();
                 }),
             )
@@ -1095,6 +1147,10 @@ impl Viewer {
 
         let hint = self.found.map_or(0., |t| 1. - (t.elapsed().as_secs_f32() / 1.4).min(1.));
         let quads = if self.text.has_text() { self.text.quads(&self.frame(), hint > 0.) } else { Vec::new() };
+        let landing = self.took.map_or(0., |t| 1. - (t.elapsed().as_secs_f32() / LANDING.as_secs_f32()).min(1.));
+        if landing > 0. {
+            window.request_slide_frame();
+        }
         let fingers = cx.entity().downgrade();
         let marks = canvas(
             |b, window, _| crate::touchsel::touch().then(|| window.insert_hitbox(b, gpui::HitboxBehavior::Normal)),
@@ -1106,7 +1162,9 @@ impl Viewer {
                 for q in &quads {
                     // Whole device pixels, so boxes that share an edge leave no seam.
                     let device = window.scale_factor();
-                    let [x0, y0, x1, y1] = q.rect.map(|v| (v * device).round() / device);
+                    let grow = if q.kind == Kind::Fill { LANDING_GROW * landing * landing } else { 0. };
+                    let [x0, y0, x1, y1] = q.rect;
+                    let [x0, y0, x1, y1] = [x0 - grow, y0 - grow, x1 + grow, y1 + grow].map(|v| (v * device).round() / device);
                     let [tl, tr, br, bl] = q.radii.map(px);
                     let colour = match q.kind {
                         Kind::Hint => gpui::white().opacity(0.2 * hint),
@@ -1257,12 +1315,14 @@ impl Viewer {
                     cx.stop_propagation();
                     let p = v.local(e.position);
                     if v.text.selected() {
-                        let took = v.text.press(&v.frame(), p.x, p.y, 1);
-                        // A tap that only drops a selection keeps the viewer open.
-                        if took || crate::touchsel::touch() {
+                        if crate::touchsel::touch() {
+                            // A tap that only drops a selection keeps the viewer open.
+                            v.text.press(&v.frame(), p.x, p.y, 1);
                             cx.notify();
                             return;
                         }
+                        v.text.clear();
+                        cx.notify();
                     }
                     v.press = Some((p, false));
                 }),
@@ -1274,6 +1334,16 @@ impl Viewer {
                         cx.notify();
                     }
                     return;
+                }
+                if let Some(at) = v.holding {
+                    if e.pressed_button != Some(MouseButton::Left) {
+                        v.holding = None;
+                    } else if (p.x - at.x).hypot(p.y - at.y) > HOLD_SLOP {
+                        v.holding = None;
+                        v.drag = Some(point(at.x - v.t.x, at.y - v.t.y));
+                    } else {
+                        return;
+                    }
                 }
                 let over = v.text.has_text() && v.text.over_text(&v.frame(), p.x, p.y);
                 if over != v.over_text {
@@ -1296,6 +1366,11 @@ impl Viewer {
                     if v.text.release() {
                         v.press = None;
                         cx.notify();
+                    } else if v.holding.take().is_some() {
+                        // A click that neither held nor moved drops the selection.
+                        if v.text.clear() {
+                            cx.notify();
+                        }
                     } else if v.drag.take().is_some() {
                         cx.notify();
                     } else if let Some((_, dragged)) = v.press.take()
@@ -1310,6 +1385,7 @@ impl Viewer {
                 MouseButton::Left,
                 cx.listener(|v, _: &MouseUpEvent, _, cx| {
                     v.press = None;
+                    v.holding = None;
                     if v.text.release() | v.drag.take().is_some() {
                         cx.notify();
                     }
@@ -1517,5 +1593,68 @@ mod tests {
             drop(read);
             c.turn(turns);
         }
+    }
+
+    /// A windowed viewer on a blank 400x200 picture with one word, and where that word is on screen.
+    fn with_a_word(cx: &mut gpui::TestAppContext) -> (gpui::Entity<Viewer>, Point<Pixels>, &mut gpui::VisualTestContext) {
+        let buf = image::RgbaImage::from_raw(400, 200, vec![255; 400 * 200 * 4]).unwrap();
+        let image = Arc::new(RenderImage::from_frames(vec![gpui::ImageFrame::compact(Frame::new(buf))].into()));
+        let (viewer, cx) = cx.add_window_view(|window, cx| {
+            let mut v = Viewer::new(Open { image, w: 400, h: 200, full: None }, false, window, cx);
+            v.windowed = true;
+            let rect = ocr::Rect::new(100., 80., 300., 120.);
+            let word = ocr::Word { text: "held".into(), rect, line: 0, block: 0 };
+            v.text.begin(400 * 200);
+            v.text.land(ocr::TextResult { words: vec![word], lines: vec![rect] }, (400, 200));
+            v
+        });
+        cx.run_until_parked();
+        let at = viewer.read_with(cx, |v, _| {
+            let (x, y) = v.frame().to_local(200., 100.);
+            point(v.area.origin.x + px(x), v.area.origin.y + px(y))
+        });
+        (viewer, at, cx)
+    }
+
+    #[gpui::test]
+    fn a_still_pointer_takes_the_word_it_is_on(cx: &mut gpui::TestAppContext) {
+        let (viewer, at, cx) = with_a_word(cx);
+        let none = gpui::Modifiers::default();
+        cx.simulate_mouse_down(at, MouseButton::Left, none);
+        cx.simulate_mouse_move(at + point(px(3.), px(2.)), MouseButton::Left, none);
+        assert!(!viewer.read_with(cx, |v, _| v.text.selected()));
+        cx.executor().advance_clock(HOLD);
+        cx.run_until_parked();
+        cx.simulate_mouse_up(at, MouseButton::Left, none);
+        assert_eq!(viewer.read_with(cx, |v, _| v.text.text()).as_deref(), Some("held"));
+        // A click on the picture drops it.
+        cx.simulate_click(at, none);
+        assert!(!viewer.read_with(cx, |v, _| v.text.selected()));
+    }
+
+    #[gpui::test]
+    fn a_dragged_or_clicked_word_is_not_selected(cx: &mut gpui::TestAppContext) {
+        let (viewer, at, cx) = with_a_word(cx);
+        let none = gpui::Modifiers::default();
+        // Zoomed about the word, so the picture has room to pan either way.
+        let start = viewer.update(cx, |v, cx| {
+            let anchor = v.local(at);
+            v.zoom(4., anchor, cx);
+            v.t
+        });
+        cx.run_until_parked();
+        cx.simulate_mouse_down(at, MouseButton::Left, none);
+        cx.simulate_mouse_move(at - point(px(40.), px(0.)), MouseButton::Left, none);
+        cx.executor().advance_clock(HOLD);
+        cx.run_until_parked();
+        cx.simulate_mouse_up(at - point(px(40.), px(0.)), MouseButton::Left, none);
+        let (selected, moved) = viewer.read_with(cx, |v, _| (v.text.selected(), v.t.x - start.x));
+        assert!(!selected);
+        assert!((moved + 40.).abs() < 0.5, "{moved}");
+        // Released early, the timer finds nothing to take.
+        cx.simulate_click(at, none);
+        cx.executor().advance_clock(HOLD);
+        cx.run_until_parked();
+        assert!(!viewer.read_with(cx, |v, _| v.text.selected()));
     }
 }
