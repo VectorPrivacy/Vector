@@ -921,6 +921,19 @@ impl Store {
         com.listed_channels().any(|ch| self.chat(&ch.channel_id).is_some_and(|chat| self.channel_unread(chat)))
     }
 
+    /// Every chat lit as unread: DMs, and channels their Community's list shows.
+    pub fn unread_chats(&self) -> Vec<String> {
+        let dms = self.chats.iter().filter(|c| self.listed(c) && self.unread_count(c) > 0).map(|c| c.id.clone());
+        let channels = self
+            .communities
+            .iter()
+            .filter(|com| !com.dissolved)
+            .flat_map(|com| com.listed_channels())
+            .filter(|ch| self.chat(&ch.channel_id).is_some_and(|chat| self.channel_unread(chat)))
+            .map(|ch| ch.channel_id.clone());
+        dms.chain(channels).collect()
+    }
+
     /// Unread messages in the channel, or replies in a thread there this account is in.
     pub fn channel_unread(&self, chat: &SerializableChat) -> bool {
         self.unread_count(chat) > 0 || self.threads_unread(chat, None)
@@ -2245,12 +2258,17 @@ mod tests {
         let lit = |store: &Store| store.community_unread(&store.communities[ci]) || crate::pings::community(store, &store.communities[ci].community_id) > 0;
         edit(&mut store, &|c| (c.category_id, c.my_permissions) = (None, None));
         assert!(store.community_unread(&store.communities[ci]));
+        assert_eq!(store.unread_chats(), [ch.clone()]);
         edit(&mut store, &|c| c.my_permissions = Some("0".into()));
         assert!(!lit(&store), "a channel without View");
         edit(&mut store, &|c| (c.my_permissions, c.private, c.readable) = (None, true, false));
         assert!(!lit(&store), "a private channel without its key");
         edit(&mut store, &|c| (c.private, c.category_id) = (false, Some("gone".into())));
         assert!(!lit(&store), "a channel in a Category that doesn't exist");
+        assert!(store.unread_chats().is_empty());
+        let dm = store.chats.iter().find(|c| store.listed(c) && c.id != store.my_npub).map(|c| c.id.clone()).unwrap();
+        store.unread = Some(HashMap::from([(dm.clone(), 1)]));
+        assert_eq!(store.unread_chats(), [dm]);
     }
 
     #[test]
