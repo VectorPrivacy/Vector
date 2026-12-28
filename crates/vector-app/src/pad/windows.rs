@@ -8,7 +8,7 @@ use windows::Win32::UI::Input::XboxController::{XINPUT_GAMEPAD, XINPUT_STATE, XI
 
 use super::*;
 
-const BUTTONS: [(u16, u16); 12] = [
+const BUTTONS: [(u16, u16); 14] = [
     (0x1000, A),
     (0x2000, B),
     (0x4000, X),
@@ -21,6 +21,8 @@ const BUTTONS: [(u16, u16); 12] = [
     (0x0002, DOWN),
     (0x0004, LEFT),
     (0x0008, RIGHT),
+    (0x0040, L3),
+    (0x0080, R3),
 ];
 
 fn read(g: &XINPUT_GAMEPAD) -> Pad {
@@ -33,8 +35,12 @@ fn read(g: &XINPUT_GAMEPAD) -> Pad {
         right: stick(axis(g.sThumbRX), -axis(g.sThumbRY)),
         lt: trigger(f32::from(g.bLeftTrigger) / 255.),
         rt: trigger(f32::from(g.bRightTrigger) / 255.),
+        kind: Kind::Xbox,
     }
 }
+
+/// XInput has no way to keep a controller from a game.
+pub fn grab(_: bool) {}
 
 pub fn start(tx: UnboundedSender<Pad>) {
     std::thread::Builder::new().name("gamepads".into()).spawn(move || run(tx)).ok();
