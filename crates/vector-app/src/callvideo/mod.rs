@@ -11,6 +11,8 @@ pub mod screen;
 mod camera;
 #[cfg(target_family = "wasm")]
 pub use camera::screen;
+#[cfg(target_os = "macos")]
+mod hw;
 mod vp8;
 #[cfg(target_family = "wasm")]
 mod webjs;

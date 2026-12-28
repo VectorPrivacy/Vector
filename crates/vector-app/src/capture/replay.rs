@@ -16,7 +16,7 @@ use vector_core::calls::wire::VideoKind;
 
 #[cfg(target_os = "macos")]
 #[path = "vt_enc.rs"]
-mod vt_enc;
+pub(crate) mod vt_enc;
 
 #[cfg(windows)]
 #[path = "mf_enc.rs"]

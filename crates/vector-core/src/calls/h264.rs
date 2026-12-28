@@ -102,9 +102,35 @@ fn next_floor(floor: u8, len: usize, budget: usize) -> u8 {
     }
 }
 
-/// One OpenH264 encoder at one picture size.
+/// A platform's hardware H.264 encoder at one picture size, in the same Annex-B, BT.601 limited
+/// range. It takes a new rate on the running stream, and asked for a keyframe leads it with its
+/// parameter sets.
+pub trait Hardware: Send {
+    /// False when it won't take the rate as it runs.
+    fn set_rate(&mut self, kbps: u32, fps: u32) -> bool;
+    /// One packed I420 picture appended to `out`: Ok(Some(keyframe)), Ok(None) when it gave no
+    /// frame, Err when it is of no more use and software takes over.
+    fn encode(&mut self, pic: &[u8], ts_us: u64, key: bool, out: &mut Vec<u8>) -> Result<Option<bool>, ()>;
+}
+
+/// Opens a hardware encoder for a size, rate and frame rate; None where the machine has none.
+pub type HardwareOpen = fn(VideoKind, (usize, usize), u32, u32) -> Option<Box<dyn Hardware>>;
+
+static HARDWARE: std::sync::OnceLock<HardwareOpen> = std::sync::OnceLock::new();
+
+/// The app's hardware encoders, preferred by every sender from here on. Bots register none.
+pub fn use_hardware(open: HardwareOpen) {
+    let _ = HARDWARE.set(open);
+}
+
+enum Backend {
+    Software(Inner),
+    Hardware { enc: Box<dyn Hardware>, key: bool },
+}
+
+/// One H.264 encoder at one picture size: the hardware's, or OpenH264.
 pub struct Encoder {
-    inner: Inner,
+    inner: Backend,
     size: (usize, usize),
     bps: u32,
     fps: u32,
@@ -114,6 +140,19 @@ pub struct Encoder {
 impl Encoder {
     pub fn new(kind: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Result<Self, String> {
         Self::with_floor(kind, size, kbps, fps, 0)
+    }
+
+    /// The hardware's where there is one, else OpenH264.
+    fn best(kind: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Result<Self, String> {
+        let (kbps, fps) = (kbps.max(50), fps.max(1));
+        match HARDWARE.get().and_then(|open| open(kind, size, kbps, fps)) {
+            Some(enc) => Ok(Self { inner: Backend::Hardware { enc, key: false }, size, bps: kbps * 1000, fps, floor: 0 }),
+            None => Self::new(kind, size, kbps, fps),
+        }
+    }
+
+    fn hardware(&self) -> bool {
+        matches!(self.inner, Backend::Hardware { .. })
     }
 
     /// An encoder that never quantises finer than `floor` (0 leaves it free).
@@ -132,7 +171,7 @@ impl Encoder {
             .vui(VuiConfig::bt601())
             .num_threads(if size.0 * size.1 > 1280 * 720 { 4 } else { 2 });
         let inner = Inner::with_api_config(OpenH264API::from_source(), cfg).map_err(|e| e.to_string())?;
-        Ok(Self { inner, size, bps, fps, floor })
+        Ok(Self { inner: Backend::Software(inner), size, bps, fps, floor })
     }
 
     pub fn size(&self) -> (usize, usize) {
@@ -144,6 +183,13 @@ impl Encoder {
     pub fn set_rate(&mut self, kbps: u32, fps: u32) -> Result<(), String> {
         let bps = kbps.max(50) * 1000;
         let fps = fps.max(1);
+        if let Backend::Hardware { enc, .. } = &mut self.inner {
+            if (bps, fps) != (self.bps, self.fps) && !enc.set_rate(bps / 1000, fps) {
+                return Err("the hardware encoder refused a new rate".into());
+            }
+            (self.bps, self.fps) = (bps, fps);
+            return Ok(());
+        }
         if bps != self.bps {
             // The layer's ceiling may never sit below its target: raise it first, lower it last.
             let order = if bps > self.bps { [(OPTION_MAX_BITRATE, SPATIAL_LAYER_0), (OPTION_BITRATE, SPATIAL_LAYER_ALL)] } else { [(OPTION_BITRATE, SPATIAL_LAYER_ALL), (OPTION_MAX_BITRATE, SPATIAL_LAYER_0)] };
@@ -163,6 +209,7 @@ impl Encoder {
 
     /// Moves the quality floor on the running encoder, with no new stream and so no keyframe.
     fn set_floor(&mut self, floor: u8) -> Result<(), String> {
+        let Backend::Software(inner) = &mut self.inner else { return Ok(()) };
         if floor == self.floor {
             return Ok(());
         }
@@ -170,7 +217,7 @@ impl Encoder {
         // OpenH264 fills the whole struct before any of it is read.
         unsafe {
             let mut params: SEncParamExt = std::mem::zeroed();
-            let rc = self.inner.raw_api().get_option(ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, (&raw mut params).cast());
+            let rc = inner.raw_api().get_option(ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, (&raw mut params).cast());
             if rc != 0 {
                 return Err(format!("OpenH264 would not give its settings: {rc}"));
             }
@@ -191,7 +238,9 @@ impl Encoder {
     fn option(&mut self, id: c_int, value: *mut c_void) -> Result<(), String> {
         // SAFETY: the encoder was initialised by its first frame (callers set rates only after
         // one), and `value` points at the type OpenH264 reads for `id`, alive for the call.
-        let rc = unsafe { self.inner.raw_api().set_option(id as _, value) };
+        let Backend::Software(inner) = &mut self.inner else { return Ok(()) };
+        // SAFETY: as above.
+        let rc = unsafe { inner.raw_api().set_option(id as _, value) };
         if rc == 0 {
             Ok(())
         } else {
@@ -205,24 +254,35 @@ impl Encoder {
         let mut info = BitrateInfo { layer: SPATIAL_LAYER_ALL, bitrate: 0 };
         let mut hz = 0f32;
         // SAFETY: as in `option`, reading into the types OpenH264 writes for these ids.
+        let Backend::Software(inner) = &mut self.inner else { unreachable!("tests hold OpenH264") };
         unsafe {
-            self.inner.raw_api().get_option(OPTION_BITRATE as _, (&raw mut info).cast());
-            self.inner.raw_api().get_option(OPTION_FRAME_RATE as _, (&raw mut hz).cast());
+            inner.raw_api().get_option(OPTION_BITRATE as _, (&raw mut info).cast());
+            inner.raw_api().get_option(OPTION_FRAME_RATE as _, (&raw mut hz).cast());
         }
         (info.bitrate, hz)
     }
 
     pub fn force_key(&mut self) {
-        self.inner.force_intra_frame();
+        match &mut self.inner {
+            Backend::Software(inner) => inner.force_intra_frame(),
+            Backend::Hardware { key, .. } => *key = true,
+        }
     }
 
     /// One picture at this encoder's size, appended to `out` as Annex-B. Some(keyframe) when it
     /// made a frame, None when its rate control skipped this one.
     pub fn encode(&mut self, pic: &[u8], ts_us: u64, out: &mut Vec<u8>) -> Result<Option<bool>, String> {
         let (w, h) = self.size;
+        let inner = match &mut self.inner {
+            Backend::Software(inner) => inner,
+            Backend::Hardware { enc, key } => {
+                let made = enc.encode(pic, ts_us, std::mem::take(key), out);
+                return made.map_err(|()| "the hardware encoder stopped".into());
+            }
+        };
         let (y, u, v) = i420::planes(pic, w, h);
         let src = YUVSlices::new((y, u, v), (w, h), (w, w / 2, w / 2));
-        let bits = self.inner.encode_at(&src, Timestamp::from_millis(ts_us / 1000)).map_err(|e| e.to_string())?;
+        let bits = inner.encode_at(&src, Timestamp::from_millis(ts_us / 1000)).map_err(|e| e.to_string())?;
         if matches!(bits.frame_type(), FrameType::Skip | FrameType::Invalid) {
             return Ok(None);
         }
@@ -250,6 +310,8 @@ pub struct Sender {
     scaled: Vec<u8>,
     last_len: usize,
     failed: bool,
+    /// The hardware let this picture down: OpenH264 carries it until it stops.
+    software: bool,
     /// Bytes sent that the rate has not paid for yet, as of `paid_at`.
     owed: usize,
     paid_at: u64,
@@ -267,7 +329,7 @@ pub struct Sender {
 
 impl Sender {
     pub fn new(kind: VideoKind) -> Self {
-        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, failed: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false }
+        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, failed: false, software: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false }
     }
 
     pub fn kind(&self) -> VideoKind {
@@ -292,6 +354,7 @@ impl Sender {
         self.still_from = None;
         self.sharpened = false;
         self.enc = None;
+        self.software = false;
         if let Some(r) = self.asked {
             self.set_rate(r);
         }
@@ -392,7 +455,8 @@ impl Sender {
     /// a screen then smaller, until it fits. Leaves the last attempt in `buf`.
     fn fit_keyframe(&mut self, pic: &[u8], from: (usize, usize), ts_us: u64, spec: Rate, most: usize, buf: &mut Vec<u8>) -> Option<bool> {
         let mut key = true;
-        while key && buf.len() - 1 - VIDEO_HEADER_LEN > most {
+        // Hardware holds its own rate, and takes no quality floor to make a picture again with.
+        while key && buf.len() - 1 - VIDEO_HEADER_LEN > most && !self.enc.as_ref()?.hardware() {
             let now = self.enc.as_ref()?.floor;
             let floor = match QP_FLOORS.into_iter().find(|&f| f > now) {
                 Some(f) => f,
@@ -482,7 +546,8 @@ impl Sender {
         }
         if self.enc.as_ref().is_none_or(|e| e.size() != (tw, th)) {
             self.enc = None;
-            match Encoder::new(self.kind, (tw, th), spec.kbps, spec.fps) {
+            let open = if self.software { Encoder::new } else { Encoder::best };
+            match open(self.kind, (tw, th), spec.kbps, spec.fps) {
                 Ok(e) => {
                     self.enc = Some(e);
                     self.force_key = true;
@@ -511,7 +576,12 @@ impl Sender {
                 self.still_from.get_or_insert(ts_us);
                 return None;
             }
-            Err(_) => {
+            Err(e) => {
+                // Hardware that stops mid-call is not asked again before the next one.
+                if enc.hardware() {
+                    crate::log_warn!("[video] {e}; encoding in software");
+                    (self.software, self.enc) = (true, None);
+                }
                 self.force_key = true;
                 return None;
             }

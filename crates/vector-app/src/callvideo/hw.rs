@@ -1,0 +1,90 @@
+//! The machine's H.264 encoder behind a call's camera and screen. `VECTOR_HW_VIDEO=0` keeps
+//! OpenH264.
+
+use vector_core::calls::h264::{self, Hardware};
+use vector_core::calls::wire::VideoKind;
+
+use crate::capture::replay::vt_enc::Encoder;
+
+pub fn register() {
+    if std::env::var("VECTOR_HW_VIDEO").as_deref() != Ok("0") {
+        h264::use_hardware(open);
+    }
+}
+
+fn open(_: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Option<Box<dyn Hardware>> {
+    let enc = Encoder::for_call(size, kbps, fps)?;
+    log::info!("[video] {}x{} encodes in hardware", size.0, size.1); // i18n-exempt: developer log
+    Some(Box::new(enc))
+}
+
+impl Hardware for Encoder {
+    fn set_rate(&mut self, kbps: u32, fps: u32) -> bool {
+        Encoder::set_rate(self, kbps, fps)
+    }
+
+    fn encode(&mut self, pic: &[u8], ts_us: u64, key: bool, out: &mut Vec<u8>) -> Result<Option<bool>, ()> {
+        // VideoToolbox gives one out for each in, or it has stopped working.
+        self.encode_i420(pic, ts_us, key, out).map(Some).ok_or(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openh264::decoder::Decoder;
+    use openh264::formats::YUVSource;
+
+    /// A moving luma ramp over flat colour.
+    fn picture(w: usize, h: usize, t: usize) -> Vec<u8> {
+        let mut p: Vec<u8> = (0..w * h).map(|i| (16 + (i % w / 4 + i / w / 4 + t * 3) % 200) as u8).collect();
+        p.extend(std::iter::repeat_n(90u8, w / 2 * (h / 2)));
+        p.extend(std::iter::repeat_n(170u8, w / 2 * (h / 2)));
+        p
+    }
+
+    fn mean_error(a: impl Iterator<Item = u8>, b: impl Iterator<Item = u8>) -> f64 {
+        let (sum, n) = a.zip(b).fold((0u64, 0u64), |(s, n), (a, b)| (s + u64::from(a.abs_diff(b)), n + 1));
+        sum as f64 / n.max(1) as f64
+    }
+
+    // What the far side runs: each access unit must give its picture at once, in the colours sent,
+    // and a rate change must cost no keyframe.
+    #[test]
+    fn openh264_reads_every_hardware_frame_as_it_arrives() {
+        for (w, h) in [(640, 360), (360, 640), (1280, 720), (1920, 1080), (854, 480)] {
+            let Some(mut enc) = open(VideoKind::Camera, (w, h), 1200, 30) else {
+                eprintln!("no hardware encoder at {w}x{h}");
+                continue;
+            };
+            let mut dec = Decoder::new().unwrap();
+            let (mut bytes, mut error) = (0, 0.0);
+            let started = std::time::Instant::now();
+            for t in 0..60 {
+                if t == 30 {
+                    assert!(enc.set_rate(500, 24));
+                }
+                let pic = picture(w, h, t);
+                let mut au = Vec::new();
+                let key = enc.encode(&pic, t as u64 * 33_333, t == 45, &mut au).unwrap().unwrap();
+                assert_eq!(key, t == 0 || t == 45, "frame {t} at {w}x{h}");
+                if key {
+                    assert_eq!(&au[..4], &[0, 0, 0, 1]);
+                    assert_eq!(au[4] & 0x1f, 7, "a keyframe leads with its SPS");
+                }
+                bytes += au.len();
+                let got = dec.decode(&au).unwrap().unwrap_or_else(|| panic!("frame {t} at {w}x{h} held back"));
+                assert_eq!(got.dimensions(), (w, h));
+                let (ys, us, vs) = got.strides();
+                let luma = got.y().chunks(ys).take(h).flat_map(|r| r[..w].iter().copied());
+                error += mean_error(luma, pic[..w * h].iter().copied());
+                for (plane, stride, want) in [(got.u(), us, 90), (got.v(), vs, 170)] {
+                    let seen = plane.chunks(stride).take(h / 2).flat_map(|r| r[..w / 2].iter().copied());
+                    assert!(mean_error(seen, std::iter::repeat(want)) < 3.0, "colour at {w}x{h} frame {t}");
+                }
+            }
+            eprintln!("{w}x{h}: {:.2} ms a frame, {} bytes, luma error {:.2}", started.elapsed().as_secs_f64() * 1000.0 / 60.0, bytes, error / 60.0);
+            assert!(error / 60.0 < 6.0, "luma at {w}x{h}");
+        }
+    }
+}

@@ -73,6 +73,8 @@ pub struct Worker {
 
 impl Worker {
     pub fn new(rx: Receiver<In>, to_core: mpsc::Sender<Bytes>, pics: Arc<Mutex<Pictures>>, wake: Wake) -> Self {
+        #[cfg(target_os = "macos")]
+        super::hw::register();
         Self {
             rx,
             to_core,
