@@ -108,6 +108,8 @@ struct UnreadJump {
     paused: bool,
 }
 
+const GAME_ASK_AGAIN_MS: u64 = 10 * 60 * 1000;
+
 pub struct VectorApp {
     /// The channel an overlay over a game shows posts or threads of: kept current as the open one is.
     overlay_forum: Option<String>,
@@ -514,6 +516,8 @@ pub struct VectorApp {
     translate_view: crate::settings::TranslateView,
     /// The open chat's rows changed: Auto Translate looks for new messages on the next render.
     translate_auto_due: bool,
+    /// Lapsed game invites on screen whose relays haven't been asked lately.
+    game_asks: Vec<(String, vector_core::xdc_state::invite::Invite)>,
     translate_ticking: bool,
     channel_editor: Option<crate::chaneditor::ChannelEditor>,
     /// The menus a submenu was opened from, for its row back.
@@ -631,7 +635,7 @@ enum MenuAct {
     SearchHere,
     AutoTranslate(String),
     /// The Messages door's catch-up: every unread DM.
-    ReadAllDms,
+    ReadAll,
     AddFriend,
     Bookmark,
     AppStore,
@@ -1563,6 +1567,7 @@ impl VectorApp {
             translating: Vec::new(),
             translate_view: Default::default(),
             translate_auto_due: false,
+            game_asks: Vec::new(),
             translate_ticking: false,
             channel_editor: None,
             menu_trail: Vec::new(),
@@ -2823,8 +2828,9 @@ impl VectorApp {
                 }
             }
             MenuAct::ChatRead(id) => self.chat_mark_read(id, cx),
-            MenuAct::ReadAllDms => {
-                for id in self.unread_dms() {
+            MenuAct::ReadAll => {
+                let unread = self.store.borrow().unread_chats();
+                for id in unread {
                     self.chat_mark_read(id, cx);
                 }
             }
@@ -4443,7 +4449,7 @@ impl VectorApp {
         let store = self.store.borrow();
         let now = store.now_ms();
         store.chats.iter().fold(0xcbf29ce484222325u64, |h, chat| {
-            let (unit, n) = data::ago_unit(now, chat.messages.last().map_or(0, |m| m.at));
+            let (unit, n) = data::ago_unit(now, store.last_shown(chat).map_or(0, |m| m.at));
             (h ^ (u64::from(unit) << 56 | n)).wrapping_mul(0x100000001b3)
         })
     }
@@ -5668,6 +5674,38 @@ impl VectorApp {
         }
     }
 
+    /// A lapsed invite whose game is still being played comes back into its chat.
+    fn ask_games(&mut self, cx: &mut Context<Self>) {
+        let asks = std::mem::take(&mut self.game_asks);
+        let now = self.store.borrow().now_ms();
+        let mut topics = std::collections::HashSet::new();
+        for (chat, invite) in asks {
+            if !topics.insert(invite.topic.clone()) {
+                continue;
+            }
+            self.store.borrow_mut().game_asked.insert(invite.topic.clone(), now);
+            let topic = invite.topic.clone();
+            let id = chat.clone();
+            let rx = backend::run(vector_core::db::scoped(async move { vector_core::xdc_state::invite::last_activity(&invite, &id, now).await }));
+            cx.spawn(async move |this, cx| {
+                let Ok(Some(seen)) = rx.await else { return };
+                if !vector_core::xdc_state::invite::standing(0, Some(seen), now) {
+                    return;
+                }
+                this.update(cx, |this, cx| {
+                    this.store.borrow_mut().game_seen.insert(topic, seen);
+                    if this.open.as_deref() == Some(chat.as_str()) {
+                        this.refresh_rows(false);
+                    }
+                    this.notify_list_rows([chat.as_str()], cx);
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
+    }
+
     fn rebuild_rows(&mut self) -> usize {
         if let Some(rows) = self.thread_rows() {
             let store = self.store.borrow();
@@ -5698,11 +5736,20 @@ impl VectorApp {
             .open
             .as_ref()
             .and_then(|id| store.chat(id))
-            .map(|c| data::timeline(c, store.system.get(&c.id).map_or(&[][..], Vec::as_slice), self.history_done.contains(&c.id), store.now_ms(), self.read_anchor.as_ref(), names.as_deref(), &|m| store.hidden(c, m) == Some(data::Hidden::Blocked), &|m| store.revealed_as(c, m).is_some(), store.community_of(&c.id).and_then(|com| com.channel(&c.id)).is_some_and(|ch| ch.threads_apart())))
+            .map(|c| data::timeline(c, store.system.get(&c.id).map_or(&[][..], Vec::as_slice), self.history_done.contains(&c.id), store.now_ms(), self.read_anchor.as_ref(), names.as_deref(), &|m| store.hidden(c, m) == Some(data::Hidden::Blocked), &|m| store.revealed_as(c, m).is_some(), store.community_of(&c.id).and_then(|com| com.channel(&c.id)).is_some_and(|ch| ch.threads_apart()), &|m| store.lapsed(m)))
             .unwrap_or_default();
+        self.game_asks = self.open.as_ref().and_then(|id| store.chat(id)).map_or_else(Vec::new, |c| {
+            let now = store.now_ms();
+            let due = |topic: &str| store.game_asked.get(topic).is_none_or(|at| now.saturating_sub(*at) >= GAME_ASK_AGAIN_MS);
+            c.messages
+                .iter()
+                .filter(|m| store.lapsed(m))
+                .filter_map(|m| m.xdc_invite.as_deref().filter(|i| due(&i.topic)).map(|i| (c.id.clone(), i.clone())))
+                .collect()
+        });
         let gap = self.gap_index(&store);
         if let Some(g) = gap {
-            if let Some(r) = rows.iter().position(|r| matches!(r, Row::Message { index, .. } if *index == g)) {
+            if let Some(r) = rows.iter().rposition(|r| matches!(r, Row::Message { index, .. } if *index <= g)) {
                 rows.truncate(r + 1);
             }
         }
@@ -9751,6 +9798,12 @@ impl VectorApp {
             let me = cx.entity().downgrade();
             window.after_each_prepaint(move |window, cx| {
                 kit::easing_elsewhere(window);
+                if me.update(cx, |app, _| !app.game_asks.is_empty()).unwrap_or(false) {
+                    let me = me.clone();
+                    cx.defer(move |cx| {
+                        me.update(cx, |app, cx| app.ask_games(cx)).ok();
+                    });
+                }
                 let due = me.update(cx, |app, _| std::mem::take(&mut app.translate_auto_due)).unwrap_or(false);
                 if due {
                     let me = me.clone();
@@ -11850,7 +11903,7 @@ fn chat_list(
                         let id = gpui::ElementId::NamedInteger("chat-row".into(), slim_ops::str_hash(&chat.id));
                         let chat_id = chat.id.clone();
                         // Its "2m"-style time ages with the clock, which notifies nothing.
-                        let minute = data::ago_key(st.now_ms(), chat.messages.last().map_or(0, |m| m.at));
+                        let minute = data::ago_key(st.now_ms(), st.last_shown(chat).map_or(0, |m| m.at));
                         // Opening a chat moves the open-row bar, which a replay would leave behind.
                         let key = minute ^ u64::from(open.as_deref() == Some(chat.id.as_str())) << 63 ^ st.row_changes(&chat.id) << 40;
                         drop(st);
@@ -12281,7 +12334,7 @@ fn preview_line_hot(store: &Store, chat: &SerializableChat, color: gpui::Hsla, s
             .into_any_element();
     }
     let look = crate::inline::Look::new(RUBIK, size, line, color);
-    let Some(m) = chat.messages.last() else {
+    let Some(m) = store.last_shown(chat) else {
         let text = match chat.metadata.get_member_count() {
             _ if !group => t::chats_preview_start(),
             Some(n) => t::chats_preview_members(n),
@@ -12396,7 +12449,7 @@ fn chat_row(store: &Store, chat: &SerializableChat, active: bool, pinned: bool) 
     } else {
         ca(160, 160, 160, 0.5)
     };
-    let last = chat.messages.last().map(|m| m.at).unwrap_or(0);
+    let last = store.last_shown(chat).map(|m| m.at).unwrap_or(0);
     let group = SharedString::from(format!("row-g-{}", chat.id));
     div()
         .id(SharedString::from(format!("row-{}", chat.id)))
@@ -16553,10 +16606,10 @@ impl VectorApp {
             .collect()
     }
 
-    /// `openMessagesMenu`: the Messages door's catch-up.
+    /// The Messages door's catch-up, Communities included.
     pub(super) fn messages_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
-        let none = self.unread_dms().is_empty();
-        let rows = vec![(kit::MenuItem::new(t::chats_mark_all_read(), "check").disabled(none), MenuAct::ReadAllDms)];
+        let none = self.store.borrow().unread_chats().is_empty();
+        let rows = vec![(kit::MenuItem::new(t::chats_mark_all_read(), "check").disabled(none), MenuAct::ReadAll)];
         self.show_menu(at, rows, cx);
     }
 
