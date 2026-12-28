@@ -1964,25 +1964,32 @@ impl Overlay {
             .child(icon("icons/overlay-layout.svg", 14., white_a(0.85)))
             .child(t::overlay_edit_layout())
             .when(!premium, |d| d.child(icon("icons/lock.svg", 12., white_a(0.5))));
+        let phone = self.phone();
+        let armed = self.quit_armed();
+        let (label, other) = if armed { (t::overlay_quit_again(), t::overlay_quit()) } else { (t::overlay_quit(), t::overlay_quit_again()) };
+        let face = |label: SharedString| div().flex().items_center().gap(px(if phone { 8. } else { 7. })).child(icon("icons/x.svg", 14., white_a(0.85))).child(label);
         let quit = div()
             .id("overlay-quit")
-            .h(px(40.))
-            .px(px(16.))
+            .debug_selector(|| "overlay-quit".into())
+            .h(px(if phone { 40. } else { 32. }))
+            .px(px(if phone { 16. } else { 12. }))
             .flex()
+            .flex_col()
             .items_center()
-            .gap(px(8.))
+            .justify_center()
             .rounded_full()
-            .bg(white_a(0.06))
+            .bg(if armed { ca(220, 60, 60, 0.35) } else { white_a(0.06) })
             .border_1()
             .border_color(white_a(0.08))
-            .text_size(px(14.))
+            .text_size(px(if phone { 14. } else { 12.5 }))
             .font_weight(FontWeight::MEDIUM)
             .text_color(white_a(0.9))
+            .when(!phone, |d| d.cursor_pointer().hover(|d| d.bg(if armed { ca(220, 60, 60, 0.45) } else { white_a(0.1) })))
             .occlude()
             .on_click(click(on, Act::Quit))
-            .child(icon("icons/x.svg", 14., white_a(0.85)))
-            .child(t::overlay_quit());
-        let quits = self.phone();
+            // As wide as its longer label, so the second press lands where the first did.
+            .child(face(label))
+            .when(!phone, |d| d.child(div().h(px(0.)).overflow_hidden().child(face(other))));
         div()
             .absolute()
             .bottom(px(if tier == Tier::Full { 18. } else { 10. }))
@@ -1991,11 +1998,11 @@ impl Overlay {
             .flex()
             .items_center()
             .justify_center()
-            .gap(px(22.))
-            .when(!quits, |d| d.child(hint(super::hotkey_caps(), t::overlay_close())))
-            .when(!quits && tier != Tier::Mini, |d| d.child(div().w(px(1.)).h(px(18.)).bg(white_a(0.12))))
-            .when(!quits, |d| d.child(edit))
-            .when(quits, |d| d.child(quit))
+            .gap(px(if tier == Tier::Mini { 10. } else { 22. }))
+            .when(!phone, |d| d.child(hint(super::hotkey_caps(), t::overlay_close())))
+            .when(!phone && tier != Tier::Mini, |d| d.child(div().w(px(1.)).h(px(18.)).bg(white_a(0.12))))
+            .when(!phone, |d| d.child(edit))
+            .child(quit)
     }
 }
 

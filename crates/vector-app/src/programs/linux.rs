@@ -19,7 +19,7 @@ use futures::channel::mpsc;
 use gpui::App;
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, MapState, Window};
+use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
 use super::{Refused, Trouble, wayland_linux as wayland};
@@ -115,6 +115,31 @@ impl X {
     fn cardinal(&self, w: Window, prop: u32) -> Option<u32> {
         let r = self.conn.get_property(false, w, prop, AtomEnum::ANY, 0, 1).ok()?.reply().ok()?;
         r.value32()?.next()
+    }
+
+    /// Asks `w` to close: through the window manager where it takes that, else by the window's
+    /// own close protocol. `None` when neither is there to ask.
+    fn close(&self, w: Window) -> Option<()> {
+        let atom = |name: &str| self.conn.intern_atom(false, name.as_bytes()).ok()?.reply().ok().map(|r| r.atom);
+        let list = |of: Window, prop: u32| -> Vec<u32> {
+            let r = self.conn.get_property(false, of, prop, AtomEnum::ATOM, 0, 4096).ok().and_then(|c| c.reply().ok());
+            r.and_then(|r| r.value32().map(Iterator::collect)).unwrap_or_default()
+        };
+        let close = atom("_NET_CLOSE_WINDOW")?; // i18n-exempt: X11 atom
+        if list(self.root, atom("_NET_SUPPORTED")?).contains(&close) { // i18n-exempt: X11 atom
+            // Source 2: a pager, so the window manager doesn't weigh it as focus stealing.
+            let event = ClientMessageEvent::new(32, w, close, [0u32, 2, 0, 0, 0]);
+            self.conn.send_event(false, self.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, event).ok()?;
+        } else {
+            let protocols = atom("WM_PROTOCOLS")?; // i18n-exempt: X11 atom
+            let delete = atom("WM_DELETE_WINDOW")?; // i18n-exempt: X11 atom
+            if !list(w, protocols).contains(&delete) {
+                return None;
+            }
+            let event = ClientMessageEvent::new(32, w, protocols, [delete, 0, 0, 0, 0]);
+            self.conn.send_event(false, w, EventMask::NO_EVENT, event).ok()?;
+        }
+        self.conn.flush().ok()
     }
 
     /// The window's WM_CLASS: its instance and class names, lowercased.
@@ -779,6 +804,18 @@ static RESEND: AtomicBool = AtomicBool::new(false);
 
 pub fn running() -> Vec<String> {
     SEEN.with(|s| s.borrow().found.iter().map(|f| f.label.clone()).collect())
+}
+
+pub fn quit(label: &str) {
+    let Some((xid, pid)) = SEEN.with(|s| s.borrow().found.iter().find(|f| f.label == label).map(|f| (f.xid, f.pid))) else { return };
+    let asked = match xid {
+        // On Wayland itself only the compositor can ask.
+        0 => wayland::close_window(pid),
+        _ => X::open().is_some_and(|x| x.close(xid).is_some()),
+    };
+    if !asked {
+        log::warn!("program not asked to close");
+    }
 }
 
 /// The Steam game running: an overlay game of its own, as no Mini App window stands for it.

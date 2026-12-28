@@ -537,6 +537,10 @@ pub fn toast_key() -> u64 {
     NEXT_TOAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+const QUIT_ARMED_FOR: std::time::Duration = std::time::Duration::from_secs(4);
+/// How long a program is given to close before it's called still running.
+const QUIT_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
+
 /// What the host hears from its overlay.
 pub trait Host: 'static {
     /// The overlay opened or closed: input and focus move between it and the game.
@@ -553,11 +557,11 @@ pub trait Host: 'static {
     fn captures_backdrop(&self) -> bool {
         true
     }
-    /// Whether the overlay offers Quit: the host has no window of its own to close.
     /// Nothing of the game shows behind the overlay: see-through surfaces would cost for nothing.
     fn alone(&self) -> bool {
         false
     }
+    /// A phone's host: Quit sits on its rail or footer, with no layout editor or shortcut hint.
     fn quits(&self) -> bool {
         false
     }
@@ -621,6 +625,7 @@ pub struct Overlay {
     pub(crate) lock_seen: Option<(bool, Instant)>,
     pub(crate) lock_open: bool,
     pub(crate) editing: bool,
+    quit_armed: Option<Instant>,
     /// How far Edit layout has eased in: its parts fade out after `editing` ends.
     pub(crate) edit_k: f32,
     pub(crate) edit_folded: bool,
@@ -764,6 +769,7 @@ impl Overlay {
             lock_seen: None,
             lock_open: false,
             editing: false,
+            quit_armed: None,
             edit_k: 0.,
             edit_folded: false,
             selected: None,
@@ -860,6 +866,7 @@ impl Overlay {
         self.lock_open = false;
         self.picker = false;
         self.react_for = None;
+        self.quit_armed = None;
         self.library_fresh = false;
         if !open {
             self.hovered = None;
@@ -1018,10 +1025,24 @@ impl Overlay {
                 self.posts_back(window, cx);
             }
             Act::Close => self.set_open(false, window, cx),
+            // A program may hold unsaved progress, so one stray press mustn't end it.
+            Act::Quit if !self.phone() && crate::programs::is_program(&self.game.label) && !self.quit_armed() => {
+                self.quit_armed = Some(Instant::now());
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(QUIT_ARMED_FOR).await;
+                    this.update(cx, |_, cx| cx.notify()).ok();
+                })
+                .detach();
+            }
             Act::Quit => {
-                self.discard_draft(cx);
+                if self.phone() {
+                    self.discard_draft(cx);
+                }
                 if let Some(h) = self.host.clone() {
                     h.quit(cx);
+                }
+                if crate::programs::is_program(&self.game.label) {
+                    self.watch_quit(cx);
                 }
                 self.set_open(false, window, cx);
             }
@@ -1466,6 +1487,26 @@ impl Overlay {
     /// The host is a phone's: the overlay fills the screen, in the main window.
     pub(crate) fn phone(&self) -> bool {
         self.host.as_ref().is_some_and(|h| h.quits())
+    }
+
+    /// Quit was pressed once and waits for the second press.
+    pub(crate) fn quit_armed(&self) -> bool {
+        self.quit_armed.is_some_and(|t| t.elapsed() < QUIT_ARMED_FOR)
+    }
+
+    /// A program is only asked to close: says so if it's still running a while later.
+    fn watch_quit(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(QUIT_GRACE).await;
+            this.update(cx, |o, cx| {
+                if crate::programs::running().contains(&o.game.label) {
+                    let title = crate::t::overlay_quit_stuck(o.game.name.clone());
+                    o.push_toast(Toast { key: toast_key(), npub: None, title, body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: Instant::now(), file: None }, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Opens a capture over the overlay.
