@@ -715,9 +715,8 @@ fn screen(
     viewing: &str,
     channel: &str,
     me: &str,
-    max_w: f32,
-    win_h: f32,
-    room: f32,
+    // (width cap, window height, height cap); `None` fills what its box leaves.
+    size: Option<(f32, f32, f32)>,
     on: &OnAct,
 ) -> AnyElement {
     let image = if viewing == me {
@@ -727,21 +726,26 @@ fn screen(
             .key_of(viewing)
             .and_then(|k| seen.members.get(&(k.to_string(), 1)).cloned())
     };
-    let fit = |expanded: bool| {
-        let max_h = (win_h * if expanded { 0.74 } else { 0.42 }).min(room);
-        match image.as_ref().map(|i| i.size(0)) {
-            Some(sz) if sz.width.0 > 0 && sz.height.0 > 0 => {
-                let aspect = sz.width.0 as f32 / sz.height.0 as f32;
-                let w = max_w.min(max_h * aspect);
-                (w, w / aspect)
+    let sized = size.map(|(max_w, win_h, room)| {
+        let fit = |expanded: bool| {
+            let max_h = (win_h * if expanded { 0.74 } else { 0.42 }).min(room);
+            match image.as_ref().map(|i| i.size(0)) {
+                Some(sz) if sz.width.0 > 0 && sz.height.0 > 0 => {
+                    let aspect = sz.width.0 as f32 / sz.height.0 as f32;
+                    let w = max_w.min(max_h * aspect);
+                    (w, w / aspect)
+                }
+                // A video element with nothing to show yet is 150 px tall.
+                _ => (max_w, 150f32.min(max_h)),
             }
-            // A video element with nothing to show yet is 150 px tall.
-            _ => (max_w, 150f32.min(max_h)),
-        }
-    };
-    let (w, h) = fit(voice.expanded);
-    // Bigger and smaller only where the other size differs.
-    let resizable = (fit(!voice.expanded).1 - h).abs() >= 1.;
+        };
+        let (w, h) = fit(voice.expanded);
+        // Bigger and smaller only where the other size differs.
+        (w, h, (fit(!voice.expanded).1 - h).abs() >= 1.)
+    });
+    // Filling the window and resizing belong to the chat pane.
+    let pane = sized.is_some();
+    let resizable = sized.is_some_and(|(_, _, r)| r);
     let label = if viewing == me {
         t::voice_your_screen()
     } else {
@@ -765,29 +769,34 @@ fn screen(
     };
     div()
         .id("voice-screen")
+        .debug_selector(|| "voice-screen".into())
         .group("voice-screen")
         .on_click({
             let on = on.clone();
             move |e, w, cx| {
-                if e.click_count() == 2 {
+                if pane && e.click_count() == 2 {
                     on(Act::Full(true), w, cx);
                 }
             }
         })
         .relative()
-        .mt(px(12.))
         .flex()
         .justify_center()
         .rounded(px(10.))
         .overflow_hidden()
         .bg(c(0x000000))
-        .child(div().relative().w(px(w)).max_w_full().h(px(h)).children(image.map(|i| {
-            img(i)
-                .absolute()
-                .inset_0()
-                .size_full()
-                .object_fit(ObjectFit::Contain)
-        })))
+        .map(|d| match sized {
+            Some(_) => d.mt(px(12.)).flex_shrink_0(),
+            None => d.flex_1().min_h_0().w_full(),
+        })
+        .child(
+            div()
+                .map(|d| match sized {
+                    Some((w, h, _)) => d.relative().w(px(w)).max_w_full().h(px(h)),
+                    None => d.absolute().inset_0(),
+                })
+                .children(image.map(|i| img(i).absolute().inset_0().size_full().object_fit(ObjectFit::Contain))),
+        )
         .child(
             div()
                 .absolute()
@@ -815,12 +824,12 @@ fn screen(
                         .text_color(c(0xffffff))
                         .child(label),
                 )
-                .child(btn(
+                .when(pane, |d| d.child(btn(
                     "voice-screen-full",
                     t::call_fill_window(),
                     Act::Full(true),
                     icon("ui/call-max.svg", 16., c(0xffffff)).into_any_element(),
-                ))
+                )))
                 .when(resizable, |d| d.child(btn(
                     "voice-screen-size",
                     if voice.expanded { t::voice_smaller() } else { t::voice_bigger() },
@@ -1046,6 +1055,10 @@ const PANE_RESERVE: f32 = 32. + 61. + 90. + 50.;
 const STAGE_FIXED: f32 = 24. + 28. + 3. * 10. + 12. + 48.;
 /// The least a shared screen shrinks to before the grid gives up rows.
 const MIN_SCREEN: f32 = 140.;
+/// A boxed stage this tall has room for member tiles under a screen; shorter, a row of faces.
+const BOXED_TILES_H: f32 = 420.;
+/// The most of a boxed stage its tiles take from the screen.
+const BOXED_GRID: f32 = 0.35;
 
 /// The controls' pill: the composer's dark.
 const PILL_BG: u32 = 0x1b1c1d;
@@ -1275,21 +1288,24 @@ pub fn stage(
     on: &OnAct,
     anchors: &crate::kit::Anchors,
 ) -> AnyElement {
-    let view = StageView { width: voice.stage_w.clone(), grid: voice.grid_w.clone(), mode: None };
+    let view = StageView { width: voice.stage_w.clone(), grid: voice.grid_w.clone(), mode: None, height: None };
     crate::kit::lit(stage_in(voice, &view, store, seen, win_h, community, channel, me, slim, on, anchors))
 }
 
 /// A stage drawn somewhere besides the chat pane (the game overlay): its own measured widths, so
 /// two windows never take turns resizing one stage, and optionally its own fold.
 pub struct StageView {
+    /// The height a boxed stage has, as last laid out; `None` in the chat pane, which grows.
+    pub height: Option<Rc<Cell<f32>>>,
     pub width: Rc<Cell<f32>>,
     pub grid: Rc<Cell<f32>>,
     pub mode: Option<StageMode>,
 }
 
 impl StageView {
-    pub fn new(mode: Option<StageMode>) -> Self {
-        StageView { width: Rc::new(Cell::new(0.)), grid: Rc::new(Cell::new(0.)), mode }
+    /// The stage in a panel of fixed height, which it lays itself out to.
+    pub fn boxed() -> Self {
+        StageView { width: Rc::new(Cell::new(0.)), grid: Rc::new(Cell::new(0.)), mode: Some(StageMode::Expanded), height: Some(Rc::new(Cell::new(0.))) }
     }
 }
 
@@ -1316,6 +1332,7 @@ pub fn stage_in(
         voice.compact_fits.set(fits);
     }
     let mode = view.mode.unwrap_or(voice.mode).shown(fits);
+    let boxed = view.height.as_ref().map(|h| h.get());
     let viewing = voice.viewing(channel, me).filter(|_| mode == StageMode::Expanded);
     let people = voice.present(channel);
     let leaving = voice.leaving(channel);
@@ -1403,7 +1420,46 @@ pub fn stage_in(
                 .into_any_element(),
         }
     };
+    // A short box with no room for tiles: faces and controls share one row under any screen.
+    let strip = boxed.is_some_and(|h| h < if viewing.is_some() { BOXED_TILES_H } else { STAGE_FIXED + tier(13).h });
     let body = match mode {
+        _ if strip => {
+            let faces = div()
+                .id("voice-faces")
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(ROW_GAP))
+                // Room for the rings and their light.
+                .p(px(6.))
+                .overflow_x_scroll()
+                .children(people.iter().map(|p| {
+                    let live = voice.sharing(p, me);
+                    let pick = (session.is_some() && live).then(|| Act::Pick(p.npub.clone()));
+                    face(store, voice, seen, p, me, ROW_FACE, Some((52., ROW_FACE)), community, channel, pick, on, anchors)
+                        .tip(name_of(&p.npub))
+                        .when(session.is_some() && !connected(&p.npub), |d| d.opacity(0.5))
+                        .when(live, |d| d.child(live_dot(9.).absolute().top(px(-2.)).right(px(-2.))))
+                }));
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .justify_center()
+                .gap(px(6.))
+                .when_some(viewing.as_deref(), |d, v| d.child(screen(voice, store, seen, v, channel, me, None, on)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_shrink_0()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(faces)
+                        .child(div().debug_selector(|| "voice-controls".into()).flex_shrink_0().p(px(4.)).rounded_full().bg(c(PILL_BG)).border_1().border_color(white_a(0.08)).child(controls(false))),
+                )
+                .into_any_element()
+        }
         StageMode::Compact | StageMode::Minimised => {
             let row = mode == StageMode::Minimised;
             // Minimised: as many faces as fit beside the count, then how many more.
@@ -1470,7 +1526,11 @@ pub fn stage_in(
             };
             // Everything fits the window: the tiles step down a tier and the grid gives up rows
             // before the screen goes under MIN_SCREEN; then the screen takes what is left.
-            let room = win_h - PANE_RESERVE - STAGE_FIXED;
+            let room = match boxed {
+                // Unmeasured on the first frame.
+                Some(h) if h > 0. => h - STAGE_FIXED,
+                _ => win_h - PANE_RESERVE - STAGE_FIXED,
+            };
             let grid_of = |t: Tier, cap: f32| {
                 if people.is_empty() {
                     return 0.;
@@ -1479,7 +1539,12 @@ pub fn stage_in(
                 let rows = (people.len() as f32 / cols).ceil();
                 (rows * t.h + (rows - 1.) * 4.).min(cap)
             };
+            // Boxed, the screen flexes into what the grid leaves.
+            let boxed_screen = boxed.is_some() && viewing.is_some();
             let cap_of = |t: Tier| {
+                if boxed_screen {
+                    return (room * BOXED_GRID).max(t.h + 16.);
+                }
                 let cap = (win_h * if slim { 0.4 } else { 0.45 }).max(t.h + 16.);
                 // Without a screen its margin and gap are the grid's too.
                 let left = if viewing.is_some() { room - MIN_SCREEN } else { room + 22. };
@@ -1487,8 +1552,13 @@ pub fn stage_in(
             };
             let to = {
                 let natural = tier(people.len());
-                if viewing.is_none() {
-                    natural
+                if boxed_screen {
+                    [natural, tier(5), tier(13)].into_iter().filter(|t| t.h <= natural.h).find(|&t| grid_of(t, f32::INFINITY) <= room * BOXED_GRID).unwrap_or(tier(13))
+                } else if viewing.is_none() {
+                    match boxed {
+                        Some(_) => [natural, tier(5), tier(13)].into_iter().filter(|t| t.h <= natural.h).find(|t| t.h <= room).unwrap_or(tier(13)),
+                        None => natural,
+                    }
                 } else {
                     [natural, tier(5), tier(13)]
                         .into_iter()
@@ -1640,13 +1710,15 @@ pub fn stage_in(
                 .flex()
                 .flex_col()
                 .gap(px(10.))
-                .child(div().h(px(28.)).flex().items_center().gap(px(8.)).child(status).child(div().flex_1()).child(chevron(mode, fits, on)))
-                .when_some(viewing.as_deref(), |d, v| d.child(screen(voice, store, seen, v, channel, me, w, win_h, screen_room, on)))
+                .when(boxed_screen, |d| d.size_full())
+                .child(div().h(px(28.)).flex_shrink_0().flex().items_center().gap(px(8.)).child(status).child(div().flex_1()).when(boxed.is_none(), |d| d.child(chevron(mode, fits, on))))
+                .when_some(viewing.as_deref(), |d, v| d.child(screen(voice, store, seen, v, channel, me, (!boxed_screen).then_some((w, win_h, screen_room)), on)))
                 .when(!people.is_empty(), |d| {
                     d.child(
                         div()
                             .id("voice-grid")
                             .relative()
+                            .flex_shrink_0()
                             .max_h(px(grid_cap))
                             .overflow_y_scroll()
                             .child(
@@ -1675,8 +1747,9 @@ pub fn stage_in(
                     )
                 })
                 .child(
-                    div().flex().justify_center().child(
+                    div().flex().flex_shrink_0().justify_center().child(
                         div()
+                            .debug_selector(|| "voice-controls".into())
                             .p(px(6.))
                             .rounded_full()
                             .bg(c(PILL_BG))
@@ -1689,10 +1762,12 @@ pub fn stage_in(
         }
     };
     let record = view.width.clone();
+    let full = boxed.is_some() && viewing.is_some();
     div()
         .relative()
+        .when(full, |d| d.size_full())
         .px(px(16.))
-        .py(px(if mode == StageMode::Expanded { 12. } else { 4. }))
+        .py(px(if !strip && mode == StageMode::Expanded { 12. } else { 4. }))
         .child(
             // The stage's width, for how many faces a row holds.
             gpui::canvas(
@@ -1708,7 +1783,7 @@ pub fn stage_in(
             .size_full(),
         )
         // A fade only: a scale here would move the hang-up glyph's rotation off its button.
-        .child(div().child(body).with_animation(
+        .child(div().when(full, |d| d.size_full()).child(body).with_animation(
             SharedString::from(format!("voice-stage-{}", mode.key())),
             gpui::Animation::new(std::time::Duration::from_millis(200)).with_easing(crate::kit::bezier(0.2, 0.8, 0.2, 1.)),
             |d, t| d.opacity(t),
