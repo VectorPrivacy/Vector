@@ -152,7 +152,7 @@ impl Encoder {
             return kbps.abs_diff(self.kbps) * 8 <= self.kbps;
         }
         // SAFETY: NVENC compares these with its own before each picture.
-        unsafe { rate(self.ctx.p(), kbps, 1) };
+        unsafe { rate(self.ctx.p(), kbps, false) };
         self.kbps = kbps;
         true
     }
@@ -193,8 +193,7 @@ impl Encoder {
             (*c).color_trc = AVColorTransferCharacteristic::AVCOL_TRC_SMPTE170M;
             (*c).color_range = AVColorRange::AVCOL_RANGE_MPEG;
             (*c).flags |= AV_CODEC_FLAG_LOW_DELAY as c_int;
-            // A recording may borrow from quieter moments; a call's link can't.
-            rate(c, kbps, if clip.is_some() { 3 } else { 1 });
+            rate(c, kbps, clip.is_some());
             let pool = match vaapi {
                 Some((device, low_power)) => {
                     let pool = Ref(NonNull::new(av_hwframe_ctx_alloc(device.0.as_ptr()))?);
@@ -299,14 +298,14 @@ impl Encoder {
     }
 }
 
-/// A rate held within half a second, or an average that may peak at half as much again when
-/// `slack` halves of a second is more than one.
-unsafe fn rate(c: *mut AVCodecContext, kbps: u32, slack: i64) {
+/// A call's rate, held within 200 ms: its link has no room for bursts. A recording's is an average
+/// that busy moments may go half over.
+unsafe fn rate(c: *mut AVCodecContext, kbps: u32, clip: bool) {
     let bps = i64::from(kbps) * 1000;
     // SAFETY: a live context, between pictures.
     unsafe {
         (*c).bit_rate = bps;
-        (*c).rc_max_rate = if slack > 1 { bps * 3 / 2 } else { bps };
-        (*c).rc_buffer_size = (bps * slack / 2) as c_int;
+        (*c).rc_max_rate = if clip { bps * 3 / 2 } else { bps };
+        (*c).rc_buffer_size = (if clip { bps * 3 / 2 } else { bps / 5 }) as c_int;
     }
 }
