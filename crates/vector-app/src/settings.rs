@@ -4454,8 +4454,8 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
     }
     let beta = u.beta;
     let store = crate::backend::install::store();
-    // A store only ever carries releases.
-    col = col.when(store.is_none(), |col| col.child(
+    // A store only ever carries releases, and a Flatpak follows the branch it was installed from.
+    col = col.when(store.is_none() && crate::flatpak::beta_branch().is_none(), |col| col.child(
         // `.form-group`'s 15px under the row, which brings its own 10.
         div().w_full().mb(px(5.)).child(toggle_row(
             "beta",

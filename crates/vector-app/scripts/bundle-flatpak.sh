@@ -8,6 +8,9 @@ out=$(realpath -m "$2")
 here=$(cd "$(dirname "$0")/.." && pwd)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)
 arch=$(uname -m)
+# Previews and releases install as separate branches, so neither is moved onto the other.
+branch=stable
+[[ $version == *-* ]] && branch=beta
 
 # Beside the out dir, never in it: a release signs and uploads whatever the out dir holds.
 mkdir -p "$out"
@@ -24,8 +27,8 @@ flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/fl
 # Flathub's builder: a distro's can be too old to compose metadata against a current SDK.
 flatpak --user install -y --noninteractive flathub org.flatpak.Builder
 flatpak run --filesystem="$work" org.flatpak.Builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse --state-dir="$work/state" \
-  --repo="$work/repo" "$work/build" "$work/io.vectorapp.Vector.yml"
+  --default-branch="$branch" --repo="$work/repo" "$work/build" "$work/io.vectorapp.Vector.yml"
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  "$work/repo" "$work/bundle.flatpak" io.vectorapp.Vector
+  "$work/repo" "$work/bundle.flatpak" io.vectorapp.Vector "$branch"
 mv "$work/bundle.flatpak" "$out/Vector_${version}_${arch}.flatpak"
 ls -l "$out"/*.flatpak
