@@ -2449,6 +2449,12 @@ impl VectorApp {
             this.window_active = active;
             if active {
                 this.watch_seen(cx);
+                if this.live && vector_core::is_keyless() {
+                    let _ = backend::run(async {
+                        vector_core::signer::look_again();
+                        vector_core::parked::on_foreground();
+                    });
+                }
             }
             crate::veil::wake(window);
             this.last_input = web_time::Instant::now();
@@ -3929,10 +3935,7 @@ impl VectorApp {
         cx.spawn(async move |this, cx| {
             let result = rx.await.unwrap_or_else(|_| Err(t::backend_stopped().into()));
             this.update(cx, |this, cx| {
-                let installed = backend::nip55::installed();
-                if let Some((_, dot)) = this.settings.as_mut().and_then(|s| s.signer.as_mut()) {
-                    *dot = if installed { "online" } else { "offline" };
-                }
+                this.signer_shown(backend::nip55::dot());
                 match result {
                     Ok(()) => this.toast = Some((t::settings_signer_reauthorized(), web_time::Instant::now())),
                     Err(e) => this.popup = Some((kit::Popup::notice(e), PopupAct::Notice)),
@@ -3944,16 +3947,22 @@ impl VectorApp {
         .detach();
     }
 
+    /// The account's signer changed: its card in Security settings follows.
+    fn signer_shown(&mut self, state: &'static str) {
+        if let Some(s) = self.settings.as_mut()
+            && let Some((_, dot)) = s.signer.as_mut()
+        {
+            *dot = state;
+            s.signer_needs = backend::bunker::needs();
+        }
+    }
+
     /// The signer form over the app, re-pairing this account's signer in place.
     fn open_reauth(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.new(|cx| LoginView::new(None, window, cx));
         cx.subscribe_in(&view, window, |this, _, _: &ReauthClosed, _, cx| {
             this.reauth = None;
-            if let Some(s) = this.settings.as_mut()
-                && let Some((_, dot)) = s.signer.as_mut()
-            {
-                *dot = vector_core::bunker_state().as_label();
-            }
+            this.signer_shown(vector_core::bunker_state().as_label());
             cx.notify();
         })
         .detach();
@@ -4143,6 +4152,9 @@ impl VectorApp {
         }
         self.syncing = true;
         self.check_old_wallet(cx);
+        if self.live && vector_core::signer::permissions_outdated_news() {
+            self.show_toast(&t::login_signer_permissions(), cx);
+        }
         #[cfg(target_family = "wasm")]
         backend::mark_signed_in();
         #[cfg(target_family = "wasm")]
@@ -4662,11 +4674,10 @@ impl VectorApp {
                     Some("online") => "online",
                     Some("offline") => "offline",
                     Some("connecting") => "connecting",
+                    Some("unpaired") => "unpaired",
                     _ => "idle",
                 };
-                if let Some((_, dot)) = self.settings.as_mut().and_then(|s| s.signer.as_mut()) {
-                    *dot = state;
-                }
+                self.signer_shown(state);
                 // Steady-state health only: pairing on the login screen reports its own status.
                 match state {
                     "offline" if self.live && !self.signer_offline_told => {
@@ -4677,9 +4688,24 @@ impl VectorApp {
                         self.signer_offline_told = false;
                         self.show_toast(&t::login_signer_online(), cx);
                     }
-                    "offline" | "online" => {}
+                    "unpaired" if self.live => {
+                        self.signer_offline_told = true;
+                        self.show_toast(&t::login_signer_unpaired(), cx);
+                    }
+                    // Looking for it again tells nothing new.
+                    "offline" | "online" | "connecting" => {}
                     _ => self.signer_offline_told = false,
                 }
+                cx.notify();
+            }
+            "nip55_state" => {
+                self.signer_shown(backend::nip55::dot());
+                match payload.get("state").and_then(Value::as_str) {
+                    Some("missing") if self.live => self.show_toast(&t::settings_signer_app_missing(), cx),
+                    Some("needs_auth") if self.live => self.show_toast(&t::login_signer_permissions(), cx),
+                    _ => {}
+                }
+                cx.notify();
             }
             "bunker_auth_url" => {
                 if let Some(url) = payload.get("url").and_then(Value::as_str) {
@@ -22494,10 +22520,11 @@ impl VectorApp {
             }
             .map(|npub| (npub, vector_core::bunker_state().as_label()))
             .or_else(|| {
-                let (npub, installed) = backend::nip55::status().filter(|_| self.live)?;
-                Some((npub, if installed { "online" } else { "offline" }))
+                let (npub, _) = backend::nip55::status().filter(|_| self.live)?;
+                Some((npub, backend::nip55::dot()))
             }),
             signer_offline: self.live && backend::nip55::status().is_some(),
+            signer_needs: if self.live { backend::bunker::needs() } else { std::env::var("VECTOR_SIGNER_NEEDS").ok().map(Into::into) },
             sec_advanced: false,
             updates: self.updates.clone(),
             audio: None,

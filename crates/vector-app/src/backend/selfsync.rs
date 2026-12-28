@@ -6,9 +6,22 @@ use nostr_sdk::prelude::*;
 use vector_core::synced_prefs::{self, ArchiveMap, IdList, NicknameMap, NotifyMap, Pref, SyncedSettings};
 use vector_core::{STATE, db, notify, pinned_chats, rail_layout::RailLayout};
 
+/// Counts the times the signer turned up after the account opened without it.
+#[derive(Default)]
+struct ReadAgain(std::sync::atomic::AtomicUsize);
+
+/// Read the lists again: the signer that opens them was away.
+fn read_again() {
+    db::current_session().scoped::<ReadAgain, ReadAgain>().0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    db::spawn_bound(hydrate());
+    super::community::request();
+}
+
 /// Subscribe, reconcile, then route what arrives for the session's life.
 pub fn start() {
-    db::spawn_bound(async {
+    vector_core::signer::set_on_return(read_again);
+    let again = db::current_session().scoped::<ReadAgain, ReadAgain>();
+    db::spawn_bound(async move {
         let Some(client) = vector_core::state::nostr_client() else { return };
         let Some(me) = vector_core::my_public_key() else { return };
         let mut notifications = client.notifications();
@@ -22,6 +35,7 @@ pub fn start() {
             vector_core::presence::Device::Desktop
         });
         let mut last: std::collections::HashMap<String, EventId> = std::collections::HashMap::new();
+        let mut reading = 0;
         loop {
             let Some(n) = futures::StreamExt::next(&mut notifications).await else { break };
             let ClientNotification::Event { subscription_id, event, .. } = n else { continue };
@@ -33,6 +47,11 @@ pub fn start() {
                 Some(d) => format!("{}:{d}", event.kind.as_u16()),
                 None => event.kind.as_u16().to_string(),
             };
+            // What came while the signer was away was dropped unread.
+            let now = again.0.load(std::sync::atomic::Ordering::SeqCst);
+            if std::mem::replace(&mut reading, now) != now {
+                last.clear();
+            }
             if last.get(&key) == Some(&event.id) {
                 continue;
             }

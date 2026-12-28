@@ -117,8 +117,10 @@ async fn minted_for_me<T: Transport + ?Sized>(transport: &T, community: &Communi
     for chunks in in_one_wave(groups.iter().map(|g| fetch_rekey_chunks(transport, community, g)).collect()).await {
         for r in rekey::collect_rotations(&chunks?).iter().filter(|r| r.new_epoch == epoch && r.scope.id32() == scope.id32() && trust.rotates(r)) {
             for blob in rekey::find_my_blobs(&r.blobs, &r.rotator.to_bytes(), &trust.me.to_bytes(), scope, epoch) {
-                if let Ok(key) = rekey::open_blob(&signer, &r.rotator, scope, epoch, blob).await {
-                    out.push(Minted { key, prev_commit: r.prev_commit });
+                match rekey::open_blob(&signer, &r.rotator, scope, epoch, blob).await {
+                    Ok(key) => out.push(Minted { key, prev_commit: r.prev_commit }),
+                    Err(e @ rekey::RekeyError::Unanswered(_)) => return Err(e.to_string()),
+                    Err(_) => {}
                 }
             }
         }
@@ -151,8 +153,10 @@ async fn delivered_to_me<T: Transport + ?Sized>(transport: &T, community: &Commu
     let mut out = Vec::new();
     for d in fetch_access_deliveries(transport, community, channel).await?.iter().filter(|d| d.epoch == epoch && trust.delivers(&d.deliverer, &chan)) {
         for blob in rekey::find_my_blobs(&d.blobs, &d.deliverer.to_bytes(), &trust.me.to_bytes(), scope, epoch) {
-            if let Ok(key) = rekey::open_blob(&signer, &d.deliverer, scope, epoch, blob).await {
-                out.push(key);
+            match rekey::open_blob(&signer, &d.deliverer, scope, epoch, blob).await {
+                Ok(key) => out.push(key),
+                Err(e @ rekey::RekeyError::Unanswered(_)) => return Err(e.to_string()),
+                Err(_) => {}
             }
         }
     }

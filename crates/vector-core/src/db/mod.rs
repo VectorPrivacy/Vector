@@ -25,6 +25,7 @@ pub mod attachments;
 pub mod media_store;
 pub mod chats;
 pub mod wrappers;
+pub mod parked;
 pub mod nip17_keys;
 pub mod wrap_outbox;
 pub mod community;

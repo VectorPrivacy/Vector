@@ -174,6 +174,12 @@ fn load_negentropy_items_inner(
             Timestamp::from_secs(created_at as u64),
         ));
     }
+    let parked = super::parked::negentropy_items(since_secs.unwrap_or(0)).unwrap_or_default();
+    if !parked.is_empty() {
+        items.extend(parked);
+        items.sort_unstable_by_key(|(id, at)| (*at, *id));
+        items.dedup();
+    }
     // An archive reconcile holds the set for minutes.
     items.shrink_to_fit();
 

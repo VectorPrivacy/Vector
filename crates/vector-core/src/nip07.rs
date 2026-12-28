@@ -13,19 +13,20 @@ use std::sync::{LazyLock, OnceLock};
 
 use nostr_sdk::prelude::*;
 
-use crate::signer::{BoxedFuture, SignerError};
+use crate::signer::{BoxedFuture, SignerError, SignerFault};
 
 /// The host transport to the page's `window.nostr`.
 ///
 /// `method` is the NIP-07 call (`getPublicKey`, `signEvent`, `nip44.encrypt`,
 /// `nip44.decrypt`, `nip04.encrypt`, `nip04.decrypt`), `params` its arguments
-/// as a JSON array; the result is whatever the extension resolved with.
+/// as a JSON array; the result is whatever the extension resolved with, and an error says
+/// whether it refused, never answered, or couldn't.
 pub trait Nip07Backend: Send + Sync + 'static {
     fn request(
         &self,
         method: &'static str,
         params: serde_json::Value,
-    ) -> BoxedFuture<'static, Result<serde_json::Value, String>>;
+    ) -> BoxedFuture<'static, Result<serde_json::Value, SignerError>>;
 }
 
 static NIP07_BACKEND: OnceLock<Box<dyn Nip07Backend>> = OnceLock::new();
@@ -47,12 +48,12 @@ static NIP07_SEMAPHORE: LazyLock<tokio::sync::Semaphore> =
     LazyLock::new(|| tokio::sync::Semaphore::new(NIP07_MAX_CONCURRENT_OPS));
 
 async fn call(method: &'static str, params: serde_json::Value) -> Result<serde_json::Value, SignerError> {
-    let backend = nip07_backend().ok_or("no browser signer available")?;
+    let backend = nip07_backend().ok_or_else(|| SignerError::unavailable("no browser signer available"))?;
     let _permit = NIP07_SEMAPHORE
         .acquire()
         .await
-        .map_err(|_| SignerError::from("browser signer queue closed"))?;
-    backend.request(method, params).await.map_err(SignerError::from)
+        .map_err(SignerError::unavailable)?;
+    backend.request(method, params).await
 }
 
 async fn call_str(method: &'static str, params: serde_json::Value) -> Result<String, SignerError> {
@@ -77,6 +78,19 @@ pub struct Nip07Signer {
 impl Nip07Signer {
     pub fn new(user_pubkey: PublicKey) -> Self {
         Self { user_pubkey }
+    }
+
+    /// A decrypt fails the same way when the extension is on another of its accounts, which says
+    /// nothing about the payload.
+    async fn decrypt(&self, method: &'static str, other: &PublicKey, payload: &str) -> Result<String, SignerError> {
+        let opened = call_str(method, serde_json::json!([other.to_hex(), payload])).await;
+        if opened.as_ref().is_err_and(|e| e.fault() == SignerFault::Failed) {
+            let answering = call_str("getPublicKey", serde_json::json!([])).await?;
+            if PublicKey::parse(&answering).ok() != Some(self.user_pubkey) {
+                return Err(SignerError::unavailable("the browser signer is on another account"));
+            }
+        }
+        opened
     }
 }
 
@@ -107,27 +121,10 @@ impl AsyncSignEvent for Nip07Signer {
     }
 }
 
-/// Take the extension's signed event only if it is exactly the one we asked
-/// for, by our identity. Fails closed: a different extension account, or an
-/// edited event, would fork the wire under an id nothing downstream expects.
+/// The event a page's extension handed back, as JSON.
 fn accept_signed(unsigned: &UnsignedEvent, me: PublicKey, signed: serde_json::Value) -> Result<Event, SignerError> {
     let event: Event = serde_json::from_value(signed).map_err(SignerError::backend)?;
-    if event.pubkey != me {
-        return Err(SignerError::from(format!(
-            "browser signer signed as {} (expected {})",
-            event.pubkey.to_hex(),
-            me.to_hex()
-        )));
-    }
-    if event.kind != unsigned.kind
-        || event.created_at != unsigned.created_at
-        || event.content != unsigned.content
-        || event.tags != unsigned.tags
-    {
-        return Err(SignerError::from("browser signer altered the event it signed"));
-    }
-    event.verify().map_err(SignerError::backend)?;
-    Ok(event)
+    crate::signer::accept_signed(unsigned, me, event)
 }
 
 impl AsyncNip04 for Nip07Signer {
@@ -146,7 +143,7 @@ impl AsyncNip04 for Nip07Signer {
         public_key: &'a PublicKey,
         content: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
-        Box::pin(async move { call_str("nip04.decrypt", serde_json::json!([public_key.to_hex(), content])).await })
+        Box::pin(self.decrypt("nip04.decrypt", public_key, content))
     }
 }
 
@@ -166,7 +163,7 @@ impl AsyncNip44 for Nip07Signer {
         public_key: &'a PublicKey,
         payload: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
-        Box::pin(async move { call_str("nip44.decrypt", serde_json::json!([public_key.to_hex(), payload])).await })
+        Box::pin(self.decrypt("nip44.decrypt", public_key, payload))
     }
 }
 

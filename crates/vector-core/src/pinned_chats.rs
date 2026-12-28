@@ -210,24 +210,17 @@ pub async fn republish_if_unsent(client: &Client) {
     }
 }
 
-async fn decrypt_event(my_pk: &PublicKey, event: &Event) -> PinnedChats {
+/// `Err` when the copy can't be opened: that says nothing about what is pinned, and taking it
+/// for an empty list would unpin everything here and then on every device.
+async fn decrypt_event(my_pk: &PublicKey, event: &Event) -> Result<PinnedChats, String> {
     if event.content.is_empty() {
-        return PinnedChats::default();
+        return Ok(PinnedChats::default());
     }
-    let signer = match crate::signer::active_signer() {
-        Ok(s) => s,
-        Err(e) => {
-            crate::log_warn!("[PinnedChats] signer unavailable for decrypt: {}", e);
-            return PinnedChats::default();
-        }
-    };
-    match signer.nip44_decrypt_async(my_pk, &event.content).await {
-        Ok(plaintext) => PinnedChats::from_json(&plaintext),
-        Err(e) => {
-            crate::log_warn!("[PinnedChats] decrypt failed: {}", e);
-            PinnedChats::default()
-        }
-    }
+    let plaintext = crate::signer::active_signer()?
+        .nip44_decrypt_async(my_pk, &event.content)
+        .await
+        .map_err(|e| format!("couldn't open pinned chats: {e}"))?;
+    serde_json::from_str(&plaintext).map_err(|e| format!("pinned chats unreadable: {e}"))
 }
 
 /// Fetch the relay copy. A copy older than our last publish loses to the local
@@ -248,7 +241,7 @@ pub async fn fetch_pinned(client: &Client, my_pk: PublicKey) -> Result<PinnedCha
 
         Ok(match events.into_iter().next() {
             Some(ev) if ev.created_at.as_secs() <= our_last_publish() => load_local(),
-            Some(ev) => decrypt_event(&my_pk, &ev).await,
+            Some(ev) => decrypt_event(&my_pk, &ev).await?,
             None => load_local(),
         })
     })
@@ -353,7 +346,7 @@ pub async fn ingest_remote_event(my_pk: &PublicKey, event: &Event) -> Result<Pin
         if event.created_at.as_secs() <= our_last_publish() {
             return Ok(load_local());
         }
-        let incoming = decrypt_event(my_pk, event).await;
+        let incoming = decrypt_event(my_pk, event).await?;
         let sync = pins_sync();
         let _g = sync.lock.lock().unwrap_or_else(|e| e.into_inner());
         if event.created_at.as_secs() <= our_last_publish() {

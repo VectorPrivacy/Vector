@@ -350,6 +350,13 @@ settings-signer-note = Your identity key lives on your signer app. Vector only h
 settings-signer-offline = Offline Signer
 settings-signer-offline-note = Your identity key stays in your signer app. Vector holds nothing on this device.
 settings-signer-reauthorized = Signer re-authorized.
+# Shown when the signer app removed Vector from its list of connected apps.
+settings-signer-unpaired = Your signer no longer knows Vector. Re-authorize it to keep signing and reading messages.
+settings-signer-permissions = Your signer hasn't allowed everything Vector needs, so some messages may wait for approval. Re-authorize it once to fix this.
+settings-signer-waiting = { $count ->
+    [one] { $count } message is waiting for your signer.
+   *[other] { $count } messages are waiting for your signer.
+}
 settings-signer-not-offline = This is not an offline-signer account.
 settings-signer-app-missing = No compatible signer app is installed. Install Amber and try again.
 settings-signer-other-identity = The signer returned a different identity than this account. Logout and re-add the account to use a different identity.

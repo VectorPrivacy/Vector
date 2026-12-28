@@ -89,7 +89,7 @@ pub async fn cycle_all(scope: CycleScope) {
 
 /// Every relay of the main client, GOSSIP-only ones included, reconnects through the current
 /// transport. Per-relay `try_connect`: `client.connect()` can wedge a relay in Pending.
-async fn cycle_circuits() {
+pub(crate) async fn cycle_circuits() {
     let Some(client) = crate::state::nostr_client() else { return };
     let relays = client.relays().all().await;
     crate::log_info!("[Tor] cycling {} relay connection(s) onto new transport...", relays.len());

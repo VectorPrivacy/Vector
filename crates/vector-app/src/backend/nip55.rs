@@ -22,6 +22,15 @@ pub fn status() -> Option<(String, bool)> {
     Some((npub, installed()))
 }
 
+/// The signer card's dot: whether the app can sign, and whether it is waiting for a permission.
+pub fn dot() -> &'static str {
+    match vector_core::nip55_state() {
+        _ if !installed() => "offline",
+        vector_core::Nip55State::NeedsAuth => "needs_auth",
+        _ => "online",
+    }
+}
+
 /// Pair with the signer app, then stage the account for its security step, as a key import
 /// would. An identity already on this device becomes the one to unlock instead.
 #[cfg(target_os = "android")]
@@ -75,6 +84,7 @@ pub(super) async fn commit(
         canary.as_deref(),
         kdf_row.as_deref(),
     )?;
+    vector_core::signer::permissions_asked();
     vector_core::clear_pending_nip55_setup();
     if let Some((key, _)) = &sealed {
         vector_core::ENCRYPTION_KEY.set(**key, &[&vector_core::MY_SECRET_KEY]);
@@ -105,6 +115,8 @@ pub async fn reauthorize() -> Result<(), String> {
     }
     db::set_nip55_signer_package(&package)?;
     crate::android::external_signer::set_signer_package(package);
+    vector_core::signer::permissions_asked();
     vector_core::set_nip55_state(vector_core::Nip55State::Ready);
+    vector_core::signer::signer_back(false);
     Ok(())
 }

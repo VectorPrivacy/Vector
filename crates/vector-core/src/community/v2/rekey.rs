@@ -137,6 +137,8 @@ pub struct RekeyBlob {
 pub enum RekeyError {
     Stream(StreamError),
     Crypto(String),
+    /// The signer never judged the blob, so it may open later.
+    Unanswered(String),
     /// The wrapped plaintext isn't the expected 72-byte layout.
     BadBlobLength(usize),
     /// A base blob's plaintext isn't one of the three fixed widths (CORD-06 §1):
@@ -164,11 +166,18 @@ pub enum RekeyError {
     TooManyBlobs(usize),
 }
 
+impl From<crate::signer::SignerError> for RekeyError {
+    fn from(e: crate::signer::SignerError) -> Self {
+        if e.undecided() { Self::Unanswered(e.into()) } else { Self::Crypto(e.into()) }
+    }
+}
+
 impl std::fmt::Display for RekeyError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             RekeyError::Stream(e) => write!(f, "stream: {e}"),
             RekeyError::Crypto(e) => write!(f, "crypto: {e}"),
+            RekeyError::Unanswered(e) => write!(f, "signer: {e}"),
             RekeyError::BadBlobLength(n) => write!(f, "rekey blob plaintext is {n} bytes, expected 72"),
             RekeyError::BadBaseBlobWidth(n) => write!(f, "base rekey blob plaintext is {n} bytes, expected 72, 104 or 136"),
             RekeyError::ControlPairMismatch => write!(f, "base rekey blob control_root does not derive to its control_pk"),
@@ -346,8 +355,7 @@ pub async fn open_base_blob<S: crate::signer::VectorSigner + ?Sized>(
     let inner_b64 = Zeroizing::new(
         signer
             .nip44_decrypt_async(rotator_pk, &blob.wrapped)
-            .await
-            .map_err(|e| RekeyError::Crypto(e.to_string()))?,
+            .await?,
     );
     let pt = Zeroizing::new(
         crate::simd::base64::STANDARD
@@ -478,8 +486,7 @@ pub async fn open_blob<S: crate::signer::VectorSigner + ?Sized>(
     let inner_b64 = Zeroizing::new(
         signer
             .nip44_decrypt_async(rotator_pk, &blob.wrapped)
-            .await
-            .map_err(|e| RekeyError::Crypto(e.to_string()))?,
+            .await?,
     );
     let pt = Zeroizing::new(
         crate::simd::base64::STANDARD
@@ -1031,7 +1038,7 @@ pub async fn open_history_blob<S: crate::signer::VectorSigner + ?Sized>(
     epoch: Epoch,
     blob: &RekeyBlob,
 ) -> Result<HistoryView, RekeyError> {
-    let inner = Zeroizing::new(signer.nip44_decrypt_async(deliverer, &blob.wrapped).await.map_err(|e| RekeyError::Crypto(e.to_string()))?);
+    let inner = Zeroizing::new(signer.nip44_decrypt_async(deliverer, &blob.wrapped).await?);
     let pt = Zeroizing::new(crate::simd::base64::STANDARD.decode_to_vec(inner.as_bytes()).map_err(|e| RekeyError::Crypto(e.to_string()))?);
     parse_history_plaintext(&pt, channel, epoch)
 }

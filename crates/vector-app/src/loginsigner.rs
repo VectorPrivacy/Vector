@@ -154,7 +154,7 @@ impl LoginView {
                     }
                     match started {
                         Ok(link) => {
-                            this.signer.qr = crate::qr::tile(&link, 620, 16. / 310.);
+                            this.signer.qr = crate::qr::tile(&vector_core::signer::nostrconnect_qr(&link), 620, 16. / 310.);
                             this.signer.link = Some(link);
                             this.signer.deadline = Some(Instant::now() + LINK_LIFE);
                             cx.notify();

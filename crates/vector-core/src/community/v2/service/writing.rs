@@ -1923,10 +1923,18 @@ async fn open_first(
     for d in deliveries {
         for blob in rekey::find_my_blobs(&d.blobs, &d.deliverer.to_bytes(), &me.to_bytes(), scope, epoch) {
             let seen: [u8; 32] = sha2::Sha256::digest(blob.wrapped.as_bytes()).into();
-            if !opened.lock().unwrap_or_else(|e| e.into_inner()).insert((ch.id.0, d.deliverer.to_bytes(), me.to_bytes(), seen)) {
+            let mark = (ch.id.0, d.deliverer.to_bytes(), me.to_bytes(), seen);
+            if !opened.lock().unwrap_or_else(|e| e.into_inner()).insert(mark) {
                 continue;
             }
-            let Ok(secret) = rekey::open_blob(signer, &d.deliverer, scope, epoch, blob).await else { continue };
+            let secret = match rekey::open_blob(signer, &d.deliverer, scope, epoch, blob).await {
+                Ok(secret) => secret,
+                Err(rekey::RekeyError::Unanswered(_)) => {
+                    opened.lock().unwrap_or_else(|e| e.into_inner()).remove(&mark);
+                    continue;
+                }
+                Err(_) => continue,
+            };
             if fits(&secret) {
                 return Some(secret);
             }

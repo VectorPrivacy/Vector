@@ -101,8 +101,9 @@ pub async fn connect(url: String) -> Result<Imported, String> {
     refuse_if_signed_in().await?;
     let client_keys = Keys::generate();
     // Long enough for a signer on a phone to be unlocked and tapped.
-    let remote = vector_core::attempt_bunker_login(&url, client_keys.clone(), Duration::from_secs(60)).await?;
-    match stage(remote, &client_keys, url).await {
+    let remote = vector_core::attempt_bunker_login(&url, client_keys.clone(), Duration::from_secs(120)).await?;
+    // Its secret is spent: the kept link never carries it.
+    match stage(remote, &client_keys, vector_core::signer::without_secret(&url)).await {
         Ok(done) => Ok(done),
         Err(e) => {
             cancel().await;
@@ -137,7 +138,7 @@ pub async fn start_session(updates: UnboundedSender<Update>) -> Result<String, S
             Err(e) => return done(Err(give_up(failed(&pairing, e.to_string())).await)),
         };
         let _ = updates.unbounded_send(Update::Awaiting);
-        let remote = match signer.get_public_key_async().await {
+        let remote = match signer.user().await {
             Ok(pk) => pk,
             Err(e) => {
                 let e = failed(&pairing, crate::t::login_signer_no_pubkey_manual(e.to_string()).to_string());
@@ -176,7 +177,7 @@ pub async fn reauthorize(updates: UnboundedSender<Update>) -> Result<String, Str
         .flatten()
         .ok_or("Bunker account missing cached remote pubkey")? // i18n-exempt: matched by the re-pair offer
         .to_ascii_lowercase();
-    // owned-key: the NIP-46 client keypair, which the NostrConnect session owns for its life.
+    // owned-key: the NIP-46 client keypair, which the signer connection owns for its life.
     let client_keys = MY_SECRET_KEY.to_keys().ok_or_else(|| crate::t::login_signer_no_client_key().to_string())?;
     let (nc, uri) = vector_core::build_nostrconnect_session(client_keys, relays()?, Duration::from_secs(120))?;
     let pairing = vector_core::signer::track_pairing(&nc);
@@ -193,7 +194,7 @@ pub async fn reauthorize(updates: UnboundedSender<Update>) -> Result<String, Str
             }
         };
         let _ = updates.unbounded_send(Update::Awaiting);
-        let remote = match nc.get_public_key_async().await {
+        let remote = match nc.user().await {
             Ok(pk) => pk,
             Err(e) => {
                 let _ = nc.shutdown().await;
@@ -212,6 +213,7 @@ pub async fn reauthorize(updates: UnboundedSender<Update>) -> Result<String, Str
             let _ = nc.shutdown().await;
             return done(Err(crate::t::login_signer_save_failed(e.to_string()).to_string()));
         }
+        vector_core::signer::permissions_asked();
         let npub = match remote.to_bech32() {
             Ok(n) => n,
             Err(e) => {
@@ -236,31 +238,53 @@ pub async fn reauthorize(updates: UnboundedSender<Update>) -> Result<String, Str
             state::set_my_public_key(remote);
             vector_core::set_signer_kind(SignerKind::Bunker);
             vector_core::set_bunker_state(BunkerConnectionState::Online);
+            vector_core::signer::signer_back(false);
         }
         done(Ok(Imported::Existing(npub)));
     });
     Ok(uri)
 }
 
-/// The signer of a stored bunker account, reconnected at unlock: the identity it returns must be
-/// the one on record. Returns that identity.
+/// The signer of a stored bunker account, put back at unlock without waiting for it: the account
+/// opens on what this device holds, and the signer is met in the background and held to the
+/// identity on record. Returns that identity.
 pub async fn reconnect(client_keys: &Keys) -> Result<PublicKey, String> {
     let url = vector_core::db::get_bunker_url().await?.ok_or("Bunker account missing bunker_url")?; // i18n-exempt: matched by the re-pair offer
-    super::transport::wait_for_active_network().await;
-    // An already-approved pairing: no human in the loop, so a short wait.
-    let remote = vector_core::attempt_bunker_login(&url, client_keys.clone(), vector_core::relay_connect_timeout(Duration::from_secs(15)))
-        .await
-        .map_err(|e| format!("Remote signer unreachable — please ensure your signer app is online and retry. ({e})"))?; // i18n-exempt: matched by the re-pair offer
     let expected = vector_core::db::get_bunker_remote_pubkey()?.ok_or("Bunker account missing cached remote pubkey")?; // i18n-exempt: matched by the re-pair offer
-    if !remote.to_hex().eq_ignore_ascii_case(&expected) {
-        if let Some(b) = vector_core::take_bunker_signer() {
-            let _ = b.shutdown().await;
-        }
-        vector_core::set_bunker_state(BunkerConnectionState::Idle);
-        return Err(crate::t::login_signer_wrong_identity().into());
+    let user = PublicKey::parse(&expected).map_err(|e| format!("Bunker account's cached remote pubkey is unreadable: {e}"))?; // i18n-exempt: matched by the re-pair offer
+    let kept = vector_core::signer::without_secret(&url);
+    if kept != url {
+        vector_core::db::set_bunker_url(&kept).await?;
+    }
+    if let Some(old) = vector_core::signer::install_paired(&kept, client_keys.clone(), user)? {
+        let _ = old.shutdown().await;
     }
     vector_core::set_signer_kind(SignerKind::Bunker);
-    Ok(remote)
+    Ok(user)
+}
+
+/// What this account's signer needs from the person, for its card in Security settings.
+pub fn needs() -> Option<gpui::SharedString> {
+    use crate::t;
+    use vector_core::{Nip55State, nip55_state, signer};
+    if !vector_core::is_keyless() {
+        return None;
+    }
+    if vector_core::bunker_state() == BunkerConnectionState::Unpaired {
+        return Some(t::settings_signer_unpaired());
+    }
+    match nip55_state() {
+        Nip55State::Missing => return Some(t::settings_signer_app_missing()),
+        Nip55State::NeedsAuth => return Some(t::settings_signer_permissions()),
+        _ => {}
+    }
+    if signer::permissions_outdated() {
+        return Some(t::settings_signer_permissions());
+    }
+    match vector_core::parked::count() {
+        0 => None,
+        n => Some(t::settings_signer_waiting(n)),
+    }
 }
 
 /// The signer a bunker account is paired with, for Security settings.

@@ -616,6 +616,7 @@ async fn commit_with(
             kdf_row.as_deref(),
         )?;
         state::clear_pending_bunker_setup();
+        vector_core::signer::permissions_asked();
     } else {
         db::settings::commit_account_setup(
             &stored_key,
@@ -877,6 +878,9 @@ pub async fn resume_bunker_unlock() -> Result<String, String> {
 async fn finish_unlock() -> Result<String, String> {
     super::transport::wait_for_active_network().await;
     install_client();
+    if vector_core::is_bunker() {
+        vector_core::signer::look_for_signer();
+    }
 
     let npub = vector_core::my_public_key()
         .ok_or("no identity")? // i18n-exempt: developer error
@@ -942,12 +946,16 @@ pub async fn reset() {
     vector_core::presence::shutdown().await;
     // A prompt parked on its answer wakes rather than unlocking an account no longer here.
     #[cfg(target_os = "android")]
-    crate::android::biometric::on_session_reset();
+    {
+        crate::android::biometric::on_session_reset();
+        crate::android::external_signer::on_session_reset();
+    }
     vector_core::VectorCore.swap_session().await;
     super::market::reset().await;
     if let Some(bunker) = vector_core::drain_bunker_state() {
         let _ = bunker.shutdown().await;
     }
+    vector_core::drain_nip55_state();
     state::clear_pending_bunker_setup();
     vector_core::transport::prelogin::cancel_start();
     super::transport::stop_and_join_if_running().await;

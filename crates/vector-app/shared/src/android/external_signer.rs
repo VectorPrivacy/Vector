@@ -9,10 +9,10 @@
 //!   background query with no UI. This is what makes per-message decrypt/sign
 //!   viable (we can't pop an Amber dialog per gift wrap).
 //! - **Intent for result** (`run_intent`) — pairing (`get_public_key`) and the
-//!   fallback when a ContentResolver query comes back `rejected`/null. Needs a
-//!   foreground Activity, so it's gated on `is_activity_in_foreground()`: in the
-//!   background an un-remembered op fails soft (NotAuthorized) and defers to
-//!   foreground rather than launching Amber behind the user's back.
+//!   fallback when a ContentResolver query comes back null. Needs a
+//!   foreground Activity, so it waits for one briefly: in the background an
+//!   un-remembered op fails soft (NeedsForeground) and defers to foreground
+//!   rather than launching Amber behind the user's back.
 //!
 //! Blocking is fine here: `Nip55Signer` calls every method inside
 //! `spawn_blocking` behind a bounded semaphore, so parking on the Intent
@@ -21,7 +21,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jni::objects::{JClass, JObject, JString, JValue};
 use jni::sys::jint;
@@ -36,8 +36,10 @@ const EXTERNAL_SIGNER_CLASS: &str = "io/vectorapp/ExternalSigner";
 /// tap Connect) — 60s is too tight and times out a slow-but-valid user.
 const PAIRING_TIMEOUT_SECS: u64 = 300;
 /// A single foreground sign approval (the fallback for an un-remembered kind).
-/// The user just taps Accept, but give room to read the request.
-const SIGN_INTENT_TIMEOUT_SECS: u64 = 120;
+/// Every way a prompt closes wakes its waiter, so this only bounds one left open.
+const SIGN_INTENT_TIMEOUT_SECS: u64 = 300;
+/// Android delivers a prompt's answer before Vector resumes, so the next prompt waits for that.
+const RESUME_WAIT: Duration = Duration::from_secs(4);
 
 fn jni_err<E: std::fmt::Debug>(e: E) -> String {
     format!("{:?}", e)
@@ -108,6 +110,8 @@ struct SignerReply {
     event: Option<String>,
     package: Option<String>,
     rejected: bool,
+    /// The prompt closed without an answer.
+    dismissed: bool,
     cancelled: bool,
 }
 
@@ -122,7 +126,30 @@ pub fn prompt_open() -> bool {
     INTENT_WAITERS.lock().is_ok_and(|w| !w.is_empty())
 }
 
-static NEXT_REQUEST_ID: AtomicI32 = AtomicI32::new(1);
+static NEXT_REQUEST_ID: AtomicI32 = AtomicI32::new(0);
+
+/// Request ids ride in the activity's request code, whose range the platform bounds.
+const REQUEST_IDS: i32 = 4096;
+
+static LAST_PROMPT_CLOSED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Vector is in front, or behind a signer prompt of its own that is open or just closing.
+fn can_prompt() -> bool {
+    super::background_sync::is_activity_in_foreground()
+        || prompt_open()
+        || LAST_PROMPT_CLOSED.lock().is_ok_and(|at| at.is_some_and(|at| at.elapsed() < RESUME_WAIT))
+}
+
+fn wait_for_activity() -> bool {
+    let until = Instant::now() + RESUME_WAIT;
+    while !super::background_sync::is_activity_in_foreground() {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
+}
 
 fn parse_reply_json(json: &str) -> SignerReply {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
@@ -131,18 +158,15 @@ fn parse_reply_json(json: &str) -> SignerReply {
         event: v.get("event").and_then(|x| x.as_str()).map(String::from),
         package: v.get("package").and_then(|x| x.as_str()).map(String::from),
         rejected: v.get("rejected").and_then(|x| x.as_bool()).unwrap_or(false),
+        dismissed: v.get("dismissed").and_then(|x| x.as_bool()).unwrap_or(false),
         cancelled: false,
     }
 }
 
 fn deliver_signer_result(request_id: i32, json: &str) {
     let reply = parse_reply_json(json);
-    // Deliver ONLY by exact request-id match. Amber echoes the `id` we send, so
-    // an exact match always exists for a live request. A miss means the waiter
-    // already timed out and was removed; delivering its late reply to whatever
-    // else is in flight would cross-contaminate an unrelated op (a decrypt
-    // getting another request's plaintext), so drop it and let the caller time
-    // out cleanly.
+    // Only by exact id: a late reply handed to whatever else is in flight would give one
+    // request another's plaintext.
     let waiter = { INTENT_WAITERS.lock().unwrap().get(&request_id).cloned() };
     if let Some(waiter) = waiter {
         let (lock, cvar) = &*waiter;
@@ -223,6 +247,9 @@ fn content_query(authority: &str, arg0: &str, arg1: &str, arg2: &str) -> Nip55Re
     if v.get("requires_approval").and_then(|x| x.as_bool()).unwrap_or(false) {
         return Nip55ResolverOutcome::RequiresApproval;
     }
+    if v.get("missing").and_then(|x| x.as_bool()).unwrap_or(false) {
+        return Nip55ResolverOutcome::Missing;
+    }
     if v.get("rejected").and_then(|x| x.as_bool()).unwrap_or(false) {
         return Nip55ResolverOutcome::Rejected;
     }
@@ -251,13 +278,11 @@ fn run_intent(
     pin_package: bool,
     timeout_secs: u64,
 ) -> Result<SignerReply, Nip55Error> {
-    if !super::background_sync::is_activity_in_foreground() {
-        return Err(Nip55Error::Ipc(
-            "no foreground activity to prompt the signer".to_string(),
-        ));
+    if !wait_for_activity() {
+        return Err(Nip55Error::NeedsForeground);
     }
 
-    let request_id = NEXT_REQUEST_ID.fetch_add(1, Ordering::SeqCst);
+    let request_id = NEXT_REQUEST_ID.fetch_add(1, Ordering::SeqCst).rem_euclid(REQUEST_IDS);
     let waiter: Waiter = Arc::new((Mutex::new(None), Condvar::new()));
     INTENT_WAITERS.lock().unwrap().insert(request_id, waiter.clone());
 
@@ -276,7 +301,7 @@ fn run_intent(
         env.call_static_method(
             &cls,
             "launch",
-            "(Landroid/app/Activity;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            "(Landroid/app/Activity;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",
             &[
                 JValue::Object(activity),
                 JValue::Int(request_id),
@@ -288,12 +313,18 @@ fn run_intent(
                 JValue::Object(&j_pkg),
             ],
         )
-        .map_err(jni_err)?;
-        Ok(())
+        .map_err(jni_err)?
+        .z()
+        .map_err(jni_err)
     });
-    if let Err(e) = launch {
+    let failed = match launch {
+        Ok(true) => None,
+        Ok(false) => Some(Nip55Error::Missing),
+        Err(e) => Some(Nip55Error::Ipc(format!("failed to launch signer intent: {e}"))),
+    };
+    if let Some(e) = failed {
         INTENT_WAITERS.lock().unwrap().remove(&request_id);
-        return Err(Nip55Error::Ipc(format!("failed to launch signer intent: {e}")));
+        return Err(e);
     }
 
     let (lock, cvar) = &*waiter;
@@ -303,21 +334,42 @@ fn run_intent(
             .wait_timeout_while(guard, Duration::from_secs(timeout_secs), |r| r.is_none())
             .unwrap();
         if timeout_res.timed_out() {
-            INTENT_WAITERS.lock().unwrap().remove(&request_id);
+            close_prompt(request_id);
             return Err(Nip55Error::Ipc("signer request timed out".to_string()));
         }
         guard.clone()
     };
-    INTENT_WAITERS.lock().unwrap().remove(&request_id);
+    close_prompt(request_id);
 
     let reply = reply.ok_or_else(|| Nip55Error::Ipc("signer result missing".to_string()))?;
     if reply.cancelled {
         return Err(Nip55Error::Ipc("cancelled by session reset".to_string()));
     }
     if reply.rejected {
-        return Err(Nip55Error::NotAuthorized);
+        return Err(Nip55Error::Declined);
+    }
+    if reply.dismissed {
+        return Err(Nip55Error::Dismissed);
     }
     Ok(reply)
+}
+
+fn close_prompt(request_id: i32) {
+    if let Ok(mut at) = LAST_PROMPT_CLOSED.lock() {
+        *at = Some(Instant::now());
+    }
+    INTENT_WAITERS.lock().unwrap().remove(&request_id);
+}
+
+/// The Intent path URL-decodes a payload holding a `%XX`, and drops its own scheme from inside
+/// one. JSON can spell both another way.
+fn intent_payload(data: &str) -> std::borrow::Cow<'_, str> {
+    let json = data.starts_with(['{', '[']) && serde_json::from_str::<serde::de::IgnoredAny>(data).is_ok();
+    if json && (data.contains('%') || data.contains("nostrsigner:")) {
+        data.replace('%', "\\u0025").replace("nostrsigner:", "nostrsigner\\u003a").into()
+    } else {
+        data.into()
+    }
 }
 
 // ============================================================================
@@ -339,18 +391,13 @@ impl Nip55Backend for AmberBackend {
     }
 
     fn get_public_key_pairing(&self, perms_json: &str) -> Result<(String, String), Nip55Error> {
-        if !super::background_sync::is_activity_in_foreground() {
-            return Err(Nip55Error::Ipc(
-                "pairing requires the app to be in the foreground".to_string(),
-            ));
-        }
         let reply = run_intent("get_public_key", "", None, None, Some(perms_json), false, PAIRING_TIMEOUT_SECS)?;
         let pk = reply
             .result
-            .ok_or_else(|| Nip55Error::Ipc("signer returned no pubkey".to_string()))?;
+            .ok_or_else(|| Nip55Error::BadReply("no pubkey".to_string()))?;
         let package = reply
             .package
-            .ok_or_else(|| Nip55Error::Ipc("signer returned no package".to_string()))?;
+            .ok_or_else(|| Nip55Error::BadReply("no package".to_string()))?;
         Ok((pk, package))
     }
 
@@ -371,12 +418,12 @@ impl Nip55Backend for AmberBackend {
         current_user: &str,
     ) -> Result<(Option<String>, Option<String>), Nip55Error> {
         let cp = if counterparty.is_empty() { None } else { Some(counterparty) };
-        let reply = run_intent(intent_type, data, cp, Some(current_user), None, true, SIGN_INTENT_TIMEOUT_SECS)?;
+        let reply = run_intent(intent_type, &intent_payload(data), cp, Some(current_user), None, true, SIGN_INTENT_TIMEOUT_SECS)?;
         Ok((reply.result, reply.event))
     }
 
     fn is_foreground(&self) -> bool {
-        super::background_sync::is_activity_in_foreground()
+        can_prompt()
     }
 }
 

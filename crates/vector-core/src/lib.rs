@@ -70,6 +70,7 @@ pub mod crypto;
 pub mod signer;
 
 // === NIP-55 offline signer (on-device Amber over Android IPC) ===
+pub mod nip46;
 pub mod nip55;
 
 // === NIP-07 browser signer (a `window.nostr` extension, web builds) ===
@@ -163,13 +164,20 @@ impl nostr_sdk::prelude::Authenticator for VectorAuthenticator {
     ) -> signer::BoxedFuture<'a, std::result::Result<nostr_sdk::prelude::Event, nostr_sdk::prelude::Error>>
     {
         Box::pin(async move {
-            let signer =
-                signer::active_signer().map_err(nostr_sdk::prelude::Error::other)?;
-            Ok(
-                nostr_sdk::prelude::ClientAuthentication::new(challenge, relay_url.clone())
-                    .finalize_async(&signer)
-                    .await?,
-            )
+            let signed = match signer::active_signer() {
+                Ok(signer) => {
+                    nostr_sdk::prelude::ClientAuthentication::new(challenge, relay_url.clone())
+                        .finalize_async(&signer)
+                        .await
+                        .map_err(nostr_sdk::prelude::Error::from)
+                }
+                Err(e) => Err(nostr_sdk::prelude::Error::other(e)),
+            };
+            // A relay asks once per connection: a signer that comes back has to be met by a new one.
+            if signed.is_err() && signer::is_keyless() {
+                signer::relay_auth_missed();
+            }
+            signed
         })
     }
 }
@@ -468,6 +476,7 @@ pub mod requests;
 pub mod deletion;
 pub mod search;
 pub mod early;
+pub mod parked;
 pub mod dm_pins;
 pub mod self_destruct;
 pub mod transfer;
@@ -504,7 +513,7 @@ pub use signer::{
     build_bunker_signer, prewarm_bunker, drain_bunker_state,
     parse_bunker_remote_pubkey, parse_bunker_relays,
     BunkerConnectionState, bunker_state, set_bunker_state,
-    VectorAuthUrlHandler, attempt_bunker_login, WatchedBunkerSigner,
+    attempt_bunker_login, WatchedBunkerSigner,
     vector_metadata, build_nostrconnect_uri, build_nostrconnect_session,
     VECTOR_APP_NAME, VECTOR_APP_URL, VECTOR_APP_ICON,
 };
@@ -512,7 +521,7 @@ pub use nip55::{
     Nip55Backend, Nip55Error, Nip55ResolverOutcome, Nip55Signer, Nip55State,
     set_nip55_backend, nip55_backend, nip55_state, set_nip55_state, drain_nip55_state,
     nip55_is_installed, nip55_pair, nip55_perms_json,
-    VECTOR_NIP55_SIGN_KINDS, VECTOR_NIP55_ENCRYPT_TYPES,
+    VECTOR_NIP55_ENCRYPT_TYPES,
 };
 pub use nip07::{Nip07Backend, Nip07Signer, set_nip07_backend, nip07_backend, nip07_get_public_key};
 pub use error::{DownloadError, VectorError, Result};
@@ -6895,6 +6904,14 @@ impl VectorCore {
                 LiveRoute::Dm if event.kind == nostr_sdk::prelude::Kind::Custom(components::interaction::KIND_WRAP) => {
                     let handler = handler.clone();
                     db::spawn_bound(async move { components::bot::receive(*event, None, &*handler).await });
+                }
+                // A signer elsewhere can take a minute to answer, or wait on a person.
+                LiveRoute::Dm if signer::is_keyless() => {
+                    let (handler, client) = (handler.clone(), client_for_closure.clone());
+                    db::spawn_bound(async move {
+                        let prepared = event_handler::prepare_event(*event, &client, my_pk).await;
+                        event_handler::commit_prepared_event(prepared, true, &*handler).await;
+                    });
                 }
                 LiveRoute::Dm => {
                     let prepared = event_handler::prepare_event(*event, &client_for_closure, my_pk).await;

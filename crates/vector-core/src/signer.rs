@@ -30,7 +30,8 @@ use std::sync::{LazyLock, RwLock};
 use std::time::Duration;
 
 use nostr_sdk::prelude::*;
-use nostr_connect::prelude::{AuthUrlHandler, NostrConnect, NostrConnectUri};
+
+use crate::nip46::RemoteSigner;
 
 // ============================================================================
 // SignerError + VectorSigner — the capability-trait bundle
@@ -50,7 +51,23 @@ pub type BoxedFuture<'a, T> =
 /// this one type so the polymorphic seam stays a single trait bound and callers
 /// keep one error to handle.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SignerError(String);
+pub struct SignerError {
+    fault: SignerFault,
+    message: String,
+}
+
+/// Why a signer didn't do what was asked, which decides whether asking again can help.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignerFault {
+    /// No answer: out of reach, timed out, no window to ask in, or the account changed.
+    Unavailable,
+    /// The person or the signer's own policy said no.
+    Refused,
+    /// The signer answered, and couldn't do it.
+    Failed,
+    /// What was asked about is bad by this device's own check, whoever is asked.
+    Invalid,
+}
 
 impl SignerError {
     /// Wrap a backend error (bunker RPC, NIP-55 IPC, local crypto).
@@ -59,13 +76,31 @@ impl SignerError {
     where
         E: core::fmt::Display,
     {
-        Self(e.to_string())
+        Self::of(SignerFault::Failed, e)
+    }
+
+    /// An error of a known kind.
+    pub fn of(fault: SignerFault, e: impl core::fmt::Display) -> Self {
+        Self { fault, message: e.to_string() }
+    }
+
+    pub fn unavailable(e: impl core::fmt::Display) -> Self {
+        Self::of(SignerFault::Unavailable, e)
+    }
+
+    pub fn fault(&self) -> SignerFault {
+        self.fault
+    }
+
+    /// Whether the signer never judged the request, so the same one may succeed later.
+    pub fn undecided(&self) -> bool {
+        matches!(self.fault, SignerFault::Unavailable | SignerFault::Refused)
     }
 }
 
 impl core::fmt::Display for SignerError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)
     }
 }
 
@@ -74,14 +109,21 @@ impl core::error::Error for SignerError {}
 impl From<&str> for SignerError {
     #[inline]
     fn from(s: &str) -> Self {
-        Self(s.to_string())
+        Self::backend(s)
     }
 }
 
 impl From<String> for SignerError {
     #[inline]
     fn from(s: String) -> Self {
-        Self(s)
+        Self { fault: SignerFault::Failed, message: s }
+    }
+}
+
+impl From<SignerError> for String {
+    #[inline]
+    fn from(e: SignerError) -> Self {
+        e.message
     }
 }
 
@@ -147,10 +189,10 @@ pub enum ActiveSigner {
 macro_rules! dispatch {
     ($self:ident, $method:ident $(, $arg:expr)*) => {
         match $self {
-            ActiveSigner::Local(s) => s.$method($($arg),*).await.map_err(SignerError::backend),
-            ActiveSigner::Bunker(s) => s.$method($($arg),*).await.map_err(SignerError::backend),
-            ActiveSigner::Nip55(s) => s.$method($($arg),*).await.map_err(SignerError::backend),
-            ActiveSigner::Nip07(s) => s.$method($($arg),*).await.map_err(SignerError::backend),
+            ActiveSigner::Local(s) => s.$method($($arg),*).await,
+            ActiveSigner::Bunker(s) => s.$method($($arg),*).await,
+            ActiveSigner::Nip55(s) => s.$method($($arg),*).await,
+            ActiveSigner::Nip07(s) => s.$method($($arg),*).await,
             ActiveSigner::Keys(s) => s.$method($($arg),*).await.map_err(SignerError::backend),
         }
     };
@@ -168,6 +210,8 @@ impl AsyncSignEvent for ActiveSigner {
     type Error = SignerError;
 
     fn sign_event_async(&self, unsigned: UnsignedEvent) -> BoxedFuture<'_, Result<Event, Self::Error>> {
+        #[cfg(test)]
+        assert!(SIGNED_KINDS.contains(&unsigned.kind.as_u16()), "kind {} is missing from SIGNED_KINDS", unsigned.kind);
         // Before any backend sees it: a remote signer signs exactly what it is sent.
         let unsigned = crate::clock::restamp(unsigned);
         Box::pin(async move { dispatch!(self, sign_event_async, unsigned) })
@@ -214,6 +258,24 @@ impl AsyncNip44 for ActiveSigner {
     }
 }
 
+/// Take an event a signer elsewhere handed back only if it is exactly the one asked for, by our
+/// identity. Fails closed: another account's signature, or an edited event, would fork the wire
+/// under an id nothing downstream expects.
+pub(crate) fn accept_signed(unsigned: &UnsignedEvent, me: PublicKey, signed: Event) -> Result<Event, SignerError> {
+    if signed.pubkey != me {
+        return Err(SignerError::from(format!("signer signed as {} (expected {})", signed.pubkey.to_hex(), me.to_hex())));
+    }
+    if signed.kind != unsigned.kind
+        || signed.created_at != unsigned.created_at
+        || signed.content != unsigned.content
+        || signed.tags != unsigned.tags
+    {
+        return Err(SignerError::from("signer altered the event it signed"));
+    }
+    signed.verify().map_err(SignerError::backend)?;
+    Ok(signed)
+}
+
 /// Test-only signer override consulted by [`active_signer`].
 #[cfg(test)]
 static TEST_SIGNER: LazyLock<RwLock<Option<ActiveSigner>>> =
@@ -227,28 +289,65 @@ pub(crate) fn set_test_signer(signer: Option<ActiveSigner>) {
     }
 }
 
+/// Whether the vault's own key signs for this session.
+fn signs_locally() -> bool {
+    #[cfg(test)]
+    if TEST_SIGNER.read().is_ok_and(|g| g.is_some()) {
+        return false;
+    }
+    signer_kind() == SignerKind::Local
+}
+
+/// A local key's failure is final unless the vault was empty: the bytes are bad.
+fn judged_locally(e: SignerError) -> SignerError {
+    if e.fault() == SignerFault::Unavailable { e } else { SignerError::of(SignerFault::Invalid, e) }
+}
+
 /// Unwrap a NIP-59 gift wrap with the active session's signer. A local key opens it
 /// under one vault read; remote signers go through their round-trips.
-pub async fn unwrap_gift_wrap(gift_wrap: &Event) -> Result<UnwrappedGift, String> {
-    #[cfg(test)]
-    let overridden = TEST_SIGNER.read().is_ok_and(|g| g.is_some());
-    #[cfg(not(test))]
-    let overridden = false;
-    if !overridden && signer_kind() == SignerKind::Local {
-        return crate::crypto::GuardedSigner::unwrap_gift_wrap(gift_wrap).map_err(|e| e.to_string());
+pub async fn unwrap_gift_wrap(gift_wrap: &Event) -> Result<UnwrappedGift, SignerError> {
+    if signs_locally() {
+        return crate::crypto::GuardedSigner::unwrap_gift_wrap(gift_wrap).map_err(judged_locally);
     }
-    let signer = active_signer()?;
-    UnwrappedGift::from_gift_wrap_async(&signer, gift_wrap).await.map_err(|e| e.to_string())
+    let signer = active_signer().map_err(SignerError::unavailable)?;
+    unwrap_remotely(&signer, gift_wrap).await
+}
+
+/// Whether `payload` has the shape of NIP-44 v2, so a signer is only asked about what it
+/// could open.
+fn looks_like_nip44(payload: &str) -> bool {
+    (132..=crate::crypto::nip44::MAX_ENCODED_PAYLOAD_SIZE).contains(&(payload.len() as u64)) && payload.starts_with('A') && payload.is_ascii()
+}
+
+/// NIP-59 unwrap by round-trips, telling a signer that didn't answer apart from a wrap that
+/// is no good.
+async fn unwrap_remotely(signer: &ActiveSigner, gift_wrap: &Event) -> Result<UnwrappedGift, SignerError> {
+    let invalid = |e: &dyn core::fmt::Display| SignerError::of(SignerFault::Invalid, e);
+    if gift_wrap.kind != Kind::GiftWrap {
+        return Err(invalid(&"not a gift wrap"));
+    }
+    if !looks_like_nip44(&gift_wrap.content) {
+        return Err(invalid(&"not a nip44 payload"));
+    }
+    let seal = signer.nip44_decrypt_async(&gift_wrap.pubkey, &gift_wrap.content).await?;
+    // Some signers answer a failed decrypt with a sentence instead of an error.
+    let seal = crate::event_json::event(&seal).map_err(SignerError::backend)?;
+    seal.verify().map_err(|e| invalid(&e))?;
+    if !looks_like_nip44(&seal.content) {
+        return Err(invalid(&"not a nip44 payload"));
+    }
+    let rumor = signer.nip44_decrypt_async(&seal.pubkey, &seal.content).await?;
+    let rumor = crate::event_json::unsigned(&rumor).map_err(SignerError::backend)?;
+    if rumor.pubkey != seal.pubkey {
+        return Err(invalid(&"sender mismatch"));
+    }
+    Ok(UnwrappedGift { sender: seal.pubkey, rumor })
 }
 
 /// Seal a rumor for `receiver` with the active session's signer. A local key seals under
 /// one vault read; remote signers go through their round-trips.
 pub async fn seal_rumor(rumor: UnsignedEvent, receiver: &PublicKey) -> Result<Event, String> {
-    #[cfg(test)]
-    let overridden = TEST_SIGNER.read().is_ok_and(|g| g.is_some());
-    #[cfg(not(test))]
-    let overridden = false;
-    if !overridden && signer_kind() == SignerKind::Local {
+    if signs_locally() {
         if let Some(identity) = crate::state::my_public_key() {
             return crate::crypto::GuardedSigner::seal(&identity, rumor, receiver).map_err(|e| e.to_string());
         }
@@ -267,13 +366,9 @@ pub async fn gift_wrap(
     rumor: UnsignedEvent,
     extra_tags: impl IntoIterator<Item = Tag>,
 ) -> Result<Event, String> {
-    #[cfg(test)]
-    let overridden = TEST_SIGNER.read().is_ok_and(|g| g.is_some());
-    #[cfg(not(test))]
-    let overridden = false;
     crate::event_size::check_rumor(&rumor)?;
     let extra_tags: Vec<Tag> = extra_tags.into_iter().collect();
-    let local = if !overridden && signer_kind() == SignerKind::Local { crate::state::my_public_key() } else { None };
+    let local = if signs_locally() { crate::state::my_public_key() } else { None };
     let wrap = match local {
         Some(identity) => crate::crypto::GuardedSigner::gift_wrap(&identity, receiver, rumor, extra_tags).map_err(|e| e.to_string())?,
         None => GiftWrapBuilder::new(*receiver, rumor)
@@ -286,24 +381,38 @@ pub async fn gift_wrap(
     Ok(wrap)
 }
 
+/// Wraps asked about at once of a signer that isn't on this device's own key.
+const UNWRAPS_IN_FLIGHT: usize = 8;
+
 /// [`unwrap_gift_wrap`] for many wraps, one result per wrap in order. A local key opens
-/// the whole batch under one vault read.
-pub async fn unwrap_gift_wraps(gift_wraps: &[&Event]) -> Vec<Result<UnwrappedGift, String>> {
-    #[cfg(test)]
-    let overridden = TEST_SIGNER.read().is_ok_and(|g| g.is_some());
-    #[cfg(not(test))]
-    let overridden = false;
-    if !overridden && signer_kind() == SignerKind::Local {
+/// the whole batch under one vault read. Another signer is asked about several at once, and
+/// once it goes quiet or says no, about no more of them.
+pub async fn unwrap_gift_wraps(gift_wraps: &[&Event]) -> Vec<Result<UnwrappedGift, SignerError>> {
+    use futures_util::StreamExt;
+    if signs_locally() {
         return crate::crypto::GuardedSigner::unwrap_batch(gift_wraps)
             .into_iter()
-            .map(|r| r.map_err(|e| e.to_string()))
+            .map(|r| r.map_err(judged_locally))
             .collect();
     }
-    let mut out = Vec::with_capacity(gift_wraps.len());
-    for wrap in gift_wraps {
-        out.push(unwrap_gift_wrap(wrap).await);
+    let stopped: std::sync::Mutex<Option<SignerError>> = std::sync::Mutex::new(None);
+    let mut asks: Vec<BoxedFuture<'_, Result<UnwrappedGift, SignerError>>> = Vec::with_capacity(gift_wraps.len());
+    for &wrap in gift_wraps {
+        let stopped = &stopped;
+        asks.push(Box::pin(async move {
+            if let Some(e) = stopped.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+                return Err(e);
+            }
+            let opened = unwrap_gift_wrap(wrap).await;
+            if let Err(e) = &opened {
+                if e.undecided() {
+                    stopped.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| e.clone());
+                }
+            }
+            opened
+        }));
     }
-    out
+    futures_util::stream::iter(asks).buffered(UNWRAPS_IN_FLIGHT).collect().await
 }
 
 /// Who the local vault key belongs to, remembered against the vault's write count: resolving
@@ -483,7 +592,7 @@ pub fn is_keyless() -> bool {
 // This is intentional: every existing call site that loads "the active
 // signing key" gets the client key, which is what the NIP-46 layer wants for
 // its RPC envelope. For events the *user* sends, the path goes through
-// `client.signer()` → NostrConnect, which tunnels to the bunker — so user
+// `client.signer()` → `RemoteSigner`, which tunnels to the bunker — so user
 // events are signed by the user's identity, RPC envelopes by the client key.
 //
 // This avoids needing a second GuardedKey vault and the slot-coordination
@@ -492,20 +601,16 @@ pub fn is_keyless() -> bool {
 // on this device at all).
 
 // ============================================================================
-// BUNKER_SIGNER — live NostrConnect handle
+// BUNKER_SIGNER — live NIP-46 handle
 // ============================================================================
 
-/// Active `NostrConnect` handle. `None` for local-signer sessions.
-///
-/// `NostrConnect` is internally `Arc`-counted (relay pool, OnceCell-backed
-/// remote pubkey cache), so cloning it for per-call use is cheap. The lock is
-/// only held briefly to snapshot the inner value.
-pub static BUNKER_SIGNER: LazyLock<RwLock<Option<NostrConnect>>> =
+/// The active remote signer. `None` for local-signer sessions. Clones share one connection.
+pub static BUNKER_SIGNER: LazyLock<RwLock<Option<RemoteSigner>>> =
     LazyLock::new(|| RwLock::new(None));
 
 /// Snapshot the active bunker handle. Returns `None` for local-signer sessions.
 #[inline]
-pub fn bunker_signer() -> Option<NostrConnect> {
+pub fn bunker_signer() -> Option<RemoteSigner> {
     BUNKER_SIGNER.read().ok().and_then(|g| g.as_ref().cloned())
 }
 
@@ -513,7 +618,7 @@ pub fn bunker_signer() -> Option<NostrConnect> {
 /// without shutting it down — callers swapping should `take_bunker_signer()`
 /// first and `.shutdown().await` the old one to drain its relay pool cleanly.
 #[inline]
-pub fn set_bunker_signer(signer: NostrConnect) {
+pub fn set_bunker_signer(signer: RemoteSigner) {
     if let Ok(mut g) = BUNKER_SIGNER.write() {
         *g = Some(signer);
     }
@@ -522,7 +627,7 @@ pub fn set_bunker_signer(signer: NostrConnect) {
 /// Atomically remove the bunker handle. Used by session teardown so the
 /// caller can `.shutdown()` it without racing readers.
 #[inline]
-pub fn take_bunker_signer() -> Option<NostrConnect> {
+pub fn take_bunker_signer() -> Option<RemoteSigner> {
     BUNKER_SIGNER.write().ok().and_then(|mut g| g.take())
 }
 
@@ -584,16 +689,17 @@ pub const VECTOR_APP_URL: &str = "https://vectorapp.io";
 /// re-fetches on every pairing.
 pub const VECTOR_APP_ICON: &str = "https://raw.githubusercontent.com/VectorPrivacy/Vector/master/crates/vector-app/shared/icons/icon.png";
 
-/// NIP-46 permission scope Vector requests on client-initiated pairings.
-///
-/// Sent as the `perms=` query parameter on `nostrconnect://` URIs. Signer apps
-/// that honour it (Amber, nsec.app) surface this list on their pairing screen
-/// and refuse RPC calls outside the granted scope. Vector intentionally never
-/// requests `get_private_key`: the whole point of a Remote Signer is that the
-/// identity nsec stays on the signer device, so allowing extraction would
-/// defeat the threat model. Adding a method here is an explicit policy
-/// decision; signer apps that don't enforce `perms` server-side still benefit
-/// from a smaller surface in their pairing UI.
+/// Every event kind Vector asks an account's signer to sign, requested at pairing so none of them
+/// prompts. `sign_event_async` holds the test suite to it.
+pub const SIGNED_KINDS: &[u16] = &[
+    0, 5, 13, 10030, 10050, 10063, 10304, 13303, 20013, 20014, 22242, 24242, 30030, 30078, 30315, 30316, 33302,
+];
+
+/// The kinds signed many times a day: what a pairing QR has room for.
+const HOT_KINDS: &[u16] = &[0, 5, 13, 10050, 20013, 20014, 22242, 24242, 30078, 33302];
+
+/// What Vector asks a NIP-46 signer to allow. Never `get_private_key`: the point of a remote
+/// signer is that the identity key stays on it.
 pub const VECTOR_NIP46_PERMS: &[&str] = &[
     "get_public_key",
     "sign_event",
@@ -602,6 +708,50 @@ pub const VECTOR_NIP46_PERMS: &[&str] = &[
     "nip44_encrypt",
     "nip44_decrypt",
 ];
+
+fn perms_with(kinds: &[u16]) -> String {
+    // Amber drops a `sign_event` that names no kind, others take it for all of them: send both.
+    let kinds = kinds.iter().map(|k| format!("sign_event:{k}"));
+    VECTOR_NIP46_PERMS.iter().map(|p| p.to_string()).chain(kinds).collect::<Vec<_>>().join(",")
+}
+
+const PERMS_ASKED: &str = "signer_perms";
+
+fn perms_key() -> String {
+    SIGNED_KINDS.iter().map(u16::to_string).collect::<Vec<_>>().join(",")
+}
+
+/// This account was paired asking for everything Vector signs now.
+pub fn permissions_asked() {
+    if let Err(e) = crate::db::set_sql_setting(PERMS_ASKED.into(), perms_key()) {
+        crate::log_warn!("[Signer] {e}");
+    }
+}
+
+/// Paired before Vector asked for all it signs, so its signer may prompt, or refuse unseen, where
+/// a new pairing wouldn't. Pairing again settles it.
+pub fn permissions_outdated() -> bool {
+    matches!(signer_kind(), SignerKind::Bunker | SignerKind::Nip55)
+        && crate::db::get_sql_setting(PERMS_ASKED.into()).is_ok_and(|asked| asked != Some(perms_key()))
+}
+
+/// [`permissions_outdated`], the first time it is asked for this list.
+pub fn permissions_outdated_news() -> bool {
+    const TOLD: &str = "signer_perms_told";
+    permissions_outdated()
+        && crate::db::get_sql_setting(TOLD.into()).is_ok_and(|told| told != Some(perms_key()))
+        && crate::db::set_sql_setting(TOLD.into(), perms_key()).is_ok()
+}
+
+/// The full NIP-46 `perms` list.
+pub(crate) fn nip46_perms() -> String {
+    perms_with(SIGNED_KINDS)
+}
+
+/// How Vector introduces itself in a `bunker://` pairing, as `connect`'s metadata.
+pub(crate) fn nip46_metadata() -> String {
+    serde_json::json!({ "name": VECTOR_APP_NAME, "url": VECTOR_APP_URL, "image": VECTOR_APP_ICON }).to_string()
+}
 
 /// Build the NIP-46 metadata payload Vector advertises in client-initiated
 /// `nostrconnect://` URIs. The signer reads this to render the approval
@@ -645,68 +795,42 @@ fn random_connect_secret() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Build a `NostrConnect` for a client-initiated session — generates the
-/// `nostrconnect://` URI from the client keys + relays + Vector metadata,
-/// constructs the underlying `NostrConnect` with the Vector auth-URL handler
-/// already attached, and returns both for the caller to (a) display the URI
-/// to the user (QR + copy button) and (b) install the signer.
-///
-/// Note: doesn't bootstrap. The caller is expected to install the returned
-/// `NostrConnect` in `BUNKER_SIGNER` and await `get_public_key()` to wait
-/// for the signer's connect response.
+/// A client-initiated pairing: the signer that waits for it, and the `nostrconnect://` link to
+/// show. Nothing connects until the signer is first asked something.
 pub fn build_nostrconnect_session(
     client_keys: Keys,
     relays: Vec<RelayUrl>,
     timeout: Duration,
-) -> Result<(NostrConnect, String), String> {
+) -> Result<(RemoteSigner, String), String> {
     let uri = build_nostrconnect_uri(client_keys.public_key(), relays);
-    // Append the NIP-46 `perms=` scope. nostr-sdk's `Display` impl doesn't
-    // write it, so the SDK-built URI is fine to hand back to `NostrConnect`
-    // (which doesn't read perms locally), while the signer app on the other
-    // side parses the appended query param to render its pairing screen.
-    //
-    // The NIP-46 `secret` is always emitted: nostr-connect accepts only its echo
-    // here (a bare `"ack"` would let any relay participant pair as the signer).
-    let mut uri_string = uri.to_string();
-    let perms = VECTOR_NIP46_PERMS.join(",");
-    if !perms.is_empty() {
-        uri_string.push_str("&perms=");
-        uri_string.push_str(&perms);
-    }
-    let mut nc = NostrConnect::new(uri, client_keys, timeout, Some(crate::transport_relay_options()))
-        .map_err(|e| format!("Bunker init failed: {}", e))?;
-    nc.auth_url_handler(VectorAuthUrlHandler);
-    Ok((nc, uri_string))
+    let link = format!("{uri}&perms={}", perms_with(SIGNED_KINDS));
+    let signer = RemoteSigner::new(uri, client_keys, timeout)?;
+    Ok((signer, link))
 }
 
-/// Build a `NostrConnect` from a `bunker://` URL + client keypair. Doesn't
-/// connect yet — `NostrConnect` bootstraps lazily on the first signing call.
-/// Use `prewarm()` if you want the connection up before the user's first send.
-///
-/// `timeout` bounds each RPC round-trip. 60s is the upstream example; we
-/// expose it so chat-send paths can tighten this for snappier failure surfacing.
+/// `link` with only the hot permissions: a QR that carries every kind is too dense to scan.
+pub fn nostrconnect_qr(link: &str) -> String {
+    link.replace(&perms_with(SIGNED_KINDS), &perms_with(HOT_KINDS))
+}
+
+/// The signer behind a `bunker://` link, not contacted yet. `timeout` is how long it may show no
+/// sign of life; one that does is given as long as a person needs.
 pub fn build_bunker_signer(
     bunker_url: &str,
     client_keys: Keys,
     timeout: Duration,
-) -> Result<NostrConnect, String> {
+) -> Result<RemoteSigner, String> {
     let uri = NostrConnectUri::parse(bunker_url)
         .map_err(|e| format!("Invalid bunker URL: {}", e))?;
-    NostrConnect::new(uri, client_keys, timeout, Some(crate::transport_relay_options()))
-        .map_err(|e| format!("Bunker init failed: {}", e))
+    RemoteSigner::new(uri, client_keys, timeout)
 }
 
-/// Force a bunker bootstrap and discover the user's identity pubkey.
+/// Meet the signer and learn whose it is.
 ///
-/// The signer's *device* pubkey (returned by `bunker_uri()`) is NOT the user
-/// identity for signers like Amber — bypassing this RPC produces events
-/// signed under the wrong key. In Amber's "Manually approve each" mode this
-/// prompts the user once during initial pairing.
-pub async fn prewarm_bunker(signer: &NostrConnect) -> Result<PublicKey, String> {
-    signer
-        .get_public_key_async()
-        .await
-        .map_err(|e| format!("Bunker prewarm failed: {}", e))
+/// The signer's own pubkey (the one in its link) is NOT the user's for signers like Amber:
+/// taking it for the identity produces events signed under the wrong key.
+pub async fn prewarm_bunker(signer: &RemoteSigner) -> Result<PublicKey, String> {
+    signer.user().await.map_err(|e| format!("Bunker prewarm failed: {}", e))
 }
 
 // ============================================================================
@@ -726,9 +850,11 @@ pub enum BunkerConnectionState {
     Connecting = 1,
     /// Bunker is reachable; signing calls should succeed.
     Online = 2,
-    /// Bunker is unreachable. Hot-path sends will fail fast; the next signing
-    /// call will retry the underlying NostrConnect path which may reconnect.
+    /// Bunker is unreachable. It is looked for in the background until it answers.
     Offline = 3,
+    /// The signer answers, but no longer knows this app or signs for someone else: only pairing
+    /// again helps.
+    Unpaired = 4,
 }
 
 impl BunkerConnectionState {
@@ -739,6 +865,7 @@ impl BunkerConnectionState {
             BunkerConnectionState::Connecting => "connecting",
             BunkerConnectionState::Online => "online",
             BunkerConnectionState::Offline => "offline",
+            BunkerConnectionState::Unpaired => "unpaired",
         }
     }
 }
@@ -752,6 +879,7 @@ pub fn bunker_state() -> BunkerConnectionState {
         1 => BunkerConnectionState::Connecting,
         2 => BunkerConnectionState::Online,
         3 => BunkerConnectionState::Offline,
+        4 => BunkerConnectionState::Unpaired,
         _ => BunkerConnectionState::Idle,
     }
 }
@@ -771,34 +899,22 @@ pub fn set_bunker_state(new_state: BunkerConnectionState) {
 }
 
 // ============================================================================
-// WatchedBunkerSigner — wrap NostrConnect with bunker_state observability
+// WatchedBunkerSigner — a RemoteSigner with bunker_state observability
 // ============================================================================
-//
-// Every signing operation (sign_event, nip44_encrypt, nip04_*) flows through
-// this adapter when a bunker account is active. On success we flip
-// `BUNKER_STATE` to Online; on error we flip to Offline. The frontend's
-// `bunker_state` listener picks up the transition and surfaces a banner /
-// toast so the user knows when their signer becomes unreachable mid-session.
-//
-// State flips are deduplicated by `set_bunker_state` (same-value writes are
-// no-ops), so the per-call overhead is just one atomic load.
 
-/// `VectorSigner` wrapper that emits `BunkerConnectionState` transitions on
-/// every signing outcome. The inner `NostrConnect` is cheaply clonable
-/// (internally Arc'd), so this is also Clone.
+/// `VectorSigner` over the remote signer that keeps `BUNKER_STATE` honest: a signer that answers
+/// is online, whatever it answered; only one that doesn't is offline, and is then looked for.
 ///
-/// Captures a `std::sync::Arc<crate::db::Session>` at construction; state flips after `reset_session`
-/// are no-ops to avoid leaking signer-state events across an account swap (an
-/// in-flight signing call resolving after the new account is installed would
-/// otherwise emit `bunker_state: offline` against a local-account session).
+/// Bound to the session it was made in, so an operation that ends after an account swap changes
+/// nothing for the account now on screen.
 #[derive(Debug, Clone)]
 pub struct WatchedBunkerSigner {
-    inner: NostrConnect,
+    inner: RemoteSigner,
     session: std::sync::Arc<crate::db::Session>,
 }
 
 impl WatchedBunkerSigner {
-    pub fn new(inner: NostrConnect) -> Self {
+    pub fn new(inner: RemoteSigner) -> Self {
         Self { inner, session: crate::db::current_session() }
     }
 
@@ -816,34 +932,165 @@ impl WatchedBunkerSigner {
     pub(crate) fn session_id_for_test(&self) -> u64 {
         self.session.id()
     }
-}
 
-impl WatchedBunkerSigner {
-    /// Record the reachability implied by an outcome and normalise the bunker's
-    /// error into `SignerError`.
-    #[inline]
-    fn watch<T, E>(&self, res: Result<T, E>) -> Result<T, SignerError>
-    where
-        E: core::fmt::Display,
-    {
-        match res {
-            Ok(v) => {
-                self.flip(BunkerConnectionState::Online);
-                Ok(v)
-            }
-            Err(e) => {
+    /// Record what an outcome says about the signer.
+    fn watch<T>(&self, res: Result<T, SignerError>) -> Result<T, SignerError> {
+        match &res {
+            Err(e) if crate::nip46::unpaired(e) => self.flip(BunkerConnectionState::Unpaired),
+            Err(e) if e.fault() == SignerFault::Unavailable => {
                 self.flip(BunkerConnectionState::Offline);
-                Err(SignerError::backend(e))
+                if self.session.is_live() {
+                    look_for_signer();
+                }
+            }
+            _ => {
+                let back = bunker_state() == BunkerConnectionState::Offline;
+                self.flip(BunkerConnectionState::Online);
+                if back && self.session.is_live() {
+                    signer_back(false);
+                }
             }
         }
+        res
     }
 }
+
+#[derive(Default)]
+struct AuthMissed(std::sync::atomic::AtomicBool);
+
+/// A relay asked who we are and the signer couldn't say.
+pub(crate) fn relay_auth_missed() {
+    crate::db::current_session().scoped::<AuthMissed, AuthMissed>().0.store(true, Ordering::Release);
+}
+
+static ON_RETURN: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// What a client reads again when the signer it opened without turns up.
+pub fn set_on_return(read_again: fn()) {
+    let _ = ON_RETURN.set(read_again);
+}
+
+/// The signer answers again: open what waited for it. `missed_boot` when it was away as the
+/// account opened, so what boot reads with it has to be read again.
+pub fn signer_back(missed_boot: bool) {
+    crate::parked::wake();
+    let unread = crate::db::current_session().scoped::<AuthMissed, AuthMissed>().0.swap(false, Ordering::AcqRel);
+    if missed_boot {
+        if let Some(read_again) = ON_RETURN.get() {
+            read_again();
+        }
+    }
+    if unread || missed_boot {
+        crate::db::spawn_bound(crate::transport::cycle::cycle_circuits());
+    }
+}
+
+/// Between looks for a signer that went quiet, doubling up to the longest.
+const FIRST_LOOK: Duration = Duration::from_secs(5);
+const LONGEST_LOOK: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Default)]
+struct Looking {
+    on: std::sync::atomic::AtomicBool,
+    again: tokio::sync::Notify,
+}
+
+fn looking() -> std::sync::Arc<Looking> {
+    crate::db::current_session().scoped::<Looking, _>()
+}
+
+/// Look for the account's signer until it answers, then let what waited for it go on.
+pub fn look_for_signer() {
+    let looking = looking();
+    if looking.on.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    crate::db::spawn_bound(async move {
+        let mut wait = Duration::ZERO;
+        let mut missed_boot = false;
+        while crate::db::session_is_live() {
+            let _ = crate::rt::time::timeout(wait, looking.again.notified()).await;
+            wait = (wait * 2).clamp(FIRST_LOOK, LONGEST_LOOK);
+            let Some(signer) = bunker_signer() else {
+                // Closed for a network switch, it is put back once the network is up.
+                if bunker_suspended() { continue } else { break }
+            };
+            let met = if signer.is_met() { signer.is_there().await } else { signer.user().await.map(drop) };
+            if !crate::db::session_is_live() {
+                break;
+            }
+            match met {
+                Err(e) if e.fault() == SignerFault::Unavailable && !crate::nip46::unpaired(&e) => {
+                    missed_boot |= !signer.is_met();
+                    // A closed client was replaced meanwhile, and says nothing of the new one.
+                    if !signer.is_closed() {
+                        set_bunker_state(BunkerConnectionState::Offline);
+                    }
+                }
+                Err(e) => {
+                    crate::log_warn!("[Signer] {e}");
+                    set_bunker_state(if crate::nip46::unpaired(&e) { BunkerConnectionState::Unpaired } else { BunkerConnectionState::Online });
+                    break;
+                }
+                Ok(()) => {
+                    set_bunker_state(BunkerConnectionState::Online);
+                    signer_back(missed_boot);
+                    let moved = signer.follow_relays().await;
+                    if let Some(link) = moved.filter(|_| crate::db::session_is_live()) {
+                        if let Err(e) = crate::db::set_bunker_url(&link.to_string()).await {
+                            crate::log_warn!("[Signer] its new relays were not kept: {e}");
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        looking.on.store(false, Ordering::Release);
+    });
+}
+
+/// The app came to the front or the network came back: look for a missing signer now.
+pub fn look_again() {
+    if is_bunker() && bunker_state() == BunkerConnectionState::Offline {
+        looking().again.notify_one();
+        look_for_signer();
+    }
+}
+
+/// Put the signer of a paired account in its slot without waiting for it: `link` is its stored
+/// link, `user` the identity on record. It is met in the background.
+pub fn install_paired(link: &str, client_keys: Keys, user: PublicKey) -> Result<Option<RemoteSigner>, String> {
+    let NostrConnectUri::Bunker { remote_signer_public_key, relays, .. } =
+        NostrConnectUri::parse(link).map_err(|e| format!("Invalid bunker URL: {e}"))?
+    else {
+        return Err("the stored signer link is not a bunker link".into());
+    };
+    let signer = RemoteSigner::known(remote_signer_public_key, relays, client_keys, Some(user), PATIENCE);
+    let old = take_bunker_signer();
+    *SUSPENDED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    set_bunker_signer(signer);
+    set_bunker_state(BunkerConnectionState::Connecting);
+    Ok(old)
+}
+
+/// `link` without its pairing secret, which works once and is a credential until then.
+pub fn without_secret(link: &str) -> String {
+    match NostrConnectUri::parse(link) {
+        Ok(NostrConnectUri::Bunker { remote_signer_public_key, relays, secret: Some(_) }) => {
+            NostrConnectUri::Bunker { remote_signer_public_key, relays, secret: None }.to_string()
+        }
+        _ => link.to_string(),
+    }
+}
+
+/// How long a paired signer may show no sign of life before a request gives up on it.
+const PATIENCE: Duration = Duration::from_secs(45);
 
 impl AsyncGetPublicKey for WatchedBunkerSigner {
     type Error = SignerError;
 
     fn get_public_key_async(&self) -> BoxedFuture<'_, Result<PublicKey, Self::Error>> {
-        Box::pin(async move { self.watch(self.inner.get_public_key_async().await) })
+        Box::pin(async move { self.watch(self.inner.user().await) })
     }
 }
 
@@ -851,7 +1098,7 @@ impl AsyncSignEvent for WatchedBunkerSigner {
     type Error = SignerError;
 
     fn sign_event_async(&self, unsigned: UnsignedEvent) -> BoxedFuture<'_, Result<Event, Self::Error>> {
-        Box::pin(async move { self.watch(self.inner.sign_event_async(unsigned).await) })
+        Box::pin(async move { self.watch(self.inner.sign_event(unsigned).await) })
     }
 }
 
@@ -863,7 +1110,7 @@ impl AsyncNip04 for WatchedBunkerSigner {
         public_key: &'a PublicKey,
         content: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
-        Box::pin(async move { self.watch(self.inner.nip04_encrypt_async(public_key, content).await) })
+        Box::pin(async move { self.watch(self.inner.cipher("nip04_encrypt", public_key, content).await) })
     }
 
     fn nip04_decrypt_async<'a>(
@@ -872,7 +1119,7 @@ impl AsyncNip04 for WatchedBunkerSigner {
         encrypted_content: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
         Box::pin(async move {
-            self.watch(self.inner.nip04_decrypt_async(public_key, encrypted_content).await)
+            self.watch(self.inner.cipher("nip04_decrypt", public_key, encrypted_content).await)
         })
     }
 }
@@ -885,7 +1132,7 @@ impl AsyncNip44 for WatchedBunkerSigner {
         public_key: &'a PublicKey,
         content: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
-        Box::pin(async move { self.watch(self.inner.nip44_encrypt_async(public_key, content).await) })
+        Box::pin(async move { self.watch(self.inner.cipher("nip44_encrypt", public_key, content).await) })
     }
 
     fn nip44_decrypt_async<'a>(
@@ -893,37 +1140,7 @@ impl AsyncNip44 for WatchedBunkerSigner {
         public_key: &'a PublicKey,
         payload: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
-        Box::pin(async move { self.watch(self.inner.nip44_decrypt_async(public_key, payload).await) })
-    }
-}
-
-// ============================================================================
-// VectorAuthUrlHandler — bridge bunker permission prompts to the frontend
-// ============================================================================
-//
-// NIP-46 signers occasionally need user approval (e.g. signing an event kind
-// the user hasn't yet granted blanket permission for). Amber and nsec.app
-// respond with an `auth_url` the user must visit; on completion the signing
-// retry succeeds. This handler emits the URL to the frontend so the UI can
-// show a "Open signer" prompt — we deliberately don't auto-open a browser
-// from the core because (a) the core doesn't own the platform-specific
-// browser-open path, and (b) frontends may prefer in-app webview.
-
-/// Auth-URL handler that forwards bunker prompts to the frontend via the
-/// `EventEmitter` trait. The frontend receives a `bunker_auth_url` event and
-/// is responsible for opening the URL (in-app webview, system browser, ...).
-#[derive(Debug, Clone, Default)]
-pub struct VectorAuthUrlHandler;
-
-impl AuthUrlHandler for VectorAuthUrlHandler {
-    fn on_auth_url<'a>(&'a self, auth_url: Url) -> BoxedFuture<'a, std::result::Result<(), nostr_connect::error::Error>> {
-        Box::pin(async move {
-            crate::traits::emit_event_json(
-                "bunker_auth_url",
-                serde_json::json!({ "url": auth_url.to_string() }),
-            );
-            Ok(())
-        })
+        Box::pin(async move { self.watch(self.inner.cipher("nip44_decrypt", public_key, payload).await) })
     }
 }
 
@@ -931,9 +1148,8 @@ impl AuthUrlHandler for VectorAuthUrlHandler {
 // attempt_bunker_login — end-to-end: build → prewarm → install
 // ============================================================================
 
-/// Build a `NostrConnect`, attach the Vector auth-URL handler, bootstrap it,
-/// and install it as the active bunker signer. Returns the discovered remote
-/// signer pubkey on success.
+/// Pair with the signer behind a `bunker://` link and install it as the active one. Returns the
+/// identity it signs for.
 ///
 /// Emits `bunker_state` transitions: Connecting → Online (on success) or
 /// Connecting → Offline (on failure). The caller is expected to update the
@@ -946,20 +1162,19 @@ pub async fn attempt_bunker_login(
 ) -> Result<PublicKey, String> {
     set_bunker_state(BunkerConnectionState::Connecting);
 
-    let mut nc = match build_bunker_signer(bunker_url, client_keys, timeout) {
+    let nc = match build_bunker_signer(bunker_url, client_keys, timeout) {
         Ok(nc) => nc,
         Err(e) => {
             set_bunker_state(BunkerConnectionState::Offline);
             return Err(e);
         }
     };
-    nc.auth_url_handler(VectorAuthUrlHandler);
     let pairing = track_pairing(&nc);
 
     match prewarm_bunker(&nc).await {
         Ok(remote_pk) => match pairing.install(nc) {
             Ok(old) => {
-                // A prior NostrConnect (retry-after-blip path) drains in the background:
+                // A prior signer (retry-after-blip path) drains in the background:
                 // repeated calls would otherwise leak relay pools fighting for slots.
                 if let Some(old) = old {
                     // spawn-detached: drains the replaced signer's relay pool; it holds no
@@ -975,9 +1190,6 @@ pub async fn attempt_bunker_login(
             }
         },
         Err(e) => {
-            // The just-built `nc`'s Drop will release its half-opened relay
-            // connections asynchronously; we don't need a shutdown call here
-            // because we never installed it as the active signer.
             set_bunker_state(BunkerConnectionState::Offline);
             Err(if pairing.aborted() { NETWORK_CHANGED.into() } else { e })
         }
@@ -1000,11 +1212,11 @@ static SUSPENDED: std::sync::Mutex<Option<Suspended>> = std::sync::Mutex::new(No
 /// What a pairing that a network switch cut off reports.
 pub const NETWORK_CHANGED: &str = "The network changed. Try again.";
 
-// A NIP-46 client between its build and its install sits in no slot, yet its stock sockets
-// answer to no network switch: every one is registered here until it is installed or dropped.
+// A NIP-46 client between its build and its install sits in no slot, where a
+// network switch would miss it: every one is registered here until it is installed or dropped.
 struct Pairing {
     id: u64,
-    nc: NostrConnect,
+    nc: RemoteSigner,
     aborted: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -1031,7 +1243,7 @@ impl PairingGuard {
 
     /// Install the paired client, returning the signer it replaces. Atomic against a switch: the
     /// switch either finds it in the slot or has already aborted (and shut down) the pairing.
-    pub fn install(self, nc: NostrConnect) -> Result<Option<NostrConnect>, PairingAborted> {
+    pub fn install(self, nc: RemoteSigner) -> Result<Option<RemoteSigner>, PairingAborted> {
         let mut pairings = PAIRINGS.lock().unwrap_or_else(|e| e.into_inner());
         if self.aborted() {
             return Err(PairingAborted);
@@ -1052,14 +1264,14 @@ impl Drop for PairingGuard {
 }
 
 /// Register a NIP-46 client that is not in the signer slot yet.
-pub fn track_pairing(nc: &NostrConnect) -> PairingGuard {
+pub fn track_pairing(nc: &RemoteSigner) -> PairingGuard {
     let id = PAIRING_SEQ.fetch_add(1, Ordering::Relaxed);
     let aborted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     PAIRINGS.lock().unwrap_or_else(|e| e.into_inner()).push(Pairing { id, nc: nc.clone(), aborted: aborted.clone() });
     PairingGuard { id, aborted }
 }
 
-fn abort_pairings() -> Vec<NostrConnect> {
+fn abort_pairings() -> Vec<RemoteSigner> {
     PAIRINGS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -1071,38 +1283,17 @@ fn abort_pairings() -> Vec<NostrConnect> {
         .collect()
 }
 
-/// What a suspended signer rebuilds from, secret stripped: the stored (or staged) URL first, since
-/// asking a client that never bootstrapped for its URI would bootstrap it.
-async fn rebuild_uri(nc: &NostrConnect) -> Option<NostrConnectUri> {
-    use futures_util::FutureExt;
-    let stored = match crate::db::get_bunker_url().await {
-        Ok(Some(url)) => Some(url),
-        _ => crate::state::pending_bunker_setup().map(|(url, _)| url),
-    };
-    if let Some(NostrConnectUri::Bunker { remote_signer_public_key, relays, .. }) =
-        stored.and_then(|url| NostrConnectUri::parse(&url).ok())
-    {
-        return Some(NostrConnectUri::Bunker { remote_signer_public_key, relays, secret: None });
-    }
-    match nc.bunker_uri().now_or_never() {
-        Some(Ok(uri)) => Some(uri),
-        _ => None,
-    }
-}
-
-/// NIP-46 clients are stock nostr-sdk clients no switch can close: shut down every pairing in
-/// flight and the installed signer (keeping what rebuilds it), unless it never opened a socket.
+/// Close the signer for a network switch, with every pairing in flight, keeping what rebuilds it.
 pub async fn suspend_bunker() {
-    use futures_util::FutureExt;
     for nc in abort_pairings() {
         nc.shutdown().await;
     }
     let Some(nc) = bunker_signer() else { return };
-    if nc.status().now_or_never().is_some_and(|relays| relays.is_empty()) {
+    if !nc.is_open() {
         return;
     }
     let Some(nc) = take_bunker_signer() else { return };
-    match rebuild_uri(&nc).await {
+    match nc.known_uri() {
         Some(uri) => {
             let user = crate::state::my_public_key();
             *SUSPENDED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Suspended { uri, keys: nc.local_keys().clone(), user });
@@ -1114,59 +1305,16 @@ pub async fn suspend_bunker() {
     nc.shutdown().await;
 }
 
-static RESUMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Clears [`RESUMING`] however a resume ends, a cancelled task included.
-struct Resuming;
-
-impl Drop for Resuming {
-    fn drop(&mut self) {
-        RESUMING.store(false, Ordering::Release);
-    }
-}
-
-/// Rebuild a suspended bunker on the network now in use, bootstrapped before it takes the slot so
-/// a signing call's clone never connects to the signer again. A no-op unless one was suspended.
+/// Put a suspended signer back on the network now in use. A no-op unless one was suspended.
 pub async fn resume_bunker() {
-    if bunker_signer().is_some() || RESUMING.swap(true, Ordering::AcqRel) {
-        return;
+    if bunker_signer().is_some() {
+        return look_again();
     }
-    let resuming = Resuming;
-    let Some((uri, keys, user)) = SUSPENDED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .map(|s| (s.uri.clone(), s.keys.clone(), s.user))
-    else {
-        return;
-    };
-    let mut nc = match NostrConnect::new(uri, keys, Duration::from_secs(60), Some(crate::transport_relay_options())) {
-        Ok(nc) => nc,
-        Err(e) => {
-            crate::log_warn!("[Transport] could not rebuild the signer connection: {e}");
-            set_bunker_state(BunkerConnectionState::Offline);
-            return;
-        }
-    };
-    nc.auth_url_handler(VectorAuthUrlHandler);
-    if let Some(pk) = user {
-        let _ = nc.non_secure_set_user_public_key(pk);
-    }
-    let pairing = track_pairing(&nc);
-    // Bound: the signer it installs is this account's, and a swap drains SUSPENDED meanwhile.
-    crate::db::spawn_bound(async move {
-        let _resuming = resuming;
-        let bootstrapped = nc.bunker_uri().await.is_ok();
-        if pairing.aborted() || !crate::db::session_is_live() || !bunker_suspended() {
-            nc.shutdown().await;
-            return;
-        }
-        // An unreachable signer still gets its client: each signing call then retries the
-        // connection itself, as before the switch.
-        if pairing.install(nc).is_ok() {
-            set_bunker_state(if bootstrapped { BunkerConnectionState::Online } else { BunkerConnectionState::Offline });
-        }
-    });
+    let Some(Suspended { uri, keys, user }) = SUSPENDED.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+    let NostrConnectUri::Bunker { remote_signer_public_key, relays, .. } = uri else { return };
+    set_bunker_signer(RemoteSigner::known(remote_signer_public_key, relays, keys, user, PATIENCE));
+    looking().again.notify_one();
+    look_for_signer();
 }
 
 /// Whether a bunker is suspended until the network is ready.
@@ -1189,7 +1337,7 @@ pub fn pairing_pending() -> bool {
 /// keying material, relay-pool handles, or stale connection-state observed
 /// by the frontend. The caller is responsible for `.shutdown().await`-ing
 /// the returned signer outside the lock.
-pub fn drain_bunker_state() -> Option<NostrConnect> {
+pub fn drain_bunker_state() -> Option<RemoteSigner> {
     // Resets SIGNER_KIND for EVERY signer kind, not just bunker — `reset_session`
     // calls this unconditionally, so a NIP-55 (or any) → local swap lands the
     // discriminator back at Local before the next account's login re-reads its
@@ -1448,21 +1596,31 @@ mod tests {
     }
 
     #[test]
-    fn build_nostrconnect_session_rejects_empty_uri() {
-        // `build_nostrconnect_session` is the QR-flow entry. Constructing one
-        // with zero relays would produce a URI that no signer can connect
-        // back to — caller-side check is in `start_nostrconnect_session`, but
-        // this is a sanity test that NostrConnect itself does not silently
-        // accept an empty relay list at the URI level.
-        let client_keys = Keys::generate();
-        let session = build_nostrconnect_session(
-            client_keys,
-            vec![],
-            std::time::Duration::from_secs(1),
-        );
-        // We don't assert pass/fail — different upstream versions may treat
-        // empty relays differently — only that we don't panic.
-        let _ = session;
+    fn a_pairing_asks_for_every_kind_and_its_qr_for_the_common_ones() {
+        let relays = ["wss://relay.one.example", "wss://relay.two.example"].map(|r| RelayUrl::parse(r).unwrap()).to_vec();
+        let (_nc, link) = build_nostrconnect_session(Keys::generate(), relays, Duration::from_secs(1)).unwrap();
+        for kind in SIGNED_KINDS {
+            assert!(link.split([',', '=', '&']).any(|p| p == format!("sign_event:{kind}")), "{kind} in {link}");
+        }
+        let qr = nostrconnect_qr(&link);
+        assert!(qr.len() < link.len());
+        for kind in HOT_KINDS {
+            assert!(SIGNED_KINDS.contains(kind));
+            assert!(qr.split([',', '=', '&']).any(|p| p == format!("sign_event:{kind}")), "{kind} in {qr}");
+        }
+        assert_eq!(NostrConnectUri::parse(&link).unwrap(), NostrConnectUri::parse(&qr).unwrap());
+    }
+
+    #[test]
+    fn a_stored_link_loses_its_secret_and_nothing_else() {
+        let pk = Keys::generate().public_key();
+        let link = format!("bunker://{pk}?relay=wss%3A%2F%2Frelay.one.example&relay=wss%3A%2F%2Frelay.two.example&secret=once");
+        let kept = without_secret(&link);
+        assert!(!kept.contains("once"), "{kept}");
+        assert_eq!(parse_bunker_relays(&kept), parse_bunker_relays(&link));
+        assert_eq!(parse_bunker_remote_pubkey(&kept), parse_bunker_remote_pubkey(&link));
+        assert_eq!(without_secret(&kept), kept);
+        assert_eq!(without_secret("not a link"), "not a link");
     }
 
     // Combined into one #[test] to serialise mutation of process-wide globals
@@ -1473,23 +1631,8 @@ mod tests {
         // It swaps the live session, which every transport test reads.
         let _db = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
 
-        // Build a real NostrConnect so we can wrap it. We never call any of
-        // its async methods (those would require a relay) — only the inner
-        // wrapper's session-guard semantics are under test.
-        let client_keys = Keys::generate();
         let relay = RelayUrl::parse("wss://relay.example").unwrap();
-        let signer_keys = Keys::generate();
-        let uri = NostrConnectUri::Bunker {
-            remote_signer_public_key: signer_keys.public_key(),
-            relays: vec![relay],
-            secret: None,
-        };
-        let nc = NostrConnect::new(
-            uri,
-            client_keys,
-            std::time::Duration::from_secs(1),
-            None,
-        ).expect("NostrConnect builds");
+        let nc = RemoteSigner::known(Keys::generate().public_key(), vec![relay], Keys::generate(), None, PATIENCE);
 
         let gen_before = crate::db::current_session_id();
         let watched = WatchedBunkerSigner::new(nc);

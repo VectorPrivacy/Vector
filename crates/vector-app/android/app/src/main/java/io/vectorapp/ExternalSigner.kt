@@ -1,9 +1,13 @@
 package io.vectorapp
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -18,7 +22,9 @@ import org.json.JSONObject
  * by the request id we echo through the intent.
  */
 object ExternalSigner {
-    const val REQUEST_CODE = 7801
+    /** Each request has its own code, the one thing Android hands back however a prompt closes. */
+    private const val REQUEST_CODE_BASE = 0x7000
+    private const val REQUEST_CODES = 4096
 
     init {
         System.loadLibrary("vector_app")
@@ -32,6 +38,7 @@ object ExternalSigner {
      * Launch a signer intent for result. Called from Rust (JNI) on the UI Activity.
      * Empty-string args are treated as absent. `get_public_key` pairing passes an
      * empty [pkg] so the OS resolves the installed signer; every other op pins it.
+     * False when no signer is there to open.
      */
     @JvmStatic
     fun launch(
@@ -43,7 +50,7 @@ object ExternalSigner {
         currentUser: String,
         permsJson: String,
         pkg: String
-    ) {
+    ): Boolean {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("nostrsigner:" + data))
         intent.putExtra("type", type)
         if (pkg.isNotEmpty()) intent.setPackage(pkg)
@@ -55,45 +62,70 @@ object ExternalSigner {
         }
         if (currentUser.isNotEmpty()) intent.putExtra("current_user", currentUser)
         if (permsJson.isNotEmpty()) intent.putExtra("permissions", permsJson)
-        // Echo the request id so the result can be routed back to its waiter.
         intent.putExtra("id", requestId.toString())
-        activity.startActivityForResult(intent, REQUEST_CODE)
+        return try {
+            activity.startActivityForResult(intent, REQUEST_CODE_BASE + requestId)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
     }
 
     /**
-     * Forwarded from MainActivity.onActivityResult. Packages the returned extras
-     * into a JSON blob and wakes the native waiter. A cancelled result (user
-     * declined / back) is reported as `rejected`.
+     * Forwarded from MainActivity.onActivityResult. Packages the returned extras into a JSON
+     * blob and wakes the native waiter. `rejected` is the signer's word; a prompt that closed
+     * without one (back, the signer killed or refusing to open) is `dismissed`.
      */
     @JvmStatic
     fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != REQUEST_CODE) return
-        val requestId = data?.getStringExtra("id")?.toIntOrNull() ?: -1
+        val requestId = requestCode - REQUEST_CODE_BASE
+        if (requestId !in 0 until REQUEST_CODES) return
         val obj = JSONObject()
-        if (resultCode != Activity.RESULT_OK || data == null) {
+        if (data?.getBooleanExtra("rejected", false) == true) {
             obj.put("rejected", true)
+        } else if (resultCode != Activity.RESULT_OK || data == null) {
+            obj.put("dismissed", true)
         } else {
-            data.getStringExtra("result")?.let { obj.put("result", it) }
-            data.getStringExtra("event")?.let { obj.put("event", it) }
-            data.getStringExtra("package")?.let { obj.put("package", it) }
-            if (data.getBooleanExtra("rejected", false)) obj.put("rejected", true)
+            copyReply(data, requestId, obj)
         }
         try {
             nativeOnSignerResult(requestId, obj.toString())
         } catch (_: Throwable) {}
     }
 
+    /** One reply, or our own out of the batch a signer answered in one `results` array. */
+    private fun copyReply(data: Intent, requestId: Int, into: JSONObject) {
+        val ours = try {
+            data.getStringExtra("results")?.let { raw ->
+                val all = JSONArray(raw)
+                (0 until all.length()).mapNotNull { all.optJSONObject(it) }.firstOrNull { it.optString("id") == requestId.toString() }
+            }
+        } catch (_: JSONException) {
+            null
+        }
+        fun field(name: String): String? =
+            (data.getStringExtra(name) ?: ours?.takeUnless { it.isNull(name) }?.optString(name))?.takeUnless { it.isEmpty() }
+        if (ours?.optBoolean("rejected") == true) {
+            into.put("rejected", true)
+            return
+        }
+        (field("result") ?: field("signature"))?.let { into.put("result", it) }
+        field("event")?.let { into.put("event", it) }
+        field("package")?.let { into.put("package", it) }
+    }
+
     /**
      * ContentResolver query for one op. `selection`/`selectionArgs`/`sortOrder`
      * are null; the data goes in the `projection` slot (Amber overloads it as
      * `[payload, counterparty, current_user]`). Returns a small JSON blob — a
-     * TRI-STATE the caller must not collapse:
+     * state the caller must not collapse:
      *   {"result":...,"event":...}   success (read result / event)
      *   {"requires_approval":true}   null OR empty cursor = not remembered;
      *                                escalate to the foreground Intent. NOT a
      *                                rejection, NOT an empty decrypt.
      *   {"rejected":true}            a `rejected` column = a remembered reject;
      *                                hard stop, do NOT relaunch the signer.
+     *   {"missing":true}             the paired signer app is gone or disabled.
      *   {"error":"..."}              IPC/exception failure.
      */
     @JvmStatic
@@ -108,13 +140,13 @@ object ExternalSigner {
             val uri = Uri.parse("content://$authority")
             val projection = arrayOf(arg0, arg1, arg2)
             val cursor = context.contentResolver.query(uri, projection, null, null, null)
-                ?: return "{\"requires_approval\":true}"
+                ?: return if (present(context, authority.substringBeforeLast('.'))) "{\"requires_approval\":true}" else "{\"missing\":true}"
             cursor.use { c ->
                 if (!c.moveToFirst()) return "{\"requires_approval\":true}"
                 // A `rejected` column is Amber's remembered-reject signal.
                 if (c.getColumnIndex("rejected") >= 0) return "{\"rejected\":true}"
                 val obj = JSONObject()
-                val resIdx = c.getColumnIndex("result")
+                val resIdx = c.getColumnIndex("result").takeIf { it >= 0 } ?: c.getColumnIndex("signature")
                 if (resIdx >= 0 && !c.isNull(resIdx)) {
                     val s = c.getString(resIdx)
                     if (!s.isNullOrEmpty()) obj.put("result", s)
@@ -127,9 +159,14 @@ object ExternalSigner {
                 obj.toString()
             }
         } catch (e: Exception) {
-            val msg = (e.message ?: "content resolver error").replace("\"", "'")
-            "{\"error\":\"$msg\"}"
+            JSONObject().put("error", e.message ?: "content resolver error").toString()
         }
+    }
+
+    private fun present(context: Context, pkg: String): Boolean = try {
+        context.packageManager.getApplicationInfo(pkg, 0).enabled
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     /** Whether any app can handle the `nostrsigner:` scheme. */
