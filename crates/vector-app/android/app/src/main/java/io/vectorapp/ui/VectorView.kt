@@ -180,6 +180,7 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     }
 
     private fun touch(event: MotionEvent, index: Int, phase: Int) {
+        if (phase == 0) deleting = false
         val time = if (Build.VERSION.SDK_INT >= 34) event.eventTimeNanos else event.eventTime * 1_000_000
         Bridge.nativeTouch(event.getPointerId(index), phase, event.getX(index), event.getY(index), event.getPressure(index), time)
     }
@@ -190,9 +191,16 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
 
     private fun key(down: Boolean, event: KeyEvent): Boolean {
         if (event.isSystem) return false
+        if (down) deleting = event.keyCode == KeyEvent.KEYCODE_DEL || event.keyCode == KeyEvent.KEYCODE_FORWARD_DEL
         Bridge.nativeKey(down, event.keyCode, event.getUnicodeChar(event.metaState), event.getUnicodeChar(0), event.metaState, event.repeatCount)
         return true
     }
+
+    /**
+     * The field's next change comes from a Backspace or Delete key. A keyboard sends those itself
+     * while one is held, and restarting it would end the hold after one character.
+     */
+    var deleting = false
 
     /** A GPUI field has focus. Without one a stray key mustn't bring the keyboard back. */
     private var editing = false
@@ -316,17 +324,19 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     /** GPUI's field. One that predates the keyboard's latest edit is skipped: GPUI answers that edit too. */
     fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int) {
         if (serial - this.serial < 0) return
-        val replaced = fresh || field.toString() != text
+        val changed = fresh || field.toString() != text
+        // A keyboard mid-word holds its own idea of the text, which only a restart resets. Not one
+        // whose own key made the change: it knows.
+        val restart = fresh || (changed && !deleting)
         fresh = false
-        if (replaced) field.replace(0, field.length, text)
+        if (changed) field.replace(0, field.length, text)
         Selection.setSelection(field, selStart.coerceIn(0, field.length), selEnd.coerceIn(0, field.length))
         BaseInputConnection.removeComposingSpans(field)
         if (compStart >= 0 && compEnd > compStart && compEnd <= field.length) {
             field.setSpan(composing, compStart, compEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE or Spanned.SPAN_COMPOSING)
         }
         reported = state()
-        // A keyboard mid-word holds its own idea of the text, which only a restart resets.
-        if (replaced) imm.restartInput(this) else imm.updateSelection(this, selStart, selEnd, compStart, compEnd)
+        if (restart) imm.restartInput(this) else imm.updateSelection(this, selStart, selEnd, compStart, compEnd)
     }
 
     private fun state(): List<Any> = listOf(
@@ -342,6 +352,7 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         val now = state()
         if (now == reported) return
         reported = now
+        deleting = false
         serial += 1
         Bridge.nativeImeState(now[0] as String, now[1] as Int, now[2] as Int, now[3] as Int, now[4] as Int, serial)
     }
@@ -394,6 +405,7 @@ class KeyboardConnection(private val view: VectorView) : BaseInputConnection(vie
     override fun performEditorAction(actionCode: Int): Boolean {
         // The word still being composed is part of what is submitted.
         finishComposingText()
+        view.deleting = false
         Bridge.nativeImeAction(actionCode)
         return true
     }
