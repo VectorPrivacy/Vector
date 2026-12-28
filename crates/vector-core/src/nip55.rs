@@ -250,7 +250,7 @@ struct Consent {
     /// Operations it has done without a prompt.
     silent: Mutex<HashSet<OpKey>>,
     /// Operations waiting on the person: refused, or needing a prompt nobody could see.
-    blocked: Mutex<HashSet<OpKey>>,
+    blocked: Mutex<HashMap<OpKey, bool>>,
     /// Prompts refused per operation, so one no answers everything queued behind it.
     refusals: Mutex<HashMap<OpKey, Refusals>>,
 }
@@ -417,8 +417,8 @@ impl Nip55Signer {
         let consent = self.consent();
         let (unblocked, state) = {
             let mut blocked = locked(&consent.blocked);
-            let unblocked = blocked.remove(&key);
-            (unblocked, if blocked.is_empty() { Nip55State::Ready } else { Nip55State::NeedsAuth })
+            let unblocked = blocked.remove(&key).is_some();
+            (unblocked, if !blocked.values().any(|unasked| *unasked) { Nip55State::Ready } else { Nip55State::NeedsAuth })
         };
         self.flip(state);
         if unblocked && key.0 == "nip44_decrypt" && self.session.is_live() {
@@ -426,9 +426,13 @@ impl Nip55Signer {
         }
     }
 
-    fn blocked(&self, key: OpKey) {
-        locked(&self.consent().blocked).insert(key);
-        self.flip(Nip55State::NeedsAuth);
+    /// `key` waits on the person. `unasked`: they never saw it, so the signer has to allow more;
+    /// after a no they know.
+    fn blocked(&self, key: OpKey, unasked: bool) {
+        locked(&self.consent().blocked).insert(key, unasked);
+        if unasked {
+            self.flip(Nip55State::NeedsAuth);
+        }
     }
 
     async fn resolve(&self, backend: &'static dyn Nip55Backend, op: &Arc<Op>) -> Result<Nip55ResolverOutcome, SignerError> {
@@ -452,7 +456,7 @@ impl Nip55Signer {
             }
             Nip55ResolverOutcome::RequiresApproval => Ok(None),
             Nip55ResolverOutcome::Rejected => {
-                self.blocked(op.key);
+                self.blocked(op.key, true);
                 Err(Nip55Error::Declined.into())
             }
             Nip55ResolverOutcome::Missing => {
@@ -471,7 +475,6 @@ impl Nip55Signer {
         key: OpKey,
         data: String,
         counterparty: String,
-        may_prompt: bool,
     ) -> Result<Answer, SignerError> {
         let Some(backend) = nip55_backend() else {
             self.flip(Nip55State::Missing);
@@ -489,7 +492,7 @@ impl Nip55Signer {
                 return Ok(answer);
             }
         }
-        if !may_prompt {
+        if !crate::signer::may_prompt() {
             return Err(Nip55Error::NeedsForeground.into());
         }
         self.prompt(backend, op, refused_before).await
@@ -504,7 +507,7 @@ impl Nip55Signer {
     async fn prompt(&self, backend: &'static dyn Nip55Backend, op: Arc<Op>, refused_before: u64) -> Result<Answer, SignerError> {
         let key = op.key;
         if !backend.is_foreground() {
-            self.blocked(key);
+            self.blocked(key, true);
             return Err(Nip55Error::NeedsForeground.into());
         }
         // One prompt at a time: the signer shows one, and Android one at a time for us.
@@ -529,7 +532,7 @@ impl Nip55Signer {
             return Err(SignerError::unavailable("account changed"));
         }
         if !backend.is_foreground() {
-            self.blocked(key);
+            self.blocked(key, true);
             return Err(Nip55Error::NeedsForeground.into());
         }
         let consent = self.consent();
@@ -550,33 +553,17 @@ impl Nip55Signer {
         .map_err(|e| Nip55Error::Ipc(format!("nip55 worker join error: {e}")))?;
         match &answer {
             Ok(_) => self.allowed(key),
-            Err(Nip55Error::Declined | Nip55Error::Dismissed | Nip55Error::NeedsForeground) => self.blocked(key),
+            Err(Nip55Error::Declined | Nip55Error::Dismissed) => self.blocked(key, false),
+            Err(Nip55Error::NeedsForeground) => self.blocked(key, true),
             Err(Nip55Error::Missing) => self.flip(Nip55State::Missing),
             Err(_) => {}
         }
         Ok(answer?)
     }
 
-    /// Sign `unsigned`. Without `may_prompt`, only what the signer allows on its own.
-    pub(crate) async fn sign(&self, unsigned: UnsignedEvent, may_prompt: bool) -> Result<Event, SignerError> {
-        let key = ("sign_event", Some(unsigned.kind.as_u16()));
-        let (signature, signed) = self.run("SIGN_EVENT", key, unsigned.as_json(), String::new(), may_prompt).await?;
-        let bad = |e: &dyn std::fmt::Display| SignerError::from(Nip55Error::BadReply(e.to_string()));
-        let signed = match (signed, signature) {
-            (Some(json), _) => crate::event_json::event(&json).map_err(|e| bad(&e))?,
-            // Some signers answer with the signature alone.
-            (None, Some(sig)) => {
-                let sig = Signature::from_hex(&sig).map_err(|e| bad(&e))?;
-                unsigned.clone().add_signature(sig).map_err(|e| bad(&e))?
-            }
-            (None, None) => return Err(bad(&"no signed event")),
-        };
-        crate::signer::accept_signed(&unsigned, self.user_pubkey, signed)
-    }
-
     /// An encrypt or decrypt with `other`.
     async fn cipher(&self, method: &'static str, intent_type: &'static str, other: &PublicKey, content: &str) -> Result<String, SignerError> {
-        let (result, _) = self.run(method, (intent_type, None), content.to_string(), other.to_hex(), true).await?;
+        let (result, _) = self.run(method, (intent_type, None), content.to_string(), other.to_hex()).await?;
         match result {
             // Amber's answer when it can't, in place of an error.
             Some(r) if r == "Could not decrypt the message" => Err(Nip55Error::BadReply(r).into()),
@@ -610,7 +597,19 @@ impl AsyncSignEvent for Nip55Signer {
 
     fn sign_event_async(&self, unsigned: UnsignedEvent) -> BoxedFuture<'_, Result<Event, Self::Error>> {
         Box::pin(async move {
-            self.sign(unsigned, true).await
+            let key = ("sign_event", Some(unsigned.kind.as_u16()));
+            let (signature, signed) = self.run("SIGN_EVENT", key, unsigned.as_json(), String::new()).await?;
+            let bad = |e: &dyn std::fmt::Display| SignerError::from(Nip55Error::BadReply(e.to_string()));
+            let signed = match (signed, signature) {
+                (Some(json), _) => crate::event_json::event(&json).map_err(|e| bad(&e))?,
+                // Some signers answer with the signature alone.
+                (None, Some(sig)) => {
+                    let sig = Signature::from_hex(&sig).map_err(|e| bad(&e))?;
+                    unsigned.clone().add_signature(sig).map_err(|e| bad(&e))?
+                }
+                (None, None) => return Err(bad(&"no signed event")),
+            };
+            crate::signer::accept_signed(&unsigned, self.user_pubkey, signed)
         })
     }
 }
@@ -854,7 +853,7 @@ mod tests {
             let got = sign_many(fake, 20).await;
             assert!(got.iter().all(|r| r.as_ref().is_err_and(|e| e.undecided())));
             assert_eq!(fake.prompted(), 1);
-            assert_eq!(nip55_state(), Nip55State::NeedsAuth);
+            assert_ne!(nip55_state(), Nip55State::NeedsAuth, "they know, and aren't told to allow more");
             // Retried by the app at once, it stays refused; asked for again later, it may prompt.
             assert!(sign_many(fake, 1).await[0].is_err());
             assert_eq!(fake.prompted(), 1);
@@ -863,6 +862,17 @@ mod tests {
             assert!(sign_many(fake, 1).await[0].is_ok());
             assert_eq!(nip55_state(), Nip55State::Ready);
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn what_nobody_asked_for_never_prompts() {
+        let fake = Fake::sign_in(&[Tap::Allow]);
+        let got = crate::signer::unprompted(sign_many(fake, 5)).await;
+        assert!(got.iter().all(|r| r.as_ref().is_err_and(|e| e.undecided())));
+        assert_eq!(fake.prompted(), 0);
+        assert_ne!(nip55_state(), Nip55State::NeedsAuth);
+        fake.allow_all();
+        assert!(crate::signer::unprompted(sign_many(fake, 5)).await.iter().all(Result::is_ok));
     }
 
     #[tokio::test(flavor = "multi_thread")]
