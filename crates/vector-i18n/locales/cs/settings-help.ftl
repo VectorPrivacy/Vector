@@ -65,6 +65,8 @@ settings-help-strip-tracking = Odstraňovat sledovací značky
 
 settings-help-minimize-to-tray = Minimalizovat do lišty
     .text = Když je zapnuto, zavření okna <b>Vector schová do systémové lišty</b> místo ukončení. Běží dál: zprávy chodí, oznámení se zobrazují a hovory zvoní, zatímco okno nevykresluje vůbec nic.<br><br>Klikni na ikonu v liště a hned je zpět, už aktuální.<br><br>Vypnuto: zavření okna Vector ukončí.
+settings-help-open-at-startup = Otevřít Vector po spuštění počítače
+    .text = Když je zapnuto, Vector <b>se sám otevře</b> po přihlášení do počítače, takže tě zprávy a hovory zastihnou i bez jeho spouštění.<br><br>Vypnuto: Vector se otevře, jen když ho otevřeš.
 
 settings-help-private-clipboard = Soukromá schránka
     .text = Když je zapnuto, soubor, který ve Vectoru zkopíruješ, <b>zůstane v paměti Vectoru</b>: vlož ho do kteréhokoli chatu tady a dorazí se jménem a typem, aniž by se dotkl disku.<br><br>Jiné aplikace ho vložit nemohou.<br><br>Vypnuto: zkopírované soubory se dají do systémové schránky jako skutečné soubory, takže se vloží do jakékoli aplikace, Finderu nebo Průzkumníka. To zapíše dočasnou kopii na disk, která se smaže při dalším otevření Vectoru.
@@ -220,3 +222,19 @@ settings-help-web-previews-routed = Máš zapnuto <b>{ $network }</b>, takže se
 settings-help-web-previews-exposed = Může to odhalit tvou IP adresu odkazovaným webům. <b>Použij VPN</b>, pokud ti to vadí.
 
 settings-help-web-previews-exposed-networks = Může to odhalit tvou IP adresu odkazovaným webům. <b>Použij { $networks }</b> (Soukromí, Směrování) <b>nebo VPN</b>, pokud ti to vadí.
+settings-help-autoplay-gifs = Přehrávat GIFy a klipy
+    .text = Když je zapnuto, <b>GIFy, animované obrázky a klipy ve smyčce se přehrávají samy</b> v chatu i v náhledech odkazů.<br><br>Po vypnutí uvidíš každý jako nehybný obrázek. Po otevření v prohlížeči se i tak přehraje. Omezit pohyb má přednost.<br><br>Platí jen pro toto zařízení.
+settings-help-autoplay-emoji = Přehrávat animovaná emoji
+    .text = Když je zapnuto, <b>animovaná vlastní emoji se přehrávají sama</b> ve zprávách, reakcích i ve výběru.<br><br>Po vypnutí je uvidíš jako nehybné obrázky. Omezit pohyb má přednost.<br><br>Platí jen pro toto zařízení.
+settings-help-game-overlay = Herní overlay
+    .text = Overlay Vectoru se otevírá nad hrami vlastní zkratkou pro chaty, hovory, pozvánky a záznamy. Tady ho vypneš pro všechny hry, níže pro jednotlivé. Co tvůj stav říká, že hraješ, se nastavuje v části Soukromí.
+settings-help-theme-default = Výchozí motiv
+    .text = Vlastní vzhled Vectoru od <b>světlého</b> po <b>úplně černý</b>, který na OLED displejích šetří energii.<br><br>Výběrem některého z nich opustíš motiv zařízení i vlastní motiv.
+settings-help-theme-custom = Vlastní motiv
+    .text = Tematický vzhled sám o sobě. Dokud je vybraný, <b>má přednost před výchozím motivem i motivem zařízení</b>.<br><br>Zpět se vrátíš volbou <b>Vector</b>.
+settings-help-theme-device = Použít motiv zařízení
+    .text = Když je zapnuto, Vector se řídí <b>světlým nebo tmavým režimem</b> zařízení. Tmavý režim použije poslední tmavý motiv, který byl vybrán.
+settings-help-theme-sync = Synchronizovat motiv do všech zařízení
+    .text = Když je zapnuto, <b>všechna zařízení na tvém účtu mají stejný motiv</b> podle poslední změny. Po vypnutí si každé zařízení nechá vlastní.<br><br>Nastavení je šifrované, takže ho přečteš jen ty.
+settings-help-composer-colour = Barva pole pro psaní
+    .text = Barva kolem <b>pole pro zprávy a aktivních polí</b> v motivu Vector.<br><br><b>Zelená Vector</b> je původní.

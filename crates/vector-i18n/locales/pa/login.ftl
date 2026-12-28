@@ -81,6 +81,9 @@ login-encrypting = ਤੁਹਾਡੀਆਂ ਕੀਜ਼ ਐਨਕ੍ਰਿਪ�
 login-strengthening = ਐਨਕ੍ਰਿਪਸ਼ਨ ਹੋਰ ਮਜ਼ਬੂਤ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ…
 
 login-strengthening-at = ਐਨਕ੍ਰਿਪਸ਼ਨ ਹੋਰ ਮਜ਼ਬੂਤ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ… { $percent }%
+login-upgrading = ਤੁਹਾਡੇ ਮੈਸੇਜ ਅੱਪਗ੍ਰੇਡ ਹੋ ਰਹੇ ਹਨ…
+login-upgrading-at = ਤੁਹਾਡੇ ਮੈਸੇਜ ਅੱਪਗ੍ਰੇਡ ਹੋ ਰਹੇ ਹਨ… { $percent }%
+login-upgrading-note = ਇਹ ਅੱਪਡੇਟ ਤੋਂ ਬਾਅਦ ਸਿਰਫ਼ ਇੱਕ ਵਾਰ ਹੁੰਦਾ ਹੈ। ਹੌਲੀ ਡਿਵਾਈਸਾਂ 'ਤੇ ਕੁਝ ਮਿੰਟ ਲੱਗ ਸਕਦੇ ਹਨ, ਇਸ ਲਈ Vector ਖੁੱਲ੍ਹਾ ਰੱਖੋ।
 login-protecting = ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਤੁਹਾਡਾ ਡਾਟਾ ਸੁਰੱਖਿਅਤ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ…
 login-protecting-at = ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਤੁਹਾਡਾ ਡਾਟਾ ਸੁਰੱਖਿਅਤ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ… { $percent }%
 login-protect-failed = ਤੁਹਾਡਾ ਡਾਟਾ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਹੋ ਸਕਿਆ
@@ -201,6 +204,8 @@ login-signer-open-text = ਤੁਹਾਡੇ ਸਾਈਨਰ ਨੇ ਇਹ ਪੰ
 login-signer-offline = ਰਿਮੋਟ ਸਾਈਨਰ ਆਫ਼ਲਾਈਨ ਹੈ। ਆਪਣੀ ਸਾਈਨਰ ਐਪ ਦੇਖੋ।
 
 login-signer-online = ਰਿਮੋਟ ਸਾਈਨਰ ਫਿਰ ਆਨਲਾਈਨ ਹੈ।
+login-signer-unpaired = ਤੁਹਾਡਾ ਸਾਈਨਰ ਹੁਣ Vector ਨੂੰ ਨਹੀਂ ਪਛਾਣਦਾ। ਸੈਟਿੰਗਾਂ → ਸੁਰੱਖਿਆ ਵਿੱਚ ਜਾ ਕੇ ਉਸਨੂੰ ਦੁਬਾਰਾ ਇਜਾਜ਼ਤ ਦਿਓ।
+login-signer-permissions = ਤੁਹਾਡੇ ਸਾਈਨਰ ਨੂੰ ਕੁਝ ਹੋਰ ਚੀਜ਼ਾਂ ਦੀ ਇਜਾਜ਼ਤ ਦੇਣੀ ਪਵੇਗੀ। ਸੈਟਿੰਗਾਂ → ਸੁਰੱਖਿਆ ਵਿੱਚ ਜਾ ਕੇ ਉਸਨੂੰ ਦੁਬਾਰਾ ਇਜਾਜ਼ਤ ਦਿਓ।
 
 login-invalid-nsec = ਗਲਤ nsec
 

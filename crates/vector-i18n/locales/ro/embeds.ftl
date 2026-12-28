@@ -57,6 +57,7 @@ embed-content-warning-reason = Avertisment de conținut: { $reason }
 embed-show = Arată
 
 embed-video-failed = Videoclipul nu a putut fi descărcat. Atinge pentru a reîncerca.
+embed-video-proxy-port = Proxy-ul media nu poate prelua date de pe portul { $port }.
 
 embed-replying-to = Răspuns la
 

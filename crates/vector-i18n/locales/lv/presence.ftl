@@ -52,8 +52,12 @@ presence-join = Pievienoties
 
 presence-join-full = Pilns
 
-settings-section-presence = Statuss un aktivitātes
+settings-section-presence = Statuss
     .keys = statuss tiešsaistē prom aizņemts netraucēt neredzams aktivitāte spēlē klausās mūzika spēle punkts online
+settings-section-activity = Aktivitātes indikatori
+    .keys = rakstīšanas indikators ierakstīšana balss ziņa failu sūtīšana augšupielādes gaita vārdi statuss typing
+settings-activity-show = Rādīt, ko daru
+settings-activity-private-note = Kopienās izslēgts, kamēr tavu statusu redz tikai kontakti.
 
 settings-toggle-presence-private = Privātais režīms
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Rādīt kopienām, kad esmu balss k
 settings-toggle-presence-dmcall-contacts = Rādīt kontaktiem, kad esmu privātā zvanā
 
 settings-toggle-presence-dmcall-communities = Rādīt kopienām, kad esmu privātā zvanā
+settings-toggle-presence-typing-contacts = Rādīt kontaktiem, kad rakstu
+settings-toggle-presence-typing-communities = Rādīt kopienām, kad rakstu
+settings-toggle-presence-recording-contacts = Rādīt kontaktiem, kad ierakstu balss ziņu
+settings-toggle-presence-recording-communities = Rādīt kopienām, kad ierakstu balss ziņu
+settings-toggle-presence-sending-contacts = Rādīt kontaktiem, kad sūtu failu
+settings-toggle-presence-sending-communities = Rādīt kopienām, kad sūtu failu
 
 settings-toggle-presence-music-public = Publiski kopīgot mūziku tīklā Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Spēles un minilietotnes
 settings-presence-voice-hint = Kanāla nosaukumu redz tikai tā dalībnieki
 
 settings-presence-dmcall-hint = Nekad nerāda, ar ko runā
+settings-presence-typing = Rakstīšana
+settings-presence-typing-hint = Tikai čatā, kurā raksti
+settings-presence-recording = Ierakstīšana
+settings-presence-recording-hint = Balss ziņas un cik ilgi jau ieraksta
+settings-presence-sending = Failu sūtīšana
+settings-presence-sending-hint = Aptuvenā gaita, bet nekad faila nosaukums
+settings-typing-words = Kad rakstu, rādīt
+settings-typing-words-own = Savi vārdi
+settings-typing-words-locked = Pieejams ar jebkuru Vector nozīmīti
+settings-help-typing-words = Rakstīšanas vārdi
+    .text = Nomaini „raksta” pret kaut ko ar raksturu, piemēram, „<b>prāto</b>” vai „<b>pļāpā</b>”.<br><br>Jebkura Vector nozīmīte atbloķē gatavos vārdus. 3. līmenis var rakstīt savus, līdz 16 rakstzīmēm.
 
 settings-presence-dot-note = Tavu statusa punktu viņi redz vienmēr.
 

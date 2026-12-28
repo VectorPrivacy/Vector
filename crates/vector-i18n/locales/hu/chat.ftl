@@ -17,8 +17,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> ír
     [2] <b>{ $first }</b> és <b>{ $second }</b> ír
     [3] <b>{ $first }</b>, <b>{ $second }</b> és <b>{ $third }</b> ír
-   *[other] Többen írnak
+   *[other] { $count } ember ír
 }
+doing-recording = <b>{ $name }</b> hangüzenetet vesz fel
+doing-recording-short = <b>{ $name }</b> hangot vesz fel
+doing-sending-file = <b>{ $name }</b> fájlt küld
+doing-sending-image = <b>{ $name }</b> képet küld
+doing-sending-video = <b>{ $name }</b> videót küld
+doing-sending-audio = <b>{ $name }</b> hangfájlt küld
+doing-sending-voice = <b>{ $name }</b> hangüzenetet küld
+doing-and-others = { $said }, { $count ->
+    [one] még { $count } ember ír
+   *[other] még { $count } ember ír
+}
+doing-as-yapping = <b>{ $name }</b> karattyol
+doing-as-scribing = <b>{ $name }</b> körmöl
+doing-as-pondering = <b>{ $name }</b> elmélkedik
+doing-as-waffling = <b>{ $name }</b> süketel
+doing-as-spilling-tea = <b>{ $name }</b> pletykál
+doing-as-ranting = <b>{ $name }</b> dohog
+doing-as-cooking = <b>{ $name }</b> kotyvaszt
+doing-as-scheming = <b>{ $name }</b> ármánykodik
+doing-as-strongly-debating = <b>{ $name }</b> hevesen vitázik
+doing-as-daydreaming = <b>{ $name }</b> álmodozik
+doing-as-overthinking = <b>{ $name }</b> túlagyal
+doing-as-typing-with-paws = <b>{ $name }</b> mancsal gépel
+doing-words-typing = ír
+doing-words-yapping = karattyol
+doing-words-scribing = körmöl
+doing-words-pondering = elmélkedik
+doing-words-waffling = süketel
+doing-words-spilling-tea = pletykál
+doing-words-ranting = dohog
+doing-words-cooking = kotyvaszt
+doing-words-scheming = ármánykodik
+doing-words-strongly-debating = hevesen vitázik
+doing-words-daydreaming = álmodozik
+doing-words-overthinking = túlagyal
+doing-words-typing-with-paws = mancsal gépel
+doing-own-hint = bosszút forral
+doing-preview-recording = Hangüzenetet vesz fel...
+doing-preview-file = Fájlt küld...
+doing-preview-image = Képet küld...
+doing-preview-video = Videót küld...
+doing-preview-audio = Hangfájlt küld...
+doing-preview-voice = Hangüzenetet küld...
 
 hidden-blocked = Letiltott üzenet
 

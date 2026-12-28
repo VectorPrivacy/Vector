@@ -37,6 +37,13 @@ poll-post = Objavi anketu
 poll-posting = Objavljivanje...
 
 poll-needs-two = Anketa mora da ima pitanje i bar dva odgovora.
+poll-add-to-post = Dodaj anketu
+poll-change = Izmeni anketu
+poll-remove = Ukloni anketu
+poll-title-asks = Naslov objave je pitanje.
+poll-post-needs-two = Anketa mora da ima bar dva odgovora.
+poll-post-note = 📊 Ova objava ima anketu. Otvori je u najnovijoj verziji Vector-a da glasaš.
+poll-title-fixed = Naslov ankete ne može da se menja.
 
 poll-label = Anketa
 

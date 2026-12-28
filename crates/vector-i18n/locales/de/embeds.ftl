@@ -29,6 +29,7 @@ embed-content-warning = Inhaltswarnung
 embed-content-warning-reason = Inhaltswarnung: { $reason }
 embed-show = Anzeigen
 embed-video-failed = Das Video konnte nicht heruntergeladen werden. Tippen, um es erneut zu versuchen.
+embed-video-proxy-port = Der Medien-Proxy kann nichts von Port { $port } abrufen.
 embed-replying-to = Antwort auf
 embed-reply-post = einen Beitrag
 embed-reply-comment = einen Kommentar

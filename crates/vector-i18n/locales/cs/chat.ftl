@@ -17,8 +17,54 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> píše
     [2] <b>{ $first }</b> a <b>{ $second }</b> píšou
     [3] <b>{ $first }</b>, <b>{ $second }</b> a <b>{ $third }</b> píšou
-   *[other] Píše několik lidí
+    [few] { $count } lidé píšou
+   *[other] { $count } lidí píše
 }
+doing-recording = <b>{ $name }</b> nahrává hlasovou zprávu
+doing-recording-short = <b>{ $name }</b> nahrává
+doing-sending-file = <b>{ $name }</b> posílá soubor
+doing-sending-image = <b>{ $name }</b> posílá obrázek
+doing-sending-video = <b>{ $name }</b> posílá video
+doing-sending-audio = <b>{ $name }</b> posílá zvukový soubor
+doing-sending-voice = <b>{ $name }</b> posílá hlasovou zprávu
+doing-and-others = { $said }, { $count ->
+    [one] { $count } další píše
+    [few] { $count } další píšou
+    [many] { $count } dalšího píše
+   *[other] { $count } dalších píše
+}
+doing-as-yapping = <b>{ $name }</b> kecá
+doing-as-scribing = <b>{ $name }</b> škrábe
+doing-as-pondering = <b>{ $name }</b> dumá
+doing-as-waffling = <b>{ $name }</b> plká
+doing-as-spilling-tea = <b>{ $name }</b> roznáší drby
+doing-as-ranting = <b>{ $name }</b> nadává
+doing-as-cooking = <b>{ $name }</b> něco kuchtí
+doing-as-scheming = <b>{ $name }</b> kuje pikle
+doing-as-strongly-debating = <b>{ $name }</b> se hádá
+doing-as-daydreaming = <b>{ $name }</b> sní
+doing-as-overthinking = <b>{ $name }</b> moc přemýšlí
+doing-as-typing-with-paws = <b>{ $name }</b> ťape tlapkami
+doing-words-typing = píše
+doing-words-yapping = kecá
+doing-words-scribing = škrábe
+doing-words-pondering = dumá
+doing-words-waffling = plká
+doing-words-spilling-tea = roznáší drby
+doing-words-ranting = nadává
+doing-words-cooking = něco kuchtí
+doing-words-scheming = kuje pikle
+doing-words-strongly-debating = se hádá
+doing-words-daydreaming = sní
+doing-words-overthinking = moc přemýšlí
+doing-words-typing-with-paws = ťape tlapkami
+doing-own-hint = chystá pomstu
+doing-preview-recording = Nahrává hlasovou zprávu...
+doing-preview-file = Posílá soubor...
+doing-preview-image = Posílá obrázek...
+doing-preview-video = Posílá video...
+doing-preview-audio = Posílá zvukový soubor...
+doing-preview-voice = Posílá hlasovou zprávu...
 
 hidden-blocked = Zablokovaná zpráva
 
@@ -64,6 +110,16 @@ system-pins-modified = { $count ->
     [few] <b>{ $name }</b> upravil(a) připnuté zprávy { $count }×
     [many] <b>{ $name }</b> upravil(a) připnuté zprávy { $count }×
    *[other] <b>{ $name }</b> upravil(a) připnuté zprávy { $count }×
+}
+system-hide-title = { $count ->
+    [one] Skrýt tuto systémovou zprávu?
+    [few] Skrýt tyto { $count } systémové zprávy?
+    [many] Skrýt tyto { $count } systémové zprávy?
+   *[other] Skrýt těchto { $count } systémových zpráv?
+}
+system-hide-text = { $count ->
+    [one] Tato systémová zpráva se trvale skryje všem v komunitě. Nelze to vrátit zpět.
+   *[other] Tyto systémové zprávy se trvale skryjí všem v komunitě. Nelze to vrátit zpět.
 }
 
 system-timer-set = <b>{ $name }</b> nastavil(a) časovač samodestrukce na { $duration }
@@ -127,6 +183,8 @@ unblock-user-text = Opravdu chceš odblokovat uživatele { $name }?
 request-accept-failed = Přijetí se nezdařilo
 
 wallpaper-remove-failed = Tapeta nebyla odebrána
+self-destruct-share-failed = Časovač samodestrukce se nezměnil
+self-destruct-unshared = Nejnovější zpráva od uživatele { $name } nemá nastavené zmizení. Aplikace na druhé straně možná časovač zatím nesdílí.
 
 wallpaper-processing = Zpracovávám obrázek...
 

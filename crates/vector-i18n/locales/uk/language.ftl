@@ -20,6 +20,10 @@ language-index-unsigned = Список мов не підписаний Vector
 language-pack-mismatch = Завантажене не збігається зі списком мов
 language-pack-unsaved = Не вдалося зберегти мову на цьому пристрої
 language-not-listed = Її ще не можна завантажити
+language-change = Змінити
+language-search = Пошук мов
+language-search-none = Такої мови не знайдено
+language-fonts-missing = Жоден встановлений шрифт не підтримує цю писемність, тож замість літер можуть бути квадратики. Встановіть { $package } і перезапустіть Vector.
 
 language-offer = Vector доступний мовою: <b>{ $name }</b>. Перемкнути?
 language-offer-switch = Перемкнути

@@ -57,6 +57,7 @@ embed-content-warning-reason = အကြောင်းအရာ သတိပေ
 embed-show = ပြရန်
 
 embed-video-failed = ဗီဒီယို ဒေါင်းလုဒ်မလုပ်နိုင်ပါ။ ထပ်ကြိုးစားရန် ထိပါ။
+embed-video-proxy-port = မီဒီယာ ပရောက်စီသည် port { $port } မှ မရယူနိုင်ပါ။
 
 embed-replying-to = ပြန်ကြားနေသည့်အရာ
 

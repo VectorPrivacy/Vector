@@ -48,6 +48,7 @@ call-quality-excellent = ยอดเยี่ยม
 call-quality-good = ดี
 call-quality-fair = พอใช้
 call-quality-poor = ไม่ดี
+call-weak-connection = การเชื่อมต่อช้าหรือมีแพ็กเก็ตสูญหาย
 
 call-your-voice = เสียงของคุณ
 call-processing = การประมวลผลเสียง
@@ -109,6 +110,8 @@ call-window = หน้าต่าง
 call-window-change = เปลี่ยน…
 call-sound = เสียง
 call-sound-sharing = กำลังแชร์
+call-share-window-audio = แชร์เสียงของหน้าต่าง
+call-share-system-audio = แชร์เสียงของระบบ
 call-sound-not-shared = ไม่ได้แชร์
 call-sound-permission = ต้องได้รับอนุญาตจากระบบ
 call-sound-unavailable = หน้าต่างนี้ไม่รองรับ
@@ -116,6 +119,8 @@ call-their-camera = กล้องของอีกฝ่าย
 call-their-screen = หน้าจอของอีกฝ่าย
 
 call-share-unavailable = ระบบนี้ไม่รองรับการแชร์หน้าจอ
+call-share-needs-portal = การแชร์หน้าจอบนเดสก์ท็อปนี้ต้องใช้ PipeWire และ xdg-desktop-portal
+call-share-desktop-asks = เดสก์ท็อปจะถามว่าต้องการแชร์หน้าจอหรือหน้าต่างไหน
 call-share-entire-screen = ทั้งหน้าจอ
 call-share-screen = หน้าจอ { $number }
 call-share-window = { $title } — { $app }

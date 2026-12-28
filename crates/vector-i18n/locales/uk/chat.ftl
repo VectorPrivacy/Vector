@@ -16,8 +16,53 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> друкує
     [2] <b>{ $first }</b> і <b>{ $second }</b> друкують
     [3] <b>{ $first }</b>, <b>{ $second }</b> і <b>{ $third }</b> друкують
-   *[other] Кілька людей друкують
+   *[other] Друкують кілька людей: { $count }
 }
+doing-recording = <b>{ $name }</b> записує голосове повідомлення
+doing-recording-short = <b>{ $name }</b> веде запис
+doing-sending-file = <b>{ $name }</b> надсилає файл
+doing-sending-image = <b>{ $name }</b> надсилає картинку
+doing-sending-video = <b>{ $name }</b> надсилає відео
+doing-sending-audio = <b>{ $name }</b> надсилає аудіофайл
+doing-sending-voice = <b>{ $name }</b> надсилає голосове повідомлення
+doing-and-others = { $said }, { $count ->
+    [one] друкує ще { $count } людина
+    [few] друкують ще { $count } людини
+    [many] друкують ще { $count } людей
+   *[other] друкують ще { $count } людини
+}
+doing-as-yapping = <b>{ $name }</b> патякає
+doing-as-scribing = <b>{ $name }</b> строчить
+doing-as-pondering = <b>{ $name }</b> мізкує
+doing-as-waffling = <b>{ $name }</b> ллє воду
+doing-as-spilling-tea = <b>{ $name }</b> зливає плітки
+doing-as-ranting = <b>{ $name }</b> бурчить
+doing-as-cooking = <b>{ $name }</b> щось мутить
+doing-as-scheming = <b>{ $name }</b> плете інтриги
+doing-as-strongly-debating = <b>{ $name }</b> палко сперечається
+doing-as-daydreaming = <b>{ $name }</b> витає в хмарах
+doing-as-overthinking = <b>{ $name }</b> накручує себе
+doing-as-typing-with-paws = <b>{ $name }</b> тицяє лапками
+doing-words-typing = друкує
+doing-words-yapping = патякає
+doing-words-scribing = строчить
+doing-words-pondering = мізкує
+doing-words-waffling = ллє воду
+doing-words-spilling-tea = зливає плітки
+doing-words-ranting = бурчить
+doing-words-cooking = щось мутить
+doing-words-scheming = плете інтриги
+doing-words-strongly-debating = палко сперечається
+doing-words-daydreaming = витає в хмарах
+doing-words-overthinking = накручує себе
+doing-words-typing-with-paws = тицяє лапками
+doing-own-hint = готує план помсти
+doing-preview-recording = Записує голосове повідомлення...
+doing-preview-file = Надсилає файл...
+doing-preview-image = Надсилає картинку...
+doing-preview-video = Надсилає відео...
+doing-preview-audio = Надсилає аудіофайл...
+doing-preview-voice = Надсилає голосове повідомлення...
 
 hidden-blocked = Заблоковане повідомлення
 hidden-unauthorized = Автор без дозволу
@@ -55,6 +100,16 @@ system-pins-modified = { $count ->
     [few] <b>{ $name }</b> змінює закріплені повідомлення ({ $count } рази)
     [many] <b>{ $name }</b> змінює закріплені повідомлення ({ $count } разів)
    *[other] <b>{ $name }</b> змінює закріплені повідомлення ({ $count } рази)
+}
+system-hide-title = { $count ->
+    [one] Приховати { $count } системне повідомлення?
+    [few] Приховати ці { $count } системні повідомлення?
+    [many] Приховати ці { $count } системних повідомлень?
+   *[other] Приховати ці { $count } системного повідомлення?
+}
+system-hide-text = { $count ->
+    [1] Це системне повідомлення буде назавжди приховано для всіх у спільноті. Цю дію не можна скасувати.
+   *[other] Ці системні повідомлення буде назавжди приховано для всіх у спільноті. Цю дію не можна скасувати.
 }
 system-timer-set = <b>{ $name }</b> встановлює Таймер самознищення: { $duration }
 system-timer-off = <b>{ $name }</b> вимикає Таймер самознищення
@@ -95,6 +150,8 @@ unblock-user-title = Розблокувати користувача
 unblock-user-text = Ви впевнені, що хочете розблокувати { $name }?
 request-accept-failed = Не вдалося прийняти
 wallpaper-remove-failed = Шпалери не прибрано
+self-destruct-share-failed = Таймер самознищення не змінено
+self-destruct-unshared = { $name }: найновіше повідомлення не налаштоване на зникнення. Можливо, застосунок співрозмовника ще не передає таймер.
 wallpaper-processing = Обробка зображення...
 wallpaper-bad-image = Не вдалося використати це зображення
 wallpaper-edit-mode = Режим редагування увімкнено.

@@ -52,8 +52,12 @@ presence-join = Bashkohu
 
 presence-join-full = Plot
 
-settings-section-presence = Statusi dhe aktiviteti
-    .keys = prania statusi në linjë larg i zënë mos shqetëso i padukshëm aktiviteti po luan po dëgjon muzikë lojë pikë online status
+settings-section-presence = Statusi
+    .keys = prania statusi në linjë larg i zënë mos shqetëso i padukshëm aktiviteti po luan po dëgjon muzikë lojë pikë online status presence away busy do not disturb invisible playing listening music game status dot
+settings-section-activity = Treguesit e aktivitetit
+    .keys = tregues shkrimi po shkruan regjistrim mesazh zanor dërgim skedari ngarkim ecuria fjalë status typing indicator recording voice message sending file upload progress words
+settings-activity-show = Trego kur
+settings-activity-private-note = Joaktive në komunitete sa kohë vetëm kontaktet e shohin statusin tënd.
 
 settings-toggle-presence-private = Modaliteti privat
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Trego komuniteteve kur jam në një
 settings-toggle-presence-dmcall-contacts = Trego kontakteve kur jam në një telefonatë private
 
 settings-toggle-presence-dmcall-communities = Trego komuniteteve kur jam në një telefonatë private
+settings-toggle-presence-typing-contacts = Trego kontakteve kur po shkruaj
+settings-toggle-presence-typing-communities = Trego komuniteteve kur po shkruaj
+settings-toggle-presence-recording-contacts = Trego kontakteve kur po regjistroj një mesazh zanor
+settings-toggle-presence-recording-communities = Trego komuniteteve kur po regjistroj një mesazh zanor
+settings-toggle-presence-sending-contacts = Trego kontakteve kur po dërgoj një skedar
+settings-toggle-presence-sending-communities = Trego komuniteteve kur po dërgoj një skedar
 
 settings-toggle-presence-music-public = Ndaj muzikën publikisht në Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Lojëra dhe miniaplikacione
 settings-presence-voice-hint = Emri i kanalit u shfaqet vetëm anëtarëve të tij
 
 settings-presence-dmcall-hint = Nuk tregon kurrë me kë
+settings-presence-typing = Po shkruaj
+settings-presence-typing-hint = Vetëm në bisedën ku po shkruan
+settings-presence-recording = Po regjistroj
+settings-presence-recording-hint = Mesazhet zanore dhe sa kanë zgjatur deri tani
+settings-presence-sending = Po dërgoj skedarë
+settings-presence-sending-hint = Ecuria e përafërt, kurrë emri i skedarit
+settings-typing-words = Kur po shkruaj, trego
+settings-typing-words-own = Fjalët e tua
+settings-typing-words-locked = Vjen me çdo distinktiv të Vector
+settings-help-typing-words = Fjalët kur shkruan
+    .text = Zëvendëso “po shkruan” me diçka me më shumë karakter, si “<b>po mediton</b>” ose “<b>po llomotit</b>”.<br><br>Çdo distinktiv i Vector i hap fjalët e gatshme. Niveli 3 mund të shkruajë të vetat, deri në 16 karaktere.
 
 settings-presence-dot-note = Pika e statusit u shfaqet gjithmonë.
 

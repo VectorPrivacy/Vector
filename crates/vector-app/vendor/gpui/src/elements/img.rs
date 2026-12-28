@@ -1,5 +1,6 @@
 use crate::{
-    AnyElement, AnyImageCache, App, Asset, AssetLogger, Bounds, DefiniteLength, DispatchPhase,
+    AnyElement, AnyImageCache, App, Asset, AssetLogger, BorderStyle, Bounds, BoxShadow, DefiniteLength, DispatchPhase,
+    Hsla, fill, outline,
     Element, ElementId, MotionScopes,
     Entity, GlobalElementId, Hitbox, Image, ImageCache, InspectorElementId, InteractiveElement,
     Interactivity, LayoutId, Length, ObjectFit, Pixels, Position, RenderImage, Resource, SharedString,
@@ -142,6 +143,20 @@ impl Default for ImageStyle {
     }
 }
 
+/// What an [`Img`] sits on. It shows while the picture loads and under one that fills its box;
+/// a picture with clear corners ([`RenderImage::is_cut_out`]) is drawn without it.
+#[derive(Clone, Default)]
+pub struct Plate {
+    /// The colour behind the picture.
+    pub fill: Hsla,
+    /// A 1px line over the picture's own edge.
+    pub rim: Option<Hsla>,
+    /// How far the plate stands out past the picture.
+    pub spread: Pixels,
+    /// Cast by the plate.
+    pub shadows: Vec<BoxShadow>,
+}
+
 /// Style an image element.
 pub trait StyledImage: Sized {
     /// Get a mutable [ImageStyle] from the element.
@@ -181,6 +196,12 @@ impl StyledImage for Img {
 }
 
 impl Stateful<Img> {
+    /// See [`Plate`].
+    pub fn plate(mut self, plate: Plate) -> Self {
+        self.element.plate = Some(Box::new(plate));
+        self
+    }
+
     /// See [`Img::face`].
     pub fn face(mut self) -> Self {
         self.element.face = true;
@@ -201,6 +222,7 @@ pub struct Img {
     style: ImageStyle,
     image_cache: Option<AnyImageCache>,
     face: bool,
+    plate: Option<Box<Plate>>,
     /// The source this frame draws: a face's first frame alone until it may move.
     shown: Option<ImageSource>,
 }
@@ -214,6 +236,7 @@ pub fn img(source: impl Into<ImageSource>) -> Img {
         style: ImageStyle::default(),
         image_cache: None,
         face: false,
+        plate: None,
         shown: None,
     }
 }
@@ -223,6 +246,12 @@ impl Img {
     /// live one always, a host while hovered. See [`InteractiveElement::motion_host`].
     pub fn face(mut self) -> Self {
         self.face = true;
+        self
+    }
+
+    /// See [`Plate`].
+    pub fn plate(mut self, plate: Plate) -> Self {
+        self.plate = Some(Box::new(plate));
         self
     }
 
@@ -659,7 +688,15 @@ impl Element for Img {
             cx,
             |style, window, cx| {
                 let cache = self.image_cache.clone().or_else(|| window.image_cache_stack.last().cloned());
-                if let Some(Ok(data)) = window.for_element(|window| source.use_data(cache, window, cx)) {
+                let data = window.for_element(|window| source.use_data(cache, window, cx));
+                let radii = style.corner_radii.to_pixels(window.rem_size());
+                let plate = self.plate.as_deref().filter(|_| !matches!(&data, Some(Ok(d)) if d.is_cut_out()));
+                let under = plate.map(|p| (bounds.dilate(p.spread), radii.map(|r| *r + p.spread)));
+                if let (Some(p), Some((at, round))) = (plate, under) {
+                    window.paint_box_shadows(at, round, &p.shadows);
+                    window.paint_quad(fill(at, p.fill).corner_radii(round));
+                }
+                if let Some(Ok(data)) = data {
                     if data.frame_count() == 0 {
                         return;
                     }
@@ -691,6 +728,9 @@ impl Element for Img {
                         ),
                     }
                     .log_err();
+                    if let Some(rim) = plate.and_then(|p| p.rim) {
+                        window.paint_quad(outline(bounds, rim, BorderStyle::Solid).corner_radii(radii));
+                    }
                 } else if let Some(replacement) = &mut layout_state.replacement {
                     replacement.paint(window, cx);
                 }

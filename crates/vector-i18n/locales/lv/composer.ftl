@@ -19,6 +19,7 @@ composer-staged-remove = Noņemt { $name }
 composer-attach-file = Fails
 
 composer-attach-folder = Mape
+composer-attach-folder-failed = Šo mapi neizdevās nolasīt
 
 composer-attach-commands = Komandas
 

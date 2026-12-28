@@ -103,6 +103,10 @@ overlay-got-it = Bone
 overlay-close = Fermi
 
 overlay-quit = Eliri
+game-bar-paused = Paŭzigita
+game-bar-played = Paŭzigita · { $minutes } min ludita
+game-bar-played-hours = Paŭzigita · { $hours } h { $minutes } min ludita
+game-bar-resume = Daŭrigi
 
 overlay-edit-layout = Redakti aranĝon
 

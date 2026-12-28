@@ -28,6 +28,7 @@ embed-content-warning = સંવેદનશીલ કન્ટેન્ટ
 embed-content-warning-reason = સંવેદનશીલ કન્ટેન્ટ: { $reason }
 embed-show = બતાવો
 embed-video-failed = વિડિયો ડાઉનલોડ ન થઈ શક્યો. ફરી પ્રયાસ કરવા ટૅપ કરો.
+embed-video-proxy-port = મીડિયા પ્રોક્સી પોર્ટ { $port } પરથી ડેટા લાવી શકતી નથી.
 embed-replying-to = જવાબ આપ્યો:
 embed-reply-post = એક પોસ્ટ
 embed-reply-comment = એક કૉમેન્ટ

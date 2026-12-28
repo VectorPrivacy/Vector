@@ -57,6 +57,7 @@ embed-content-warning-reason = Contido sensible: { $reason }
 embed-show = Mostrar
 
 embed-video-failed = Non se puido descargar o vídeo. Toca para tentalo de novo.
+embed-video-proxy-port = O proxy multimedia non pode descargar desde o porto { $port }.
 
 embed-replying-to = En resposta a
 

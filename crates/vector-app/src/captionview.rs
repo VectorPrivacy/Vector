@@ -282,17 +282,15 @@ pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: boo
             heading = Some(crate::t::captions_translate());
             rows.push(row(format!("vcct-off-{id}"), crate::t::captions_translate_off(), None, CcAct::Translate(None), !prefs.translate, false).into_any_element());
             let target = crate::backend::translate::target();
-            for l in crate::backend::translate::targets() {
-                let on = prefs.translate && *l == target;
-                rows.push(row(format!("vcct-{l}-{id}"), name(l).into(), None, CcAct::Translate(Some(l.to_string())), on, false).into_any_element());
+            for (label, l) in crate::backend::translate::by_name(crate::backend::translate::targets()) {
+                let on = prefs.translate && l == target;
+                rows.push(row(format!("vcct-{l}-{id}"), label.into(), None, CcAct::Translate(Some(l.to_string())), on, false).into_any_element());
             }
         }
         Page::Spoken => {
             heading = Some(crate::t::captions_spoken());
             rows.push(row(format!("vccs-auto-{id}"), crate::t::captions_auto(), None, CcAct::Spoken(None), prefs.spoken.is_none(), false).into_any_element());
-            let mut langs: Vec<(String, &str)> = crate::captions::SPOKEN.iter().map(|l| (name(l), *l)).collect();
-            langs.sort();
-            for (n, l) in langs {
+            for (n, l) in crate::backend::translate::by_name(&crate::captions::SPOKEN) {
                 let on = prefs.spoken.as_deref() == Some(l);
                 rows.push(row(format!("vccs-{l}-{id}"), n.into(), None, CcAct::Spoken(Some(l.to_string())), on, false).into_any_element());
             }

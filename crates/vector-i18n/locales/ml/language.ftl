@@ -20,6 +20,10 @@ language-index-unsigned = ഭാഷാ പട്ടികയിൽ Vector ഒപ
 language-pack-mismatch = ഡൗൺലോഡ് ഭാഷാ പട്ടികയുമായി പൊരുത്തപ്പെട്ടില്ല
 language-pack-unsaved = ഭാഷ ഈ ഉപകരണത്തിൽ സേവ് ചെയ്യാനായില്ല
 language-not-listed = ഇത് ഡൗൺലോഡിന് ഇനിയും തയ്യാറായിട്ടില്ല
+language-change = മാറ്റുക
+language-search = ഭാഷകൾ തിരയുക
+language-search-none = ചേരുന്ന ഭാഷയില്ല
+language-fonts-missing = ഇൻസ്റ്റാൾ ചെയ്ത ഒരു ഫോണ്ടിലും ഈ ലിപി ഇല്ല, അതിനാൽ ഇത് ചതുരങ്ങളായി കാണാം. { $package } ഇൻസ്റ്റാൾ ചെയ്ത് Vector വീണ്ടും തുടങ്ങുക.
 
 language-offer = Vector <b>{ $name }</b> ഭാഷയിൽ ലഭ്യമാണ്. മാറണോ?
 language-offer-switch = മാറുക

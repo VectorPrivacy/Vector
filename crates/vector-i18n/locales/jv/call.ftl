@@ -87,6 +87,7 @@ call-quality-good = Apik
 call-quality-fair = Lumayan
 
 call-quality-poor = Elek
+call-weak-connection = Sambungan alon utawa akeh paket sing ilang
 
 call-your-voice = Swaramu
 
@@ -199,6 +200,8 @@ call-window-change = Ganti…
 call-sound = Swara
 
 call-sound-sharing = Dituduhake
+call-share-window-audio = Bagekake audio jendela
+call-share-system-audio = Bagekake audio sistem
 
 call-sound-not-shared = Ora dituduhake
 
@@ -211,6 +214,8 @@ call-their-camera = Kamerane
 call-their-screen = Layare
 
 call-share-unavailable = Nuduhake layar ora kasedhiya ing sistem iki
+call-share-needs-portal = Nuduhake layar ing desktop iki butuh PipeWire lan xdg-desktop-portal
+call-share-desktop-asks = Desktopmu bakal takon layar utawa jendela endi sing arep dibagekake.
 
 call-share-entire-screen = Kabeh layar
 

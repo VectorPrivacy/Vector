@@ -41,6 +41,9 @@ time-ago-hours = { $count ->
 time-ago-days = { $count ->
    *[other] လွန်ခဲ့သော ရက် { $count }
 }
+time-ago-weeks = { $count ->
+   *[other] လွန်ခဲ့သော { $count } ပတ်
+}
 
 time-ago-months = { $count ->
    *[other] လွန်ခဲ့သော လ { $count }

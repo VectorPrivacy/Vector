@@ -50,8 +50,12 @@ presence-join = Intră
 
 presence-join-full = Plin
 
-settings-section-presence = Stare și activitate
-    .keys = prezență online plecat ocupat nu deranja invizibil activitate joc ascultare muzică punct de stare
+settings-section-presence = Stare
+    .keys = prezență online plecat ocupat nu deranja invizibil activitate joc ascultare muzică stare punct de stare
+settings-section-activity = Indicatori de activitate
+    .keys = indicator de scriere scrie înregistrare mesaj vocal trimitere fișier progres încărcare cuvinte stare
+settings-activity-show = Arată când
+settings-activity-private-note = Dezactivat în comunități cât timp doar contactele îți văd starea.
 
 settings-toggle-presence-private = Mod privat
 
@@ -70,6 +74,12 @@ settings-toggle-presence-voice-communities = Arată comunităților când sunt �
 settings-toggle-presence-dmcall-contacts = Arată contactelor când sunt într-un apel direct
 
 settings-toggle-presence-dmcall-communities = Arată comunităților când sunt într-un apel direct
+settings-toggle-presence-typing-contacts = Arată contactelor când scriu
+settings-toggle-presence-typing-communities = Arată comunităților când scriu
+settings-toggle-presence-recording-contacts = Arată contactelor când înregistrez un mesaj vocal
+settings-toggle-presence-recording-communities = Arată comunităților când înregistrez un mesaj vocal
+settings-toggle-presence-sending-contacts = Arată contactelor când trimit un fișier
+settings-toggle-presence-sending-communities = Arată comunităților când trimit un fișier
 
 settings-toggle-presence-music-public = Partajează muzica public pe Nostr
 
@@ -102,6 +112,17 @@ settings-presence-playing-hint = Jocuri și Mini Apps
 settings-presence-voice-hint = Numele canalului apare doar membrilor lui
 
 settings-presence-dmcall-hint = Nu spune niciodată cu cine
+settings-presence-typing = Scriu
+settings-presence-typing-hint = Doar în conversația în care scrii
+settings-presence-recording = Înregistrez
+settings-presence-recording-hint = Mesaje vocale și durata de până acum
+settings-presence-sending = Trimit fișiere
+settings-presence-sending-hint = Progres aproximativ, niciodată numele fișierului
+settings-typing-words = Când scriu, arată
+settings-typing-words-own = Cuvintele tale
+settings-typing-words-locked = Vine cu orice insignă Vector
+settings-help-typing-words = Cuvinte la scriere
+    .text = Înlocuiește „scrie” cu ceva cu mai mult caracter, de exemplu „<b>cugetă</b>” sau „<b>trăncănește</b>”.<br><br>Orice insignă Vector deblochează cuvintele gata făcute. Nivelul 3 îți permite să scrii propriile cuvinte, de până la 16 caractere.
 
 settings-presence-dot-note = Ei văd mereu punctul tău de stare.
 

@@ -36,6 +36,13 @@ poll-post = Postio’r pôl
 poll-posting = Wrthi’n postio…
 
 poll-needs-two = Mae angen cwestiwn ac o leiaf dau ateb ar bôl.
+poll-add-to-post = Ychwanegu pôl
+poll-change = Newid y pôl
+poll-remove = Tynnu’r pôl
+poll-title-asks = Teitl eich postiad yw’r cwestiwn.
+poll-post-needs-two = Mae angen o leiaf dau ateb ar bôl.
+poll-post-note = 📊 Mae pôl yn y postiad hwn. Agorwch ef yn y fersiwn ddiweddaraf o Vector i bleidleisio.
+poll-title-fixed = Does dim modd newid teitl pôl.
 
 poll-label = Pôl
 

@@ -24,8 +24,13 @@ keys-show-sheet = Nuna Takardar Taimako
 keys-replace = Sauya
 
 keys-conflict = { $chord } tuni na “{ $action }” ne. Sauya shi zai bar wannan aikin babu gajeriyar hanya.
+keys-taken = Desktop ɗinka yana amfani da { $chord } don “{ $action }”. Zaɓi wata gajerar hanya.
+keys-taken-app = Wata manhaja tana amfani da { $chord } tuni. Zaɓi wata gajerar hanya.
+keys-unavailable = Desktop ɗinka ba zai ba Vector { $chord } a kan wasannin Wayland ba. Zaɓi wata.
+keys-taken-title = Gajerar hanyar overlay ba ta samuwa
 
 keys-refused-plain = Gajeriyar hanya tana buƙatar riƙe maɓallin gyara kamar Ctrl, Alt ko Shift, don kada ta hana rubutu. Esc da maɓallan aiki suna aiki su kaɗai.
+keys-refused-plain-game = Gajerar hanyar overlay tana buƙatar riƙe maɓallin taimako kamar Ctrl, Alt ko Shift, don kada ta dame wasanka. Maɓallan aiki suna aiki su kaɗai.
 
 keys-refused-reserved = An keɓe { $chord } don gyara rubutu a akwatin saƙo.
 
@@ -40,6 +45,10 @@ keys-group-messages = Tattaunawa
 keys-group-voice = Murya da Kira
 
 keys-group-app = Manhaja
+keys-group-game = Overlay na cikin wasa
+keys-game-summon = Buɗe ko Rufe Overlay
+keys-game-clip = Ajiye gajeren bidiyon lokacin ƙarshe
+keys-game-shot = Ɗauki hoton allon wasan
 
 keys-quick-switcher = Mai Sauyawa da Sauri
 
@@ -126,3 +135,17 @@ keys-key-space = Sarari
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Na'urar sarrafawa
+keys-pad-hint = Danna gajerar hanya, sannan ka danna maɓalli ɗaya, ko biyu tare.
+keys-pad-press = Danna maɓallai…
+keys-pad-click = Danna
+keys-pad-move = Motsa Alamar Linzami
+keys-pad-scroll = Gungurawa
+keys-pad-arrows = Maɓallan Kibiya
+keys-pad-menu = Ƙarin Zaɓuɓɓuka
+keys-pad-back = Koma
+keys-pad-keyboard = Madannai na Allo
+keys-pad-slow = A hankali
+keys-pad-fast = Da sauri
+keys-pad-unbound = Ba a saita ba
+keys-pad-reset = Sake Saita Na'urar Sarrafawa

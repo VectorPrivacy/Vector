@@ -11,6 +11,7 @@ composer-staged-remove = { $name }ను తీసేయండి
 
 composer-attach-file = ఫైల్
 composer-attach-folder = ఫోల్డర్
+composer-attach-folder-failed = ఆ ఫోల్డర్‌ను చదవలేకపోయాం
 composer-attach-commands = కమాండ్‌లు
 composer-attach-miniapps = మినీ యాప్‌లు
 

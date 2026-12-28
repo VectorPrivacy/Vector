@@ -23,6 +23,13 @@ poll-visible-note = Członkowie widzą, kto na co głosował.
 poll-post = Opublikuj ankietę
 poll-posting = Publikowanie...
 poll-needs-two = Ankieta wymaga pytania i co najmniej dwóch odpowiedzi.
+poll-add-to-post = Dodaj ankietę
+poll-change = Zmień ankietę
+poll-remove = Usuń ankietę
+poll-title-asks = Pytaniem jest tytuł posta.
+poll-post-needs-two = Ankieta wymaga co najmniej dwóch odpowiedzi.
+poll-post-note = 📊 Ten post zawiera ankietę. Otwórz go w najnowszej wersji Vector, aby zagłosować.
+poll-title-fixed = Tytułu ankiety nie można zmienić.
 
 poll-label = Ankieta
 poll-label-multiple = Ankieta · Wielokrotny wybór

@@ -7,6 +7,7 @@ dialog-close = അടയ്‌ക്കുക
 dialog-open = തുറക്കുക
 dialog-rename = പേര് മാറ്റുക
 dialog-save = സേവ് ചെയ്യുക
+dialog-shift-skip = സൂചന: ഈ സ്ഥിരീകരണം ഒഴിവാക്കാൻ Shift അമർത്തിപ്പിടിച്ച് ക്ലിക്ക് ചെയ്യുക.
 
 window-minimize = ചെറുതാക്കുക
 window-restore = പുനഃസ്ഥാപിക്കുക
@@ -78,4 +79,7 @@ community-unnamed = കമ്മ്യൂണിറ്റി
 picker-filter-images = ചിത്രങ്ങൾ
 picker-filter-image = ചിത്രം
 picker-filter-audio = ഓഡിയോ ഫയലുകൾ
+picker-filter-program = പ്രോഗ്രാമുകൾ
 picker-filter-files = ഫയലുകൾ
+select-search = തിരയുക
+select-no-match = ഒന്നും കണ്ടെത്തിയില്ല

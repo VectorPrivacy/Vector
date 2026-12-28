@@ -33,6 +33,8 @@ miniapp-web-ip-host = Mini Apps suna buƙatar buɗe Vector da sunan mai masaukin
 miniapp-web-isolated = { $name } yana buƙatar Chrome, Edge ko wata burauzar Chromium a kwamfuta, ko manhajar Vector
 
 miniapp-web-exit = Fita daga Mini App
+miniapp-web-overlay = Buɗe overlay
+miniapp-web-reply = Taɓa don amsawa
 
 miniapp-web-old-browser = Burauzarka tana buƙatar sabuntawa
 
@@ -97,6 +99,11 @@ miniapp-game-invite = Gayyata
 miniapp-game-not-now = Ba yanzu ba
 
 miniapp-game-invite-failed = Ba a iya aika gayyatar ba
+miniapp-steam-invite-dm = A gayyaci <b>{ $name }</b> zuwa { $app }?
+miniapp-steam-invite-channel = A gayyaci <b>#{ $channel }</b> zuwa { $app }?
+miniapp-steam-invite-sub = Zai aika bayanin martabarka na Steam.
+miniapp-steam-message = Zo mu yi { $app } tare a Steam: { $link }
+miniapp-steam-show-join = Shiga ta Steam a matsayi
 
 miniapp-game-card-title = Buga { $app }
 
@@ -119,3 +126,4 @@ miniapp-public-failed = Ba a iya mai da wasan na jama'a ba
 miniapp-ask-to-join = Zan iya shiga wasanka na { $app }? 🎮
 
 miniapp-asked-to-join = An roƙi { $name } ya gayyace ka
+miniapp-join-downloading = Ana saukar da { $app }…

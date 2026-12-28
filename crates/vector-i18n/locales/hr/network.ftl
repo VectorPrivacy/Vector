@@ -14,6 +14,8 @@ outside-browser-text = Učitava se izvan mreže { $network }.<br><br>{ $url }
 outside-browser-text-unknown = Učitava se izvan mreže koja se koristi.<br><br>{ $url }
 outside-browser-open = Otvori
 outside-browser-copy = Kopiraj poveznicu
+link-request-title = Otvoriti ovu poveznicu?
+link-request-warning = Ovu osobu još nemaš prihvaćenu. Otvori samo ako joj vjeruješ.
 network-relays-unreachable = { $count ->
     [one] Tvoj relej nije dostupan, nove poruke možda nedostaju
     [few] Nijedan od tvoja { $count } releja nije dostupan, nove poruke možda nedostaju

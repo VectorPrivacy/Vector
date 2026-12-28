@@ -1,0 +1,37 @@
+### ms: machine-drafted, awaiting review by native speakers.
+
+menus-file = Fail
+menus-edit = Sunting
+menus-view = Paparan
+menus-go = Pergi
+menus-call = Panggilan
+menus-window = Tetingkap
+menus-help = Bantuan
+menus-about = Perihal Vector
+menus-settings = Tetapan…
+menus-services = Perkhidmatan
+menus-hide = Sembunyikan Vector
+menus-hide-others = Sembunyikan yang lain
+menus-show-all = Tunjuk semua
+menus-quit = Keluar daripada Vector
+menus-close = Tutup tetingkap
+menus-undo = Buat asal
+menus-redo = Buat semula
+menus-cut = Potong
+menus-copy = Salin
+menus-paste = Tampal
+menus-select-all = Pilih semua
+menus-full-screen = Togol skrin penuh
+menus-minimise = Minimumkan
+menus-zoom = Zum
+menus-all-to-front = Bawa semua ke hadapan
+menus-docs = Dokumentasi Vector
+menus-website = Laman web Vector
+menus-licences = Lesen sumber terbuka
+licences-intro = Vector dibina di atas perisian sumber terbuka. Terima kasih kepada semua yang menghasilkannya.
+licences-search = Cari komponen
+licences-main = Komponen utama
+licences-others = Yang lain-lain
+licences-none = Tiada komponen yang sepadan.
+licences-website = Laman web
+licences-about = Versi { $version } · { $licence }

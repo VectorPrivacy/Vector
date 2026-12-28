@@ -33,6 +33,8 @@ miniapp-web-ip-host = Mini Apps butuh Vector dibukak nganggo jeneng host, dudu a
 miniapp-web-isolated = { $name } butuh Chrome, Edge utawa browser Chromium liyane ing komputer, utawa aplikasi Vector
 
 miniapp-web-exit = Metu saka Mini App
+miniapp-web-overlay = Bukak overlay
+miniapp-web-reply = Tutul kanggo mangsuli
 
 miniapp-web-old-browser = Browsermu kudu dianyari
 
@@ -97,6 +99,11 @@ miniapp-game-invite = Undang
 miniapp-game-not-now = Aja saiki
 
 miniapp-game-invite-failed = Ora bisa ngirim undhangan
+miniapp-steam-invite-dm = Undang <b>{ $name }</b> menyang { $app }?
+miniapp-steam-invite-channel = Undang <b>#{ $channel }</b> menyang { $app }?
+miniapp-steam-invite-sub = Ngirim profil Steam-mu.
+miniapp-steam-message = Ayo melu aku main { $app } ing Steam: { $link }
+miniapp-steam-show-join = Melu ing Steam ing statusku
 
 miniapp-game-card-title = Dolanan { $app }
 
@@ -119,3 +126,4 @@ miniapp-public-failed = Ora bisa nggawe game dadi umum
 miniapp-ask-to-join = Apa aku oleh melu game { $app }-mu? 🎮
 
 miniapp-asked-to-join = Wis njaluk { $name } ngundang kowe
+miniapp-join-downloading = Ngundhuh { $app }…

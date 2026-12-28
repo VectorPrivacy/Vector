@@ -18,6 +18,8 @@ channel-editor-section-private = Soukromí
 
 channel-editor-section-timer = Časovač samodestrukce
     .keys = časovač samodestrukce mizející vypršení efemérní smazat
+channel-editor-section-forum = Fórum
+    .keys = fórum štítky příspěvky pořadí řazení zamknout nečinnost vlákna forum tags posts
 
 channel-editor-section-sync = Synchronizace s kategorií
     .keys = synchronizace sync kategorie dědit
@@ -54,6 +56,8 @@ channel-editor-perm-history = Číst historii zpráv
 
 channel-editor-perm-manage = Spravovat zprávy
     .desc = Skrývat zde zprávy členů pod sebou.
+channel-editor-perm-manage-threads = Spravovat vlákna
+    .desc = Zamykat příspěvky, upravovat název a štítky kteréhokoli příspěvku.
 
 channel-editor-perm-connect = Připojit se
     .desc = Připojit se k hovoru kanálu.
@@ -86,6 +90,8 @@ channel-editor-view-chat = Text
 
 channel-editor-view-voice = Hlas
     .desc = Otevře hovor a chat vedle něj.
+channel-editor-view-forum = Fórum
+    .desc = Pojmenované příspěvky, každý s vlastními komentáři.
 
 channel-editor-category-name = Název kategorie
 

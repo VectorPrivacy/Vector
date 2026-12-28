@@ -1311,3 +1311,10 @@ core-miniapp-invalid-manifest = Manifestua baliogabea da: { $error }
 core-search-prepare-failed = Ezin izan da bilaketa prestatu: { $error }
 
 core-search-query-failed = Ezin izan da bilatu: { $error }
+core-signer-not-answering = Sinatzaileak ez du erantzuten. Egiaztatu irekita eta konektatuta dagoela.
+core-signer-undecided = Sinatzaileak ez du garaiz erantzunik jaso. Onartu eskaera bertan, eta saiatu berriro.
+core-signer-relays-unreachable = Ezin izan da sinatzailearen erreleetako batera ere konektatu. Egiaztatu zure konexioa.
+core-signer-declined = Sinatzaileak uko egin dio.
+core-signer-dismissed = Sinatzailea erantzun aurretik itxi da.
+core-signer-needs-foreground = Sinatzaileak zure onarpena behar du. Ireki Vector eta saiatu berriro.
+core-signer-missing = Sinadura-aplikazioa ez dago instalatuta jada. Instalatu berriro, eta saiatu berriz.

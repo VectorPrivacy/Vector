@@ -421,6 +421,7 @@ pub struct RenderImage {
     pub(crate) partial: bool,
     /// Kept once asked for: telling reads every pixel.
     opaque: std::sync::OnceLock<bool>,
+    cut_out: std::sync::OnceLock<bool>,
 }
 
 impl PartialEq for RenderImage {
@@ -447,6 +448,7 @@ impl RenderImage {
             data,
             partial: false,
             opaque: std::sync::OnceLock::new(),
+            cut_out: std::sync::OnceLock::new(),
         }
     }
 
@@ -570,6 +572,20 @@ impl RenderImage {
             }
         }
         ink
+    }
+
+    /// Whether all four corners are clear, so the picture has a shape of its own. Only the
+    /// corners are read, once.
+    pub fn is_cut_out(&self) -> bool {
+        *self.cut_out.get_or_init(|| {
+            if self.data.is_empty() {
+                return false;
+            }
+            let size = self.size(0);
+            let (w, h) = (size.width.0, size.height.0);
+            let (cw, ch) = ((w / 16).max(1), (h / 16).max(1));
+            [(0, 0), (w - cw, 0), (0, h - ch), (w - cw, h - ch)].iter().all(|&(x, y)| self.clear_in(x, y, x + cw, y + ch))
+        })
     }
 
     /// Whether every pixel of every frame is opaque.

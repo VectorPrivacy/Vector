@@ -81,6 +81,9 @@ login-encrypting = Cifrando as túas chaves…
 login-strengthening = Reforzando o cifrado…
 
 login-strengthening-at = Reforzando o cifrado… { $percent } %
+login-upgrading = Actualizando as túas mensaxes…
+login-upgrading-at = Actualizando as túas mensaxes… { $percent } %
+login-upgrading-note = Isto só ocorre unha vez despois dunha actualización. Nos dispositivos máis lentos pode tardar uns minutos, así que mantén Vector aberto.
 
 login-protecting = Protexendo os teus datos neste dispositivo…
 
@@ -211,6 +214,8 @@ login-signer-open-text = O teu asinador pide que abras esta páxina. Abrirase no
 login-signer-offline = O asinador remoto está sen conexión. Bótalle un ollo á súa aplicación.
 
 login-signer-online = O asinador remoto volve estar en liña.
+login-signer-unpaired = O teu asinador xa non recoñece Vector. Autorízao de novo en Axustes → Seguridade.
+login-signer-permissions = O teu asinador ten que permitir algunhas cousas máis. Autorízao de novo en Axustes → Seguridade.
 
 login-invalid-nsec = O nsec non é válido
 

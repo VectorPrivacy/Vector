@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Paleisti animuotus jaustukus
 
 settings-help-game-overlay = Perdanga žaidimuose
     .text = Vector perdanga atsidaro virš žaidimo savo sparčiuoju klavišu: joje rasi pokalbius, skambučius, kvietimus ir įrašus. Čia ją gali išjungti visuose žaidimuose, o žemiau – pasirinktuose. Ką žaidi, matoma tavo būsenoje; tai nustatoma skiltyje „Privatumas“.
+settings-help-theme-default = Numatytoji tema
+    .text = Paties Vector išvaizda: nuo <b>šviesios</b> iki <b>visiškai juodos</b>, kuri OLED ekranuose taupo energiją.<br><br>Pasirinkus vieną iš jų, įrenginio tema ir tinkinta tema nebenaudojamos.
+settings-help-theme-custom = Tinkinta tema
+    .text = Atskira teminė išvaizda. Kol ji pasirinkta, ji <b>pakeičia numatytąją ir įrenginio temą</b>.<br><br>Norėdami grįžti, pasirink <b>Vector</b>.
+settings-help-theme-device = Naudoti įrenginio temą
+    .text = Įjungus, Vector seka įrenginio <b>šviesųjį arba tamsųjį režimą</b>. Tamsiuoju režimu naudojama paskutinė tavo pasirinkta tamsi tema.
+settings-help-theme-sync = Sinchronizuoti temą visuose įrenginiuose
+    .text = Įjungus, <b>visuose tavo paskyros įrenginiuose naudojama ta pati tema</b>, pagal paskutinį pakeitimą. Išjungus kiekvienas įrenginys turi savo.<br><br>Šis nustatymas užšifruotas, todėl perskaityti jį gali tik tu.
+settings-help-composer-colour = Rašymo lauko spalva
+    .text = Spalva aplink <b>žinutės laukelį ir aktyvius laukus</b> Vector temoje.<br><br><b>Vector žalia</b> yra originali.

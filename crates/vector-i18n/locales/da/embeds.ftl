@@ -32,6 +32,7 @@ embed-content-warning = Indholdsadvarsel
 embed-content-warning-reason = Indholdsadvarsel: { $reason }
 embed-show = Vis
 embed-video-failed = Kunne ikke downloade videoen. Tryk for at prøve igen.
+embed-video-proxy-port = Medieproxyen kan ikke hente fra port { $port }.
 embed-replying-to = Svarer på
 embed-reply-post = et opslag
 embed-reply-comment = en kommentar

@@ -3155,6 +3155,12 @@ impl TextInput {
         self
     }
 
+    /// Draws the edit menu above what would otherwise clip it.
+    pub fn lifted(mut self) -> Self {
+        self.lift_menu = true;
+        self
+    }
+
     /// A tap outside doesn't blur it; the frame around it decides.
     pub fn held(mut self) -> Self {
         self.held = true;

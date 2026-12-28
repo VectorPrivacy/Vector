@@ -30,7 +30,7 @@ settings-section-blocked = Bloķētie lietotāji
     .keys = bloķētie lietotāji bloķēt atbloķēt
 
 settings-section-display = Izskats
-    .keys = izskats motīvs tēma krāsa krāsas vector satoshi chatstr cosmic violets neona xmr attēls attēlu tipi fons fona attēls smaidiņi emocijzīmes ieteikumi laiks atpakaļskaitīšana automātiskā labošana sūtīt ievadīšanas taustiņš enter peldošais atskaņotājs galvenā izvēlne navigācija piespraustie sānjosla cilnes tekne izvēļņu josla palaišana autostart sāknēšana minimizēt aizvērt ikona vienkrāsaina krāsaina
+    .keys = izskats motīvs tēma krāsa krāsas gaišs tumšs pelēks melns ierīce sinhronizācija ziņas lauks akcents vector satoshi chatstr cosmic violets neona xmr attēls attēlu tipi fons fona attēls smaidiņi emocijzīmes ieteikumi laiks atpakaļskaitīšana automātiskā labošana sūtīt ievadīšanas taustiņš enter peldošais atskaņotājs galvenā izvēlne navigācija piespraustie sānjosla cilnes tekne izvēļņu josla palaišana autostart sāknēšana minimizēt aizvērt ikona vienkrāsaina krāsaina
 
 settings-section-language = Valoda
     .keys = valoda valodas tulkojums tulkot latviešu angļu language lejupielādēt
@@ -98,13 +98,30 @@ settings-group-chat-list = Čatu saraksts
 
 settings-group-auto-lock = Automātiska bloķēšana
 
-settings-group-appearance = Noformējums
 
 settings-group-tray = Sistēmas tekne
 
 settings-group-startup = Palaišana
 
 settings-theme = Motīvs
+settings-theme-default = Noklusējuma motīvs
+settings-theme-custom = Pielāgots motīvs
+settings-theme-custom-note = Aizstāj noklusējuma un ierīces motīvu
+settings-theme-device = Izmantot ierīces motīvu
+settings-theme-sync = Sinhronizēt motīvu visās ierīcēs
+settings-theme-light = Gaišs
+settings-theme-grey = Pelēks
+settings-theme-slate = Šīfera
+settings-theme-charcoal = Ogļu
+settings-theme-black = Melns
+settings-theme-pitch = Pilnīgi melns
+settings-composer-colour = Ziņas lauka krāsa
+settings-composer-colour-green = Vector zaļā
+settings-composer-colour-strong = Spēcīga
+settings-composer-colour-medium = Vidēja
+settings-composer-colour-soft = Maiga
+settings-composer-colour-faint = Blāva
+settings-composer-colour-none = Nav
 
 settings-toggle-ws-nav = Galvenā izvēlne
 
@@ -475,6 +492,13 @@ settings-signer-offline = Bezsaistes parakstīšana
 settings-signer-offline-note = Tava identitātes atslēga paliek parakstīšanas lietotnē. Vector šajā ierīcē neglabā neko.
 
 settings-signer-reauthorized = Parakstīšanas lietotnes atļauja atjaunota.
+settings-signer-unpaired = Tava parakstīšanas lietotne vairs nepazīst Vector. Atļauj to vēlreiz, lai varētu turpināt parakstīt un lasīt ziņas.
+settings-signer-permissions = Parakstīšanas lietotne nav atļāvusi visu, kas Vector vajadzīgs, tāpēc dažas ziņas var gaidīt apstiprinājumu. Atļauj to vēlreiz, un tas būs atrisināts.
+settings-signer-waiting = { $count ->
+    [zero] { $count } ziņu gaida tavu parakstīšanas lietotni.
+    [one] { $count } ziņa gaida tavu parakstīšanas lietotni.
+   *[other] { $count } ziņas gaida tavu parakstīšanas lietotni.
+}
 
 settings-signer-not-offline = Šis konts neizmanto bezsaistes parakstīšanu.
 
@@ -567,6 +591,9 @@ settings-update-allow-installs = Atļauj instalēt no Vector, tad pieskaries vē
 settings-update-confirm-install = Lai pabeigtu, apstiprini instalēšanu
 
 settings-new-badge = Jaunums
+settings-update-flatpak-missing = Tavos Flatpak avotos jaunās versijas vēl nav. Mēģini vēlāk vai, ja instalēji Vector no faila, instalē to no jauna no vectorapp.io.
+settings-update-flatpak-permissions = Šim atjauninājumam vajag jaunas atļaujas. Instalē to savā programmatūras veikalā vai palaid flatpak update.
+settings-update-flatpak-denied = Sistēma neļāva atjaunināt
 
 settings-update-check-failed = Neizdevās pārbaudīt, vai ir atjauninājumi
 
@@ -721,6 +748,10 @@ settings-sound-too-large-text = Paziņojuma skaņai jābūt mazākai par 1 MB. I
 settings-sound-too-long = Audio ir pārāk garš
 
 settings-sound-too-long-text = Paziņojuma skaņa nedrīkst būt garāka par 10 sekundēm.
+settings-sound-failed = Skaņa nav pieejama
+settings-sound-unreadable = Vector neizdevās nolasīt šo audio failu. Izmēģini MP3, WAV vai OGG Vorbis klipu.
+settings-sound-no-picker = Šajā sistēmā Vector neizdevās atvērt failu izvēles logu.
+settings-sound-no-output = Vector neizdevās atskaņot skaņu tavā audio izvadē.
 
 settings-link-copied = Iestatījumu saite nokopēta
 
@@ -833,4 +864,9 @@ settings-overlay-miniapp = Minilietotne
 
 settings-overlay-program = Programma
 
-settings-overlay-none = Šeit parādīsies spēles, ko spēlē, un programmas, ko pievieno bibliotēkai.
+settings-overlay-none = Šeit parādīsies spēles, ko spēlē, un programmas, ko pievieno.
+settings-overlay-sandbox-title = Flatpak vajag tavu atļauju spēlēm
+settings-overlay-sandbox-x11 = Lai rādītos virs spēles, Vector vajag piekļuvi X11. Tā arī ļauj Vector redzēt citus X11 logus un to, ko tajos raksta.
+settings-overlay-sandbox-steam = Lai zinātu, kuru Steam spēli spēlē, Vector ir jālasa Steam mapes, kurās ir arī tavu kontu vārdi.
+settings-overlay-sandbox-how = Izpildi šo komandu vai ieslēdz tos pašus slēdžus lietotnē Flatseal, pēc tam restartē Vector:
+settings-overlay-sandbox-copy = Kopēt komandu

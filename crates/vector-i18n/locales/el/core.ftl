@@ -1309,3 +1309,10 @@ core-miniapp-invalid-manifest = Μη έγκυρο manifest: { $error }
 core-search-prepare-failed = Η αναζήτηση δεν ξεκίνησε: { $error }
 
 core-search-query-failed = Η αναζήτηση απέτυχε: { $error }
+core-signer-not-answering = Η εφαρμογή υπογραφής δεν απαντά. Βεβαιώσου ότι είναι ανοιχτή και συνδεδεμένη.
+core-signer-undecided = Η εφαρμογή υπογραφής δεν πήρε απάντηση εγκαίρως. Ενέκρινε εκεί το αίτημα και δοκίμασε ξανά.
+core-signer-relays-unreachable = Δεν ήταν δυνατή η σύνδεση με κανένα relay της εφαρμογής υπογραφής. Έλεγξε τη σύνδεσή σου.
+core-signer-declined = Η εφαρμογή υπογραφής το απέρριψε.
+core-signer-dismissed = Η εφαρμογή υπογραφής έκλεισε πριν απαντήσει.
+core-signer-needs-foreground = Η εφαρμογή υπογραφής χρειάζεται την έγκρισή σου. Άνοιξε το Vector και δοκίμασε ξανά.
+core-signer-missing = Η εφαρμογή υπογραφής δεν είναι πια εγκατεστημένη. Εγκατέστησέ την ξανά και ξαναδοκίμασε.

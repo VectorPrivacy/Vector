@@ -1311,3 +1311,10 @@ core-miniapp-invalid-manifest = Manifest i pavlefshëm: { $error }
 core-search-prepare-failed = Kërkimi nuk u përgatit dot: { $error }
 
 core-search-query-failed = Kërkimi dështoi: { $error }
+core-signer-not-answering = Nënshkruesi yt nuk po përgjigjet. Kontrollo që është i hapur dhe në linjë.
+core-signer-undecided = Nënshkruesi yt nuk mori përgjigje me kohë. Miratoje kërkesën atje, pastaj provo përsëri.
+core-signer-relays-unreachable = Nuk u arrit asnjë nga reletë e nënshkruesit tënd. Kontrollo lidhjen.
+core-signer-declined = Nënshkruesi yt e refuzoi.
+core-signer-dismissed = Nënshkruesi yt u mbyll para se të përgjigjej.
+core-signer-needs-foreground = Nënshkruesit tënd i duhet miratimi yt. Hap Vector dhe provo përsëri.
+core-signer-missing = Aplikacioni yt nënshkrues nuk është më i instaluar. Riinstaloje, pastaj provo përsëri.

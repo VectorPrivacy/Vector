@@ -75,6 +75,7 @@ android-biometric-enable = Aktifake Bukak Kunci Biometrik
 android-biometric-unlock = Bukak Kunci Vector
 
 android-miniapp-exit = Tutup Mini App
+android-miniapp-overlay = Bukak overlay
 
 android-miniapp-resume = Bali menyang Mini App
 

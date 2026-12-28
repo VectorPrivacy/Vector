@@ -30,7 +30,7 @@ settings-section-blocked = ပိတ်ထားသော အသုံးပြ�
     .keys = ပိတ်ထားသော blocked users block unblock ပိတ်ပင် ပြန်ဖွင့်
 
 settings-section-display = ပြသမှု
-    .keys = အပြင်အဆင် theme colour color vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray မီနူးဘား ချုံ့ ပိတ် နောက်ခံ အိုင်ကွန် တစ်ရောင်တည်း အရောင်ပါ
+    .keys = theme colour color light dark grey black device sync composer accent vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar startup login boot autostart minimise minimize close background icon monochrome coloured အပြင်အဆင် အရောင် အလင်း အမှောင် မီနူးဘား ချုံ့ ပိတ် နောက်ခံ အိုင်ကွန် တစ်ရောင်တည်း အရောင်ပါ စတင်ချိန်
 
 settings-section-language = ဘာသာစကား
     .keys = ဘာသာစကား language languages translation translate locale english download
@@ -98,11 +98,29 @@ settings-group-chat-list = ချက်စာရင်း
 
 settings-group-auto-lock = အလိုအလျောက်လော့ခ်
 
-settings-group-appearance = အသွင်အပြင်
 
 settings-group-tray = System Tray
+settings-group-startup = စတင်ချိန်
 
 settings-theme = အပြင်အဆင်
+settings-theme-default = မူလ အပြင်အဆင်
+settings-theme-custom = စိတ်ကြိုက် အပြင်အဆင်
+settings-theme-custom-note = မူလနှင့် စက်၏ အပြင်အဆင်ကို ကျော်လွှမ်းသည်
+settings-theme-device = စက်၏ အပြင်အဆင် သုံးရန်
+settings-theme-sync = အပြင်အဆင်ကို စက်အားလုံးသို့ စင့်ခ်ရန်
+settings-theme-light = အလင်း
+settings-theme-grey = မီးခိုး
+settings-theme-slate = ကျောက်သင်ပုန်းရောင်
+settings-theme-charcoal = မီးသွေးရောင်
+settings-theme-black = အနက်
+settings-theme-pitch = အနက်စစ်စစ်
+settings-composer-colour = စာရေးသည့်နေရာ အရောင်
+settings-composer-colour-green = Vector အစိမ်း
+settings-composer-colour-strong = ရင့်
+settings-composer-colour-medium = အလတ်
+settings-composer-colour-soft = နု
+settings-composer-colour-faint = မှိန်
+settings-composer-colour-none = မရှိ
 
 settings-toggle-ws-nav = ပင်မမီနူး
 
@@ -158,6 +176,9 @@ settings-toggle-clock-decentralised = ဗဟိုမဲ့ နာရီ
 settings-toggle-auto-lock-hidden = ဝှက်ထားချိန် လော့ခ်ချရန်
 
 settings-toggle-minimize-to-tray = Tray သို့ ချုံ့ရန်
+settings-toggle-open-at-startup = ကွန်ပျူတာ စတင်ချိန်တွင် Vector ဖွင့်ရန်
+settings-open-at-startup-failed = "ကွန်ပျူတာ စတင်ချိန်တွင် Vector ဖွင့်ရန်" ကို ပြောင်း၍ မရပါ- { $error }
+settings-open-at-startup-no-folder = ကွန်ပျူတာ စတင်ချိန် စာရင်းသွင်းချက် ထားရန် ဖိုလ်ဒါ မရှိပါ
 
 settings-tray-icon = Tray အိုင်ကွန်
 
@@ -467,6 +488,11 @@ settings-signer-offline = အော့ဖ်လိုင်း လက်မှ�
 settings-signer-offline-note = သင့်အထောက်အထားကီးသည် သင့်လက်မှတ်ထိုးသူအက်ပ်တွင်သာ ရှိသည်။ Vector က ဤစက်တွင် မည်သည့်အရာမျှ မသိမ်းထားပါ။
 
 settings-signer-reauthorized = လက်မှတ်ထိုးသူကို ပြန်လည်ခွင့်ပြုပြီး။
+settings-signer-unpaired = သင့်လက်မှတ်ထိုးသူက Vector ကို မသိတော့ပါ။ မက်ဆေ့ချ်များကို ဆက်လက် လက်မှတ်ထိုး ဖတ်နိုင်ရန် ပြန်ခွင့်ပြုပါ။
+settings-signer-permissions = Vector လိုအပ်သမျှကို သင့်လက်မှတ်ထိုးသူ ခွင့်မပြုရသေးသဖြင့် မက်ဆေ့ချ်အချို့ အတည်ပြုချက် စောင့်နိုင်သည်။ တစ်ကြိမ် ပြန်ခွင့်ပြုလျှင် ပြေလည်မည်။
+settings-signer-waiting = { $count ->
+   *[other] မက်ဆေ့ချ် { $count } ခု သင့်လက်မှတ်ထိုးသူကို စောင့်နေသည်။
+}
 
 settings-signer-not-offline = ဤအကောင့်သည် အော့ဖ်လိုင်းလက်မှတ်ထိုးသူအကောင့် မဟုတ်ပါ။
 
@@ -507,6 +533,7 @@ settings-auto-lock = ကြာပြီးနောက် လော့ခ်ခ�
 settings-auto-lock-off = ပိတ်
 
 settings-auto-lock-needs-encryption = အလိုအလျောက်လော့ခ်ချရန် စက်တွင်းကုဒ်ဝှက်ခြင်းကို ဖွင့်ပါ- Vector သည် သင့် PIN သို့မဟုတ် စကားဝှက်ဖြင့် လော့ခ်ချမည်။
+settings-no-keystore = ဤစနစ်တွင် keychain မရှိသဖြင့် သင့်ကီးများကို အကာအကွယ်မရှိဘဲ သိမ်းထားသည်။ PIN က ကာကွယ်ပေးသည်။
 
 settings-lock-now = Vector ကို လော့ခ်ချရန်
 
@@ -557,6 +584,9 @@ settings-update-allow-installs = Vector မှ ထည့်သွင်းခွ
 settings-update-confirm-install = ပြီးဆုံးရန် ထည့်သွင်းမှုကို အတည်ပြုပါ
 
 settings-new-badge = အသစ်
+settings-update-flatpak-missing = သင့် Flatpak အရင်းအမြစ်များတွင် ဗားရှင်းအသစ် မရှိသေးပါ။ နောက်မှ ထပ်စမ်းပါ၊ သို့မဟုတ် ဖိုင်မှ ထည့်သွင်းထားလျှင် vectorapp.io မှ Vector ကို ပြန်ထည့်သွင်းပါ။
+settings-update-flatpak-permissions = ဤအပ်ဒိတ်သည် ခွင့်ပြုချက်အသစ်များ လိုသည်။ သင့်ဆော့ဖ်ဝဲအက်ပ်မှ ထည့်သွင်းပါ၊ သို့မဟုတ် flatpak update ကို run ပါ။
+settings-update-flatpak-denied = စနစ်က အပ်ဒိတ်ကို ခွင့်မပြုပါ
 
 settings-update-check-failed = အပ်ဒိတ်စစ်ဆေးခြင်း မအောင်မြင်ပါ
 
@@ -709,6 +739,10 @@ settings-sound-too-large-text = အသိပေးချက်အသံမျာ
 settings-sound-too-long = အသံရှည်လွန်းသည်
 
 settings-sound-too-long-text = အသိပေးချက်အသံများသည် ၁၀ စက္ကန့် သို့မဟုတ် ထို့ထက်တိုရမည်။
+settings-sound-failed = အသံ မရနိုင်ပါ
+settings-sound-unreadable = Vector က ထိုအသံဖိုင်ကို မဖတ်နိုင်ပါ။ MP3, WAV သို့မဟုတ် OGG Vorbis ကလစ်ကို စမ်းပါ။
+settings-sound-no-picker = Vector က ဤစနစ်တွင် ဖိုင်ရွေးကိရိယာ မဖွင့်နိုင်ပါ။
+settings-sound-no-output = Vector က သင့်အသံထွက်ကိရိယာတွင် အသံ မဖွင့်နိုင်ပါ။
 
 settings-link-copied = ဆက်တင်လင့်ခ်ကို ကူးပြီး
 
@@ -723,6 +757,16 @@ settings-voice-delete-title = မော်ဒယ်ကို ဖျက်မလ�
 settings-voice-delete-text = "{ $model }" မော်ဒယ်ကို ဖျက်ရန် သေချာပါသလား။ ဤသို့ဖျက်ပါက ဒစ်ခ်နေရာ လွတ်သွားမည်ဖြစ်ပြီး သုံးလိုပါက ပြန်ဒေါင်းလုဒ်လုပ်ရမည်။
 
 settings-mic-test-stopped = မိုက်စမ်းသပ်မှု ရပ်သွားသည်
+logout-unsecured-title = ဤအကောင့်ကို အရံမသိမ်းရသေးပါ
+logout-unsecured-text = သင်သည် ကီးများကို အရံမသိမ်းရသေး၊ ဤအကောင့်ကို အခြားစက်သို့လည်း မရွှေ့ရသေးပါ။ <b>ထွက်လိုက်လျှင် ၎င်းကို အပြီးတိုင် ဆုံးရှုံးမည်။</b> နောက်ပိုင်း ပြန်ရယူရန် နည်းလမ်း မရှိပါ။
+logout-unsecured-backup = ယခု အရံသိမ်းရန်
+logout-unsecured-continue = မည်သို့ပင်ဖြစ်စေ ထွက်ရန်
+logout-hold-title = Vector မှ ထွက်မလား။
+logout-hold-text-unsecured = ပြန်ပြင်၍ မရပါ။ သင့်ကီးများ ဤစက်မှ ထွက်သွားပြီး <b>အခြားနေရာတွင် ဘာမျှ မသိမ်းထားပါ။</b>
+logout-hold-text = ဤအကောင့်သို့ ပြန်ဝင်ရန် သင့်ကီးအရံ သို့မဟုတ် အခြားစက် လိုမည်။
+logout-hold-idle = ထွက်ရန် ဖိထားပါ
+logout-hold-left = ဆက်ဖိထားပါ… { $left }
+logout-hold-done = ထွက်နေသည်
 
 
 
@@ -781,3 +825,18 @@ settings-update-server-status = အပ်ဒိတ်ဆာဗာက { $status }
 settings-update-manifest-large = အပ်ဒိတ်မန်နီဖက်စ်သည် ကြီးလွန်းသည်
 
 settings-update-manifest-invalid = အပ်ဒိတ်မန်နီဖက်စ် မမှန်ကန်ပါ- { $error }
+settings-page-overlay = ဂိမ်း Overlay
+settings-section-overlay = ဂိမ်းတွင်း Overlay
+    .keys = overlay in-game game games steam program programs mini app disable enable turn off hide shortcut hotkey replay clip screenshot ဂိမ်း ပရိုဂရမ် ဖြတ်လမ်း ကလစ် စခရင်ရှော့ ပိတ် ဖွင့်
+settings-toggle-game-overlay = ဂိမ်းများတွင် Overlay ပြရန်
+settings-overlay-about = ပိတ်ထားလျှင် ဂိမ်းတွင် overlay ဝင်းဒိုး မပေါ်၊ overlay ဖြတ်လမ်းများကို ဂိမ်းက ကိုယ်တိုင်သုံးပြီး Vector ၏ ကလစ်နှင့် စခရင်ရှော့ မရှိပါ။
+settings-overlay-games = ဂိမ်းနှင့် ပရိုဂရမ်များ
+settings-overlay-search = ဂိမ်း ရှာရန်
+settings-overlay-miniapp = Mini App
+settings-overlay-program = ပရိုဂရမ်
+settings-overlay-none = သင်ကစားသော ဂိမ်းများနှင့် သင်ထည့်သော ပရိုဂရမ်များ ဤနေရာတွင် ပေါ်မည်။
+settings-overlay-sandbox-title = ဂိမ်းများအတွက် Flatpak က သင့်ခွင့်ပြုချက် လိုသည်
+settings-overlay-sandbox-x11 = ဂိမ်းပေါ်တွင် ပြရန် Vector သည် X11 အသုံးပြုခွင့် လိုသည်။ ထိုခွင့်ဖြင့် Vector သည် အခြား X11 ဝင်းဒိုးများနှင့် ၎င်းတို့ထဲ ရိုက်သည့်စာကိုလည်း မြင်နိုင်သည်။
+settings-overlay-sandbox-steam = သင်ကစားနေသော Steam ဂိမ်းကို သိရန် Vector သည် Steam ဖိုလ်ဒါများကို ဖတ်ရန်လိုပြီး ၎င်းတို့တွင် သင့်အကောင့်အမည်များ ပါသည်။
+settings-overlay-sandbox-how = ဤ command ကို run ပါ၊ သို့မဟုတ် Flatseal တွင် ထိုခလုတ်များကို ဖွင့်ပြီး Vector ကို ပြန်စပါ-
+settings-overlay-sandbox-copy = command ကူးရန်

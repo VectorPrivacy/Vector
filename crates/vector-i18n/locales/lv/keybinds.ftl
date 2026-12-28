@@ -146,3 +146,17 @@ keys-key-space = Atstarpe
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Kontrolieris
+keys-pad-hint = Noklikšķini uz kombinācijas, pēc tam nospied vienu pogu vai divas reizē.
+keys-pad-press = Nospied pogas…
+keys-pad-click = Klikšķis
+keys-pad-move = Rādītāja pārvietošana
+keys-pad-scroll = Ritināšana
+keys-pad-arrows = Bulttaustiņi
+keys-pad-menu = Vairāk opciju
+keys-pad-back = Atpakaļ
+keys-pad-keyboard = Ekrāna tastatūra
+keys-pad-slow = Lēnāk
+keys-pad-fast = Ātrāk
+keys-pad-unbound = Nav iestatīts
+keys-pad-reset = Atiestatīt kontrolieri

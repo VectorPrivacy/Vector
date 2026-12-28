@@ -103,6 +103,10 @@ overlay-got-it = बुझेँ
 overlay-close = बन्द गर्नुहोस्
 
 overlay-quit = बाहिरिनुहोस्
+game-bar-paused = रोकिएको
+game-bar-played = रोकिएको · { $minutes } मिनेट खेलियो
+game-bar-played-hours = रोकिएको · { $hours } घण्टा { $minutes } मिनेट खेलियो
+game-bar-resume = जारी राख्नुहोस्
 
 overlay-edit-layout = लेआउट मिलाउनुहोस्
 

@@ -146,3 +146,17 @@ keys-key-space = Espazo
 keys-key-home = Inicio
 
 keys-key-end = Fin
+keys-pad-title = Mando
+keys-pad-hint = Preme nun atallo e despois nun botón, ou en dous á vez.
+keys-pad-press = Preme os botóns…
+keys-pad-click = Clic
+keys-pad-move = Mover o punteiro
+keys-pad-scroll = Desprazar
+keys-pad-arrows = Teclas de frecha
+keys-pad-menu = Máis opcións
+keys-pad-back = Atrás
+keys-pad-keyboard = Teclado en pantalla
+keys-pad-slow = Máis lento
+keys-pad-fast = Máis rápido
+keys-pad-unbound = Sen asignar
+keys-pad-reset = Restablecer o mando

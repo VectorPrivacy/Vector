@@ -57,6 +57,7 @@ embed-content-warning-reason = Предупредување за содржин�
 embed-show = Прикажи
 
 embed-video-failed = Видеото не се презеде. Допри за да се обидеш повторно.
+embed-video-proxy-port = Медиумскиот прокси не може да презема од портата { $port }.
 
 embed-replying-to = Одговор на
 

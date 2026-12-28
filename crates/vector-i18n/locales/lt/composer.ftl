@@ -19,6 +19,7 @@ composer-staged-remove = Pašalinti { $name }
 composer-attach-file = Failas
 
 composer-attach-folder = Aplankas
+composer-attach-folder-failed = Nepavyko perskaityti to aplanko
 
 composer-attach-commands = Komandos
 

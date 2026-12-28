@@ -13,6 +13,7 @@ composer-staged-remove = Убрать { $name }
 
 composer-attach-file = Файл
 composer-attach-folder = Папка
+composer-attach-folder-failed = Не удалось прочитать эту папку
 composer-attach-commands = Команды
 composer-attach-miniapps = Мини-приложения
 

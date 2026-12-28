@@ -146,3 +146,17 @@ keys-key-space = Spasie
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Kontroleerder
+keys-pad-hint = Klik op ’n kortpad en druk dan een knoppie, of twee saam.
+keys-pad-press = Druk knoppies…
+keys-pad-click = Klik
+keys-pad-move = Beweeg die wyser
+keys-pad-scroll = Rol
+keys-pad-arrows = Pyltjiesleutels
+keys-pad-menu = Meer opsies
+keys-pad-back = Terug
+keys-pad-keyboard = Skermsleutelbord
+keys-pad-slow = Stadiger
+keys-pad-fast = Vinniger
+keys-pad-unbound = Nie gestel nie
+keys-pad-reset = Stel kontroleerder terug

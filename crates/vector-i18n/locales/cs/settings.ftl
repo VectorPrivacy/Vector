@@ -30,7 +30,7 @@ settings-section-blocked = Zablokovaní uživatelé
     .keys = zablokovaní uživatelé blokovat odblokovat
 
 settings-section-display = Zobrazení
-    .keys = motiv téma barva vector satoshi chatstr cosmic fialová neon xmr zobrazení typy obrázků pozadí tapeta editor smajlíci emotikony návrhy čas odpočet automatické opravy odeslat enter plovoucí přehrávač hlavní nabídka navigace připnutí postranní panel karty lišta menu minimalizovat zavřít pozadí ikona jednobarevná barevná
+    .keys = motiv téma barva světlý tmavý šedý černý zařízení synchronizace pole pro psaní akcent vector satoshi chatstr cosmic fialová neon xmr zobrazit typy obrázků pozadí tapeta rich composer emotikony návrhy času odpočet automatické opravy odeslat enterem plovoucí přehrávač hlavní nabídka navigační lišta připnutí postranní panel karty lišta nabídek spuštění po startu autostart minimalizovat zavřít na pozadí ikona jednobarevná barevná
 
 settings-section-language = Jazyk
     .keys = jazyk jazyky překlad překládat lokalizace čeština angličtina stáhnout
@@ -98,11 +98,29 @@ settings-group-chat-list = Seznam chatů
 
 settings-group-auto-lock = Automatický zámek
 
-settings-group-appearance = Vzhled
 
 settings-group-tray = Systémová lišta
+settings-group-startup = Spuštění
 
 settings-theme = Motiv
+settings-theme-default = Výchozí motiv
+settings-theme-custom = Vlastní motiv
+settings-theme-custom-note = Přebíjí výchozí motiv i motiv zařízení
+settings-theme-device = Použít motiv zařízení
+settings-theme-sync = Synchronizovat motiv do všech zařízení
+settings-theme-light = Světlý
+settings-theme-grey = Šedý
+settings-theme-slate = Břidlicový
+settings-theme-charcoal = Uhlový
+settings-theme-black = Černý
+settings-theme-pitch = Úplně černý
+settings-composer-colour = Barva pole pro psaní
+settings-composer-colour-green = Zelená Vector
+settings-composer-colour-strong = Silná
+settings-composer-colour-medium = Střední
+settings-composer-colour-soft = Jemná
+settings-composer-colour-faint = Slabá
+settings-composer-colour-none = Žádná
 
 settings-toggle-ws-nav = Hlavní nabídka
 
@@ -158,6 +176,9 @@ settings-toggle-clock-decentralised = Decentralizované hodiny
 settings-toggle-auto-lock-hidden = Zamknout při skrytí
 
 settings-toggle-minimize-to-tray = Minimalizovat do lišty
+settings-toggle-open-at-startup = Otevřít Vector po spuštění počítače
+settings-open-at-startup-failed = Nepodařilo se změnit volbu Otevřít Vector po spuštění počítače: { $error }
+settings-open-at-startup-no-folder = Není složka, kam uložit položku po spuštění počítače
 
 settings-tray-icon = Ikona v liště
 
@@ -467,6 +488,14 @@ settings-signer-offline = Offline podepisovatel
 settings-signer-offline-note = Tvůj klíč identity zůstává v aplikaci podepisovatele. Vector v tomto zařízení nedrží nic.
 
 settings-signer-reauthorized = Podepisovatel znovu autorizován.
+settings-signer-unpaired = Podepisovatel už Vector nezná. Znovu ho autorizuj, aby dál mohl podepisovat a číst zprávy.
+settings-signer-permissions = Podepisovatel nepovolil všechno, co Vector potřebuje, takže některé zprávy mohou čekat na schválení. Stačí ho jednou znovu autorizovat.
+settings-signer-waiting = { $count ->
+    [one] { $count } zpráva čeká na podepisovatele.
+    [few] { $count } zprávy čekají na podepisovatele.
+    [many] { $count } zprávy čeká na podepisovatele.
+   *[other] { $count } zpráv čeká na podepisovatele.
+}
 
 settings-signer-not-offline = Toto není účet s offline podepisovatelem.
 
@@ -507,6 +536,7 @@ settings-auto-lock = Zamknout po
 settings-auto-lock-off = Vypnuto
 
 settings-auto-lock-needs-encryption = Pro automatický zámek zapni místní šifrování: Vector se zamyká za tvým PINem nebo heslem.
+settings-no-keystore = Tento systém nemá klíčenku, takže tvoje klíče jsou uložené bez ochrany. Ochrání je PIN.
 
 settings-lock-now = Zamknout Vector
 
@@ -557,6 +587,9 @@ settings-update-allow-installs = Povol instalace z Vectoru a klepni znovu
 settings-update-confirm-install = Dokonči potvrzením instalace
 
 settings-new-badge = Nové
+settings-update-flatpak-missing = Tvé zdroje Flatpak novou verzi ještě nemají. Zkus to později, nebo Vector znovu nainstaluj z vectorapp.io, pokud pochází ze souboru.
+settings-update-flatpak-permissions = Tato aktualizace potřebuje nová oprávnění. Nainstaluj ji ze své aplikace pro software, nebo spusť flatpak update.
+settings-update-flatpak-denied = Systém aktualizaci nepovolil
 
 settings-update-check-failed = Kontrola aktualizací se nezdařila
 
@@ -712,6 +745,10 @@ settings-sound-too-large-text = Zvuky oznámení musí mít méně než 1 MB. Vy
 settings-sound-too-long = Zvuk je příliš dlouhý
 
 settings-sound-too-long-text = Zvuky oznámení mohou mít nejvýše 10 sekund.
+settings-sound-failed = Zvuk není dostupný
+settings-sound-unreadable = Vector tento zvukový soubor nepřečetl. Zkus klip ve formátu MP3, WAV nebo OGG Vorbis.
+settings-sound-no-picker = Vector v tomto systému nedokázal otevřít výběr souboru.
+settings-sound-no-output = Vector nedokázal přehrát zvuk na tvém zvukovém výstupu.
 
 settings-link-copied = Odkaz na nastavení zkopírován
 
@@ -726,6 +763,16 @@ settings-voice-delete-title = Smazat model?
 settings-voice-delete-text = Opravdu chceš smazat model „{ $model }“? Uvolní se místo na disku, ale pro použití ho budeš muset stáhnout znovu.
 
 settings-mic-test-stopped = Test mikrofonu se zastavil
+logout-unsecured-title = Tento účet nemá žádnou zálohu
+logout-unsecured-text = Nemáš zálohu klíčů a účet není přenesený na jiné zařízení. <b>Odhlášením o přístup k němu nenávratně přijdeš.</b> Potom ho už nijak neobnovíš.
+logout-unsecured-backup = Zálohovat teď
+logout-unsecured-continue = Přesto odhlásit
+logout-hold-title = Odhlásit se z Vectoru?
+logout-hold-text-unsecured = Nelze to vrátit zpět. Tvoje klíče z tohoto zařízení zmizí a <b>nikde jinde uložené nejsou.</b>
+logout-hold-text = Pro návrat k účtu budeš potřebovat zálohu klíčů nebo své druhé zařízení.
+logout-hold-idle = Podržením se odhlásíš
+logout-hold-left = Drž dál… { $left }
+logout-hold-done = Odhlašování
 
 
 
@@ -784,3 +831,18 @@ settings-update-server-status = Aktualizační server odpověděl { $status }
 settings-update-manifest-large = Manifest aktualizace je příliš velký
 
 settings-update-manifest-invalid = Neplatný manifest aktualizace: { $error }
+settings-page-overlay = Herní overlay
+settings-section-overlay = Overlay ve hrách
+    .keys = overlay ve hře hra hry steam program programy mini app vypnout zapnout skrýt zkratka klávesa záznam klip snímek obrazovky in-game screenshot
+settings-toggle-game-overlay = Zobrazovat overlay ve hrách
+settings-overlay-about = Po vypnutí hra nedostane okno overlaye, zkratky overlaye si nechá pro sebe a Vector z ní nepořídí klipy ani snímky obrazovky.
+settings-overlay-games = Hry a programy
+settings-overlay-search = Hledat hry
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Program
+settings-overlay-none = Zobrazí se tu hry, které hraješ, a programy, které přidáš.
+settings-overlay-sandbox-title = Flatpak potřebuje tvoje povolení pro hry
+settings-overlay-sandbox-x11 = Aby se mohl zobrazit nad hrou, potřebuje Vector přístup k X11. Ten mu zároveň umožní vidět ostatní okna X11 i to, co se do nich píše.
+settings-overlay-sandbox-steam = Aby věděl, kterou hru na Steamu hraješ, musí Vector číst složky Steamu, které obsahují názvy tvých účtů.
+settings-overlay-sandbox-how = Spusť tento příkaz, nebo zapni stejné přepínače ve Flatseal, a restartuj Vector:
+settings-overlay-sandbox-copy = Kopírovat příkaz

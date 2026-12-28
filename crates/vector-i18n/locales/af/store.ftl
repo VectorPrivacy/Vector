@@ -284,12 +284,19 @@ store-add-program = Voeg program by
 store-programs-empty = Nog geen programme nie
 
 store-add-program-hint = Kies ’n speletjie se .exe om die oorleg daaroor te gebruik
+store-add-program-hint-mac = Kies ’n speletjie se app om die oorleg daaroor te gebruik
+store-add-program-hint-linux = Kies ’n speletjie se program, AppImage of .exe om die oorleg daaroor te gebruik
 
 store-program-remove = Verwyder uit biblioteek
 
 store-program-not-exe = Vector kan nie oor daardie program wys nie
 
 store-program-failed = Kon nie daardie program begin nie
+store-program-missing = { $name } is nie meer daar nie. Verwyder dit uit die biblioteek en voeg dit weer by
+store-program-not-executable = { $name } mag nie loop nie. Maak dit uitvoerbaar in die lêereienskappe, of met chmod +x, en probeer weer
+store-program-needs-wine = Installeer Wine om Windows-programme hier te begin
+store-program-closed = { $name } het toegemaak sodra dit begin het
+store-program-closed-appimage = { $name } het toegemaak sodra dit begin het. Sommige AppImages benodig FUSE (libfuse2)
 
 store-overlay-shown = Het die oorleg. Klik om dit vir hierdie speletjie af te skakel
 

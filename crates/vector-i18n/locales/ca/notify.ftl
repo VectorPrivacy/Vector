@@ -3,6 +3,9 @@
 notify-new-message = Missatge nou
 notify-someone = Algú
 notify-you-have-a-new-message = Tens un missatge nou
+notify-reply-failed = No s’ha enviat: { $text }
+notify-reply-locked = No s’ha enviat. Obre Vector per respondre: { $text }
+notify-reply-slow = Encara s’està enviant: { $text }
 notify-web-offer-text = Vector et pot avisar quan arribin missatges mentre és en segon pla.<br><br>Pots canviar-ho més endavant a la Configuració.
 notify-web-allow = Permet
 

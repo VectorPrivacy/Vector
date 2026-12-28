@@ -27,6 +27,8 @@ packs-name-placeholder = Jeneng pack
 packs-save = Simpen Pack
 
 packs-upload = Unggah Emoji
+packs-upload-drop = utawa seret berkas, folder utawa zip menyang kene
+packs-upload-many = pilih sawetara, utawa zip
 
 packs-upload-full = Maksimal { $max } wis kecandhak
 
@@ -177,3 +179,39 @@ packs-file-empty = Berkas kosong.
 packs-no-media-servers = Ora ana server Blossom sing disetel.
 
 packs-needs-emoji = Pack butuh paling ora siji emoji.
+packs-import-title = Impor Emoji
+packs-import-reading = Maca gambarmu…
+packs-import-count = { $count } dipilih, kari { $room } slot
+packs-import-fill = Kebaki Kothak
+packs-import-keep = Tetep Bingkaine
+packs-import-upload = { $count ->
+   *[other] Unggah { $count } Emoji
+}
+packs-import-over = { $over ->
+   *[other] Kakehan { $over } emoji kanggo paket iki.
+}
+packs-import-trim = Tinggal sing Luwih
+packs-import-skipped = { $count ->
+   *[other] { $count } berkas sing dudu gambar diliwati.
+}
+packs-import-cut = Mung { $max } gambar pisanan sing dijupuk.
+packs-import-bad-zip = Zip ora bisa dibukak, utawa kegedhen.
+packs-import-empty = Ora ana gambar ing kono.
+packs-import-hint = Pilih emoji kanggo ngganti jeneng utawa ngethok.
+packs-import-crop = Kethok
+packs-import-uncrop = Urungake Kethokan
+packs-import-remove = Busak
+packs-import-renamed = Jeneng kuwi wis dienggo, mula ditambahi angka.
+packs-import-wide = Gambar iki amba utawa dhuwur banget, dadi bisa katon cilik.
+packs-import-duplicate = Loro emoji ora bisa nganggo jeneng sing padha.
+packs-import-unreadable = Gambar iki ora bisa diwaca.
+packs-import-too-large = Gambar iki kegedhen.
+packs-import-too-long = Animasi iki kakehan frame.
+packs-import-too-big = Isih luwih saka 256 KB sawise dicilikake. Coba kethoken.
+packs-import-left-out = { $count ->
+   *[other] { $count } gambar ora bisa dienggo lan bakal ditinggal.
+}
+packs-retry = { $count ->
+   *[other] Unggah Maneh { $count } Emoji
+}
+packs-upload-partial = { $failed } saka { $total } emoji gagal diunggah. Sisane disimpen ing kene: coba maneh kanggo ngrampungake paket.

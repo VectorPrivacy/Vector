@@ -26,6 +26,17 @@ picker-gifs-no-trending = Žádné populární GIFy nenalezeny
 picker-gifs-none = Žádné GIFy pro „{ $query }“
 
 picker-gifs-failed = GIFy se nepodařilo načíst
+picker-gifs-favourites = Oblíbené
+picker-gifs-favourites-count = { $count ->
+    [one] { $count } GIF
+    [few] { $count } GIFy
+    [many] { $count } GIFu
+   *[other] { $count } GIFů
+}
+picker-gifs-back = Zpět
+gif-favourite = Přidat GIF do oblíbených
+gif-unfavourite = Odebrat GIF z oblíbených
+gif-favourites-full = Oblíbené GIFy jsou plné
 
 picker-gifs-search-failed = Hledání se nezdařilo
 
@@ -46,3 +57,4 @@ picker-pack-missing-3 = Tento balíček se už nepodařilo najít.
 picker-pack-dead-note = Staré zprávy budou jeho emoji dál zobrazovat.
 
 picker-pack-remove = Odebrat balíček
+picker-copy-url = Kopírovat URL

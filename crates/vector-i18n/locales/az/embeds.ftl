@@ -57,6 +57,7 @@ embed-content-warning-reason = Məzmun xəbərdarlığı: { $reason }
 embed-show = Göstər
 
 embed-video-failed = Videonu endirmək mümkün olmadı. Yenidən cəhd etmək üçün toxunun.
+embed-video-proxy-port = Media proksisi { $port } nömrəli portdan məlumat ala bilmir.
 
 embed-replying-to = Buna cavab:
 

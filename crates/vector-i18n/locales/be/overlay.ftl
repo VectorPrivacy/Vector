@@ -103,6 +103,10 @@ overlay-got-it = Зразумела
 overlay-close = Закрыць
 
 overlay-quit = Выйсці
+game-bar-paused = Паўза
+game-bar-played = Паўза · згуляна { $minutes } хв
+game-bar-played-hours = Паўза · згуляна { $hours } гадз { $minutes } хв
+game-bar-resume = Працягнуць
 
 overlay-edit-layout = Змяніць раскладку
 

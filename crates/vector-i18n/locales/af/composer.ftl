@@ -19,6 +19,7 @@ composer-staged-remove = Verwyder { $name }
 composer-attach-file = Lêer
 
 composer-attach-folder = Vouer
+composer-attach-folder-failed = Kon nie daardie vouer lees nie
 
 composer-attach-commands = Opdragte
 

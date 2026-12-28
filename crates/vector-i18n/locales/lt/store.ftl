@@ -290,12 +290,19 @@ store-add-program = Pridėti programą
 store-programs-empty = Programų dar nėra
 
 store-add-program-hint = Pasirink žaidimo .exe failą, kad virš jo būtų rodoma perdanga
+store-add-program-hint-mac = Pasirink žaidimo programą, kad virš jos būtų rodoma perdanga
+store-add-program-hint-linux = Pasirink žaidimo programą, AppImage arba .exe failą, kad virš jo būtų rodoma perdanga
 
 store-program-remove = Pašalinti iš bibliotekos
 
 store-program-not-exe = Virš šios programos Vector perdangos rodyti negalima
 
 store-program-failed = Nepavyko paleisti tos programos
+store-program-missing = Failo { $name } ten nebėra. Pašalink programą iš bibliotekos ir pridėk iš naujo
+store-program-not-executable = Failo { $name } neleidžiama paleisti. Padaryk jį vykdomąjį failo savybėse arba komanda chmod +x ir bandyk dar kartą
+store-program-needs-wine = Kad čia paleistum Windows programas, įdiek Wine
+store-program-closed = Programa { $name } užsidarė vos pasileidusi
+store-program-closed-appimage = Programa { $name } užsidarė vos pasileidusi. Kai kuriems AppImage failams reikia įdiegto FUSE (libfuse2)
 
 store-overlay-shown = Žaidimo perdanga rodoma. Spustelėk, kad šiame žaidime ją išjungtum
 

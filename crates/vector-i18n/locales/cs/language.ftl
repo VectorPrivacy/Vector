@@ -37,6 +37,10 @@ language-pack-mismatch = Stažený soubor neodpovídá seznamu jazyků
 language-pack-unsaved = Jazyk se nepodařilo uložit do tohoto zařízení
 
 language-not-listed = Zatím není připravený ke stažení
+language-change = Změnit
+language-search = Hledat jazyky
+language-search-none = Žádný jazyk neodpovídá
+language-fonts-missing = Žádné nainstalované písmo toto písmo nepokrývá, takže se může zobrazit jako čtverečky. Nainstaluj { $package } a restartuj Vector.
 
 language-offer = Vector je dostupný v jazyce <b>{ $name }</b>. Přepnout?
 

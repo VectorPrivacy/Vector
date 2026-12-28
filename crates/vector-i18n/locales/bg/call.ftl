@@ -46,6 +46,7 @@ call-quality-excellent = Отлично
 call-quality-good = Добро
 call-quality-fair = Средно
 call-quality-poor = Лошо
+call-weak-connection = Връзката е бавна или губи пакети
 
 call-your-voice = Твоят глас
 call-processing = Обработка на гласа
@@ -107,6 +108,8 @@ call-window = Прозорец
 call-window-change = Смени…
 call-sound = Звук
 call-sound-sharing = Споделя се
+call-share-window-audio = Споделяне на звука от прозореца
+call-share-system-audio = Споделяне на системния звук
 call-sound-not-shared = Не се споделя
 call-sound-permission = Нужно е системно разрешение
 call-sound-unavailable = Не се предлага от този прозорец
@@ -114,6 +117,8 @@ call-their-camera = Камерата им
 call-their-screen = Екранът им
 
 call-share-unavailable = Споделянето на екрана не е налично в тази система
+call-share-needs-portal = За споделяне на екрана в тази работна среда са нужни PipeWire и xdg-desktop-portal
+call-share-desktop-asks = Работната ти среда ще попита кой екран или прозорец да се сподели.
 call-share-entire-screen = Целия екран
 call-share-screen = Екран { $number }
 call-share-window = { $title } — { $app }

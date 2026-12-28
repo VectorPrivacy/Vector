@@ -146,3 +146,17 @@ keys-key-space = Spaco
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Ludregilo
+keys-pad-hint = Klaku klavkombinon, poste premu unu butonon, aŭ du samtempe.
+keys-pad-press = Premu butonojn…
+keys-pad-click = Klaki
+keys-pad-move = Movi la montrilon
+keys-pad-scroll = Rulumi
+keys-pad-arrows = Sagoklavoj
+keys-pad-menu = Pliaj ebloj
+keys-pad-back = Reen
+keys-pad-keyboard = Surekrana klavaro
+keys-pad-slow = Pli malrapide
+keys-pad-fast = Pli rapide
+keys-pad-unbound = Ne agordita
+keys-pad-reset = Restarigi la ludregilon

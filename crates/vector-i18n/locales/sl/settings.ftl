@@ -30,7 +30,7 @@ settings-section-blocked = Blokirani uporabniki
     .keys = blokirani uporabniki blokiraj odblokiraj
 
 settings-section-display = Prikaz
-    .keys = tema barva barve vector satoshi chatstr cosmic purple neon xmr prikaz vrsta slike ozadje klepeta tapeta emodžiji smeški predlogi časa odštevanje samodejno popravljanje enter pošlji plavajoči predvajalnik glavni meni navigacija pripeto stranska vrstica zavihki sistemska vrstica sistemski pladenj tray menijska vrstica zagon prijava samodejni zagon pomanjšaj zapri ikona enobarvna barvna
+    .keys = tema barva barve svetla temna siva črna naprava sinhronizacija polje za pisanje poudarek vector satoshi chatstr cosmic purple neon xmr prikaz vrsta slike ozadje klepeta tapeta emodžiji smeški predlogi časa odštevanje samodejno popravljanje enter pošlji plavajoči predvajalnik glavni meni navigacija pripeto stranska vrstica zavihki sistemska vrstica sistemski pladenj tray menijska vrstica zagon prijava samodejni zagon pomanjšaj zapri ikona enobarvna barvna
 
 settings-section-language = Jezik
     .keys = jezik jeziki prevod prevedi slovenščina angleščina language prenos
@@ -98,13 +98,30 @@ settings-group-chat-list = Seznam klepetov
 
 settings-group-auto-lock = Samodejni zaklep
 
-settings-group-appearance = Videz
 
 settings-group-tray = Sistemska vrstica
 
 settings-group-startup = Zagon
 
 settings-theme = Tema
+settings-theme-default = Privzeta tema
+settings-theme-custom = Tema po meri
+settings-theme-custom-note = Prevlada nad privzeto temo in temo naprave
+settings-theme-device = Uporabi temo naprave
+settings-theme-sync = Sinhroniziraj temo na vse naprave
+settings-theme-light = Svetla
+settings-theme-grey = Siva
+settings-theme-slate = Skrilasta
+settings-theme-charcoal = Oglena
+settings-theme-black = Črna
+settings-theme-pitch = Popolnoma črna
+settings-composer-colour = Barva polja za pisanje
+settings-composer-colour-green = Vector zelena
+settings-composer-colour-strong = Močna
+settings-composer-colour-medium = Srednja
+settings-composer-colour-soft = Nežna
+settings-composer-colour-faint = Komaj vidna
+settings-composer-colour-none = Brez
 
 settings-toggle-ws-nav = Glavni meni
 
@@ -475,6 +492,14 @@ settings-signer-offline = Podpisnik brez povezave
 settings-signer-offline-note = Tvoj ključ identitete ostane v aplikaciji podpisnika. Vector v tej napravi ne hrani ničesar.
 
 settings-signer-reauthorized = Podpisnik je znova pooblaščen.
+settings-signer-unpaired = Tvoj podpisnik ne pozna več Vectorja. Za nadaljnje podpisovanje in branje sporočil ga znova pooblasti.
+settings-signer-permissions = Tvoj podpisnik ni dovolil vsega, kar Vector potrebuje, zato lahko nekatera sporočila čakajo na odobritev. Enkrat ga znova pooblasti in težava bo odpravljena.
+settings-signer-waiting = { $count ->
+    [one] { $count } sporočilo čaka na tvojega podpisnika.
+    [two] { $count } sporočili čakata na tvojega podpisnika.
+    [few] { $count } sporočila čakajo na tvojega podpisnika.
+   *[other] { $count } sporočil čaka na tvojega podpisnika.
+}
 
 settings-signer-not-offline = Ta račun ne uporablja podpisnika brez povezave.
 
@@ -567,6 +592,9 @@ settings-update-allow-installs = Dovoli namestitve iz Vectorja in tapni znova
 settings-update-confirm-install = Za konec potrdi namestitev
 
 settings-new-badge = Novo
+settings-update-flatpak-missing = V tvojih virih Flatpak nove različice še ni. Poskusi pozneje ali pa ga, če gre za namestitev iz datoteke, znova namesti z vectorapp.io.
+settings-update-flatpak-permissions = Ta posodobitev potrebuje nova dovoljenja. Namesti jo iz aplikacije za programsko opremo ali zaženi flatpak update.
+settings-update-flatpak-denied = Sistem ni dovolil posodobitve
 
 settings-update-check-failed = Iskanje posodobitev ni uspelo
 
@@ -722,6 +750,10 @@ settings-sound-too-large-text = Zvok obvestil mora biti manjši od 1 MB. Izberi 
 settings-sound-too-long = Zvok je predolg
 
 settings-sound-too-long-text = Zvok obvestil je lahko dolg največ 10 sekund.
+settings-sound-failed = Zvok ni na voljo
+settings-sound-unreadable = Vector te zvočne datoteke ni mogel prebrati. Poskusi s posnetkom MP3, WAV ali OGG Vorbis.
+settings-sound-no-picker = Vector v tem sistemu ni mogel odpreti okna za izbiro datoteke.
+settings-sound-no-output = Vector ni mogel predvajati zvoka na tvoji izhodni napravi.
 
 settings-link-copied = Povezava do nastavitev kopirana
 
@@ -830,4 +862,9 @@ settings-overlay-miniapp = Mini aplikacija
 
 settings-overlay-program = Program
 
-settings-overlay-none = Tu se prikažejo igre, ki jih igraš, in programi, ki jih dodaš v knjižnico.
+settings-overlay-none = Tu se prikažejo igre, ki jih igraš, in programi, ki jih dodaš.
+settings-overlay-sandbox-title = Flatpak potrebuje tvoje dovoljenje za igre
+settings-overlay-sandbox-x11 = Za prikaz nad igro Vector potrebuje dostop do X11. S tem lahko vidi tudi druga okna X11 in to, kar vanje tipkaš.
+settings-overlay-sandbox-steam = Da prepozna, katero igro Steam igraš, mora Vector brati mape Steam, ki vsebujejo tudi imena tvojih računov.
+settings-overlay-sandbox-how = Zaženi ta ukaz ali vklopi ista stikala v programu Flatseal, nato znova zaženi Vector:
+settings-overlay-sandbox-copy = Kopiraj ukaz

@@ -1498,7 +1498,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     let to = tr::target();
     let size = |n: u64| crate::media::format_bytes_with(n as f64, 0, false);
     let into = crate::kit::choices(if tr::hy_on() { "translate-into-hy" } else { "translate-into" }, || {
-        tr::targets().iter().map(|&l| crate::kit::Choice { value: l, label: crate::kit::interned(&tr::name(l)) }).collect()
+        tr::by_name(tr::targets()).into_iter().map(|(label, l)| crate::kit::Choice { value: l, label: crate::kit::interned(&label) }).collect()
     });
     let mut col = div()
         .flex()
@@ -1621,11 +1621,11 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
         None => {
             let choose = crate::kit::Choice { value: "", label: crate::kit::interned(&t::settings_translate_choose()) };
             let choices: Vec<crate::kit::Choice> = std::iter::once(choose)
-                .chain(tr::languages().iter().copied()
-                .filter(|l| *l != to && tr::installed_size(l, &to).is_none())
-                .filter_map(|l| {
+                .chain(tr::by_name(tr::languages()).into_iter()
+                .filter(|(_, l)| *l != to && tr::installed_size(l, &to).is_none())
+                .filter_map(|(name, l)| {
                     let need = tr::need_for(l, &to)?;
-                    let label = t::settings_translate_add_detail(tr::name(l), size(tr::need_bytes(&need)));
+                    let label = t::settings_translate_add_detail(name, size(tr::need_bytes(&need)));
                     Some(crate::kit::Choice { value: l, label: crate::kit::interned(&label) })
                 }))
                 .collect();

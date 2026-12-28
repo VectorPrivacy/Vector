@@ -1311,3 +1311,10 @@ core-miniapp-invalid-manifest = Ongeldige manifes: { $error }
 core-search-prepare-failed = Kon nie die soektog voorberei nie: { $error }
 
 core-search-query-failed = Kon nie die soektog uitvoer nie: { $error }
+core-signer-not-answering = Jou ondertekenaar antwoord nie. Maak seker dit is oop en aanlyn.
+core-signer-undecided = Jou ondertekenaar het nie betyds ’n antwoord gekry nie. Keur die versoek daar goed en probeer dan weer.
+core-signer-relays-unreachable = Kon nie een van jou ondertekenaar se relês bereik nie. Gaan jou verbinding na.
+core-signer-declined = Jou ondertekenaar het dit geweier.
+core-signer-dismissed = Jou ondertekenaar is toegemaak voordat dit geantwoord het.
+core-signer-needs-foreground = Jou ondertekenaar het jou goedkeuring nodig. Maak Vector oop en probeer weer.
+core-signer-missing = Jou ondertekenaar-app is nie meer geïnstalleer nie. Installeer dit weer en probeer dan weer.

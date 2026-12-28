@@ -17,6 +17,8 @@ packs-full-hint = Najpierw usuń pakiet.
 packs-name-placeholder = Nazwa pakietu
 packs-save = Zapisz pakiet
 packs-upload = Prześlij emoji
+packs-upload-drop = lub upuść pliki, folder albo plik zip
+packs-upload-many = wybierz kilka plików lub zip
 packs-upload-full = Osiągnięto maksimum: { $max }
 packs-icon-gone = Ikona tego pakietu nie jest już dostępna (mogła zostać usunięta).
 packs-emoji-gone = To emoji nie jest już dostępne (mogło zostać usunięte).
@@ -119,3 +121,54 @@ packs-file-too-large = Plik ma { $size } KB, maksimum to { $max } KB.
 packs-file-empty = Plik jest pusty.
 packs-no-media-servers = Nie skonfigurowano serwerów Blossom.
 packs-needs-emoji = Pakiet potrzebuje co najmniej jednego emoji.
+packs-import-title = Importuj emoji
+packs-import-reading = Odczytywanie obrazów…
+packs-import-count = Wybrane: { $count }, wolne miejsca: { $room }
+packs-import-fill = Wypełnij kwadrat
+packs-import-keep = Zachowaj kadr
+packs-import-upload = { $count ->
+    [one] Prześlij { $count } emoji
+    [few] Prześlij { $count } emoji
+    [many] Prześlij { $count } emoji
+   *[other] Prześlij { $count } emoji
+}
+packs-import-over = { $over ->
+    [one] { $over } emoji nie mieści się w tym pakiecie.
+    [few] { $over } emoji nie mieszczą się w tym pakiecie.
+    [many] { $over } emoji nie mieści się w tym pakiecie.
+   *[other] { $over } emoji nie mieści się w tym pakiecie.
+}
+packs-import-trim = Pomiń nadmiarowe
+packs-import-skipped = { $count ->
+    [one] Pominięto { $count } plik, który nie jest obrazem.
+    [few] Pominięto { $count } pliki, które nie są obrazami.
+    [many] Pominięto { $count } plików, które nie są obrazami.
+   *[other] Pominięto { $count } pliku, który nie jest obrazem.
+}
+packs-import-cut = Wzięto tylko pierwsze obrazy, w liczbie { $max }.
+packs-import-bad-zip = Nie udało się otworzyć pliku zip albo jest za duży.
+packs-import-empty = Nie znaleziono tam obrazów.
+packs-import-hint = Zaznacz emoji, aby zmienić jego nazwę lub je przyciąć.
+packs-import-crop = Przytnij
+packs-import-uncrop = Cofnij przycięcie
+packs-import-remove = Usuń
+packs-import-renamed = Ta nazwa była zajęta, więc dodano numer.
+packs-import-wide = Ten obraz jest bardzo szeroki lub wysoki, więc może wyglądać na mały.
+packs-import-duplicate = Dwa emoji nie mogą mieć tej samej nazwy.
+packs-import-unreadable = Nie udało się odczytać tego obrazu.
+packs-import-too-large = Ten obraz jest za duży, aby go wczytać.
+packs-import-too-long = Ta animacja ma za dużo klatek.
+packs-import-too-big = Po zmniejszeniu nadal ponad 256 KB. Spróbuj przyciąć.
+packs-import-left-out = { $count ->
+    [one] { $count } obrazu nie da się użyć i zostanie pominięty.
+    [few] { $count } obrazów nie da się użyć i zostaną pominięte.
+    [many] { $count } obrazów nie da się użyć i zostanie pominiętych.
+   *[other] { $count } obrazu nie da się użyć i zostanie pominięte.
+}
+packs-retry = { $count ->
+    [one] Ponów przesyłanie ({ $count })
+    [few] Ponów przesyłanie ({ $count })
+    [many] Ponów przesyłanie ({ $count })
+   *[other] Ponów przesyłanie ({ $count })
+}
+packs-upload-partial = Nieprzesłane emoji: { $failed } z { $total }. Pozostałe są zapisane: ponów, aby dokończyć pakiet.

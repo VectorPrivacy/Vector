@@ -146,3 +146,17 @@ keys-key-space = Tarpas
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Pultelis
+keys-pad-hint = Spustelėk derinį, tada paspausk vieną mygtuką arba du kartu.
+keys-pad-press = Spausk mygtukus…
+keys-pad-click = Spustelėjimas
+keys-pad-move = Žymeklio judinimas
+keys-pad-scroll = Slinkimas
+keys-pad-arrows = Rodyklių klavišai
+keys-pad-menu = Daugiau parinkčių
+keys-pad-back = Atgal
+keys-pad-keyboard = Ekrano klaviatūra
+keys-pad-slow = Lėčiau
+keys-pad-fast = Greičiau
+keys-pad-unbound = Nenustatyta
+keys-pad-reset = Atkurti pultelio nustatymus

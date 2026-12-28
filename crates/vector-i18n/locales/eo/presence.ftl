@@ -52,8 +52,12 @@ presence-join = Aliĝi
 
 presence-join-full = Plena
 
-settings-section-presence = Stato kaj aktiveco
-    .keys = stato enreta for okupata ne ĝenu nevidebla aktiveco ludas aŭskultas muziko ludo punkto
+settings-section-presence = Stato
+    .keys = ĉeesto stato enreta for okupata ne ĝenu nevidebla aktiveco ludas aŭskultas muziko ludo punkto
+settings-section-activity = Aktivecaj indikiloj
+    .keys = tajpada indikilo tajpas registrado voĉmesaĝo sendado de dosiero progreso alŝuto vortoj stato
+settings-activity-show = Montri, kiam mi
+settings-activity-private-note = Malŝaltita en komunumoj, dum nur kontaktoj povas vidi vian staton.
 
 settings-toggle-presence-private = Privata reĝimo
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Montri al komunumoj, kiam mi estas 
 settings-toggle-presence-dmcall-contacts = Montri al kontaktoj, kiam mi estas en rekta voko
 
 settings-toggle-presence-dmcall-communities = Montri al komunumoj, kiam mi estas en rekta voko
+settings-toggle-presence-typing-contacts = Montri al kontaktoj, kiam mi tajpas
+settings-toggle-presence-typing-communities = Montri al komunumoj, kiam mi tajpas
+settings-toggle-presence-recording-contacts = Montri al kontaktoj, kiam mi registras voĉmesaĝon
+settings-toggle-presence-recording-communities = Montri al komunumoj, kiam mi registras voĉmesaĝon
+settings-toggle-presence-sending-contacts = Montri al kontaktoj, kiam mi sendas dosieron
+settings-toggle-presence-sending-communities = Montri al komunumoj, kiam mi sendas dosieron
 
 settings-toggle-presence-music-public = Montri muzikon publike en Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Ludoj kaj miniaplikaĵoj
 settings-presence-voice-hint = La nomon de la kanalo vidas nur ĝiaj membroj
 
 settings-presence-dmcall-hint = Neniam montras, kun kiu
+settings-presence-typing = Tajpas
+settings-presence-typing-hint = Nur en la babilo, en kiu vi skribas
+settings-presence-recording = Registras
+settings-presence-recording-hint = Voĉmesaĝoj, kaj la ĝisnuna daŭro
+settings-presence-sending = Sendas dosierojn
+settings-presence-sending-hint = Proksimuma progreso, neniam la nomo de la dosiero
+settings-typing-words = Kiam mi tajpas, montri
+settings-typing-words-own = Viaj propraj vortoj
+settings-typing-words-locked = Venas kun ajna insigno de Vector
+settings-help-typing-words = Vortoj dum tajpado
+    .text = Anstataŭigu “tajpas” per io pli karaktera, ekzemple “<b>cerbumas</b>” aŭ “<b>babilaĉas</b>”.<br><br>Ajna insigno de Vector malŝlosas la pretajn vortojn. Kun nivelo 3 vi povas skribi proprajn, ĝis 16 signoj.
 
 settings-presence-dot-note = Vian statopunkton ili ĉiam vidas.
 

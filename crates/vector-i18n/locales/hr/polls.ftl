@@ -24,6 +24,13 @@ poll-visible-note = Članovi vide tko je za što glasao.
 poll-post = Objavi anketu
 poll-posting = Objavljivanje...
 poll-needs-two = Anketa treba pitanje i barem dva odgovora.
+poll-add-to-post = Dodaj anketu
+poll-change = Promijeni anketu
+poll-remove = Ukloni anketu
+poll-title-asks = Naslov tvoje objave je pitanje.
+poll-post-needs-two = Anketa treba barem dva odgovora.
+poll-post-note = 📊 Ova objava ima anketu. Otvori je u najnovijoj verziji Vectora da glasaš.
+poll-title-fixed = Naslov ankete ne može se promijeniti.
 
 ## Anketa na vremenskoj crti
 

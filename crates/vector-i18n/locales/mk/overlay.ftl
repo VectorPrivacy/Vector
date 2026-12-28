@@ -103,6 +103,10 @@ overlay-got-it = Јасно
 overlay-close = Затвори
 
 overlay-quit = Излези
+game-bar-paused = Паузирано
+game-bar-played = Паузирано · одиграно { $minutes } мин
+game-bar-played-hours = Паузирано · одиграно { $hours } ч { $minutes } мин
+game-bar-resume = Продолжи
 
 overlay-edit-layout = Уреди распоред
 

@@ -30,7 +30,7 @@ settings-section-blocked = Masu Amfani da Aka Toshe
     .keys = toshe blocked users block unblock
 
 settings-section-display = Nuni
-    .keys = nuni display theme colour color vector satoshi chatstr cosmic purple neon xmr image types background wallpaper rich composer emoticon suggestions time countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tire mashayar menu ƙanƙanta rufe bayan fage alama launi ɗaya mai launi
+    .keys = jigo launi haske duhu toka baƙi na'ura daidaitawa mai rubutu nuni hotuna bango emoticon shawarwari lokaci gyaran kai tsaye aika da enter na'urar kunnawa babban menu kewayawa farawa tire ƙanƙanta rufe alama theme colour light dark grey black sync composer accent vector satoshi chatstr cosmic purple neon xmr display wallpaper startup login boot autostart tray icon
 
 settings-section-language = Harshe
     .keys = harshe language languages translation translate locale english download
@@ -98,11 +98,29 @@ settings-group-chat-list = Jerin Hirarraki
 
 settings-group-auto-lock = Kulle Kai Tsaye
 
-settings-group-appearance = Kamanni
 
 settings-group-tray = Tiren Tsarin
+settings-group-startup = Farawa
 
 settings-theme = Jigo
+settings-theme-default = Jigon Asali
+settings-theme-custom = Jigon Kanka
+settings-theme-custom-note = Yana rinjayar Jigon Asali da na Na'ura
+settings-theme-device = Yi Amfani da Jigon Na'ura
+settings-theme-sync = Daidaita Jigo a Duk Na'urori
+settings-theme-light = Haske
+settings-theme-grey = Toka
+settings-theme-slate = Toka mai shuɗi
+settings-theme-charcoal = Gawayi
+settings-theme-black = Baƙi
+settings-theme-pitch = Baƙi Ƙirin
+settings-composer-colour = Launin Wurin Rubutu
+settings-composer-colour-green = Korayen Vector
+settings-composer-colour-strong = Mai ƙarfi
+settings-composer-colour-medium = Matsakaici
+settings-composer-colour-soft = Mai taushi
+settings-composer-colour-faint = Mai dishi-dishi
+settings-composer-colour-none = Babu
 
 settings-toggle-ws-nav = Babban Menu
 
@@ -158,6 +176,9 @@ settings-toggle-clock-decentralised = Agogo Mara Tsakiya
 settings-toggle-auto-lock-hidden = Kulle Idan an Ɓoye
 
 settings-toggle-minimize-to-tray = Ƙanƙanta zuwa Tire
+settings-toggle-open-at-startup = Buɗe Vector idan kwamfuta ta kunna
+settings-open-at-startup-failed = Ba a iya canza Buɗe Vector idan kwamfuta ta kunna ba: { $error }
+settings-open-at-startup-no-folder = Babu babban fayil da za a ajiye shigarwar farawar kwamfuta
 
 settings-tray-icon = Alamar Tire
 
@@ -467,6 +488,12 @@ settings-signer-offline = Mai Sa Hannu Ba Tare da Intanet ba
 settings-signer-offline-note = Maɓallin shaidarka yana nan a manhajar mai sa hannunka. Vector ba ya riƙe da komai a wannan na'ura.
 
 settings-signer-reauthorized = An sake ba mai sa hannu izini.
+settings-signer-unpaired = Mai sa hannunka bai san Vector ba kuma. Sake ba shi izini don ci gaba da sa hannu da karanta saƙonni.
+settings-signer-permissions = Mai sa hannunka bai ƙyale duk abin da Vector ke buƙata ba, don haka wasu saƙonni na iya jiran amincewa. Sake ba shi izini sau ɗaya don gyarawa.
+settings-signer-waiting = { $count ->
+    [one] Saƙo { $count } yana jiran mai sa hannunka.
+   *[other] Saƙonni { $count } suna jiran mai sa hannunka.
+}
 
 settings-signer-not-offline = Wannan ba asusun mai sa hannu ba tare da intanet ba ne.
 
@@ -507,6 +534,7 @@ settings-auto-lock = Kulle Bayan
 settings-auto-lock-off = A kashe
 
 settings-auto-lock-needs-encryption = Kunna Ɓoyewa ta Gida don kulle kai tsaye: Vector yana kullewa a bayan PIN ko kalmar sirrinka.
+settings-no-keystore = Wannan tsarin ba shi da keychain, don haka ana ajiye maɓallanka ba tare da kariya ba. PIN yana kare su.
 
 settings-lock-now = Kulle Vector
 
@@ -557,6 +585,9 @@ settings-update-allow-installs = Ba da izinin sanyawa daga Vector, sannan ka sak
 settings-update-confirm-install = Tabbatar da sanyawa don kammalawa
 
 settings-new-badge = Sabo
+settings-update-flatpak-missing = Tushen Flatpak ɗinka ba su da sabuwar sigar tukuna. Sake gwadawa nan gaba, ko sake shigar da Vector daga vectorapp.io idan daga fayil ka shigar.
+settings-update-flatpak-permissions = Wannan sabuntawar tana buƙatar sababbin izini. Shigar da ita daga manhajar kayan aikinka, ko gudanar da flatpak update.
+settings-update-flatpak-denied = Tsarin bai ƙyale sabuntawar ba
 
 settings-update-check-failed = An kasa duba sabuntawa
 
@@ -710,6 +741,10 @@ settings-sound-too-large-text = Sautin sanarwa dole ya zama ƙasa da 1MB. Da fat
 settings-sound-too-long = Sauti Ya Yi Tsawo Da Yawa
 
 settings-sound-too-long-text = Sautin sanarwa dole ya zama daƙiƙu 10 ko ƙasa.
+settings-sound-failed = Sauti Ba Ya Samuwa
+settings-sound-unreadable = Vector bai iya karanta fayil ɗin sautin ba. Gwada MP3, WAV ko OGG Vorbis.
+settings-sound-no-picker = Vector bai iya buɗe mai zaɓen fayil a wannan tsarin ba.
+settings-sound-no-output = Vector bai iya kunna sauti a fitar sautinka ba.
 
 settings-link-copied = An Kwafi Mahaɗin Saituna
 
@@ -724,6 +759,16 @@ settings-voice-delete-title = A Goge Samfuri?
 settings-voice-delete-text = Ka tabbata kana so ka goge samfurin "{ $model }"? Wannan zai 'yantar da sarari amma sai ka sake sauke shi idan za ka yi amfani da shi.
 
 settings-mic-test-stopped = An dakatar da gwajin makirufo
+logout-unsecured-title = Ba ka taɓa adana wannan asusun ba
+logout-unsecured-text = Ba ka adana maɓallanka ko matsar da wannan asusu zuwa wata na'ura ba. <b>Idan ka fita, za ka rasa shi har abada.</b> Babu yadda za a dawo da shi daga baya.
+logout-unsecured-backup = Adana yanzu
+logout-unsecured-continue = Fita duk da haka
+logout-hold-title = A fita daga Vector?
+logout-hold-text-unsecured = Ba za a iya mayar da wannan ba. Maɓallanka za su bar wannan na'ura kuma <b>ba a ajiye kome a wani wuri ba.</b>
+logout-hold-text = Za ka buƙaci ajiyar maɓallanka ko wata na'urarka don komawa wannan asusun.
+logout-hold-idle = Riƙe don fita
+logout-hold-left = Ci gaba da riƙewa… { $left }
+logout-hold-done = Ana fita
 
 
 
@@ -782,3 +827,18 @@ settings-update-server-status = Sabar sabuntawa ta amsa { $status }
 settings-update-manifest-large = Manifest na sabuntawa ya yi girma da yawa
 
 settings-update-manifest-invalid = Manifest na sabuntawa mara inganci: { $error }
+settings-page-overlay = Overlay na Wasa
+settings-section-overlay = Overlay na cikin wasa
+    .keys = overlay cikin wasa wasanni steam shiri mini app kashe kunna ɓoye gajerar hanya maimaitawa bidiyo hoton allo in-game games disable enable shortcut hotkey replay clip screenshot
+settings-toggle-game-overlay = Nuna overlay a wasanni
+settings-overlay-about = Idan a kashe, wasa ba zai sami tagar overlay ba, gajerun hanyoyin overlay za su kasance nasa, kuma babu gajerun bidiyo ko hotunan allo daga Vector.
+settings-overlay-games = Wasanni da shirye-shirye
+settings-overlay-search = Nemo wasanni
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Shiri
+settings-overlay-none = Wasannin da kake yi, da shirye-shiryen da ka ƙara, za su bayyana a nan.
+settings-overlay-sandbox-title = Flatpak yana buƙatar izininka don wasanni
+settings-overlay-sandbox-x11 = Don bayyana a kan wasa, Vector yana buƙatar damar X11. Wannan kuma yana ba Vector damar ganin sauran tagogin X11 da abin da ake rubutawa a cikinsu.
+settings-overlay-sandbox-steam = Don sanin wane wasan Steam kake yi, Vector yana buƙatar karanta manyan fayilolin Steam, waɗanda suke ɗauke da sunayen asusunka.
+settings-overlay-sandbox-how = Gudanar da wannan umarnin, ko kunna maɓallan nan a Flatseal, sannan ka sake kunna Vector:
+settings-overlay-sandbox-copy = Kwafi umarni

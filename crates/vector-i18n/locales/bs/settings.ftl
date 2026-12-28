@@ -30,7 +30,7 @@ settings-section-blocked = Blokirani korisnici
     .keys = blokirani korisnici blokiraj odblokiraj
 
 settings-section-display = Prikaz
-    .keys = tema boja vector satoshi chatstr cosmic purple neon xmr prikaz vrsta slike pozadina wallpaper bogati unos emotikoni prijedlozi vrijeme odbrojavanje automatsko ispravljanje enter slanje plutajući plejer glavni meni navigacija zakačeno bočna traka kartice sistemska traka pokretanje računara autostart minimiziraj zatvori pozadina ikona jednobojna u boji
+    .keys = tema boja svijetla tamna siva crna uređaj sinhronizacija polje za poruku akcent prikaz vrsta slike pozadina wallpaper bogati unos emotikoni prijedlozi vrijeme odbrojavanje automatsko ispravljanje enter slanje plutajući plejer glavni meni navigacija zakačeno bočna traka kartice sistemska traka pokretanje računara autostart minimiziraj zatvori pozadina ikona jednobojna u boji theme colour color light dark grey black device sync composer accent vector satoshi chatstr cosmic purple neon xmr display image types background rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar startup login boot minimise minimize close icon monochrome coloured
 
 settings-section-language = Jezik
     .keys = jezik jezici prijevod prevedi bosanski engleski language preuzmi
@@ -98,13 +98,30 @@ settings-group-chat-list = Lista chatova
 
 settings-group-auto-lock = Automatsko zaključavanje
 
-settings-group-appearance = Izgled
 
 settings-group-tray = Sistemska traka
 
 settings-group-startup = Pokretanje
 
 settings-theme = Tema
+settings-theme-default = Zadana tema
+settings-theme-custom = Prilagođena tema
+settings-theme-custom-note = Zamjenjuje zadanu temu i temu uređaja
+settings-theme-device = Koristi temu uređaja
+settings-theme-sync = Sinhronizuj temu na svim uređajima
+settings-theme-light = Svijetla
+settings-theme-grey = Siva
+settings-theme-slate = Škriljasta
+settings-theme-charcoal = Ugljena
+settings-theme-black = Crna
+settings-theme-pitch = Potpuno crna
+settings-composer-colour = Boja polja za poruku
+settings-composer-colour-green = Vector zelena
+settings-composer-colour-strong = Jaka
+settings-composer-colour-medium = Srednja
+settings-composer-colour-soft = Blaga
+settings-composer-colour-faint = Jedva vidljiva
+settings-composer-colour-none = Bez boje
 
 settings-toggle-ws-nav = Glavni meni
 
@@ -475,6 +492,13 @@ settings-signer-offline = Potpisnik van mreže
 settings-signer-offline-note = Tvoj ključ ostaje u aplikaciji potpisnika. Vector ga ne čuva na ovom uređaju.
 
 settings-signer-reauthorized = Potpisnik je ponovo ovlašten.
+settings-signer-unpaired = Potpisnik više ne prepoznaje Vector. Ponovo ga ovlasti da bi se poruke i dalje potpisivale i čitale.
+settings-signer-permissions = Potpisnik nije dozvolio sve što Vectoru treba, pa neke poruke mogu čekati odobrenje. Ponovo ga jednom ovlasti da to riješiš.
+settings-signer-waiting = { $count ->
+    [one] { $count } poruka čeka potpisnika.
+    [few] { $count } poruke čekaju potpisnika.
+   *[other] { $count } poruka čeka potpisnika.
+}
 
 settings-signer-not-offline = Ovaj račun ne koristi potpisnika van mreže.
 
@@ -567,6 +591,9 @@ settings-update-allow-installs = Dozvoli instalacije iz Vectora, pa ponovo dodir
 settings-update-confirm-install = Potvrdi instalaciju da završiš
 
 settings-new-badge = Novo
+settings-update-flatpak-missing = U tvojim Flatpak izvorima još nema nove verzije. Pokušaj kasnije ili, ako je Vector instaliran iz fajla, instaliraj ga ponovo s vectorapp.io.
+settings-update-flatpak-permissions = Ovo ažuriranje traži nove dozvole. Instaliraj ga iz aplikacije za softver ili pokreni flatpak update.
+settings-update-flatpak-denied = Sistem nije dozvolio ažuriranje
 
 settings-update-check-failed = Provjera ažuriranja nije uspjela
 
@@ -721,6 +748,10 @@ settings-sound-too-large-text = Zvuk obavještenja mora biti manji od 1 MB. Odab
 settings-sound-too-long = Snimak je predug
 
 settings-sound-too-long-text = Zvuk obavještenja može trajati najviše 10 sekundi.
+settings-sound-failed = Zvuk nije dostupan
+settings-sound-unreadable = Vector nije mogao pročitati taj audio fajl. Probaj MP3, WAV ili OGG Vorbis.
+settings-sound-no-picker = Vector nije mogao otvoriti prozor za odabir fajla na ovom sistemu.
+settings-sound-no-output = Vector nije mogao reproducirati zvuk na tvom audio izlazu.
 
 settings-link-copied = Link postavke je kopiran
 
@@ -829,4 +860,9 @@ settings-overlay-miniapp = Mini aplikacija
 
 settings-overlay-program = Program
 
-settings-overlay-none = Ovdje se pojavljuju igre koje igraš i programi koje dodaš u Biblioteku.
+settings-overlay-none = Ovdje se pojavljuju igre koje igraš i programi koje dodaš.
+settings-overlay-sandbox-title = Flatpaku treba tvoja dozvola za igre
+settings-overlay-sandbox-x11 = Da bi se prikazao preko igre, Vectoru treba pristup X11. Time Vector može vidjeti i druge X11 prozore i ono što se u njima kuca.
+settings-overlay-sandbox-steam = Da bi znao koju Steam igru igraš, Vector mora čitati Steam foldere, koji sadrže nazive tvojih računa.
+settings-overlay-sandbox-how = Pokreni ovu komandu ili uključi iste prekidače u Flatsealu, pa ponovo pokreni Vector:
+settings-overlay-sandbox-copy = Kopiraj komandu

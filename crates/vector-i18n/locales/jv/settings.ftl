@@ -30,7 +30,7 @@ settings-section-blocked = Pangguna sing Diblokir
     .keys = blokir diblokir blocked users block unblock bukak blokir
 
 settings-section-display = Tampilan
-    .keys = tema theme warna colour color vector satoshi chatstr cosmic purple neon xmr tampilan display jinis gambar image types latar wallpaper rich composer emoticon saran suggestions wektu time countdown koreksi autocorrect kirim enter return key pamuter ngambang floating player menu utama main menu navbar navigasi pins sidebar tabs tray bilah menu cilikake tutup latar mburi ikon siji warna berwarna
+    .keys = tema warna padhang peteng abu ireng piranti sinkron composer aksen vector satoshi chatstr cosmic purple neon xmr tampilan jinis gambar latar wallpaper rich emoticon saran wektu countdown koreksi otomatis kirim enter pamuter ngambang menu utama navbar navigasi pins sidebar tabs tray bilah menu startup login boot autostart cilikake tutup ikon siji warna theme colour light dark grey black display send
 
 settings-section-language = Basa
     .keys = basa language languages terjemahan translation translate locale jawa javanese english undhuh download
@@ -98,11 +98,29 @@ settings-group-chat-list = Dhaptar Obrolan
 
 settings-group-auto-lock = Kunci Otomatis
 
-settings-group-appearance = Tampilan
 
 settings-group-tray = Tray Sistem
+settings-group-startup = Wiwitan
 
 settings-theme = Tema
+settings-theme-default = Tema Bawaan
+settings-theme-custom = Tema Kustom
+settings-theme-custom-note = Ngalahake Tema Bawaan & Tema Piranti
+settings-theme-device = Nganggo Tema Piranti
+settings-theme-sync = Sinkronake Tema menyang Kabeh Piranti
+settings-theme-light = Padhang
+settings-theme-grey = Abu-abu
+settings-theme-slate = Abu Kebiruan
+settings-theme-charcoal = Areng
+settings-theme-black = Ireng
+settings-theme-pitch = Ireng Pekat
+settings-composer-colour = Werna Composer
+settings-composer-colour-green = Ijo Vector
+settings-composer-colour-strong = Kuwat
+settings-composer-colour-medium = Sedheng
+settings-composer-colour-soft = Alus
+settings-composer-colour-faint = Samar
+settings-composer-colour-none = Tanpa
 
 settings-toggle-ws-nav = Menu Utama
 
@@ -158,6 +176,9 @@ settings-toggle-clock-decentralised = Jam Desentralisasi
 settings-toggle-auto-lock-hidden = Kunci Nalika Didelikake
 
 settings-toggle-minimize-to-tray = Cilikake menyang Tray
+settings-toggle-open-at-startup = Bukak Vector nalika komputer urip
+settings-open-at-startup-failed = Ora bisa ngganti Bukak Vector nalika komputer urip: { $error }
+settings-open-at-startup-no-folder = Ora ana folder kanggo nyimpen entri wiwitan komputer
 
 settings-tray-icon = Ikon Tray
 
@@ -467,6 +488,11 @@ settings-signer-offline = Signer Offline
 settings-signer-offline-note = Kunci identitasmu tetep ing aplikasi signer. Vector ora nyekel apa-apa ing piranti iki.
 
 settings-signer-reauthorized = Signer diotorisasi maneh.
+settings-signer-unpaired = Signer-mu wis ora kenal Vector. Wenehi ijin maneh supaya bisa terus teken lan maca pesen.
+settings-signer-permissions = Signer-mu durung ngidini kabeh sing dibutuhake Vector, dadi sawetara pesen bisa ngenteni persetujuan. Wenehi ijin maneh sepisan kanggo ndandani.
+settings-signer-waiting = { $count ->
+   *[other] { $count } pesen ngenteni signer-mu.
+}
 
 settings-signer-not-offline = Iki dudu akun signer offline.
 
@@ -507,6 +533,7 @@ settings-auto-lock = Kunci Sawise
 settings-auto-lock-off = Mati
 
 settings-auto-lock-needs-encryption = Urupake Enkripsi Lokal kanggo kunci otomatis: Vector ngunci nganggo PIN utawa tembung sandhimu.
+settings-no-keystore = Sistem iki ora duwe keychain, dadi kuncimu disimpen tanpa perlindhungan. PIN bisa nglindhungi.
 
 settings-lock-now = Kunci Vector
 
@@ -557,6 +584,9 @@ settings-update-allow-installs = Ijinake instal saka Vector, banjur tutul maneh
 settings-update-confirm-install = Konfirmasi instal kanggo ngrampungake
 
 settings-new-badge = Anyar
+settings-update-flatpak-missing = Sumber Flatpak-mu durung nduwe versi anyar. Coba maneh mengko, utawa pasang maneh Vector saka vectorapp.io yen dipasang saka berkas.
+settings-update-flatpak-permissions = Pembaruan iki butuh ijin anyar. Pasang saka aplikasi piranti lunakmu, utawa lakokake flatpak update.
+settings-update-flatpak-denied = Sistem ora ngidini pembaruan iki
 
 settings-update-check-failed = Gagal mriksa pembaruan
 
@@ -709,6 +739,10 @@ settings-sound-too-large-text = Swara notifikasi kudu kurang saka 1MB. Mangga pi
 settings-sound-too-long = Audio Kedawan
 
 settings-sound-too-long-text = Swara notifikasi kudu 10 detik utawa kurang.
+settings-sound-failed = Swara Ora Kasedhiya
+settings-sound-unreadable = Vector ora bisa maca berkas audio kuwi. Coba klip MP3, WAV utawa OGG Vorbis.
+settings-sound-no-picker = Vector ora bisa mbukak pamilih berkas ing sistem iki.
+settings-sound-no-output = Vector ora bisa muter swara ing output audio-mu.
 
 settings-link-copied = Link Setelan Disalin
 
@@ -723,6 +757,16 @@ settings-voice-delete-title = Busak Model?
 settings-voice-delete-text = Apa kowe yakin pengin mbusak model "{ $model }"? Iki bakal ngosongake ruang disk nanging kowe kudu ngundhuh maneh kanggo nganggo.
 
 settings-mic-test-stopped = Tes mikrofon mandheg
+logout-unsecured-title = Kowe durung tau nyadhangake akun iki
+logout-unsecured-text = Kowe durung nyadhangake kunci utawa mindhah akun iki menyang piranti liya. <b>Yen metu, kowe bakal kelangan akses salawase.</b> Ora ana cara kanggo mbalekake.
+logout-unsecured-backup = Cadhangake saiki
+logout-unsecured-continue = Tetep metu
+logout-hold-title = Metu saka Vector?
+logout-hold-text-unsecured = Iki ora bisa dibalekake. Kuncimu ilang saka piranti iki lan <b>ora disimpen ing ngendi wae.</b>
+logout-hold-text = Kowe butuh cadhangan kunci utawa piranti liyamu kanggo mlebu maneh ing akun iki.
+logout-hold-idle = Tahan kanggo metu
+logout-hold-left = Terus tahan… { $left }
+logout-hold-done = Lagi metu
 
 
 
@@ -781,3 +825,18 @@ settings-update-server-status = Server pembaruan mangsuli { $status }
 settings-update-manifest-large = Manifes pembaruan gedhe banget
 
 settings-update-manifest-invalid = Manifes pembaruan ora valid: { $error }
+settings-page-overlay = Overlay Game
+settings-section-overlay = Overlay Game
+    .keys = overlay ing njero game steam program mini app pateni aktifake delikake pintasan hotkey replay klip screenshot in-game games disable enable shortcut clip
+settings-toggle-game-overlay = Tuduhake overlay ing game
+settings-overlay-about = Yen dipateni, game ora oleh jendela overlay, pintasan overlay tetep dienggo game, lan ora ana klip utawa screenshot saka Vector.
+settings-overlay-games = Game lan program
+settings-overlay-search = Goleki game
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Program
+settings-overlay-none = Game sing kok dolanake, lan program sing kok tambah, katon ing kene.
+settings-overlay-sandbox-title = Flatpak butuh ijinmu kanggo game
+settings-overlay-sandbox-x11 = Supaya bisa katon ing ndhuwur game, Vector butuh akses X11. Iki uga ngidini Vector ndeleng jendela X11 liya lan apa sing diketik ing kono.
+settings-overlay-sandbox-steam = Kanggo ngerti game Steam sing lagi kok dolanake, Vector kudu maca folder Steam, sing ngemot jeneng akunmu.
+settings-overlay-sandbox-how = Lakokake prentah iki, utawa uripake saklar sing padha ing Flatseal, banjur urip-ulang Vector:
+settings-overlay-sandbox-copy = Salin prentah

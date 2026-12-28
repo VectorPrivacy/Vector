@@ -1,0 +1,37 @@
+### cs: machine-drafted, awaiting review by native speakers.
+
+menus-file = Soubor
+menus-edit = Úpravy
+menus-view = Zobrazení
+menus-go = Přejít
+menus-call = Hovor
+menus-window = Okno
+menus-help = Nápověda
+menus-about = O aplikaci Vector
+menus-settings = Nastavení…
+menus-services = Služby
+menus-hide = Skrýt Vector
+menus-hide-others = Skrýt ostatní
+menus-show-all = Zobrazit vše
+menus-quit = Ukončit Vector
+menus-close = Zavřít okno
+menus-undo = Zpět
+menus-redo = Znovu
+menus-cut = Vyjmout
+menus-copy = Kopírovat
+menus-paste = Vložit
+menus-select-all = Vybrat vše
+menus-full-screen = Přepnout celou obrazovku
+menus-minimise = Minimalizovat
+menus-zoom = Přiblížit
+menus-all-to-front = Vše dopředu
+menus-docs = Dokumentace Vectoru
+menus-website = Web Vectoru
+menus-licences = Open source licence
+licences-intro = Vector stojí na open source softwaru. Díky všem, kdo ho tvoří.
+licences-search = Hledat komponenty
+licences-main = Hlavní komponenty
+licences-others = Všechno ostatní
+licences-none = Žádné komponenty neodpovídají.
+licences-website = Web
+licences-about = Verze { $version } · { $licence }

@@ -26,6 +26,15 @@ picker-gifs-no-trending = Ba a sami GIF masu shahara ba
 picker-gifs-none = Ba a sami GIF na "{ $query }" ba
 
 picker-gifs-failed = An kasa loda GIF
+picker-gifs-favourites = Waɗanda aka fi so
+picker-gifs-favourites-count = { $count ->
+    [one] GIF { $count }
+   *[other] GIF { $count }
+}
+picker-gifs-back = Koma
+gif-favourite = Ƙara GIF cikin waɗanda aka fi so
+gif-unfavourite = Cire GIF daga waɗanda aka fi so
+gif-favourites-full = GIF ɗinka da ka fi so sun cika
 
 picker-gifs-search-failed = Bincike ya gaza
 
@@ -46,3 +55,4 @@ picker-pack-missing-3 = Ba a sake samun wannan fakitin ba.
 picker-pack-dead-note = Tsofaffin saƙonni za su ci gaba da nuna emoji ɗinsa.
 
 picker-pack-remove = Cire Fakiti
+picker-copy-url = Kwafi URL

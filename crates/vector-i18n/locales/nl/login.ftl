@@ -47,6 +47,9 @@ login-decrypting = Je sleutels ontsleutelen...
 login-encrypting = Je sleutels versleutelen...
 login-strengthening = Je versleuteling versterken…
 login-strengthening-at = Je versleuteling versterken… { $percent }%
+login-upgrading = Je berichten worden bijgewerkt…
+login-upgrading-at = Je berichten worden bijgewerkt… { $percent }%
+login-upgrading-note = Dit gebeurt maar één keer na een update. Op tragere apparaten kan het een paar minuten duren, dus laat Vector openstaan.
 login-protecting = Je gegevens op dit apparaat beveiligen…
 login-protecting-at = Je gegevens op dit apparaat beveiligen… { $percent }%
 login-protect-failed = Gegevens beveiligen mislukt
@@ -124,6 +127,8 @@ login-signer-open-title = Goedkeuren in je ondertekenapp
 login-signer-open-text = Je ondertekenapp wil deze pagina openen. Dat gebeurt in je browser, buiten je privénetwerk om.<br><code>{ $link }</code>
 login-signer-offline = De ondertekenapp is offline. Controleer de app.
 login-signer-online = De ondertekenapp is weer online.
+login-signer-unpaired = Je ondertekenapp kent Vector niet meer. Koppel opnieuw via Instellingen → Beveiliging.
+login-signer-permissions = Je ondertekenapp moet nog een paar dingen toestaan. Koppel opnieuw via Instellingen → Beveiliging.
 
 ## Why signing in or adding an account failed
 

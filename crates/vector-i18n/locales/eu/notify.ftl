@@ -5,6 +5,9 @@ notify-new-message = Mezu berria
 notify-someone = Norbait
 
 notify-you-have-a-new-message = Mezu berri bat duzu
+notify-reply-failed = Ez da bidali: { $text }
+notify-reply-locked = Ez da bidali. Ireki Vector erantzuteko: { $text }
+notify-reply-slow = Oraindik bidaltzen: { $text }
 
 notify-web-offer-text = Vector-ek abisatu egin diezazuke atzeko planoan dagoela mezuak iristen direnean.<br><br>Geroago alda dezakezu, Ezarpenetan.
 

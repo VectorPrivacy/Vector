@@ -5,6 +5,9 @@ notify-new-message = Új üzenet
 notify-someone = Valaki
 
 notify-you-have-a-new-message = Új üzeneted érkezett
+notify-reply-failed = Nem ment el: { $text }
+notify-reply-locked = Nem ment el. A válaszhoz nyisd meg a Vectort: { $text }
+notify-reply-slow = Még küldés alatt: { $text }
 
 notify-web-offer-text = A Vector szólhat, ha a háttérben fut, és üzeneted érkezik.<br><br>Ezt később a Beállításokban módosíthatod.
 

@@ -23,6 +23,13 @@ poll-visible-note = Leden kunnen zien wie waarop heeft gestemd.
 poll-post = Peiling plaatsen
 poll-posting = Plaatsen...
 poll-needs-two = Een peiling heeft een vraag en minstens twee antwoorden nodig.
+poll-add-to-post = Peiling toevoegen
+poll-change = Peiling wijzigen
+poll-remove = Peiling verwijderen
+poll-title-asks = De titel van je post is de vraag.
+poll-post-needs-two = Een peiling heeft minstens twee antwoorden nodig.
+poll-post-note = 📊 Deze post heeft een peiling. Open hem in de nieuwste versie van Vector om te stemmen.
+poll-title-fixed = De titel van een peiling kan niet worden gewijzigd.
 
 ## A poll in the timeline
 

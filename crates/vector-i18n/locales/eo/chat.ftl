@@ -17,8 +17,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> tajpas
     [2] <b>{ $first }</b> kaj <b>{ $second }</b> tajpas
     [3] <b>{ $first }</b>, <b>{ $second }</b> kaj <b>{ $third }</b> tajpas
-   *[other] Pluraj personoj tajpas
+   *[other] { $count } personoj tajpas
 }
+doing-recording = <b>{ $name }</b> registras voĉmesaĝon
+doing-recording-short = <b>{ $name }</b> registras
+doing-sending-file = <b>{ $name }</b> sendas dosieron
+doing-sending-image = <b>{ $name }</b> sendas bildon
+doing-sending-video = <b>{ $name }</b> sendas videon
+doing-sending-audio = <b>{ $name }</b> sendas sondosieron
+doing-sending-voice = <b>{ $name }</b> sendas voĉmesaĝon
+doing-and-others = { $said }, { $count ->
+    [one] { $count } alia tajpas
+   *[other] { $count } aliaj tajpas
+}
+doing-as-yapping = <b>{ $name }</b> babilaĉas
+doing-as-scribing = <b>{ $name }</b> plumumas
+doing-as-pondering = <b>{ $name }</b> cerbumas
+doing-as-waffling = <b>{ $name }</b> galimatias
+doing-as-spilling-tea = <b>{ $name }</b> klaĉas
+doing-as-ranting = <b>{ $name }</b> tiradas
+doing-as-cooking = <b>{ $name }</b> ion kuiras
+doing-as-scheming = <b>{ $name }</b> komplotas
+doing-as-strongly-debating = <b>{ $name }</b> arde debatas
+doing-as-daydreaming = <b>{ $name }</b> revas
+doing-as-overthinking = <b>{ $name }</b> troanalizas
+doing-as-typing-with-paws = <b>{ $name }</b> tajpas piedete
+doing-words-typing = tajpas
+doing-words-yapping = babilaĉas
+doing-words-scribing = plumumas
+doing-words-pondering = cerbumas
+doing-words-waffling = galimatias
+doing-words-spilling-tea = klaĉas
+doing-words-ranting = tiradas
+doing-words-cooking = ion kuiras
+doing-words-scheming = komplotas
+doing-words-strongly-debating = arde debatas
+doing-words-daydreaming = revas
+doing-words-overthinking = troanalizas
+doing-words-typing-with-paws = tajpas piedete
+doing-own-hint = planas venĝon
+doing-preview-recording = Registrado de voĉmesaĝo…
+doing-preview-file = Sendado de dosiero…
+doing-preview-image = Sendado de bildo…
+doing-preview-video = Sendado de video…
+doing-preview-audio = Sendado de sondosiero…
+doing-preview-voice = Sendado de voĉmesaĝo…
 
 hidden-blocked = Blokita mesaĝo
 

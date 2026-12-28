@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Esita animeeritud emojid automaatselt
 
 settings-help-game-overlay = Mängusisene ülekate
     .text = Vectori ülekate avaneb mängu peal oma kiirklahviga: sealt leiad vestlused, kõned, kutsed ja jäädvustused. Siin saad selle välja lülitada kõigis mängudes, allpool ükshaaval. Seda, mida sinu olek mängimise kohta näitab, saad muuta jaotises „Privaatsus“.
+settings-help-theme-default = Vaiketeema
+    .text = Vectori enda välimus, alates <b>heledast</b> kuni <b>süsimustani</b>, mis säästab OLED-ekraanidel energiat.<br><br>Kui valid ühe neist, siis seadme teemat ega kohandatud teemat enam ei kasutata.
+settings-help-theme-custom = Kohandatud teema
+    .text = Omaette temaatiline välimus. Kuni see on valitud, <b>asendab see vaike- ja seadme teema</b>.<br><br>Tagasi minekuks vali <b>Vector</b>.
+settings-help-theme-device = Kasuta seadme teemat
+    .text = Kui see on sisse lülitatud, järgib Vector sinu seadme <b>heledat või tumedat režiimi</b>. Tumedas režiimis kasutatakse viimati valitud tumedat teemat.
+settings-help-theme-sync = Sünkrooni teema kõigi seadmetega
+    .text = Kui see on sisse lülitatud, on <b>kõigil sinu konto seadmetel sama teema</b> — see, mida viimati muudeti. Väljalülitamisel jääb igale seadmele oma.<br><br>Seadistus on krüptitud, nii et seda saad lugeda ainult sina.
+settings-help-composer-colour = Tekstivälja värv
+    .text = Värv <b>sõnumikasti ja aktiivsete väljade</b> ümber Vectori teemas.<br><br><b>Vectori roheline</b> on algne.

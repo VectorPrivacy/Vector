@@ -550,7 +550,7 @@ pub fn cut(p: &Pick, width: f32, height: f32, radius: f32) -> AnyElement {
         .h(px(height))
         .overflow_hidden()
         .rounded(px(radius))
-        .bg(c(0x484848))
+        .when(!p.preview.is_cut_out(), |d| d.bg(c(0x484848)))
         .child(
             img(p.preview.clone())
                 .absolute()
@@ -570,12 +570,17 @@ fn overview(m: &CommSettings, store: &Store, compact: bool, on: &OnAct, cx: &App
         .then(|| store.icon(&m.community))
         .flatten();
     let has_icon = m.icon_pick.is_some() || saved_icon.is_some();
+    let tiled = match &m.icon_pick {
+        Some(p) => !p.preview.is_cut_out(),
+        None => saved_icon.is_none(),
+    };
     let icon: AnyElement = match (&m.icon_pick, saved_icon) {
         (Some(p), _) => cut(p, 88., 88., 24.),
         (None, Some(path)) => img(path)
             .size_full()
             .rounded(px(24.))
             .object_fit(gpui::ObjectFit::Cover)
+            .plate(gpui::Plate { fill: c(0x161616), ..Default::default() })
             .into_any_element(),
         (None, None) => img(crate::theme::group_face())
             .size_full()
@@ -662,7 +667,7 @@ fn overview(m: &CommSettings, store: &Store, compact: bool, on: &OnAct, cx: &App
                                     .size(px(88.))
                                     .rounded(px(24.))
                                     .overflow_hidden()
-                                    .bg(c(0x161616))
+                                    .when(tiled, |d| d.bg(c(0x161616)))
                                     .child(icon)
                                     .when(editable, |d| d.cursor_pointer().on_click(click(on, || Act::PickIcon)).child(crate::kit::lit(edit_veil().group_hover("cs-icon", |d| d.visible()))))
                                     .when(m.icon_pick.is_some(), |d| d.child(new_tag())),

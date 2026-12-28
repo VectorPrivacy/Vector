@@ -30,6 +30,9 @@ time-ago-hours = { $count ->
 time-ago-days = { $count ->
    *[other] { $count } วันที่แล้ว
 }
+time-ago-weeks = { $count ->
+   *[other] { $count } สัปดาห์ที่แล้ว
+}
 time-ago-months = { $count ->
    *[other] { $count } เดือนที่แล้ว
 }

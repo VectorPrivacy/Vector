@@ -563,38 +563,23 @@ pub fn view(
 
 /// `.cg-link`: the pasted invite's Community, or why it can't be shown.
 fn link_card(p: &Preview, member: impl Fn(&str) -> bool) -> impl IntoElement {
-    let icon = |path: gpui::ImageSource, pad: f32| {
-        div()
-            .size(px(88.))
-            .flex_shrink_0()
-            .overflow_hidden()
-            .rounded(px(22.))
-            .bg(c(0x0a0a0a))
-            .flex()
-            .items_center()
-            .justify_center()
-            .shadow(vec![
-                gpui::BoxShadow {
-                    color: white_a(0.06),
-                    offset: gpui::point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(1.),
-                    inset: false,
-                },
-                gpui::BoxShadow {
-                    color: ca(0, 0, 0, 0.5),
-                    offset: gpui::point(px(0.), px(10.)),
-                    blur_radius: px(28.),
-                    spread_radius: px(0.),
-                    inset: false,
-                },
-            ])
-            .child(
-                crate::pic::img(path)
-                    .size(px(88. - 2. * pad))
-                    .rounded(px(22.))
-                    .object_fit(if pad > 0. { gpui::ObjectFit::Contain } else { gpui::ObjectFit::Cover }),
-            )
+    // A picture from disk, or a bundled mark, which keeps its tile.
+    let icon = |art: Result<std::path::PathBuf, &'static str>, pad: f32| {
+        let cast = |color, y: f32, blur: f32, spread: f32| gpui::BoxShadow {
+            color,
+            offset: gpui::point(px(0.), px(y)),
+            blur_radius: px(blur),
+            spread_radius: px(spread),
+            inset: false,
+        };
+        let shadows = vec![cast(white_a(0.06), 0., 0., 1.), cast(ca(0, 0, 0, 0.5), 10., 28., 0.)];
+        let tile = div().size(px(88.)).flex_shrink_0().flex().items_center().justify_center();
+        let fit = if pad > 0. { gpui::ObjectFit::Contain } else { gpui::ObjectFit::Cover };
+        let face = |source: gpui::ImageSource| crate::pic::img(source).size(px(88. - 2. * pad)).rounded(px(22.)).object_fit(fit);
+        match art {
+            Ok(path) => tile.child(face(path.into()).plate(gpui::Plate { fill: c(0x0a0a0a), spread: px(pad), shadows, ..Default::default() })),
+            Err(mark) => tile.rounded(px(22.)).bg(c(0x0a0a0a)).shadow(shadows).child(face(mark.into())),
+        }
     };
     let eyebrow = |s: SharedString| {
         crate::kit::spaced(s.to_uppercase(), 1.1)
@@ -662,18 +647,18 @@ fn link_card(p: &Preview, member: impl Fn(&str) -> bool) -> impl IntoElement {
             .child(div().id("cg-link-wait").status().mt(px(18.)).text_size(px(13.)).text_color(white_a(0.55)).child(t::newchat_invite_loading())),
         Preview::Go(_) => card
             .child(eyebrow(t::newchat_link()))
-            .child(icon("icons/vector-mark.svg".into(), 18.))
+            .child(icon(Err("icons/vector-mark.svg"), 18.))
             .child(name(t::newchat_link_open().into()))
             .child(desc(t::newchat_link_open_desc().into())),
         Preview::Failed => card
             .child(eyebrow(t::newchat_invite()))
-            .child(icon("icons/vector_warning.svg".into(), 18.))
+            .child(icon(Err("icons/vector_warning.svg"), 18.))
             .child(name(t::newchat_invite_failed().into()))
             .child(desc(t::newchat_invite_failed_desc().into())),
         Preview::Ready(info) => {
             let joined = member(&info.community_id);
             card.child(eyebrow(if joined { t::newchat_your_community() } else { t::newchat_invited() }))
-                .child(icon(info.icon.clone().map(|p| std::path::PathBuf::from(p).into()).unwrap_or_else(|| crate::theme::group_face().into()), 0.))
+                .child(icon(info.icon.clone().map(std::path::PathBuf::from).ok_or_else(crate::theme::group_face), 0.))
                 .child(name(info.name.clone()))
                 .when(!info.description.is_empty(), |d| d.child(desc(info.description.clone())))
                 .when(joined, |d| {

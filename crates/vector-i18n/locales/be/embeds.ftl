@@ -57,6 +57,7 @@ embed-content-warning-reason = Далікатнае змесціва: { $reason 
 embed-show = Паказаць
 
 embed-video-failed = Не ўдалося спампаваць відэа. Націсніце, каб паўтарыць.
+embed-video-proxy-port = Медыяпроксі не можа загружаць даныя з порта { $port }.
 
 embed-replying-to = У адказ на
 

@@ -13,6 +13,7 @@ dialog-open = Buɗe
 dialog-rename = Canza Suna
 
 dialog-save = Ajiye
+dialog-shift-skip = Shawara: riƙe Shift yayin dannawa don tsallake wannan tabbatarwa.
 
 window-minimize = Ƙanƙanta
 
@@ -105,5 +106,8 @@ picker-filter-images = Hotuna
 picker-filter-image = Hoto
 
 picker-filter-audio = Fayilolin Sauti
+picker-filter-program = Shirye-shirye
 
 picker-filter-files = Fayiloli
+select-search = Nemo
+select-no-match = Babu sakamako

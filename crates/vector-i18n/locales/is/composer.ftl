@@ -19,6 +19,7 @@ composer-staged-remove = Fjarlægja { $name }
 composer-attach-file = Skrá
 
 composer-attach-folder = Mappa
+composer-attach-folder-failed = Ekki tókst að lesa þessa möppu
 
 composer-attach-commands = Skipanir
 

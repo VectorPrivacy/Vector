@@ -5,6 +5,7 @@ dialog-close = Zavrieť
 dialog-open = Otvoriť
 dialog-rename = Premenovať
 dialog-save = Uložiť
+dialog-shift-skip = Tip: ak pri kliknutí podržíš Shift, toto potvrdenie sa preskočí.
 
 window-minimize = Minimalizovať
 window-restore = Obnoviť
@@ -84,6 +85,9 @@ community-unnamed = Komunita
 picker-filter-images = Obrázky
 picker-filter-image = Obrázok
 picker-filter-audio = Zvukové súbory
+picker-filter-program = Programy
 
 a11y-web-enable = Zapnúť podporu čítačky obrazovky
 picker-filter-files = Súbory
+select-search = Hľadať
+select-no-match = Žiadne výsledky

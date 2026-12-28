@@ -1339,3 +1339,10 @@ core-miniapp-invalid-manifest = Nederīgs manifests: { $error }
 core-search-prepare-failed = Neizdevās sagatavot meklēšanu: { $error }
 
 core-search-query-failed = Neizdevās meklēt: { $error }
+core-signer-not-answering = Tava parakstīšanas lietotne neatbild. Pārbaudi, vai tā ir atvērta un tiešsaistē.
+core-signer-undecided = Tava parakstīšanas lietotne laikā nesaņēma atbildi. Apstiprini pieprasījumu tajā un mēģini vēlreiz.
+core-signer-relays-unreachable = Neizdevās sasniegt nevienu parakstīšanas lietotnes releju. Pārbaudi savienojumu.
+core-signer-declined = Tava parakstīšanas lietotne to noraidīja.
+core-signer-dismissed = Tava parakstīšanas lietotne tika aizvērta, pirms tā atbildēja.
+core-signer-needs-foreground = Parakstīšanas lietotnei vajag tavu apstiprinājumu. Atver Vector un mēģini vēlreiz.
+core-signer-missing = Tava parakstīšanas lietotne vairs nav instalēta. Instalē to no jauna un mēģini vēlreiz.

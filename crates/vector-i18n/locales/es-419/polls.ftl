@@ -22,6 +22,13 @@ poll-visible-note = Los miembros pueden ver quién votó qué.
 poll-post = Publicar encuesta
 poll-posting = Publicando...
 poll-needs-two = Una encuesta necesita una pregunta y al menos dos respuestas.
+poll-add-to-post = Agregar encuesta
+poll-change = Cambiar encuesta
+poll-remove = Quitar encuesta
+poll-title-asks = El título de tu publicación es la pregunta.
+poll-post-needs-two = Una encuesta necesita al menos dos respuestas.
+poll-post-note = 📊 Esta publicación tiene una encuesta. Ábrela en la última versión de Vector para votar.
+poll-title-fixed = El título de una encuesta no se puede cambiar.
 
 poll-label = Encuesta
 poll-label-multiple = Encuesta · Selección múltiple

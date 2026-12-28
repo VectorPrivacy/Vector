@@ -1,5 +1,5 @@
 :root {
-  --text-label: #8a8a8a;
+  --text-label: #8f8f8f;
   --badge-bg: var(--accent-color);
   --badge-ink: #030303;
   background-color: #030303;
@@ -13,6 +13,7 @@
   --chat-bg-opacity: 0.05;
   --primary-color: #FF6600;
   --accent-color: #FF8E43;
+  --danger-color: #FC59AD;
 }
 
 .sync-line {

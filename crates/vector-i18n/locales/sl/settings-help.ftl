@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Predvajaj animirane emodžije
 
 settings-help-game-overlay = Prekrivni prikaz v igri
     .text = Vectorjev prekrivni prikaz se odpre nad igro s svojo bližnjico in ponuja klepete, klice, povabila ter posnetke. Tukaj ga izklopiš za vse igre, spodaj pa za posamezne. Kaj tvoj status pove o igranju, nastaviš pod Zasebnost.
+settings-help-theme-default = Privzeta tema
+    .text = Vectorjev lastni videz, od <b>svetle</b> do <b>popolnoma črne</b>, ki na zaslonih OLED varčuje z energijo.<br><br>Če izbereš eno od njih, se tema naprave in morebitna tema po meri ne uporabljata več.
+settings-help-theme-custom = Tema po meri
+    .text = Tematski videz s svojim slogom. Ko je izbrana, <b>prevlada nad privzeto temo in temo naprave</b>.<br><br>Za vrnitev izberi <b>Vector</b>.
+settings-help-theme-device = Uporabi temo naprave
+    .text = Ko je vklopljeno, Vector sledi <b>svetlemu ali temnemu načinu</b> tvoje naprave. V temnem načinu uporabi nazadnje izbrano temno temo.
+settings-help-theme-sync = Sinhroniziraj temo na vse naprave
+    .text = Ko je vklopljeno, <b>imajo vse naprave v tvojem računu isto temo</b>, in sicer tisto iz zadnje spremembe. Če izklopiš, vsaka naprava obdrži svojo.<br><br>Nastavitev je šifrirana, zato jo lahko prebereš samo ti.
+settings-help-composer-colour = Barva polja za pisanje
+    .text = Barva okrog <b>polja za sporočilo in izbranih polj</b> v temi Vector.<br><br><b>Vector zelena</b> je izvirna.

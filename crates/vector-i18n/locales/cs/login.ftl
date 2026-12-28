@@ -81,6 +81,18 @@ login-encrypting = Šifruji tvé klíče...
 login-strengthening = Posiluji tvé šifrování…
 
 login-strengthening-at = Posiluji tvé šifrování… { $percent }%
+login-upgrading = Aktualizují se tvoje zprávy…
+login-upgrading-at = Aktualizují se tvoje zprávy… { $percent } %
+login-upgrading-note = Po aktualizaci se to stane jen jednou. Na pomalejších zařízeních to může trvat pár minut, proto nech Vector otevřený.
+login-protecting = Chrání se tvoje data na tomto zařízení…
+login-protecting-at = Chrání se tvoje data na tomto zařízení… { $percent } %
+login-protect-failed = Tvoje data se nepodařilo ochránit
+login-protect-failed-text = Vector nedokázal přesunout tvoje klíče do klíčenky tohoto zařízení, takže se nic nezměnilo a Vector funguje jako dřív.<br><br>Zkopíruj prosím protokoly a pošli je vývojářům Vectoru, ať to opravíme.
+login-device-key-lost = Tento účet nelze otevřít
+login-device-key-lost-text = Data tohoto účtu jsou zapečetěna klíčem uloženým v klíčence tvého systému a ten už v klíčence není. Stává se to po resetu klíčenky, nebo když složka Vectoru pochází z jiného počítače.<br><br>Zkus to znovu, nebo začni nanovo: data účtu se z tohoto zařízení odstraní a můžeš se znovu přihlásit soukromým klíčem. Zprávy se vrátí z relayů.
+login-device-keychain-unreachable-text = Data tohoto účtu jsou zapečetěna klíčem uloženým v klíčence tvého systému a Vector se k ní nedostal. Data jsou v bezpečí.<br><br>Zkontroluj, že klíčenka běží a je odemčená, a zkus to znovu. Pokud to nepomůže, ukonči Vector a otevři ho znovu.
+login-device-key-lost-afresh = Začít nanovo
+login-device-key-lost-retry = Zkusit znovu
 
 login-enter-pin = Zadej svůj PIN pro dešifrování
 
@@ -183,6 +195,7 @@ login-methods-title = Způsoby přihlášení
 login-methods-text = <b>QR kód</b><br>Použij zařízení, na kterém už jsi přihlášený(á). Tam otevři Nastavení, vyber Přihlásit se na jiném zařízení a naskenuj kód, který toto zařízení zobrazí, nebo ho opiš. Obě zařízení potvrdí číslo, takže tvé klíče mezi nimi projdou, aniž by je mohl kdokoli jiný přečíst.<br><br><b>Soukromý klíč</b><br>Vlož svůj nsec nebo napiš seed frázi. Hodí se, když máš klíč zálohovaný a nemáš po ruce jiné zařízení.<br><br><b>Vzdálený podepisovatel</b><br>Uchovej klíč v aplikaci podepisovatele, například Amber nebo nsec.app, která schvaluje, co Vector podepisuje. Vlož její odkaz bunker://, nebo ji spáruj naskenováním kódu, který Vector zobrazí.
 
 login-loading-error = Chyba načítání
+login-load-retrying = Chaty se zatím nepodařilo načíst. Zkouší se to znovu…
 
 login-signer-open-title = Schval ve svém podepisovateli
 
@@ -191,6 +204,8 @@ login-signer-open-text = Tvůj podepisovatel tě požádal o otevření této st
 login-signer-offline = Vzdálený podepisovatel je offline. Zkontroluj aplikaci podepisovatele.
 
 login-signer-online = Vzdálený podepisovatel je opět online.
+login-signer-unpaired = Podepisovatel už Vector nezná. Znovu ho autorizuj v Nastavení → Zabezpečení.
+login-signer-permissions = Podepisovatel musí povolit ještě pár věcí. Znovu ho autorizuj v Nastavení → Zabezpečení.
 
 login-invalid-nsec = Neplatný nsec
 

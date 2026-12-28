@@ -393,8 +393,8 @@ pub const MESSAGES_BG: u32 = 0x030303;
 // Text.
 pub const TEXT: u32 = 0xf6f6f6;
 pub const ICON_MUTED: u32 = 0xb2b2b2;
-pub const CHROME_HELP: u32 = 0x474747;
-pub const LIST_TIME: u32 = 0x808080;
+pub const CHROME_HELP: u32 = 0x8f8f8f;
+pub const LIST_TIME: u32 = 0x8f8f8f;
 pub const PREVIEW_UNREAD: u32 = 0xa0a0a0;
 
 thread_local! {
@@ -435,13 +435,53 @@ mod tests {
         assert_eq!((hex(cyber, INPUT_FROM), hex(cyber, ACCENT_DEEP)), (0x59fcf4, 0xfc59ad), "var() stops resolve");
         assert_eq!((hex(cyber, TOGGLE_FROM), hex(cyber, TOGGLE_TO)), (0xfc59ad, 0x59fcf4), "270deg runs right to left");
         let monero = palette(SHEETS[2].1);
-        assert_eq!((hex(monero, ACCENT), hex(monero, DANGER), hex(monero, SLIDER)), (0xff8e43, 0xfc595c, 0xff6600));
+        assert_eq!((hex(monero, ACCENT), hex(monero, DANGER), hex(monero, SLIDER)), (0xff8e43, 0xfc59ad, 0xff6600));
         assert_eq!((hex(monero, INPUT_FROM), hex(monero, ACCENT_DEEP)), (0xff6600, 0xff6600), "a solid fill is both stops");
         let gif = palette(SHEETS[6].1);
         assert_eq!((hex(gif, INPUT_FROM), hex(gif, ACCENT_DEEP)), (0xf7ffae, 0xffaece));
         for (id, css) in SHEETS {
             let p = palette(css);
             assert!(p.iter().all(|v| *v <= 0xff_ffff), "{id}");
+        }
+    }
+
+    /// WCAG 2 contrast between two opaque colours.
+    fn contrast(a: u32, b: u32) -> f32 {
+        let lum = |c: u32| {
+            let v = |s: u32| {
+                let v = ((c >> s) & 0xff) as f32 / 255.;
+                if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * v(16) + 0.7152 * v(8) + 0.0722 * v(0)
+        };
+        let (a, b) = (lum(a) + 0.05, lum(b) + 0.05);
+        a.max(b) / a.min(b)
+    }
+
+    #[test]
+    fn every_theme_stays_readable() {
+        // Text is measured on the lightest dark surface (hover), gradients on the app ground.
+        const HOVER: u32 = 0x1c1c1c;
+        for (id, css) in SHEETS {
+            let p = palette(css);
+            let hex = |t: u32| p[(t - TOKEN) as usize];
+            for (name, got, want) in [
+                ("primary", contrast(hex(PRIMARY), HOVER), 4.5),
+                ("accent", contrast(hex(ACCENT), HOVER), 4.5),
+                ("danger", contrast(hex(DANGER), HOVER), 4.5),
+                ("ink on accent", contrast(hex(BADGE_INK), hex(ACCENT)), 4.5),
+                ("ink on primary", contrast(hex(BADGE_INK), hex(PRIMARY)), 4.5),
+                ("input start", contrast(hex(INPUT_FROM), 0x030303), 3.),
+                ("input end", contrast(hex(INPUT_TO), 0x030303), 3.),
+                ("toggle start", contrast(hex(TOGGLE_FROM), 0x030303), 3.),
+                ("toggle end", contrast(hex(TOGGLE_TO), 0x030303), 3.),
+                ("title gradient end", contrast(hex(ACCENT_DEEP), 0x030303), 4.5),
+            ] {
+                assert!(got >= want, "{id}: {name} {got:.2} < {want}");
+            }
+        }
+        for grey in [LIST_TIME, CHROME_HELP] {
+            assert!(contrast(grey, HOVER) >= 4.5, "{grey:06x}");
         }
     }
 

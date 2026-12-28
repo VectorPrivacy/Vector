@@ -35,6 +35,8 @@ presence-in-voice = A muryar { $channel }
 presence-in-a-voice = A tashar murya
 
 presence-view-game = Duba Wasa
+presence-view-on-steam = Duba
+presence-join-on-steam = Shiga ta Steam
 
 presence-show-track = Nuna Waƙa
 
@@ -48,8 +50,12 @@ presence-join = Shiga
 
 presence-join-full = Ya cika
 
-settings-section-presence = Matsayi da Ayyuka
-    .keys = kasancewa kan layi ba ya nan aiki kada a dame ɓoyayye ayyuka wasa sauraro waƙa wasanni ɗigon matsayi
+settings-section-presence = Matsayi
+    .keys = kasancewa matsayi kan layi ba ya nan aiki kada a dame ɓoyayye ayyuka wasa sauraro waƙa wasanni ɗigon matsayi presence online away busy do not disturb invisible activity status
+settings-section-activity = Alamun Abin da Ake Yi
+    .keys = alamar rubutu naɗa saƙon murya aika fayil ci gaban ɗorawa kalmomi matsayi typing indicator recording voice message sending file upload progress words status
+settings-activity-show = Nuna lokacin da nake
+settings-activity-private-note = A kashe a Al'ummomi yayin da Abokan Hulɗa kaɗai ke ganin matsayinka.
 
 settings-toggle-presence-private = Yanayin sirri
 
@@ -68,6 +74,12 @@ settings-toggle-presence-voice-communities = Nuna wa Al'ummomi idan ina Tashar M
 settings-toggle-presence-dmcall-contacts = Nuna wa Abokan Hulɗa idan ina kiran DM
 
 settings-toggle-presence-dmcall-communities = Nuna wa Al'ummomi idan ina kiran DM
+settings-toggle-presence-typing-contacts = Nuna wa Abokan Hulɗa idan ina rubutu
+settings-toggle-presence-typing-communities = Nuna wa Al'ummomi idan ina rubutu
+settings-toggle-presence-recording-contacts = Nuna wa Abokan Hulɗa idan ina naɗar saƙon murya
+settings-toggle-presence-recording-communities = Nuna wa Al'ummomi idan ina naɗar saƙon murya
+settings-toggle-presence-sending-contacts = Nuna wa Abokan Hulɗa idan ina aika fayil
+settings-toggle-presence-sending-communities = Nuna wa Al'ummomi idan ina aika fayil
 
 settings-toggle-presence-music-public = Raba waƙa a fili a Nostr
 
@@ -100,6 +112,17 @@ settings-presence-playing-hint = Wasanni da Mini Apps
 settings-presence-voice-hint = Sunan tasha ga membobinta kawai
 
 settings-presence-dmcall-hint = Ba ya faɗin da wa
+settings-presence-typing = Rubutu
+settings-presence-typing-hint = A hirar da kake rubutu kawai
+settings-presence-recording = Naɗar murya
+settings-presence-recording-hint = Saƙonnin murya, da tsawon da aka naɗa
+settings-presence-sending = Aika fayiloli
+settings-presence-sending-hint = Kimanin ci gaba, ba a taɓa nuna sunan fayil
+settings-typing-words = Idan ina rubutu, nuna
+settings-typing-words-own = Kalmominka na kanka
+settings-typing-words-locked = Yana zuwa da kowace lambar girma ta Vector
+settings-help-typing-words = Kalmomin rubutu
+    .text = Musanya "rubutu" da wani abu mai armashi, kamar "<b>nazari</b>" ko "<b>surutu</b>".<br><br>Kowace lambar girma ta Vector tana buɗe kalmomin da aka shirya. Mataki na 3 za su iya rubuta nasu, har haruffa 16.
 
 settings-presence-dot-note = Ɗigon matsayinka koyaushe yana bayyana gare su.
 

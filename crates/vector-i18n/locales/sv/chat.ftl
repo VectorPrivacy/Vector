@@ -17,8 +17,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> skriver
     [2] <b>{ $first }</b> och <b>{ $second }</b> skriver
     [3] <b>{ $first }</b>, <b>{ $second }</b> och <b>{ $third }</b> skriver
-   *[other] Flera personer skriver
+   *[other] { $count } personer skriver
 }
+doing-recording = <b>{ $name }</b> spelar in ett röstmeddelande
+doing-recording-short = <b>{ $name }</b> spelar in
+doing-sending-file = <b>{ $name }</b> skickar en fil
+doing-sending-image = <b>{ $name }</b> skickar en bild
+doing-sending-video = <b>{ $name }</b> skickar en video
+doing-sending-audio = <b>{ $name }</b> skickar en ljudfil
+doing-sending-voice = <b>{ $name }</b> skickar ett röstmeddelande
+doing-and-others = { $said }, { $count ->
+    [one] { $count } till skriver
+   *[other] { $count } till skriver
+}
+doing-as-yapping = <b>{ $name }</b> babblar
+doing-as-scribing = <b>{ $name }</b> präntar
+doing-as-pondering = <b>{ $name }</b> grunnar
+doing-as-waffling = <b>{ $name }</b> svamlar
+doing-as-spilling-tea = <b>{ $name }</b> skvallrar
+doing-as-ranting = <b>{ $name }</b> gormar
+doing-as-cooking = <b>{ $name }</b> kokar ihop nåt
+doing-as-scheming = <b>{ $name }</b> smider planer
+doing-as-strongly-debating = <b>{ $name }</b> käbblar
+doing-as-daydreaming = <b>{ $name }</b> dagdrömmer
+doing-as-overthinking = <b>{ $name }</b> övertänker
+doing-as-typing-with-paws = <b>{ $name }</b> skriver med tassar
+doing-words-typing = skriver
+doing-words-yapping = babblar
+doing-words-scribing = präntar
+doing-words-pondering = grunnar
+doing-words-waffling = svamlar
+doing-words-spilling-tea = skvallrar
+doing-words-ranting = gormar
+doing-words-cooking = kokar ihop nåt
+doing-words-scheming = smider planer
+doing-words-strongly-debating = käbblar
+doing-words-daydreaming = dagdrömmer
+doing-words-overthinking = övertänker
+doing-words-typing-with-paws = skriver med tassar
+doing-own-hint = planerar hämnd
+doing-preview-recording = Spelar in ett röstmeddelande...
+doing-preview-file = Skickar en fil...
+doing-preview-image = Skickar en bild...
+doing-preview-video = Skickar en video...
+doing-preview-audio = Skickar en ljudfil...
+doing-preview-voice = Skickar ett röstmeddelande...
 
 hidden-blocked = Blockerat meddelande
 
