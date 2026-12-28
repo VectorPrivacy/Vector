@@ -140,6 +140,8 @@ pub struct Jitter {
     over_since: Option<u64>,
     shed_after: Option<u64>,
     fresh: Freshness,
+    /// The last frame played or heard of carried no audio, so an empty buffer is their pause.
+    paused: bool,
 }
 
 impl Jitter {
@@ -193,6 +195,12 @@ impl Jitter {
             return;
         }
 
+        // Nothing is playing: a pause's occasional frame must not sit ahead of their next words.
+        if muted && self.next.is_none() {
+            self.paused = true;
+            return;
+        }
+
         if let Some(next) = self.next {
             if s < next {
                 stats.late.fetch_add(1, Ordering::Relaxed);
@@ -217,7 +225,7 @@ impl Jitter {
             Some(n) => n,
             None => {
                 if self.frames.len() < PREFILL {
-                    return Pop::Wait;
+                    return if self.paused { Pop::Muted } else { Pop::Wait };
                 }
                 let first = *self.frames.keys().next().unwrap();
                 self.next = Some(first);
@@ -243,6 +251,7 @@ impl Jitter {
         }
         if let Some(f) = self.frames.remove(&next) {
             self.next = Some(next + 1);
+            self.paused = f.muted;
             return if f.muted { Pop::Muted } else { Pop::Frame(f.payload) };
         }
         match self.frames.keys().next().copied() {
@@ -269,7 +278,12 @@ impl Jitter {
             None => {
                 // Nothing has arrived: fill the time without giving up on this frame, so
                 // its late arrival still plays and the buffer grows by the underrun.
-                if plc_run < MAX_PLC_RUN {
+                if self.paused {
+                    // Their pause has gone sparse: silence, and prefill again when they speak.
+                    self.next = None;
+                    self.over_since = None;
+                    Pop::Muted
+                } else if plc_run < MAX_PLC_RUN {
                     Pop::Conceal
                 } else {
                     Pop::Wait
@@ -512,5 +526,50 @@ mod tests {
                 assert!(j.buffered() <= MAX_DEPTH);
             }
         }
+    }
+
+    /// Speech, a pause sent sparsely, then speech again: nothing is concealed, the pause plays
+    /// as silence, and the next words start from their first frame.
+    #[test]
+    fn a_sparse_pause_conceals_nothing_and_loses_no_first_words() {
+        let stats = MediaStats::default();
+        let mut j = Jitter::default();
+        // (seq, muted): ten spoken, a short tail, one frame each half second, ten spoken.
+        let mut frames: Vec<(u16, bool)> = (0..10).map(|s| (s, false)).collect();
+        frames.extend((10..15).map(|s| (s, true)));
+        frames.extend([(40, true), (65, true), (90, true)]);
+        frames.extend((100..110).map(|s| (s, false)));
+        frames.extend((110..115).map(|s| (s, true)));
+        let (mut heard, mut concealed, mut plc) = (Vec::new(), 0, 0u32);
+        for slot in 0..130u64 {
+            if let Some((seq, muted)) = frames.iter().find(|f| f.0 as u64 == slot) {
+                j.push(*seq, slot as u32 * 20, *muted, &seq.to_be_bytes(), slot * 20, &stats);
+            }
+            match j.pop(plc, slot * 20, &stats) {
+                Pop::Frame(p) => {
+                    plc = 0;
+                    heard.push(u16::from_be_bytes([p[0], p[1]]));
+                }
+                Pop::Muted => plc = 0,
+                Pop::Conceal => {
+                    plc += 1;
+                    concealed += 1;
+                }
+                Pop::Fec(_) => panic!("nothing was lost"),
+                Pop::Wait => assert_eq!(slot, 0, "silence once anything has arrived"),
+            }
+        }
+        assert_eq!(concealed, 0);
+        assert_eq!(heard, (0..10).chain(100..110).collect::<Vec<u16>>());
+        assert_eq!(stats.lost.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn a_peer_muted_from_the_start_is_silence_not_a_wait() {
+        let stats = MediaStats::default();
+        let mut j = Jitter::default();
+        j.push(0, 0, true, &[], 0, &stats);
+        assert!(matches!(j.pop(0, 0, &stats), Pop::Muted));
+        assert_eq!(j.buffered(), 0);
     }
 }

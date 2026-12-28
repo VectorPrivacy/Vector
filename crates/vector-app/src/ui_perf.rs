@@ -232,6 +232,9 @@ impl VectorApp {
                     crate::pane::notify_keyed(&self.panes.timeline, cx);
                 }
                 "wait" => return,
+                #[cfg(feature = "devctl")]
+                _ => crate::devctl::run(self, &step, window, cx),
+                #[cfg(not(feature = "devctl"))]
                 _ => {}
             }
         }

@@ -26,6 +26,15 @@ pub struct Capture {
     pub(super) release: Option<Box<dyn FnOnce() + Send>>,
 }
 
+#[cfg(test)]
+impl Capture {
+    /// A capture of nothing, and whether it was stopped.
+    pub fn idle() -> (Self, Arc<AtomicBool>) {
+        let stop = Arc::new(AtomicBool::new(false));
+        (Self { stop: Arc::clone(&stop), release: None }, stop)
+    }
+}
+
 impl Drop for Capture {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);

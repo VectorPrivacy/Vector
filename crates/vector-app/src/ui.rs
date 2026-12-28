@@ -483,6 +483,9 @@ pub struct VectorApp {
     screen_pick: Option<crate::screenpick::Picker>,
     pub(crate) stream_sheet: Option<crate::streamquality::Sheet>,
     call_seen: crate::call::Seen,
+    /// The call's own numbers, whole, for a test call's log.
+    #[cfg(feature = "devctl")]
+    dev_call_stats: Value,
     voice_seen: crate::voice::Seen,
     /// Members' pictures the worker decodes, by key (hex) and track.
     voice_wanted: std::collections::HashSet<(String, usize)>,
@@ -1023,8 +1026,14 @@ impl VectorApp {
             |app, _, pasted: &crate::composer::Pasted, window, cx| app.on_paste(pasted, window, cx),
         )
         .detach();
-        cx.subscribe(&input, |app, _, _: &CancelInput, cx| app.cancel_mode(cx))
-            .detach();
+        // The composer keeps focus under whatever opens over it, and its binding takes Escape
+        // before the root can.
+        cx.subscribe_in(&input, window, |app, _, _: &CancelInput, window, cx| {
+            if !app.escape_layers(window, cx) {
+                app.cancel_mode(cx)
+            }
+        })
+        .detach();
         cx.subscribe_in(&input, window, |app, _, _: &crate::composer::RecallUp, window, cx| {
             app.edit_last_own(window, cx)
         })
@@ -1257,6 +1266,8 @@ impl VectorApp {
             |app, _, e: &crate::security::Event, window, cx| app.on_security(e, window, cx),
         )
         .detach();
+        // A field that stops being drawn keeps focus, and no key reaches anything until it moves.
+        cx.on_focus_lost(window, |app, window, cx| window.focus(&app.root_focus, cx)).detach();
         // Ahead of key bindings, so a focused field's own Escape can't swallow it.
         {
             let app = cx.entity().downgrade();
@@ -1550,6 +1561,8 @@ impl VectorApp {
             screen_pick: None,
             stream_sheet: None,
             call_seen: Default::default(),
+            #[cfg(feature = "devctl")]
+            dev_call_stats: Value::Null,
             voice_seen: Default::default(),
             voice_wanted: Default::default(),
             call_audio: None,
@@ -1625,13 +1638,18 @@ impl VectorApp {
     }
 
     /// A 3D model's frame landed: paint it.
-    fn listen_video(&mut self, cx: &mut Context<Self>) {
+    fn listen_video(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((mut rx, pending)) = self.video.take_wake() else { return };
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             use futures::StreamExt;
             while rx.next().await.is_some() {
                 pending.store(false, std::sync::atomic::Ordering::Release);
-                if kit::update_ended(&this.update(cx, |_, cx| cx.notify()), &this) {
+                // Taken here as well as on a draw: an overlay shows them while this window is hidden.
+                let woke = this.update_in(cx, |app, window, cx| {
+                    app.video_tick(window, cx);
+                    cx.notify();
+                });
+                if kit::update_ended(&woke, &this) {
                     break;
                 }
             }
@@ -1639,7 +1657,8 @@ impl VectorApp {
         .detach();
     }
 
-    /// Video, each frame: the link follows the call (or the voice Channel's), the stage's
+    /// Video, each frame and each change of call (a hidden window draws none, and its camera must
+    /// still stop with the call): the link follows the call (or the voice Channel's), the stage's
     /// wants are told, stopped captures are told, and the newest pictures are taken.
     fn video_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::callvideo::VideoKind;
@@ -1814,7 +1833,7 @@ impl VectorApp {
         Self::perf_arm(window, cx);
         app.listen_models(cx);
         app.listen_tray_models(cx);
-        app.listen_video(cx);
+        app.listen_video(window, cx);
         app.reload_picker_packs(cx);
         if let Some(v) = app.net_initial() {
             app.on_transport_view(v, cx);
@@ -2396,7 +2415,7 @@ impl VectorApp {
         crate::appearance::Look::stored().wear();
         app.listen_models(cx);
         app.listen_tray_models(cx);
-        app.listen_video(cx);
+        app.listen_video(window, cx);
         {
             let me = cx.entity().downgrade();
             #[cfg(target_family = "wasm")]
@@ -4940,7 +4959,12 @@ impl VectorApp {
                 self.prefetch_banners(cx);
             }
             "rail_layout_updated" => self.rail_event(&payload, cx),
-            "voice_state" | "voice_levels" | "voice_presence" => self.voice_event(name, &payload, cx),
+            "voice_state" | "voice_levels" | "voice_presence" => {
+                self.voice_event(name, &payload, cx);
+                if name == "voice_state" {
+                    self.video_tick(window, cx);
+                }
+            }
             "channel_purged" => {
                 if let Some(ch) = payload.get("channel_id").and_then(Value::as_str) {
                     self.store.borrow_mut().chats.edit().retain(|c| c.id != ch);
@@ -5019,6 +5043,7 @@ impl VectorApp {
                 }
                 self.answer_if_pending(cx);
                 self.call_started(cx);
+                self.video_tick(window, cx);
                 self.sync_call_meter();
                 // Once per call: it went ahead without a microphone, so say why it is muted.
                 if self.call.mic_off
@@ -5044,6 +5069,10 @@ impl VectorApp {
             }
             "call_stats" => {
                 self.call.apply_stats(&payload);
+                #[cfg(feature = "devctl")]
+                {
+                    self.dev_call_stats = payload.clone();
+                }
                 crate::pane::notify(&self.panes.chrome, cx);
                 self.scoped = true;
             }
@@ -9871,12 +9900,7 @@ impl VectorApp {
                     cx.stop_propagation();
                     return;
                 }
-                if e.keystroke.key == "escape"
-                    && app.menu.is_none()
-                    && app.popup.is_none()
-                    && app.channel_editor.is_some()
-                {
-                    app.on_channel_editor(crate::chaneditor::Act::Close, window, cx);
+                if e.keystroke.key == "escape" && app.escape_channel_editor(window, cx) {
                     cx.stop_propagation();
                     return;
                 }
@@ -21088,6 +21112,27 @@ impl VectorApp {
         true
     }
 
+    fn escape_channel_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.menu.is_some() || self.popup.is_some() || self.channel_editor.is_none() {
+            return false;
+        }
+        self.on_channel_editor(crate::chaneditor::Act::Close, window, cx);
+        true
+    }
+
+    /// Escape from the composer, for the layers over it. False leaves the key to the composer.
+    fn escape_layers(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.escape_channel_editor(window, cx) {
+        } else if let Some((p, _)) = self.popup.as_ref() {
+            let yes = p.cancel.is_none();
+            self.answer_popup(yes, window, cx);
+        } else if !(self.escape_overlay() || self.escape_panel(window, cx) || self.nexus_escape(window, cx)) {
+            return false;
+        }
+        cx.notify();
+        true
+    }
+
     /// The full-pane overlays that close on Escape, each through its own Close so a busy or
     /// unsaved one can refuse.
     /// The step a back arrow would take from the screen showing; false at a root.
@@ -27400,6 +27445,132 @@ impl VectorApp {
         self.media.borrow().dev_caches()
     }
 
+    /// A call driven from a shell: always muted and silent, its video a test picture. Straight to
+    /// the session, past the microphone prompt nobody is there to answer.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn dev_call(&mut self, what: &str, cx: &mut Context<Self>) {
+        use crate::callvideo::VideoKind;
+        use vector_media::calls::session;
+        async fn quiet(joined: Result<(), String>) -> Result<(), String> {
+            joined?;
+            session::set_volume(0.).await?;
+            session::set_muted(true).await
+        }
+        let (verb, rest) = what.split_once(':').unwrap_or((what, ""));
+        let rx = match verb {
+            "drill" => return self.dev_call_drill(rest.to_string(), cx),
+            "start" => {
+                let npub = rest.to_string();
+                backend::run(vector_core::db::scoped(async move { quiet(session::start(npub, false).await.map(|_| ())).await }))
+            }
+            "accept" => backend::run(vector_core::db::scoped(async { quiet(session::accept().await).await })),
+            "hangup" => backend::run(backend::calls::hangup()),
+            "camera" | "screen" => {
+                let kind = if verb == "screen" { VideoKind::Screen } else { VideoKind::Camera };
+                let on = rest != "off";
+                if on {
+                    if let Err(e) = self.video.open_pattern(kind) {
+                        return crate::devctl::answer(serde_json::json!({ "error": e }));
+                    }
+                } else {
+                    self.video.stop(kind);
+                }
+                self.call.video_mine[kind.index()] = on;
+                backend::run(backend::calls::set_video(kind, on))
+            }
+            "choice" => {
+                let choice = vector_core::calls::settings::VideoChoice {
+                    screen: (rest == "low").then_some(1),
+                    camera: None,
+                    motion: rest == "smooth",
+                };
+                backend::run(vector_core::db::scoped(async move { vector_core::calls::set_video_choice(choice) }))
+            }
+            "fail" => {
+                use crate::callvideo::hw::fault;
+                let which = if rest == "decoder" { &fault::DECODER } else { &fault::ENCODER };
+                which.store(true, std::sync::atomic::Ordering::Relaxed);
+                return crate::devctl::answer(serde_json::json!({ "failing": rest }));
+            }
+            _ => return crate::devctl::answer(self.dev_call_state()),
+        };
+        cx.spawn(async move |_, _| {
+            let done = rx.await.unwrap_or_else(|_| Err("dropped".into())); // i18n-exempt: developer error
+            crate::devctl::answer(serde_json::json!({ "done": done.is_ok(), "error": done.err() }));
+        })
+        .detach();
+    }
+
+    /// A whole test call with nobody at either end: rings `peer`, or with none waits and answers,
+    /// then takes the same steps on both and writes what it sees each second to
+    /// `$TMPDIR/vector-call-drill.jsonl`.
+    #[cfg(not(target_family = "wasm"))]
+    fn dev_call_drill(&mut self, peer: String, cx: &mut Context<Self>) {
+        use crate::call::Phase;
+        // Seconds into the call. The two ends break their hardware apart, so each fault is seen alone.
+        let caller = !peer.is_empty();
+        let mut steps = vec![(2, "camera"), (40, "screen"), (60, "choice:smooth"), (80, "choice:low"), (100, "screen:off"), (100, "choice:auto")];
+        steps.extend(if caller { vec![(110, "fail:encoder"), (145, "hangup")] } else { vec![(125, "fail:decoder")] });
+        cx.spawn(async move |this, cx| {
+            use std::io::Write;
+            let Ok(mut log) = std::fs::File::create(std::env::temp_dir().join("vector-call-drill.jsonl")) else { return };
+            if caller {
+                this.update(cx, |this, cx| this.dev_call(&format!("start:{peer}"), cx)).ok();
+            }
+            let (mut begun, mut next, mut answered) = (None::<web_time::Instant>, 0, false);
+            // Ten minutes for the other end to turn up, then the call's own length.
+            for _ in 0..900u32 {
+                cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
+                let line = this.update(cx, |this, cx| {
+                    if this.call.phase == Some(Phase::Ringing) && !caller && !answered {
+                        answered = true;
+                        this.dev_call("accept", cx);
+                    }
+                    if this.call.phase == Some(Phase::Active) && this.video.link_open() {
+                        begun.get_or_insert_with(web_time::Instant::now);
+                    }
+                    let at = begun.map(|b| b.elapsed().as_secs());
+                    while let Some(step) = steps.get(next).filter(|s| at.is_some_and(|at| at >= s.0)) {
+                        this.dev_call(step.1, cx);
+                        next += 1;
+                    }
+                    let mut line = this.dev_call_state();
+                    line["at"] = serde_json::json!(at);
+                    line["threads_cpu_ms"] = serde_json::json!(crate::memprobe::thread_cpu().into_iter().collect::<Vec<_>>());
+                    (line, this.call.live())
+                });
+                let Ok((line, live)) = line else { return };
+                let _ = writeln!(log, "{line}");
+                if begun.is_some() && !live {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn dev_call_state(&self) -> serde_json::Value {
+        use crate::callvideo::{VideoKind, pattern};
+        let p = self.video.pics();
+        let seen: Vec<_> = [VideoKind::Camera, VideoKind::Screen]
+            .into_iter()
+            .map(|k| {
+                let pic = p.peer[k.index()].as_ref()?;
+                let bytes = pic.image.as_bytes(0)?;
+                let (frame, db) = pattern::score(k, &bytes, pic.w as usize, pic.h as usize);
+                Some(serde_json::json!({ "size": [pic.w, pic.h], "fps": p.dec_fps[k.index()], "frame": frame, "psnr": db }))
+            })
+            .collect();
+        serde_json::json!({
+            "me": vector_core::state::my_public_key().and_then(|k| nostr_sdk::prelude::ToBech32::to_bech32(&k).ok()),
+            "call": vector_media::calls::session::snapshot(),
+            "sending": self.call.video_stats.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>(),
+            "receiving_camera_screen": seen,
+            "stats": self.dev_call_stats,
+        })
+    }
+
     pub(crate) fn dev_state(&self) -> serde_json::Value {
         let store = self.store.borrow();
         let screen = match &self.screen {
@@ -27999,6 +28170,30 @@ mod tests {
     use super::*;
 
     #[gpui::test]
+    fn a_hidden_windows_camera_stops_with_the_call(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let state = |phase: &str, camera: bool| {
+            UiEvent::Core(
+                "call_state".into(),
+                serde_json::json!({ "id": "c", "peer": "p", "phase": phase, "peer_decodes": ["h264"], "video_mine": { "camera": camera, "screen": false } }),
+            )
+        };
+        main.update(cx, |app, window, cx| {
+            app.on_event(state("active", true), window, cx);
+            let (camera, stopped) = crate::callvideo::Capture::idle();
+            app.video.attach(crate::callvideo::VideoKind::Camera, camera);
+            assert!(!stopped.load(std::sync::atomic::Ordering::Relaxed));
+            app.on_event(state("ended", false), window, cx);
+            // Still inside the update, so nothing has drawn.
+            assert!(stopped.load(std::sync::atomic::Ordering::Relaxed));
+        })
+        .unwrap();
+    }
+
+    #[gpui::test]
     fn a_channel_without_view_is_never_on_screen(cx: &mut gpui::TestAppContext) {
         cx.executor().allow_parking();
         cx.update(crate::composer::bind_keys);
@@ -28084,6 +28279,56 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(app.read_with(&cx, |a, _| a.open.clone()).as_deref(), Some(chat.as_str()));
+    }
+
+    #[gpui::test]
+    fn escape_closes_channel_settings_wherever_the_focus_was(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (community, channel) = store
+            .communities
+            .iter()
+            .find_map(|c| c.channels.iter().find(|ch| !ch.is_voice() && store.chat(&ch.channel_id).is_some()).map(|ch| (c.community_id.clone(), ch.channel_id.clone())))
+            .unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(channel.clone().into(), window, cx));
+        cx.run_until_parked();
+        let open = |cx: &mut gpui::VisualTestContext| app.read_with(cx, |a, _| a.channel_editor.is_some());
+        let edit = |cx: &mut gpui::VisualTestContext| {
+            app.update_in(cx, |a, window, cx| {
+                a.open_channel_editor(community.clone(), channel.clone(), false, window, cx);
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        let escape = |cx: &mut gpui::VisualTestContext| {
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+        };
+
+        app.update_in(&mut cx, |a, window, cx| window.focus(&a.input.focus_handle(cx), cx));
+        cx.run_until_parked();
+        edit(&mut cx);
+        escape(&mut cx);
+        assert!(!open(&mut cx), "the composer under it held the focus");
+
+        edit(&mut cx);
+        app.update_in(&mut cx, |a, window, cx| {
+            let name = a.channel_editor.as_ref().unwrap().name.focus_handle(cx);
+            window.focus(&name, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        app.update_in(&mut cx, |a, window, cx| {
+            a.on_channel_editor(crate::chaneditor::Act::Section("permissions"), window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        escape(&mut cx);
+        assert!(!open(&mut cx), "the field that held the focus left the page");
     }
 
     // The test window's `start_window_move` panics, so this also fails if the press reaches the strip.
