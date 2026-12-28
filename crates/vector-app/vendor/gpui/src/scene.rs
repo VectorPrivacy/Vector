@@ -62,6 +62,15 @@ impl PaddedBool32 {
     pub(crate) fn is_solid(&self) -> bool {
         self.0 == 4
     }
+
+    /// Marks a picture a compositor layer may take over, which must stay one sprite.
+    pub(crate) fn keep_whole(&mut self) {
+        self.0 |= 8;
+    }
+
+    pub(crate) fn is_whole(&self) -> bool {
+        self.0 & 8 != 0
+    }
 }
 
 impl From<bool> for PaddedBool32 {
@@ -1154,7 +1163,7 @@ scene_primitive!(MonochromeSprite, MonochromeSprite, monochrome_sprites, |x, _a,
 scene_primitive!(SubpixelSprite, SubpixelSprite, subpixel_sprites, |x, _a, _k| {}, fade |x, by| { x.color = x.color.opacity(by); }, project |x, slot| { x.pad = slot as u32; });
 scene_primitive!(PolychromeSprite, PolychromeSprite, polychrome_sprites, |x, _a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
-}, fade |x, by| { x.opacity *= by; }, project |x, slot| { x.grayscale.0 = (x.grayscale.0 & 3) | (slot as u32) << 8; });
+}, fade |x, by| { x.opacity *= by; }, project |x, slot| { x.grayscale.0 = (x.grayscale.0 & 11) | (slot as u32) << 8; });
 scene_primitive!(PaintSurface, Surface, surfaces, |x, _a, _k| {}, fade |_x, _by| {});
 scene_primitive!(Backdrop, Backdrop, backdrops, |x, _a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);

@@ -11,7 +11,9 @@
 //! Cisco distributes, so a build from source carries no H.264 patent licence from it; whoever ships
 //! such a build answers for that, as for any H.264 encoder.
 
+use std::collections::VecDeque;
 use std::os::raw::{c_int, c_void};
+use std::sync::mpsc::{sync_channel, Receiver, TryRecvError};
 
 use openh264::encoder::{BitRate, Encoder as Inner, EncoderConfig, FrameRate, FrameType, QpRange, RateControlMode, UsageType, VuiConfig};
 use openh264::formats::YUVSlices;
@@ -102,9 +104,203 @@ fn next_floor(floor: u8, len: usize, budget: usize) -> u8 {
     }
 }
 
-/// One OpenH264 encoder at one picture size.
+/// An access unit a hardware encoder finished: the picture it is of, and whether it is a keyframe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Coded {
+    pub ts_us: u64,
+    pub key: bool,
+}
+
+/// A platform's hardware H.264 encoder at one picture size, in the same Annex-B, BT.601 limited
+/// range, never reordering. It takes a new rate on the running stream, and asked for a keyframe
+/// leads it with its parameter sets. An Err from it means it is of no more use.
+pub trait Hardware: Send {
+    /// False when it won't take the rate as it runs.
+    fn set_rate(&mut self, kbps: u32, fps: u32) -> bool;
+    /// Takes in one packed I420 picture. False when it had no room and the picture is dropped.
+    fn push(&mut self, pic: &[u8], ts_us: u64, key: bool) -> Result<bool, ()>;
+    /// The next finished access unit, appended to `out`, without waiting for one.
+    fn pull(&mut self, out: &mut Vec<u8>) -> Result<Option<Coded>, ()>;
+}
+
+/// The app's hardware encoders.
+#[derive(Clone, Copy)]
+pub struct HardwareEncoders {
+    /// Opens one for a size, rate and frame rate, on a thread that ends once it has: another
+    /// drives and drops it. None where the machine has none.
+    pub open: fn(VideoKind, (usize, usize), u32, u32) -> Option<Box<dyn Hardware>>,
+    /// Widths and heights must be multiples of this.
+    pub align: usize,
+}
+
+static HARDWARE: std::sync::OnceLock<HardwareEncoders> = std::sync::OnceLock::new();
+
+/// Every sender prefers these from here on. Bots register none.
+pub fn use_hardware(encoders: HardwareEncoders) {
+    let _ = HARDWARE.set(encoders);
+}
+
+/// `size` cut to multiples of `align`, giving up a little of one side where that keeps its shape
+/// closer than cutting each on its own.
+fn aligned((w, h): (usize, usize), align: usize) -> (usize, usize) {
+    if align <= 2 || (w % align == 0 && h % align == 0) || w < align * 4 || h < align * 4 {
+        return (w, h);
+    }
+    let cut = |n: usize| n / align * align;
+    let off = |(a, b): (usize, usize)| (a * h).abs_diff(b * w) as f64 / (b * h) as f64;
+    let (cw, ch) = (cut(w), cut(h));
+    [(cw, ch), (cut(ch * w / h), ch), (cw, cut(cw * h / w))].into_iter().min_by(|a, b| off(*a).total_cmp(&off(*b))).unwrap_or((cw, ch))
+}
+
+/// Whether two sizes are one picture at two scales, give or take the cut to an even or aligned size.
+fn same_shape(a: (usize, usize), b: (usize, usize)) -> bool {
+    (a.0 * b.1).abs_diff(b.0 * a.1) * 20 <= b.0 * a.1
+}
+
+/// Pictures a hardware encoder may hold before captures are dropped rather than queued.
+const HARDWARE_DEPTH: usize = 2;
+/// The longest a picture may stay in one: its first waits for the hardware to wake.
+const HARDWARE_STALL_US: u64 = 1_000_000;
+
+/// A hardware encoder being opened, away from the pictures: a driver can take a second over it.
+struct Opening {
+    size: (usize, usize),
+    rate: (u32, u32),
+    done: Receiver<Option<Box<dyn Hardware>>>,
+}
+
+impl Opening {
+    fn new(hw: HardwareEncoders, kind: VideoKind, size: (usize, usize), spec: Rate) -> Self {
+        let rate = (spec.kbps.max(50), spec.fps.max(1));
+        let (tx, done) = sync_channel(1);
+        let open = move || {
+            let _ = tx.send((hw.open)(kind, size, rate.0, rate.1));
+        };
+        // One that can't start drops its end, which reads as no hardware.
+        let _ = std::thread::Builder::new().name("video-encoder".into()).spawn(open);
+        Self { size, rate, done }
+    }
+}
+
+/// A hardware encoder, and the pictures it is holding.
+struct Chip {
+    enc: Box<dyn Hardware>,
+    key: bool,
+    held: VecDeque<u64>,
+    proof: Option<Proof>,
+}
+
+/// Reads a new encoder's pictures back until one with some detail in it matches what went in:
+/// phones ship encoders that open and then give green or sheared pictures, and a camera's first
+/// ones are black, which proves nothing.
+struct Proof {
+    dec: openh264::decoder::Decoder,
+    want: VecDeque<(u64, Means)>,
+    left: u32,
+}
+
+impl Proof {
+    const PICTURES: u32 = 90;
+
+    fn new() -> Option<Self> {
+        Some(Self { dec: openh264::decoder::Decoder::new().ok()?, want: VecDeque::new(), left: Self::PICTURES })
+    }
+
+    /// None while there is more to see; then whether the encoder can be trusted.
+    fn check(&mut self, ts_us: u64, au: &[u8]) -> Option<bool> {
+        let Some((ts, want)) = self.want.pop_front() else { return Some(false) };
+        let got = decode_means(&mut self.dec, au);
+        self.left -= 1;
+        if ts != ts_us || !got.is_some_and(|got| alike(&got, &want)) {
+            return Some(false);
+        }
+        (detailed(&want) || self.left == 0).then_some(true)
+    }
+}
+
+impl Chip {
+    fn push(&mut self, pic: &[u8], size: (usize, usize), ts_us: u64) -> Result<(), &'static str> {
+        if self.held.front().is_some_and(|&t| ts_us.saturating_sub(t) > HARDWARE_STALL_US) {
+            return Err("the hardware encoder stalled");
+        }
+        if self.held.len() >= HARDWARE_DEPTH {
+            return Ok(());
+        }
+        if !self.enc.push(pic, ts_us, self.key).map_err(|()| "the hardware encoder refused a picture")? {
+            return Ok(());
+        }
+        if let Some(proof) = &mut self.proof {
+            proof.want.push_back((ts_us, means(i420::planes(pic, size.0, size.1), (size.0, size.0 / 2), size)));
+        }
+        self.key = false;
+        self.held.push_back(ts_us);
+        Ok(())
+    }
+
+    fn pull(&mut self, out: &mut Vec<u8>) -> Result<Option<Coded>, &'static str> {
+        let from = out.len();
+        let Some(coded) = self.enc.pull(out).map_err(|()| "the hardware encoder stopped")? else { return Ok(None) };
+        while self.held.front().is_some_and(|&t| t <= coded.ts_us) {
+            self.held.pop_front();
+        }
+        match self.proof.as_mut().and_then(|p| p.check(coded.ts_us, &out[from..])) {
+            Some(true) => self.proof = None,
+            Some(false) => return Err("the hardware encoder's picture is wrong"),
+            None => {}
+        }
+        Ok(Some(coded))
+    }
+}
+
+/// Average luma and chroma over a grid of blocks: what survives any bitrate, and nothing else.
+pub type Means = Vec<u8>;
+const GRID: (usize, usize) = (8, 8);
+
+pub fn means((y, u, v): (&[u8], &[u8], &[u8]), (ys, cs): (usize, usize), (w, h): (usize, usize)) -> Means {
+    let mut out = Vec::with_capacity(GRID.0 * GRID.1 * 3);
+    for (plane, stride, w, h) in [(y, ys, w, h), (u, cs, w / 2, h / 2), (v, cs, w / 2, h / 2)] {
+        for gy in 0..GRID.1 {
+            for gx in 0..GRID.0 {
+                let (xs, rows) = (gx * w / GRID.0..(gx + 1) * w / GRID.0, gy * h / GRID.1..(gy + 1) * h / GRID.1);
+                let n = (xs.len() * rows.len()).max(1) as u64;
+                let sum: u64 = rows.map(|r| plane[r * stride..][xs.clone()].iter().map(|&p| u64::from(p)).sum::<u64>()).sum();
+                out.push((sum / n) as u8);
+            }
+        }
+    }
+    out
+}
+
+/// Whether two pictures' averages are of one picture, plane by plane. A sheared or miscoloured one is tens away.
+pub fn alike(a: &[u8], b: &[u8]) -> bool {
+    const APART: usize = 10;
+    let plane = (GRID.0 * GRID.1).max(1);
+    a.len() == b.len()
+        && a.chunks(plane).zip(b.chunks(plane)).all(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b) as usize).sum::<usize>() <= APART * a.len())
+}
+
+/// Whether a picture's averages differ enough across it to tell a sheared one.
+pub fn detailed(m: &[u8]) -> bool {
+    let luma = &m[..m.len() / 3];
+    luma.iter().max().zip(luma.iter().min()).is_some_and(|(hi, lo)| hi - lo > 40)
+}
+
+/// What an access unit decodes to in software, as `means` weighs it.
+pub fn decode_means(dec: &mut openh264::decoder::Decoder, au: &[u8]) -> Option<Means> {
+    use openh264::formats::YUVSource;
+    let pic = dec.decode(au).ok()??;
+    let (ys, us, _) = pic.strides();
+    Some(means((pic.y(), pic.u(), pic.v()), (ys, us), pic.dimensions()))
+}
+
+enum Backend {
+    Software(Inner),
+    Hardware(Chip),
+}
+
+/// One H.264 encoder at one picture size: the hardware's, or OpenH264.
 pub struct Encoder {
-    inner: Inner,
+    inner: Backend,
     size: (usize, usize),
     bps: u32,
     fps: u32,
@@ -114,6 +310,19 @@ pub struct Encoder {
 impl Encoder {
     pub fn new(kind: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Result<Self, String> {
         Self::with_floor(kind, size, kbps, fps, 0)
+    }
+
+    fn on_chip(enc: Box<dyn Hardware>, size: (usize, usize), kbps: u32, fps: u32) -> Self {
+        let chip = Chip { enc, key: true, held: VecDeque::new(), proof: Proof::new() };
+        Self { inner: Backend::Hardware(chip), size, bps: kbps * 1000, fps, floor: 0 }
+    }
+
+    fn hardware(&self) -> bool {
+        matches!(self.inner, Backend::Hardware(_))
+    }
+
+    fn holding(&self) -> bool {
+        matches!(&self.inner, Backend::Hardware(c) if !c.held.is_empty())
     }
 
     /// An encoder that never quantises finer than `floor` (0 leaves it free).
@@ -132,7 +341,7 @@ impl Encoder {
             .vui(VuiConfig::bt601())
             .num_threads(if size.0 * size.1 > 1280 * 720 { 4 } else { 2 });
         let inner = Inner::with_api_config(OpenH264API::from_source(), cfg).map_err(|e| e.to_string())?;
-        Ok(Self { inner, size, bps, fps, floor })
+        Ok(Self { inner: Backend::Software(inner), size, bps, fps, floor })
     }
 
     pub fn size(&self) -> (usize, usize) {
@@ -144,6 +353,13 @@ impl Encoder {
     pub fn set_rate(&mut self, kbps: u32, fps: u32) -> Result<(), String> {
         let bps = kbps.max(50) * 1000;
         let fps = fps.max(1);
+        if let Backend::Hardware(chip) = &mut self.inner {
+            if (bps, fps) != (self.bps, self.fps) && !chip.enc.set_rate(bps / 1000, fps) {
+                return Err("the hardware encoder refused a new rate".into());
+            }
+            (self.bps, self.fps) = (bps, fps);
+            return Ok(());
+        }
         if bps != self.bps {
             // The layer's ceiling may never sit below its target: raise it first, lower it last.
             let order = if bps > self.bps { [(OPTION_MAX_BITRATE, SPATIAL_LAYER_0), (OPTION_BITRATE, SPATIAL_LAYER_ALL)] } else { [(OPTION_BITRATE, SPATIAL_LAYER_ALL), (OPTION_MAX_BITRATE, SPATIAL_LAYER_0)] };
@@ -163,6 +379,7 @@ impl Encoder {
 
     /// Moves the quality floor on the running encoder, with no new stream and so no keyframe.
     fn set_floor(&mut self, floor: u8) -> Result<(), String> {
+        let Backend::Software(inner) = &mut self.inner else { return Ok(()) };
         if floor == self.floor {
             return Ok(());
         }
@@ -170,7 +387,7 @@ impl Encoder {
         // OpenH264 fills the whole struct before any of it is read.
         unsafe {
             let mut params: SEncParamExt = std::mem::zeroed();
-            let rc = self.inner.raw_api().get_option(ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, (&raw mut params).cast());
+            let rc = inner.raw_api().get_option(ENCODER_OPTION_SVC_ENCODE_PARAM_EXT, (&raw mut params).cast());
             if rc != 0 {
                 return Err(format!("OpenH264 would not give its settings: {rc}"));
             }
@@ -191,7 +408,9 @@ impl Encoder {
     fn option(&mut self, id: c_int, value: *mut c_void) -> Result<(), String> {
         // SAFETY: the encoder was initialised by its first frame (callers set rates only after
         // one), and `value` points at the type OpenH264 reads for `id`, alive for the call.
-        let rc = unsafe { self.inner.raw_api().set_option(id as _, value) };
+        let Backend::Software(inner) = &mut self.inner else { return Ok(()) };
+        // SAFETY: as above.
+        let rc = unsafe { inner.raw_api().set_option(id as _, value) };
         if rc == 0 {
             Ok(())
         } else {
@@ -205,24 +424,35 @@ impl Encoder {
         let mut info = BitrateInfo { layer: SPATIAL_LAYER_ALL, bitrate: 0 };
         let mut hz = 0f32;
         // SAFETY: as in `option`, reading into the types OpenH264 writes for these ids.
+        let Backend::Software(inner) = &mut self.inner else { unreachable!("tests hold OpenH264") };
         unsafe {
-            self.inner.raw_api().get_option(OPTION_BITRATE as _, (&raw mut info).cast());
-            self.inner.raw_api().get_option(OPTION_FRAME_RATE as _, (&raw mut hz).cast());
+            inner.raw_api().get_option(OPTION_BITRATE as _, (&raw mut info).cast());
+            inner.raw_api().get_option(OPTION_FRAME_RATE as _, (&raw mut hz).cast());
         }
         (info.bitrate, hz)
     }
 
     pub fn force_key(&mut self) {
-        self.inner.force_intra_frame();
+        match &mut self.inner {
+            Backend::Software(inner) => inner.force_intra_frame(),
+            Backend::Hardware(chip) => chip.key = true,
+        }
     }
 
     /// One picture at this encoder's size, appended to `out` as Annex-B. Some(keyframe) when it
-    /// made a frame, None when its rate control skipped this one.
+    /// made a frame, None when its rate control skipped this one or hardware is still at it.
     pub fn encode(&mut self, pic: &[u8], ts_us: u64, out: &mut Vec<u8>) -> Result<Option<bool>, String> {
         let (w, h) = self.size;
+        let inner = match &mut self.inner {
+            Backend::Software(inner) => inner,
+            Backend::Hardware(chip) => {
+                chip.push(pic, self.size, ts_us)?;
+                return Ok(chip.pull(out)?.map(|c| c.key));
+            }
+        };
         let (y, u, v) = i420::planes(pic, w, h);
         let src = YUVSlices::new((y, u, v), (w, h), (w, w / 2, w / 2));
-        let bits = self.inner.encode_at(&src, Timestamp::from_millis(ts_us / 1000)).map_err(|e| e.to_string())?;
+        let bits = inner.encode_at(&src, Timestamp::from_millis(ts_us / 1000)).map_err(|e| e.to_string())?;
         if matches!(bits.frame_type(), FrameType::Skip | FrameType::Invalid) {
             return Ok(None);
         }
@@ -230,6 +460,14 @@ impl Encoder {
         bits.write_vec(out);
         Ok(Some(key))
     }
+}
+
+/// Room for the link's kind byte and header, then a picture about as big as the last.
+fn new_frame(last_len: usize) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(1 + VIDEO_HEADER_LEN + last_len + last_len / 4 + 64);
+    buf.resize(1 + VIDEO_HEADER_LEN, 0);
+    buf[0] = KIND_FRAME;
+    buf
 }
 
 /// One outgoing picture (a camera or a screen): its encoder, what the call asks of it, its counters.
@@ -250,6 +488,12 @@ pub struct Sender {
     scaled: Vec<u8>,
     last_len: usize,
     failed: bool,
+    /// The machine's hardware encoders, and the one on its way. OpenH264 carries the picture until
+    /// that is ready.
+    hw: Option<HardwareEncoders>,
+    opening: Option<Opening>,
+    /// The hardware let this picture down: OpenH264 carries it until it stops.
+    software: bool,
     /// Bytes sent that the rate has not paid for yet, as of `paid_at`.
     owed: usize,
     paid_at: u64,
@@ -263,11 +507,13 @@ pub struct Sender {
     /// The sharp picture for this stillness has gone: a peer it did not reach asks for an
     /// ordinary keyframe, and is not sent another big one.
     sharpened: bool,
+    /// The next keyframe is that sharp picture.
+    sharpening: bool,
 }
 
 impl Sender {
     pub fn new(kind: VideoKind) -> Self {
-        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, failed: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false }
+        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, failed: false, hw: None, opening: None, software: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false, sharpening: false }
     }
 
     pub fn kind(&self) -> VideoKind {
@@ -291,7 +537,11 @@ impl Sender {
         self.blurred = false;
         self.still_from = None;
         self.sharpened = false;
+        self.sharpening = false;
         self.enc = None;
+        self.hw = HARDWARE.get().copied();
+        self.opening = None;
+        self.software = false;
         if let Some(r) = self.asked {
             self.set_rate(r);
         }
@@ -300,6 +550,7 @@ impl Sender {
     pub fn stop(&mut self) {
         self.spec = None;
         self.enc = None;
+        self.opening = None;
         self.asked = None;
         self.scaled = Vec::new();
     }
@@ -335,6 +586,11 @@ impl Sender {
     /// The size frames go out at.
     pub fn size(&self) -> (usize, usize) {
         self.enc.as_ref().map_or((0, 0), Encoder::size)
+    }
+
+    /// Whether the machine's own encoder is making this picture.
+    pub fn on_hardware(&self) -> bool {
+        self.enc.as_ref().is_some_and(Encoder::hardware)
     }
 
     /// Frames and bytes sent since the last call.
@@ -380,6 +636,42 @@ impl Sender {
         (w & !1, h & !1)
     }
 
+    /// `target`, cut to what the hardware takes: OpenH264 keeps to it too while hardware may follow.
+    fn fitted(&self, cw: usize, ch: usize) -> (usize, usize) {
+        let size = self.target(cw, ch);
+        self.hw.filter(|_| !self.software).map_or(size, |hw| aligned(size, hw.align))
+    }
+
+    /// Has a hardware encoder of `size` opened, and takes it up once it is ready. A still screen
+    /// sent sharp is left alone: only a coarser picture could follow.
+    fn seek_hardware(&mut self, size: (usize, usize), spec: Rate) {
+        let Some(hw) = self.hw.filter(|_| !self.software && !self.sharpening && !self.sharpened) else { return };
+        if size.0 < 2 || size.1 < 2 {
+            return;
+        }
+        if self.enc.as_ref().is_some_and(|e| e.hardware() && e.size() == size) {
+            self.opening = None;
+            return;
+        }
+        if self.opening.as_ref().is_none_or(|o| o.size != size) {
+            self.opening = Some(Opening::new(hw, self.kind, size, spec));
+        }
+        let Some(Opening { rate, done, .. }) = &self.opening else { return };
+        let (rate, opened) = (*rate, done.try_recv());
+        match opened {
+            Err(TryRecvError::Empty) => return,
+            Ok(Some(enc)) => {
+                let mut enc = Encoder::on_chip(enc, size, rate.0, rate.1);
+                match enc.set_rate(spec.kbps, spec.fps) {
+                    Ok(()) => (self.enc, self.force_key, self.failed) = (Some(enc), true, false),
+                    Err(e) => self.leave_hardware(&e),
+                }
+            }
+            Ok(None) | Err(TryRecvError::Disconnected) => self.software = true,
+        }
+        self.opening = None;
+    }
+
     /// The picture at `to`, left in `scaled` when that differs from what was captured.
     fn scale_to(&mut self, pic: &[u8], from: (usize, usize), to: (usize, usize)) {
         if from != to {
@@ -402,7 +694,7 @@ impl Sender {
                 }
                 None => break,
             };
-            let size = self.target(from.0, from.1);
+            let size = self.fitted(from.0, from.1);
             let mut coarser = Encoder::with_floor(self.kind, size, spec.kbps, spec.fps, floor).ok()?;
             self.scale_to(pic, from, size);
             let sized = if size == from { &pic[..i420::len(from.0, from.1)] } else { &self.scaled[..] };
@@ -421,7 +713,8 @@ impl Sender {
 
     /// Takes a screen down a size when it stays over budget, and back up once it has been cheap.
     fn resize_after(&mut self, over: usize, cheap: bool, ts_us: u64) {
-        if self.kind != VideoKind::Screen {
+        // The size already asked for is still on its way.
+        if self.kind != VideoKind::Screen || (self.on_hardware() && self.opening.is_some()) {
             return;
         }
         // Twice over is past arguing about.
@@ -469,14 +762,15 @@ impl Sender {
             && self.owed == 0
             && self.still_from.is_some_and(|t| ts_us.saturating_sub(t) >= STILL_AFTER_US);
         if sharpen {
-            (self.shrunk, self.strain, self.enc) = (0, 0, None);
+            (self.shrunk, self.strain, self.enc, self.sharpening) = (0, 0, None, true);
         }
-        let allowed_key = if sharpen {
-            (spec.kbps as usize * SHARP_BUDGET_MS / 8).clamp(budget(spec.kbps, true), SHARP_BUDGET_MAX)
-        } else {
-            budget(spec.kbps, true)
+        let size = self.fitted(w, h);
+        self.seek_hardware(size, spec);
+        let (tw, th) = match &self.enc {
+            // One already running stays until the next is ready, unless the picture has turned.
+            Some(e) if e.hardware() && self.opening.is_some() && e.size().0 <= w && e.size().1 <= h && same_shape(e.size(), size) => e.size(),
+            _ => self.fitted(w, h),
         };
-        let (tw, th) = self.target(w, h);
         if tw < 2 || th < 2 || pic.len() < i420::len(w, h) {
             return None;
         }
@@ -501,11 +795,19 @@ impl Sender {
         if std::mem::take(&mut self.force_key) {
             enc.force_key();
         }
-        let mut buf = Vec::with_capacity(1 + VIDEO_HEADER_LEN + self.last_len + self.last_len / 4 + 64);
-        buf.resize(1 + VIDEO_HEADER_LEN, 0);
-        buf[0] = KIND_FRAME;
         let sized = if (tw, th) == (w, h) { &pic[..i420::len(w, h)] } else { &self.scaled[..] };
-        let mut key = match enc.encode(sized, ts_us, &mut buf) {
+        let mut buf = new_frame(self.last_len);
+        let coded = match &mut enc.inner {
+            Backend::Hardware(chip) => {
+                if let Err(e) = chip.push(sized, (tw, th), ts_us) {
+                    self.leave_hardware(e);
+                    return None;
+                }
+                return self.poll();
+            }
+            Backend::Software(_) => enc.encode(sized, ts_us, &mut buf),
+        };
+        let mut key = match coded {
             Ok(Some(key)) => key,
             Ok(None) => {
                 self.still_from.get_or_insert(ts_us);
@@ -517,18 +819,61 @@ impl Sender {
             }
         };
         if key {
-            key = self.fit_keyframe(pic, (w, h), ts_us, spec, allowed_key, &mut buf)?;
+            key = self.fit_keyframe(pic, (w, h), ts_us, spec, self.key_budget(spec), &mut buf)?;
         }
+        self.finish(buf, Coded { ts_us, key }, spec)
+    }
+
+    /// A picture hardware has finished since, as `frame` returns one. Worth asking again soon
+    /// while `waiting`.
+    pub fn poll(&mut self) -> Option<Vec<u8>> {
+        let spec = self.spec?;
+        let Backend::Hardware(chip) = &mut self.enc.as_mut()?.inner else { return None };
+        let mut buf = new_frame(self.last_len);
+        match chip.pull(&mut buf) {
+            Ok(coded) => self.finish(buf, coded?, spec),
+            Err(e) => {
+                self.leave_hardware(e);
+                None
+            }
+        }
+    }
+
+    /// Whether hardware is still at a picture `poll` will have.
+    pub fn waiting(&self) -> bool {
+        self.enc.as_ref().is_some_and(Encoder::holding)
+    }
+
+    /// Hardware that fails mid-call is not asked again before the next start.
+    fn leave_hardware(&mut self, why: &str) {
+        crate::log_warn!("[video] {why}; encoding in software");
+        (self.software, self.enc, self.opening, self.force_key) = (true, None, None, true);
+    }
+
+    /// What the next keyframe may cost.
+    fn key_budget(&self, spec: Rate) -> usize {
+        let usual = budget(spec.kbps, true);
+        if self.sharpening { (spec.kbps as usize * SHARP_BUDGET_MS / 8).clamp(usual, SHARP_BUDGET_MAX) } else { usual }
+    }
+
+    /// Accounts for an encoded picture and heads it for the link.
+    fn finish(&mut self, mut buf: Vec<u8>, Coded { ts_us, key }: Coded, spec: Rate) -> Option<Vec<u8>> {
+        let allowed = if key { self.key_budget(spec) } else { budget(spec.kbps, false) };
+        let sharp = key && std::mem::take(&mut self.sharpening);
         let enc = self.enc.as_mut()?;
+        let hardware = enc.hardware();
         let len = buf.len() - 1 - VIDEO_HEADER_LEN;
         if len == 0 || buf.len() > MAX_VIDEO_FRAME {
             // The encoder counts this frame as sent: only a keyframe can follow it.
             self.force_key = true;
             enc.floor_after(len, budget(spec.kbps, key));
+            if hardware && len > 0 {
+                self.resize_after(2, false, ts_us);
+            }
             return None;
         }
         self.blurred = enc.floor > 0 || self.shrunk > 0 || (self.blurred && !key);
-        if sharpen {
+        if sharp {
             (self.sharpened, self.still_from) = (true, None);
         } else if len < STILL_BYTES {
             self.still_from.get_or_insert(ts_us);
@@ -538,8 +883,7 @@ impl Sender {
             self.sharpened &= key || len < budget(spec.kbps, false) / 8;
         }
         // A keyframe's floor stands unless it left room to spare.
-        let allowed = if key { allowed_key } else { budget(spec.kbps, false) };
-        let over = if enc.floor >= SHRINK_FLOOR { (len.saturating_sub(1) / allowed).min(2) } else { 0 };
+        let over = if hardware || enc.floor >= SHRINK_FLOOR { (len.saturating_sub(1) / allowed).min(2) } else { 0 };
         let cheap = enc.floor == 0 && len < allowed / 4;
         enc.floor_after(len, allowed);
         // A sharp picture is paid for like any keyframe: what moves next is not made to wait for it.
@@ -753,6 +1097,166 @@ mod tests {
         assert!(s.frame(&moving(640, 360, 1), 640, 360, 100_000, Gate { held: true, ..H264 }).is_none());
         let next = s.frame(&moving(640, 360, 2), 640, 360, 200_000, H264).expect("released");
         assert!(header(&next).is_key());
+    }
+
+    /// An encoder as hardware behaves: each picture comes out one call after it went in.
+    struct Fake {
+        inner: Encoder,
+        queue: VecDeque<(Vec<u8>, Coded)>,
+        fault: Fault,
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Fault {
+        None,
+        Green,
+        Stops,
+        Swallows,
+    }
+
+    impl Hardware for Fake {
+        fn set_rate(&mut self, kbps: u32, fps: u32) -> bool {
+            self.inner.set_rate(kbps, fps).is_ok()
+        }
+
+        fn push(&mut self, pic: &[u8], ts_us: u64, key: bool) -> Result<bool, ()> {
+            if key {
+                self.inner.force_key();
+            }
+            let mut pic = pic.to_vec();
+            if self.fault == Fault::Green {
+                let luma = self.inner.size.0 * self.inner.size.1;
+                pic[luma..].fill(0);
+            }
+            let mut au = Vec::new();
+            let key = self.inner.encode(&pic, ts_us, &mut au).unwrap().unwrap();
+            self.queue.push_back((au, Coded { ts_us, key }));
+            Ok(true)
+        }
+
+        fn pull(&mut self, out: &mut Vec<u8>) -> Result<Option<Coded>, ()> {
+            match self.fault {
+                Fault::Stops if self.queue.front().is_some_and(|(_, c)| c.ts_us > 200_000) => return Err(()),
+                Fault::Swallows => return Ok(None),
+                _ => {}
+            }
+            if self.queue.len() < 2 {
+                return Ok(None);
+            }
+            let (au, coded) = self.queue.pop_front().unwrap();
+            out.extend(au);
+            Ok(Some(coded))
+        }
+    }
+
+    fn on_fake(fault: Fault) -> (Sender, Vec<(VideoHeader, Vec<u8>)>) {
+        let mut s = Sender::new(VideoKind::Camera);
+        s.start(30, 800);
+        let inner = Encoder::new(VideoKind::Camera, (640, 352), 800, 30).unwrap();
+        s.enc = Some(Encoder::on_chip(Box::new(Fake { inner, queue: VecDeque::new(), fault }), (640, 352), 800, 30));
+        let mut sent = Vec::new();
+        for t in 0..60 {
+            sent.extend(s.frame(&moving(640, 352, t), 640, 352, t as u64 * 34_000, H264).map(|f| (header(&f), f)));
+        }
+        (s, sent)
+    }
+
+    #[test]
+    fn hardware_pictures_go_out_under_their_own_times() {
+        let (s, sent) = on_fake(Fault::None);
+        assert!(s.waiting() && !s.software);
+        assert_eq!(sent.len(), 59);
+        for (i, (h, _)) in sent.iter().enumerate() {
+            assert_eq!((h.seq, h.ts_us, h.is_key()), (i as u32, i as u64 * 34_000, i == 0));
+        }
+    }
+
+    /// Hardware that takes 150 ms to open, as `use_hardware` would register it.
+    fn slow(_: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Option<Box<dyn Hardware>> {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let inner = Encoder::new(VideoKind::Camera, size, kbps, fps).ok()?;
+        Some(Box::new(Fake { inner, queue: VecDeque::new(), fault: Fault::None }))
+    }
+
+    /// Sends pictures from the `from`th until `done`: how many that took, and what went out.
+    fn until(s: &mut Sender, from: usize, done: impl Fn(&Sender) -> bool) -> (usize, Vec<Vec<u8>>) {
+        let mut sent = Vec::new();
+        for t in from..from + 400 {
+            sent.extend(s.frame(&moving(640, 360, t), 640, 360, t as u64 * 34_000, H264));
+            if done(s) {
+                return (t + 1, sent);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("never got there");
+    }
+
+    #[test]
+    fn software_carries_the_picture_while_hardware_opens() {
+        let mut s = Sender::new(VideoKind::Camera);
+        s.start(30, 800);
+        s.hw = Some(HardwareEncoders { open: slow, align: 16 });
+        let (t, sent) = until(&mut s, 0, Sender::on_hardware);
+        assert!(sent.len() > 3 && sent.len() + 1 >= t, "{} of {t}", sent.len());
+        assert_eq!(sent.iter().filter(|f| header(f).is_key()).count(), 1);
+        assert_eq!(s.size(), (624, 352));
+
+        // A new size: the one running goes on until the next is ready.
+        s.set_rate(Rate { kbps: 400, width: 320, height: 180, fps: 30 });
+        let (t, sent) = until(&mut s, t, |s| s.size().0 < 624);
+        assert!(s.on_hardware());
+        let keys: Vec<_> = sent.iter().enumerate().filter(|(_, f)| header(f).is_key()).map(|(i, _)| i).collect();
+        assert_eq!(keys, [0], "only the first hardware picture");
+        assert!(sent.len() > 3);
+        let (_, sent) = until(&mut s, t, |s| s.frames > 0 && !s.waiting() || s.seq > 40);
+        assert!(!sent.is_empty());
+    }
+
+    #[test]
+    fn no_hardware_leaves_the_picture_with_software() {
+        let mut s = Sender::new(VideoKind::Camera);
+        s.start(30, 800);
+        s.hw = Some(HardwareEncoders { open: |_, _, _, _| None, align: 2 });
+        let (t, _) = until(&mut s, 0, |s| s.software);
+        let (_, sent) = until(&mut s, t, |s| s.seq > 20);
+        assert!(!s.on_hardware() && sent.iter().all(|f| !header(f).is_key()));
+    }
+
+    #[test]
+    fn hardware_that_gives_wrong_pictures_stops_or_stalls_hands_over_to_software() {
+        for (fault, before) in [(Fault::Green, 0), (Fault::Stops, 1), (Fault::Swallows, 0)] {
+            let (s, sent) = on_fake(fault);
+            assert!(s.software, "{before}");
+            let keys = sent.iter().filter(|(h, _)| h.is_key()).count();
+            assert_eq!(keys, before + 1, "software opens with a keyframe");
+            let mut dec = openh264::decoder::Decoder::new().unwrap();
+            for (i, (h, f)) in sent.iter().enumerate() {
+                assert_eq!(h.seq, i as u32);
+                assert!(decode_means(&mut dec, &f[1 + VIDEO_HEADER_LEN..]).is_some(), "frame {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_is_told_from_a_sheared_or_green_one() {
+        let (w, h) = (640, 352);
+        let pic = moving(w, h, 0);
+        let of = |p: &[u8]| means(i420::planes(p, w, h), (w, w / 2), (w, h));
+        assert!(detailed(&of(&pic)) && !detailed(&of(&vec![16; i420::len(w, h)])));
+        let mut sheared = pic.clone();
+        for y in 0..h {
+            sheared[y * w..(y + 1) * w].rotate_left(y * 16 % w);
+        }
+        let mut green = pic.clone();
+        green[w * h..].fill(0);
+        assert!(alike(&of(&pic), &of(&pic)) && !alike(&of(&pic), &of(&green)) && !alike(&of(&pic), &of(&sheared)));
+    }
+
+    #[test]
+    fn aligned_sizes_keep_their_shape() {
+        for (size, align, want) in [((640, 360), 16, (624, 352)), ((360, 640), 16, (352, 624)), ((1280, 720), 16, (1280, 720)), ((1920, 1080), 16, (1904, 1072)), ((640, 360), 2, (640, 360)), ((40, 30), 16, (40, 30))] {
+            assert_eq!(aligned(size, align), want, "{size:?}");
+        }
     }
 
     #[test]

@@ -9,12 +9,13 @@
 #   aarch64-apple-darwin | x86_64-apple-darwin          (macOS, VideoToolbox)
 #   aarch64-linux-android | armv7-linux-androideabi | x86_64-linux-android  (NDK, MediaCodec)
 #   x86_64-pc-windows-msvc | aarch64-pc-windows-msvc    (Media Foundation; from MSYS2, below)
-#   x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu (no hardware encoder yet)
+#   x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu (VA-API, NVENC and NVDEC, for call video)
 # Env: ANDROID_NDK_HOME/NDK_HOME for Android; FFMPEG_TEST_ENCODER=1 adds FFmpeg's own MPEG-4
 # Part 2 encoder (and its decoder, to read the output back) so the pipeline can be tested where
 # no hardware encoder exists.
 #
-# Prerequisites: a C toolchain, make, pkg-config; nasm on x86 hosts (else x86 SIMD is off).
+# Prerequisites: a C toolchain, make, pkg-config; nasm on x86 hosts (else x86 SIMD is off);
+# libva-dev on Linux, for its headers: Vector loads libva and Nvidia's libraries only as it runs.
 # Windows: an MSYS2 shell (make, nasm, diffutils) started with MSYS2_PATH_TYPE=inherit from a
 # Visual Studio developer prompt for the target arch, so link.exe and its INCLUDE/LIB are in reach,
 # plus clang-cl (and clang for Arm's assembly).
@@ -89,6 +90,21 @@ ndk_home() {
     echo "$ndk"
 }
 
+# The headers NVENC and NVDEC are called by; the oldest FFmpeg takes, for the oldest drivers (470).
+nv_headers() {
+    local version=11.1.5.3 sha=2974b91062197e0527dffa3aadd8fe3bfa6681ae45f5ff9181bc0ca6479abd59
+    local tar="$BUILD_DIR/nv-codec-headers-$version.tar.gz" src="$BUILD_DIR/nv-codec-headers-src"
+    if [ ! -f "$tar" ]; then
+        curl -fL --retry 5 --retry-all-errors --retry-delay 10 -o "$tar.part" \
+            "https://github.com/FFmpeg/nv-codec-headers/releases/download/n$version/nv-codec-headers-$version.tar.gz"
+        mv "$tar.part" "$tar"
+    fi
+    echo "$sha  $tar" | sha256sum -c -
+    rm -rf "$src" && mkdir -p "$src"
+    tar xzf "$tar" -C "$src" --strip-components=1
+    make -s -C "$src" PREFIX="$BUILD_DIR/nv-codec-headers" install
+}
+
 build_ffmpeg() {
     local target="$1"
     local flags=("${COMMON_FLAGS[@]}")
@@ -151,6 +167,11 @@ build_ffmpeg() {
             fi
             ;;
         x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu)
+            pkg-config --exists libva libva-drm || { echo "Error: libva-dev is needed for its headers." >&2; exit 1; }
+            nv_headers
+            export PKG_CONFIG_PATH="$BUILD_DIR/nv-codec-headers/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+            flags+=(--enable-vaapi --enable-ffnvcodec --enable-nvenc --enable-nvdec
+                --enable-encoder=h264_vaapi,h264_nvenc --enable-hwaccel=h264_vaapi,h264_nvdec)
             ;;
         *)
             echo "Error: unsupported target $target" >&2
@@ -176,6 +197,12 @@ build_ffmpeg() {
         make -j"$jobs"
         make install
     )
+    if [[ "$target" == *-linux-gnu ]]; then
+        # libva's calls go through a loader of ours, and Vector never links libva itself.
+        cc -O2 -Wall -fPIC -c "$SCRIPT_DIR/ffmpeg/va_dlopen.c" -o "$src/va_dlopen.o"
+        ar r "$out/lib/libavutil.a" "$src/va_dlopen.o"
+        sed -i -E 's/ -lva(-drm)?\b//g' "$out"/lib/pkgconfig/*.pc
+    fi
     rm -rf "$src" "$out/share"
     # ffmpeg-sys' Vulkan stand-in asserts 64-bit struct sizes, and nothing here uses Vulkan.
     if [[ "$target" == armv7-* ]]; then rm -f "$out/include/libavutil/hwcontext_vulkan.h"; fi
