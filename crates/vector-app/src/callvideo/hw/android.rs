@@ -207,9 +207,10 @@ impl Codec {
                 return None;
             }
             let flags = if encode { CONFIGURE_ENCODE } else { 0 };
-            if AMediaCodec_configure(codec.0.as_ptr(), format.0.as_ptr(), ptr::null_mut(), ptr::null_mut(), flags) != 0
-                || AMediaCodec_start(codec.0.as_ptr()) != 0
-            {
+            let set = AMediaCodec_configure(codec.0.as_ptr(), format.0.as_ptr(), ptr::null_mut(), ptr::null_mut(), flags);
+            let started = if set == 0 { AMediaCodec_start(codec.0.as_ptr()) } else { 0 };
+            if (set, started) != (0, 0) {
+                log::info!("[video] codec refused: configure {set}, start {started}");
                 return None;
             }
             Some(codec)
@@ -328,11 +329,25 @@ struct Encoder {
     headers: Vec<u8>,
 }
 
+/// The least H.264 level that takes `size` at `fps`, as MediaCodecInfo names them.
+fn level((w, h): (usize, usize), fps: u32) -> i32 {
+    let blocks = w.div_ceil(16) * h.div_ceil(16);
+    let rate = blocks * fps as usize;
+    // Macroblocks a picture and a second: 3, 3.1, 3.2, 4, 4.2, 5, 5.1.
+    [(1620, 40_500, 0x100), (3600, 108_000, 0x200), (5120, 216_000, 0x400), (8192, 245_760, 0x800), (8704, 522_240, 0x2000), (22_080, 589_824, 0x4000)]
+        .into_iter()
+        .find_map(|(most, a_second, level)| (blocks <= most && rate <= a_second).then_some(level))
+        .unwrap_or(0x8000)
+}
+
 fn open_encoder(_: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Option<Box<dyn Hardware>> {
+    // Baseline, or OpenH264 at the other end runs out of room for its pictures.
     [NV12, I420].into_iter().find_map(|colour| {
         let format = Format::video(
             size,
             &[
+                (c"profile", 1),
+                (c"level", level(size, fps.max(30))),
                 (c"color-format", colour),
                 (c"bitrate", (kbps * 1000) as i32),
                 (c"bitrate-mode", 2), // constant
@@ -439,16 +454,15 @@ struct Decode {
 }
 
 pub fn decoder(size: (usize, usize)) -> Option<Box<dyn Decoder>> {
-    let format = Format::video(
-        size,
-        &[
-            (c"color-format", FLEXIBLE),
-            (c"max-input-size", MAX_VIDEO_FRAME as i32),
-            (c"low-latency", 1),
-            (c"priority", 0), // real time
-        ],
-    )?;
-    Some(Box::new(Decode { codec: Codec::start(false, &format)?, size, layout: None }))
+    let asks = [
+        (c"color-format", FLEXIBLE),
+        (c"max-input-size", MAX_VIDEO_FRAME as i32),
+        (c"priority", 0), // real time
+        (c"low-latency", 1),
+    ];
+    // Android refuses the whole format where the codec has no low-latency mode.
+    let codec = [&asks[..], &asks[..3], &asks[..1]].into_iter().find_map(|a| Codec::start(false, &Format::video(size, a)?))?;
+    Some(Box::new(Decode { codec, size, layout: None }))
 }
 
 impl Decoder for Decode {

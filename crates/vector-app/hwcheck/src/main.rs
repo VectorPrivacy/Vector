@@ -8,7 +8,7 @@
 //!     adb push target/aarch64-linux-android/release/hwcheck $NDK/.../libc++_shared.so /data/local/tmp/
 //!     adb shell 'cd /data/local/tmp && LD_LIBRARY_PATH=. ./hwcheck'
 //!
-//! `VECTOR_HW_VIDEO=any` takes Android's software codecs too, which is all an emulator has.
+//! `HWCHECK_SAVE=<folder>` keeps the encoded streams. `VECTOR_HW_VIDEO=any` takes Android's software codecs too, which is all an emulator has.
 
 #![allow(dead_code)]
 #[path = "../../src/headers.rs"]
@@ -261,6 +261,17 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
     }
     let secs = t0.elapsed().as_secs_f64();
     let (own, all) = ((own_cpu() - own) / n as f64, (all_cpu() - all - base * secs) / n as f64);
+    // The generated picture's stream, for a look at what an encoder really makes.
+    if let Some(dir) = std::env::var_os("HWCHECK_SAVE") {
+        let name = format!("{}-{w}x{h}.h264", if hard { "hard" } else { "soft" });
+        let all: Vec<u8> = sent.iter().flat_map(|f| &f[1 + VIDEO_HEADER_LEN..]).copied().collect();
+        if let Err(e) = std::fs::write(std::path::Path::new(&dir).join(name), all) {
+            println!("  not saved: {e}");
+        }
+    }
+    if let Some(sps) = sent.first().and_then(|f| headers::annexb(&f[1 + VIDEO_HEADER_LEN..]).find(|n| n[0] & 0x1F == 7)) {
+        println!("  {w}x{h} profile {} level {}", sps[1], sps[3]);
+    }
     let mut dec = openh264::decoder::Decoder::new().unwrap();
     let mut sizes = vec![".".to_string(); n];
     let (mut q, mut keys, mut bytes) = (Vec::new(), Vec::new(), [0usize; 2]);
