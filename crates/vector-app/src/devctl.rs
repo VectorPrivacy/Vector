@@ -664,6 +664,14 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 app.dev_typing(chat, who, cx);
             }
         }
+        // buttons,lx,ly,rx,ry: what a controller now holds, until the next one.
+        "pad" => {
+            let n: Vec<f32> = rest.split(',').filter_map(|v| v.trim().parse().ok()).collect();
+            let at = |i: usize| n.get(i).copied().unwrap_or(0.);
+            let pad = crate::pad::Pad { buttons: at(0) as u16, left: [at(1), at(2)], right: [at(3), at(4)], ..Default::default() };
+            let pointer = app.pad.downgrade();
+            later(window, cx, move |window, cx| crate::pad::inject(&pointer, pad, window, cx));
+        }
         "move" | "click" | "sclick" | "rclick" | "wheel" | "swipe" | "notch" => {
             let n: Vec<f32> = rest.split(',').filter_map(|v| v.trim().parse().ok()).collect();
             let Some((&x, &y)) = n.first().zip(n.get(1)) else {

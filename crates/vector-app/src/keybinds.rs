@@ -195,6 +195,13 @@ impl Chord {
         &self.0
     }
 
+    /// The press that makes this chord.
+    pub fn keystroke(&self) -> Keystroke {
+        let (control, alt, shift, platform, key) = self.parts();
+        let modifiers = gpui::Modifiers { control, alt, shift, platform, function: false };
+        Keystroke { modifiers, key: key.to_string(), key_char: None }
+    }
+
     fn parts(&self) -> (bool, bool, bool, bool, &str) {
         let mut rest = self.0.as_str();
         let (mut ctrl, mut alt, mut shift, mut cmd) = (false, false, false, false);

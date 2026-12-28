@@ -548,6 +548,8 @@ pub struct VectorApp {
     /// Whether this device reads as idle to its contacts.
     idle: bool,
     window_active: bool,
+    /// The pointer a game controller drives.
+    pub(crate) pad: gpui::Entity<crate::pad::Pointer>,
     /// The last time the user touched Vector, for platforms that won't say when they're idle.
     last_input: web_time::Instant,
     pins: crate::pins::Pins,
@@ -1605,6 +1607,7 @@ impl VectorApp {
             presence_tick: None,
             idle: false,
             window_active: true,
+            pad: cx.new(|_| Default::default()),
             last_input: web_time::Instant::now(),
             pins: Default::default(),
             forum: crate::forum::Forum::new(),
@@ -2389,6 +2392,11 @@ impl VectorApp {
             app.cropper = Some((cropper, file.into()));
         }
         app
+    }
+
+    pub(crate) fn start_pad(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = self.keys.clone();
+        self.pad.update(cx, |p, cx| p.start(keys, window, cx));
     }
 
     /// A live account: login or unlock, then the app as its events arrive.
@@ -9356,7 +9364,7 @@ impl Render for VectorApp {
         self.mirror_place();
         // Child views (the login screen's) render after this one returns: an ease they start
         // still needs a next frame, which only a display link would otherwise bring.
-        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all());
+        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all()).child(self.pad.clone());
         if kit::easing() {
             window.request_animation_frame();
         }
