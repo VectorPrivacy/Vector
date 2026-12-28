@@ -267,7 +267,9 @@ class MainActivity : ComponentActivity() {
 
     private fun configuration(config: Configuration) {
         val dark = config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        Bridge.nativeConfiguration(resources.displayMetrics.density, dark)
+        val keyboard = config.keyboard == Configuration.KEYBOARD_QWERTY &&
+            config.hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
+        Bridge.nativeConfiguration(resources.displayMetrics.density, dark, keyboard)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

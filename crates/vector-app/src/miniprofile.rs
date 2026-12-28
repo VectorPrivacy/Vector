@@ -207,9 +207,18 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
     let bot = p.is_some_and(|p| p.bot);
     let roles = m.roles.as_ref().filter(|r| r.owner || !r.roles.is_empty() || r.addable);
     let view = store.presence.get(npub).filter(|v| v.known && !veiled);
-    let presence_dot = view.map(|v| crate::presence::dot(v.st, v.mobile, 20., 0x1a1a1a).absolute().top(px(28. + 70. - 20.)).left(px(12. + 70. - 20.)));
+    let presence_dot = view.map(|v| {
+        let words = crate::presence::badge_words(v, false);
+        crate::presence::dot(v.st, crate::presence::Badge::of(v), 20., 0x1a1a1a)
+            .id("mini-presence")
+            .role(gpui::Role::Image)
+            .aria_label(words.clone())
+            .tip(words)
+            .absolute()
+            .top(px(28. + 70. - 20.))
+            .left(px(12. + 70. - 20.))
+    });
     let live = view.and_then(|v| presence_card(store, npub, v, on));
-    let mark = view.and_then(|v| crate::presence::device_mark(v, 12.));
 
     let banner = div()
         .h(px(60.))
@@ -260,8 +269,6 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
             .bg(ca(0, 0, 0, 0.55))
             .border_1()
             .border_color(white_a(0.08))
-            // Their device in their status colour, when known; the avatar's dot says the rest.
-            .children(mark)
             .child(
                 div().min_w_0().overflow_hidden().child(if status_tr.0.is_some() || status_tr.1.is_some() {
                     let on = on.clone();
