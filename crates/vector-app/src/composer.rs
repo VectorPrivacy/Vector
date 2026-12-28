@@ -2000,8 +2000,16 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.selected_range = self.range_from_utf16(&range_utf16);
+        let mut range = self.range_from_utf16(&range_utf16);
+        if range.is_empty() {
+            // One step into a chip or a hidden tag carries on to its far side.
+            let forward = range.start > self.cursor_offset();
+            let at = self.settled(self.out_of_sub(range.start, forward));
+            range = at..at;
+        }
+        self.selected_range = range;
         self.selection_reversed = false;
+        self.reveal = true;
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
     }
