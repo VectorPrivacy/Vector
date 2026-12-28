@@ -1860,7 +1860,8 @@ impl VectorApp {
         }
         if let Ok(mode) = std::env::var("VECTOR_LOGIN") {
             let signer = mode.strip_prefix("signer");
-            app.show_login((mode != "welcome" && signer.is_none()).then_some("pin"), window, cx);
+            let kind = if mode == "password" { "password" } else { "pin" };
+            app.show_login((mode != "welcome" && signer.is_none()).then_some(kind), window, cx);
             if let (Some(rest), Screen::Login(view)) = (signer, &app.screen) {
                 view.clone().update(cx, |v, cx| v.fixture_signer(rest, window, cx));
             }
@@ -9484,11 +9485,17 @@ impl Render for VectorApp {
         self.mirror_place();
         // Child views (the login screen's) render after this one returns: an ease they start
         // still needs a next frame, which only a display link would otherwise bring.
-        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all()).child(crate::pad::cursor(cx));
+        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all());
         if kit::easing() {
             window.request_animation_frame();
         }
-        safe_area(el, self.mobile_overlay.is_some(), window)
+        div()
+            .size_full()
+            .relative()
+            .child(crate::keyboard::catch(false, window, cx))
+            .child(safe_area(el, self.mobile_overlay.is_some(), window))
+            .child(crate::pad::cursor(cx))
+            .child(crate::keyboard::keyboard(cx))
     }
 }
 
@@ -9534,9 +9541,10 @@ fn safe_area(el: impl IntoElement, overlaid: bool, window: &Window) -> gpui::Any
         .into_any_element()
 }
 
+/// Clear of Vector's own keyboard, the only thing a desktop draws over the window.
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-fn safe_area<E: IntoElement>(el: E, _: bool, _: &Window) -> E {
-    el
+fn safe_area(el: impl IntoElement, _: bool, window: &Window) -> impl IntoElement {
+    div().size_full().bg(c(APP_BG)).pb(window.insets().ime.bottom).child(el)
 }
 
 /// Under the overlay, the strips the system bars cover take its ground, not the app's.

@@ -14,6 +14,7 @@ use web_time::Instant;
 
 use super::mapper::{Mapper, Out, Phase, Shortcut};
 use super::shutter::{HOLD, Press, Shutter};
+use super::typing::Typing;
 use super::{A, DOWN, LEFT, Pad, PadAction, RIGHT, UP, source};
 use crate::keybinds::{Action, Keymap};
 use crate::theme::c;
@@ -32,6 +33,8 @@ pub struct Pointer {
     main: Option<AnyWindowHandle>,
     shown: bool,
     held: Option<MouseButton>,
+    /// The on-screen keyboard has the controller.
+    typing: Option<Typing>,
     /// The last frame's time while frames are being asked for.
     ticking: Option<Instant>,
     /// Text fields pressed before the A button's press, to tell whether it landed on one.
@@ -220,6 +223,11 @@ pub fn drive(pad: Pad, cx: &mut App) {
     }
     shutter(pad, cx);
     let target = retarget(was, cx);
+    if let Some(target) = target
+        && type_with(pad, target, cx)
+    {
+        return;
+    }
     let out = this.update(cx, |p, cx| {
         let pad = p.capture(pad, cx);
         if target.is_none() {
@@ -244,6 +252,49 @@ pub fn drive(pad: Pad, cx: &mut App) {
     if begin {
         tick(cx);
     }
+}
+
+/// Hands the controller to the on-screen keyboard while it is open in `target`.
+fn type_with(pad: Pad, target: AnyWindowHandle, cx: &mut App) -> bool {
+    let this = cursor(cx);
+    let open = target.update(cx, |_, window, _| crate::keyboard::is_open(window)).unwrap_or(false);
+    if !open {
+        this.update(cx, |p, cx| {
+            if p.typing.take().is_some() {
+                // What closed it is still held, and means nothing to the page.
+                p.mapper.adopt(pad);
+                p.show(true);
+                cx.notify();
+            }
+        });
+        return false;
+    }
+    let mut typing = match this.read(cx).typing {
+        Some(typing) => typing,
+        None => {
+            let out = this.update(cx, |p, cx| {
+                p.show(false);
+                cx.notify();
+                p.mapper.adopt(Pad::default())
+            });
+            send(out, target, cx);
+            target.update(cx, |_, window, cx| crate::keyboard::taken_by(pad.kind, window, cx)).ok();
+            Typing::begin(pad)
+        }
+    };
+    target.update(cx, |_, window, cx| typing.change(pad, window, cx)).ok();
+    let begin = this.update(cx, |p, _| {
+        p.typing = Some(typing);
+        let begin = p.ticking.is_none() && typing.moving();
+        if begin {
+            p.ticking = Some(Instant::now());
+        }
+        begin
+    });
+    if begin {
+        tick(cx);
+    }
+    true
 }
 
 /// Follows the capture buttons, which work over a game whatever is focused.
@@ -310,6 +361,7 @@ fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
         p.target = target;
         p.show(false);
         p.held = None;
+        p.typing = None;
         p.ticking = None;
         if let Some(size) = size {
             p.mapper.at = [f32::from(size.width) / 2., f32::from(size.height) / 2.];
@@ -350,6 +402,18 @@ fn step(cx: &mut App) {
         this.update(cx, |p, _| p.ticking = None);
         return;
     };
+    if let Some(mut typing) = this.read(cx).typing {
+        target.update(cx, |_, window, cx| typing.frame(window, cx)).ok();
+        let more = this.update(cx, |p, _| {
+            p.typing = Some(typing);
+            p.ticking = typing.moving().then(Instant::now);
+            p.ticking.is_some()
+        });
+        if more {
+            tick(cx);
+        }
+        return;
+    }
     let Ok(size) = target.update(cx, |_, window, _| window.viewport_size()) else { return };
     let out = this.update(cx, |p, cx| {
         let now = Instant::now();
@@ -400,7 +464,7 @@ fn one(o: Out, window: &mut Window, cx: &mut App) {
                 p.text_presses
             });
             if !right && before != crate::composer::text_presses() {
-                show_keyboard(cx);
+                show_keyboard(window, cx);
             }
         }
         Out::Scroll { dx, dy, phase } => {
@@ -422,12 +486,17 @@ fn one(o: Out, window: &mut Window, cx: &mut App) {
                 Shortcut::Previous => Action::PrevChannel,
                 Shortcut::Next => Action::NextChannel,
             };
-            let keystroke = this.read(cx).keys.as_ref().and_then(|k| k.borrow().chord(action).map(|c| c.keystroke()));
-            if let Some(keystroke) = keystroke {
-                window.dispatch_keystroke(keystroke, cx);
-            }
+            press_shortcut(action, window, cx);
         }
-        Out::Keyboard => show_keyboard(cx),
+        Out::Keyboard => show_keyboard(window, cx),
+    }
+}
+
+/// Presses the shortcut `action` is on.
+pub fn press_shortcut(action: Action, window: &mut Window, cx: &mut App) {
+    let keystroke = cursor(cx).read(cx).keys.as_ref().and_then(|k| k.borrow().chord(action).map(|c| c.keystroke()));
+    if let Some(keystroke) = keystroke {
+        window.dispatch_keystroke(keystroke, cx);
     }
 }
 
@@ -435,12 +504,15 @@ fn input(e: PlatformInput, window: &mut Window, cx: &mut App) {
     window.dispatch_event(e.as_platform(gpui::ui_zoom()), cx);
 }
 
-/// Steam's on-screen keyboard types into the focused window. Without Steam there is none to ask.
-fn show_keyboard(cx: &mut App) {
+/// Under Steam its own keyboard, which types into the focused window; elsewhere Vector's.
+fn show_keyboard(window: &mut Window, cx: &mut App) {
     let steam = ["SteamDeck", "SteamGameId", "GAMESCOPE_WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some()); // i18n-exempt: environment names
     if steam {
         cx.open_url("steam://open/keyboard"); // i18n-exempt: Steam's address
+        return;
     }
+    let kind = cursor(cx).read(cx).pad.kind;
+    window.defer(cx, move |window, cx| crate::keyboard::open(Some(kind), window, cx));
 }
 
 impl Render for Pointer {

@@ -16,6 +16,10 @@ pub(crate) struct Digits<V> {
 /// keyboard that was dismissed or never came is one tap away.
 pub(crate) fn field<V: 'static>(row: Stateful<gpui::Div>, focus: FocusHandle, view: Entity<V>, digits: Digits<V>) -> Stateful<gpui::Div> {
     let row = row.on_mouse_down(MouseButton::Left, |_, _, _| crate::composer::pressed_text_field());
+    let typed = focus.clone();
+    let row = row.child(
+        canvas(|_, _, _| (), move |_, _, window, cx| crate::keyboard::field(&typed, window, cx, || crate::keyboard::Field::Digits)).absolute().size_0(),
+    );
     if !crate::touchsel::touch() {
         return row;
     }

@@ -862,6 +862,9 @@ impl Overlay {
         }
         if !open {
             self.entrance_at_close = self.since_open();
+            if crate::keyboard::is_open(window) {
+                crate::keyboard::close(cx);
+            }
         }
         self.open = open;
         crate::pad::overlays_changed(cx);
@@ -1754,9 +1757,20 @@ impl Overlay {
             .absolute()
             .inset_0()
             .size_full()
+            .children(self.open.then(|| crate::keyboard::catch(true, window, cx)))
             .children(self.open.then(|| crate::pad::cursor(cx)))
-            .children(under)
-            .children(over)
+            .children(self.open.then(|| crate::keyboard::keyboard(cx)))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    // A phone's whole window clears its keyboard instead.
+                    .bottom(if crate::keyboard::HERE { window.insets().ime.bottom } else { px(0.) })
+                    .children(under)
+                    .children(over),
+            )
             .children(self.viewing.as_ref().filter(|_| open).map(|(v, _)| v.clone()))
             .children(self.trimming.as_ref().filter(|_| open).map(|(e, _)| e.clone()))
             .child(crate::kit::pump_all())

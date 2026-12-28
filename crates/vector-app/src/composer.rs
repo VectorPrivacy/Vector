@@ -1944,8 +1944,7 @@ impl EntityInputHandler for TextInput {
     /// A one-line field's keyboard shows an action key, so it never offers a line break.
     fn text_input_configuration(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> gpui::TextInputConfiguration {
         use gpui::TextInputAction as A;
-        let secret = self.look.secret || self.look.masked;
-        let assisted = !secret && (self.assisted || self.decorated.is_some());
+        let (secret, assisted) = (self.secret(), self.holds_words());
         gpui::TextInputConfiguration {
             autocorrect: assisted && self.spell.as_ref().is_none_or(|s| s.autocorrect),
             autocapitalize: if assisted { gpui::Autocapitalize::Sentences } else { gpui::Autocapitalize::None },
@@ -2607,6 +2606,7 @@ impl Element for TextElement {
         cx: &mut App,
     ) {
         let focus_handle = self.input.read(cx).focus_handle.clone();
+        crate::keyboard::field(&focus_handle, window, cx, || crate::keyboard::Field::Text(self.input.downgrade()));
         window.handle_input(
             &focus_handle,
             ElementInputHandler::new(bounds, self.input.clone()),
@@ -3663,6 +3663,16 @@ impl TextInput {
             return None;
         }
         Some(bounds.origin.x + layout.position(self.to_display(offset)).x)
+    }
+
+    /// Its text is never to be suggested, remembered or shown.
+    pub fn secret(&self) -> bool {
+        self.look.secret || self.look.masked
+    }
+
+    /// Holds sentences, not an address, a search or a key.
+    pub fn holds_words(&self) -> bool {
+        !self.secret() && (self.assisted || self.decorated.is_some())
     }
 
     /// The caret's byte offset.
