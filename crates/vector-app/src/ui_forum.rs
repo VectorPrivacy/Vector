@@ -927,6 +927,7 @@ impl VectorApp {
         let Some(chat) = self.open.clone() else { return };
         let title = cx.new(|cx| {
             crate::composer::TextInput::localised(t::forum_title_placeholder, cx)
+                .assisted()
                 .with_look(crate::composer::Look { size: px(15.5), line_height: px(19.), weight: gpui::FontWeight::MEDIUM, ..kit::field_look() })
                 .keep_on_submit()
         });
@@ -1099,6 +1100,7 @@ impl VectorApp {
         let Some(p) = self.forum.feeds.get(chat.as_ref()).and_then(|f| f.posts.iter().find(|p| p.id == id)).cloned() else { return };
         let title = cx.new(|cx| {
             let mut i = crate::composer::TextInput::localised(t::forum_title_placeholder, cx)
+                .assisted()
                 .with_look(crate::composer::Look { size: px(15.), line_height: px(18.), ..kit::field_look() })
                 .keep_on_submit();
             i.set_text(&p.title, cx);

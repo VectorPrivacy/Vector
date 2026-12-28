@@ -65,7 +65,7 @@ impl PublishForm {
                 ..Default::default()
             });
             if multiline {
-                t = t.multiline(px(240.));
+                t = t.multiline(px(240.)).assisted();
             }
             t.set_text(text, cx);
             t

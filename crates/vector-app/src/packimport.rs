@@ -155,7 +155,7 @@ impl Import {
             _ => target.name,
         };
         let name = cx.new(|cx| {
-            let mut t = TextInput::localised(t::packs_name_placeholder, cx).with_look(look.clone()).max_chars(target.name_max).keep_on_submit();
+            let mut t = TextInput::localised(t::packs_name_placeholder, cx).assisted().with_look(look.clone()).max_chars(target.name_max).keep_on_submit();
             t.set_text(&suggested, cx);
             t
         });

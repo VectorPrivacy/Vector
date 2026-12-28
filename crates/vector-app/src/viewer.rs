@@ -73,7 +73,7 @@ const FULL_AREA: u64 = 4096 * 4096;
 /// The longest side one texture takes on every GPU we draw with; a longer still is cut in tiles.
 const TILE: u32 = 4096;
 /// How long a pointer stays still on a word before it selects rather than pans.
-const HOLD: Duration = Duration::from_millis(300);
+const HOLD: Duration = Duration::from_millis(150);
 /// How far a held pointer may wander, in points, and still count as still.
 const HOLD_SLOP: f32 = 6.;
 /// The highlight's settle onto a held word: its length, and the extra it starts with.
@@ -239,8 +239,9 @@ pub struct Viewer {
     area: Bounds<Pixels>,
     /// Image drag: the grab point less the translation.
     drag: Option<Point<f32>>,
-    /// A pointer down on the picture that is neither a pan nor a selection yet.
-    holding: Option<Point<f32>>,
+    /// A pointer down on the picture that is neither a pan nor a selection yet, and whether
+    /// it is on a word.
+    holding: Option<(Point<f32>, bool)>,
     /// Which press the running hold timer belongs to.
     hold_seq: u32,
     /// When a hold last took a word, for the highlight settling onto it.
@@ -630,9 +631,10 @@ impl Viewer {
 
     /// A pointer down on the picture: movement pans it, and staying still on a word selects.
     fn arm_hold(&mut self, at: Point<f32>, cx: &mut Context<Self>) {
-        self.holding = Some(at);
+        let on_text = self.text.has_text() && self.text.word_at(&self.frame(), at.x, at.y, crate::livetext::GRAB).is_some();
+        self.holding = Some((at, on_text));
         self.hold_seq = self.hold_seq.wrapping_add(1);
-        if !self.text.has_text() || self.text.word_at(&self.frame(), at.x, at.y, crate::livetext::GRAB).is_none() {
+        if !on_text {
             return;
         }
         let seq = self.hold_seq;
@@ -642,7 +644,7 @@ impl Viewer {
                 if v.hold_seq != seq {
                     return;
                 }
-                let Some(at) = v.holding else { return };
+                let Some((at, _)) = v.holding else { return };
                 if v.text.hold(&v.frame(), at.x, at.y) {
                     v.holding = None;
                     v.took = Some(Instant::now());
@@ -652,6 +654,36 @@ impl Viewer {
             .ok();
         })
         .detach();
+    }
+
+    /// Whether a drag can move the picture: zoomed in, or past the container's edges.
+    fn pannable(&self) -> bool {
+        let (sw, sh) = self.visual();
+        self.scale > 1. || sw > f32::from(self.area.size.width) + 0.5 || sh > f32::from(self.area.size.height) + 0.5
+    }
+
+    /// The pointer a press in progress owns, wherever it has wandered to.
+    fn held_cursor(&self) -> Option<gpui::CursorStyle> {
+        if self.text.drag.is_some() {
+            Some(gpui::CursorStyle::IBeam)
+        } else if (self.drag.is_some() || matches!(self.holding, Some((_, false)))) && self.pannable() {
+            Some(gpui::CursorStyle::ClosedHand)
+        } else {
+            None
+        }
+    }
+
+    /// The pointer over the picture.
+    fn picture_cursor(&self) -> gpui::CursorStyle {
+        self.held_cursor().unwrap_or_else(|| {
+            if self.over_text && self.drag.is_none() {
+                gpui::CursorStyle::IBeam
+            } else if self.pannable() && self.drag.is_none() {
+                gpui::CursorStyle::OpenHand
+            } else {
+                gpui::CursorStyle::Arrow
+            }
+        })
     }
 
     fn frame(&self) -> crate::livetext::Frame {
@@ -1058,7 +1090,7 @@ impl Viewer {
         }
         let tiled = self.cut.as_ref().map(|c| (c.tiles.clone(), c.shown_size(self.turns)));
         let image = self.shown.clone();
-        let dragging = self.drag.is_some();
+        let held = self.held_cursor();
 
         let measure = {
             let me = me.clone();
@@ -1088,13 +1120,7 @@ impl Viewer {
             .w(px(sw))
             .h(px(sh))
             .when(!settled, |d| d.invisible())
-            .cursor(if dragging {
-                gpui::CursorStyle::ClosedHand
-            } else if self.over_text {
-                gpui::CursorStyle::IBeam
-            } else {
-                gpui::CursorStyle::OpenHand
-            })
+            .cursor(self.picture_cursor())
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|v, e: &MouseDownEvent, _, cx| {
@@ -1266,7 +1292,7 @@ impl Viewer {
             .inset_0()
             .bg(gpui::black().opacity(if windowed { 1. } else { 0.95 }))
             .font_family(INTER)
-            .when(!windowed, |d| d.cursor(gpui::CursorStyle::PointingHand))
+            .when_some(held.or((!windowed).then_some(gpui::CursorStyle::PointingHand)), |d, cursor| d.cursor(cursor))
             .occlude()
             .on_mouse_down(
                 MouseButton::Right,
@@ -1335,7 +1361,7 @@ impl Viewer {
                     }
                     return;
                 }
-                if let Some(at) = v.holding {
+                if let Some((at, _)) = v.holding {
                     if e.pressed_button != Some(MouseButton::Left) {
                         v.holding = None;
                     } else if (p.x - at.x).hypot(p.y - at.y) > HOLD_SLOP {
@@ -1362,7 +1388,9 @@ impl Viewer {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|v, _: &MouseUpEvent, _, cx| {
+                cx.listener(|v, e: &MouseUpEvent, _, cx| {
+                    let p = v.local(e.position);
+                    v.over_text = v.text.has_text() && v.text.over_text(&v.frame(), p.x, p.y);
                     if v.text.release() {
                         v.press = None;
                         cx.notify();
@@ -1656,5 +1684,56 @@ mod tests {
         cx.executor().advance_clock(HOLD);
         cx.run_until_parked();
         assert!(!viewer.read_with(cx, |v, _| v.text.selected()));
+    }
+
+    #[gpui::test]
+    fn the_cursor_says_what_a_press_will_do(cx: &mut gpui::TestAppContext) {
+        use gpui::CursorStyle::{Arrow, ClosedHand, IBeam, OpenHand};
+        let (viewer, at, cx) = with_a_word(cx);
+        let none = gpui::Modifiers::default();
+        let cursor = |cx: &mut gpui::VisualTestContext| viewer.read_with(cx, |v, _| v.picture_cursor());
+        // A place on the picture, in its own pixels; the word spans y 80 to 120.
+        let spot = |cx: &mut gpui::VisualTestContext, y: f32| {
+            viewer.read_with(cx, |v, _| {
+                let (x, y) = v.frame().to_local(200., y);
+                point(v.area.origin.x + px(x), v.area.origin.y + px(y))
+            })
+        };
+        let off = spot(cx, 160.);
+        cx.simulate_mouse_move(off, None, none);
+        assert_eq!(cursor(cx), Arrow);
+        cx.simulate_mouse_move(at, None, none);
+        assert_eq!(cursor(cx), IBeam);
+        viewer.update(cx, |v, cx| {
+            let anchor = v.local(at);
+            v.zoom(1.5, anchor, cx);
+        });
+        cx.run_until_parked();
+        let off = spot(cx, 160.);
+        cx.simulate_mouse_move(off, None, none);
+        assert_eq!(cursor(cx), OpenHand);
+        cx.simulate_mouse_down(off, MouseButton::Left, none);
+        assert_eq!(cursor(cx), ClosedHand);
+        cx.simulate_mouse_up(off, MouseButton::Left, none);
+        assert_eq!(cursor(cx), OpenHand);
+        // On a word the I-beam stays until the press turns out to be a drag.
+        cx.simulate_mouse_move(at, None, none);
+        cx.simulate_mouse_down(at, MouseButton::Left, none);
+        assert_eq!(cursor(cx), IBeam);
+        cx.simulate_mouse_move(at + point(px(40.), px(0.)), MouseButton::Left, none);
+        assert_eq!(cursor(cx), ClosedHand);
+        cx.simulate_mouse_up(at + point(px(40.), px(0.)), MouseButton::Left, none);
+        // A held word keeps it through the sweep, off the text too.
+        let at = spot(cx, 100.);
+        cx.simulate_mouse_move(at, None, none);
+        cx.simulate_mouse_down(at, MouseButton::Left, none);
+        cx.executor().advance_clock(HOLD);
+        cx.run_until_parked();
+        assert_eq!(cursor(cx), IBeam);
+        let away = spot(cx, 160.);
+        cx.simulate_mouse_move(away, MouseButton::Left, none);
+        assert_eq!(cursor(cx), IBeam);
+        cx.simulate_mouse_up(away, MouseButton::Left, none);
+        assert_eq!(cursor(cx), OpenHand);
     }
 }

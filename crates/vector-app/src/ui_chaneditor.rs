@@ -59,12 +59,13 @@ impl VectorApp {
             })
         });
         let name_in = cx.new(|cx| {
-            let mut t = TextInput::new("", cx).with_look(look(15., 18., FontWeight::MEDIUM)).keep_on_submit();
+            let mut t = TextInput::new("", cx).assisted().with_look(look(15., 18., FontWeight::MEDIUM)).keep_on_submit();
             t.set_text(&name, cx);
             t
         });
         let topic_in = cx.new(|cx| {
             let mut t = TextInput::localised(t::channel_editor_topic_placeholder, cx)
+                .assisted()
                 .with_look(crate::composer::Look {
                     placeholder: c(0x5c5c5c),
                     ..look(15., 22.5, FontWeight::NORMAL)
@@ -154,7 +155,7 @@ impl VectorApp {
     fn tag_draft(&mut self, tag: &ForumTag, window: &mut Window, cx: &mut Context<Self>) -> TagDraft {
         let look = crate::composer::Look { size: px(14.), line_height: px(17.), weight: FontWeight::NORMAL, ..kit::field_look() };
         let name = cx.new(|cx| {
-            let mut t = TextInput::localised(t::forum_settings_tag_placeholder, cx).with_look(look.clone()).keep_on_submit();
+            let mut t = TextInput::localised(t::forum_settings_tag_placeholder, cx).assisted().with_look(look.clone()).keep_on_submit();
             t.set_text(&tag.name, cx);
             t
         });
