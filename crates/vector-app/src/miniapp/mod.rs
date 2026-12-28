@@ -43,6 +43,8 @@ mod pointer_lock;
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 #[path = "host_view.rs"]
 mod host;
+#[cfg(target_os = "macos")]
+pub use host::overlay_of;
 
 #[cfg(target_os = "android")]
 #[path = "host_android.rs"]

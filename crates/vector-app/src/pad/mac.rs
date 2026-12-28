@@ -30,7 +30,7 @@ fn value(input: &AnyObject) -> f32 {
     unsafe { msg_send![input, value] }
 }
 
-fn read(gamepad: &AnyObject) -> Pad {
+fn read(gamepad: &AnyObject, kind: Kind) -> Pad {
     let of = |sel| get(gamepad, sel).map_or(0., |i| value(&i));
     let axes = |sel| {
         get(gamepad, sel).map_or([0.; 2], |s| {
@@ -54,6 +54,8 @@ fn read(gamepad: &AnyObject) -> Pad {
     add(down(of(objc2::sel!(rightShoulder))), RB);
     add(down(of(objc2::sel!(buttonOptions))), VIEW);
     add(down(of(objc2::sel!(buttonMenu))), START);
+    add(down(of(objc2::sel!(leftThumbstickButton))), L3);
+    add(down(of(objc2::sel!(rightThumbstickButton))), R3);
     if let Some(d) = get(gamepad, objc2::sel!(dpad)) {
         for (sel, bit) in [(objc2::sel!(up), UP), (objc2::sel!(down), DOWN), (objc2::sel!(left), LEFT), (objc2::sel!(right), RIGHT)] {
             add(get(&d, sel).is_some_and(|i| down(value(&i))), bit);
@@ -65,7 +67,20 @@ fn read(gamepad: &AnyObject) -> Pad {
         right: axes(objc2::sel!(rightThumbstick)),
         lt: trigger(of(objc2::sel!(leftTrigger))),
         rt: trigger(of(objc2::sel!(rightTrigger))),
+        kind,
     }
+}
+
+fn kind_of(controller: &AnyObject) -> Kind {
+    let Some(name) = get(controller, objc2::sel!(productCategory)) else { return Kind::Xbox };
+    // SAFETY: an NSString's UTF-8 lives as long as it does.
+    let name = unsafe {
+        let s: *const std::ffi::c_char = msg_send![&*name, UTF8String];
+        if s.is_null() { return Kind::Xbox }
+        std::ffi::CStr::from_ptr(s).to_string_lossy()
+    };
+    // i18n-exempt: product names
+    if name.contains("Dual") { Kind::PlayStation } else if name.contains("Switch") { Kind::Nintendo } else { Kind::Xbox }
 }
 
 /// Every connected controller merged, and whether there is one.
@@ -80,12 +95,15 @@ fn poll(class: &AnyClass) -> (Pad, bool) {
         for i in 0..count {
             let one: Retained<AnyObject> = unsafe { msg_send![&*all, objectAtIndex: i] };
             if let Some(gamepad) = get(&one, objc2::sel!(extendedGamepad)) {
-                pad.merge(&read(&gamepad));
+                pad.merge(&read(&gamepad, kind_of(&one)));
             }
         }
         (pad, count > 0)
     })
 }
+
+/// GameController has no way to keep a controller from a game.
+pub fn grab(_: bool) {}
 
 pub fn start(tx: UnboundedSender<Pad>) {
     let Some(class) = AnyClass::get(c"GCController") else { return }; // i18n-exempt: a class name

@@ -651,6 +651,8 @@ pub struct Settings {
     pub keys: Rc<std::cell::RefCell<crate::keybinds::Keymap>>,
     /// The Keybinds section's own filter field.
     pub key_filter: Entity<TextInput>,
+    /// The controller part of the Keybinds page, which draws itself.
+    pub pad_panel: gpui::AnyView,
     /// The language list's search field.
     pub lang_filter: Entity<TextInput>,
     /// The overlay's game list's search field, and what is in it.
@@ -2199,6 +2201,9 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
     }
     if shown == 0 {
         col = col.child(div().mt(px(16.)).text_size(px(14.)).text_color(white_a(0.45)).child(t::keys_no_match()));
+    }
+    if query.is_empty() {
+        col = col.child(s.pad_panel.clone());
     }
     col.into_any_element()
 }

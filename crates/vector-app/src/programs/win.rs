@@ -469,7 +469,7 @@ fn open_over(f: &Found, game: Game, cx: &mut App) {
 fn close(label: &str, cx: &mut App) {
     let Some(l) = LIVE.with(|l| l.borrow_mut().remove(label)) else { return };
     FEEDS.with(|f| f.borrow_mut().remove(label));
-    crate::overlay::front::set(crate::overlay::front::PROGRAMS, LIVE.with(|l| l.borrow().values().any(|l| l.shown.get())));
+    crate::overlay::front::program(LIVE.with(|l| l.borrow().iter().find(|(_, l)| l.shown.get()).map(|(k, _)| k.clone())));
     if HOTKEYS.with(|h| h.get()).is_some_and(|(w, _)| w == l.overlay_hwnd) {
         release_hotkeys();
     }
@@ -595,7 +595,7 @@ pub(crate) fn refresh() {
             }
         });
     }
-    crate::overlay::front::set(crate::overlay::front::PROGRAMS, front.is_some());
+    crate::overlay::front::program(front.as_ref().map(|(l, _)| l.clone()));
     crate::miniapp::overlay::front_changed(fg);
     let want = front.map(|(_, w)| (w, TYPING.with(|t| t.get())));
     if HOTKEYS.with(|h| h.get()) != want {

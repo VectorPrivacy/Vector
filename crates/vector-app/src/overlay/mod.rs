@@ -399,6 +399,19 @@ pub(crate) fn key_caps(key: Key) -> Vec<SharedString> {
     keys().into_iter().find(|(k, _)| *k == key).map(|(_, h)| h.caps()).unwrap_or_default()
 }
 
+/// The overlay over `label`'s game, and the window it is drawn in.
+pub fn over(label: &str, cx: &mut App) -> Option<(gpui::AnyWindowHandle, gpui::Entity<Overlay>)> {
+    for window in cx.windows() {
+        let found = window.downcast::<Overlay>().and_then(|h| h.entity(cx).ok());
+        #[cfg(target_os = "macos")]
+        let found = found.or_else(|| crate::miniapp::overlay_of(window, cx));
+        if let Some(o) = found.filter(|o| o.read(cx).game.label == label) {
+            return Some((window, o));
+        }
+    }
+    None
+}
+
 /// Dev: every overlay sends `text` into `chat` from its composer, as Enter does.
 /// Deferred: dev commands run inside the app's own update, which sending reads.
 pub fn dev_send(chat: String, text: String, cx: &mut App) {
@@ -560,6 +573,12 @@ pub const PAGE_PAUSE_JS: &str = "(function(){if(window.__vectorHold)return;var h
 /// The page once its overlay closes: its pointer events back, and the lock it held taken again.
 // i18n-exempt: script
 pub const PAGE_RESUME_JS: &str = "(function(){var h=window.__vectorHold;if(!h)return;window.__vectorHold=null;['mousemove','mousedown','mouseup','click','dblclick','contextmenu','wheel','pointermove','pointerdown','pointerup','pointerrawupdate'].forEach(function(t){window.removeEventListener(t,h,true)});var l=window.__vectorLock;window.__vectorLock=null;if(l&&l.isConnected&&!document.pointerLockElement){try{var p=l.requestPointerLock();if(p&&p.catch)p.catch(function(){})}catch(e){}}})()";
+
+/// Hides controllers from the page while its overlay has them, and gives them back.
+// i18n-exempt: script
+pub const PADS_HOLD_JS: &str = "(function(){if(navigator.getGamepads)Object.defineProperty(navigator,'getGamepads',{configurable:true,value:function(){return[]}})})()";
+// i18n-exempt: script
+pub const PADS_FREE_JS: &str = "(function(){delete navigator.getGamepads})()";
 
 /// The page script behind [`Host::backdrop`]: a filter on the page's body, eased, and removed
 /// once cleared so an unblurred game pays nothing for it.
@@ -830,6 +849,7 @@ impl Overlay {
             self.entrance_at_close = self.since_open();
         }
         self.open = open;
+        crate::pad::overlays_changed(cx);
         self.moved_at = Some(Instant::now());
         self.status_open = false;
         self.lock_open = false;
@@ -1714,6 +1734,7 @@ impl Overlay {
             .absolute()
             .inset_0()
             .size_full()
+            .children(self.open.then(|| crate::pad::cursor(cx)))
             .children(under)
             .children(over)
             .children(self.viewing.as_ref().filter(|_| open).map(|(v, _)| v.clone()))
@@ -1814,7 +1835,8 @@ pub(crate) fn summon_works() -> bool {
 
 /// The hotkey as keycaps.
 pub(crate) fn hotkey_caps() -> Vec<AnyElement> {
-    hotkey().caps().into_iter().map(|c| keycap(c).into_any_element()).collect()
+    let pad = crate::pad::summon_hint();
+    if pad.is_empty() { hotkey().caps() } else { pad }.into_iter().map(|c| keycap(c).into_any_element()).collect()
 }
 
 #[cfg(test)]

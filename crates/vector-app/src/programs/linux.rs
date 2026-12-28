@@ -879,8 +879,8 @@ pub fn sync(games: &[Game], _cx: &mut App) -> bool {
 }
 
 fn report_front() {
-    let front = SEEN.with(|s| LIVE.with(|l| s.borrow().found.iter().any(|f| f.front && l.borrow().contains(&f.label))));
-    crate::overlay::front::set(crate::overlay::front::PROGRAMS, front);
+    let front = SEEN.with(|s| LIVE.with(|l| s.borrow().found.iter().find(|f| f.front && l.borrow().contains(&f.label)).map(|f| f.label.clone())));
+    crate::overlay::front::program(front);
 }
 
 pub fn rebind() {

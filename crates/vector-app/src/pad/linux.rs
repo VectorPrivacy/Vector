@@ -7,6 +7,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -35,6 +36,10 @@ const BTN_SOUTH: u16 = 0x130;
 
 const SONY: u16 = 0x054c;
 const NINTENDO: u16 = 0x057e;
+const VALVE: u16 = 0x28de;
+
+/// `_IOW('E', 0x90, int)`: this process alone receives the device's events.
+const EVIOCGRAB: u32 = 0x4004_4590;
 
 #[derive(Clone, Copy, Default)]
 #[repr(C)]
@@ -64,6 +69,7 @@ fn bit(bits: &[u8], n: u16) -> bool {
 /// One controller's axes and buttons as last reported.
 #[derive(Default)]
 struct State {
+    kind: Kind,
     /// Whether the face button above A reports as north (Sony, Nintendo) and not as west.
     north_is_top: bool,
     /// Whether the right stick is on RX/RY; else on Z/RZ, as DirectInput-shaped pads have it.
@@ -90,6 +96,8 @@ impl State {
             }
             0x13a => VIEW,
             0x13b => START,
+            0x13d => L3,
+            0x13e => R3,
             0x220 => UP,
             0x221 => DOWN,
             0x222 => LEFT,
@@ -142,6 +150,7 @@ impl State {
             right: stick(self.centred(rx), self.centred(ry)),
             lt: trigger(lt.max(digital(0))),
             rt: trigger(rt.max(digital(1))),
+            kind: self.kind,
         }
     }
 }
@@ -165,7 +174,14 @@ fn open(path: PathBuf) -> Option<Device> {
     }
     let mut id = [0u16; 4];
     ioctl(&file, 0x02, &mut id);
-    let mut state = State { north_is_top: matches!(id[1], SONY | NINTENDO), has_rx: bit(&abs, ABS_RX), ..State::default() };
+    // Steam's own virtual pad looks like an Xbox one, so a Deck is known by its environment.
+    let kind = match id[1] {
+        SONY => Kind::PlayStation,
+        NINTENDO => Kind::Nintendo,
+        VALVE if std::env::var_os("SteamDeck").is_some() => Kind::Deck, // i18n-exempt: environment names
+        _ => Kind::Xbox,
+    };
+    let mut state = State { kind, north_is_top: matches!(id[1], SONY | NINTENDO), has_rx: bit(&abs, ABS_RX), ..State::default() };
     for code in 0..state.axes.len() as u16 {
         let mut info = AbsInfo::default();
         if bit(&abs, code) && ioctl(&file, 0x40 + u32::from(code), &mut info) {
@@ -211,6 +227,24 @@ fn drain(device: &mut Device) -> bool {
     }
 }
 
+static GRAB: AtomicBool = AtomicBool::new(false);
+static WAKE: AtomicI32 = AtomicI32::new(-1);
+
+/// Keeps the controllers' events from other programs (a game under the open overlay) while `on`.
+/// Takes hold only once everything is let go, so no game is left with a button held down.
+pub fn grab(on: bool) {
+    if GRAB.swap(on, Ordering::Relaxed) != on {
+        let one = 1u64;
+        // SAFETY: eight bytes to an eventfd, or a no-op on -1.
+        unsafe { libc::write(WAKE.load(Ordering::Relaxed), (&one as *const u64).cast(), 8) };
+    }
+}
+
+fn set_grab(file: &File, on: bool) {
+    // SAFETY: the request takes its argument by value.
+    unsafe { libc::ioctl(file.as_raw_fd(), EVIOCGRAB as _, libc::c_int::from(on)) };
+}
+
 pub fn start(tx: UnboundedSender<Pad>) {
     // SAFETY: plain calls on a descriptor this thread owns for the process's life.
     let watch = unsafe {
@@ -221,36 +255,21 @@ pub fn start(tx: UnboundedSender<Pad>) {
         }
         fd
     };
+    // SAFETY: a new descriptor, kept for the process's life.
+    let wake = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
+    WAKE.store(wake, Ordering::Relaxed);
     std::thread::Builder::new()
         .name("gamepads".into())
-        .spawn(move || run(watch, tx))
+        .spawn(move || run(watch, wake, tx))
         .ok();
 }
 
-fn run(watch: i32, tx: UnboundedSender<Pad>) {
-    let mut devices = Vec::new();
+fn run(watch: i32, wake: i32, tx: UnboundedSender<Pad>) {
+    let mut devices: Vec<Device> = Vec::new();
     let mut last = Pad::default();
+    let mut grabbed = false;
     scan(&mut devices);
     loop {
-        let mut fds: Vec<libc::pollfd> = std::iter::once(watch)
-            .chain(devices.iter().map(|d: &Device| d.file.as_raw_fd()))
-            .map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 })
-            .collect();
-        // SAFETY: `fds` is a live array of its own length.
-        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, -1) } < 0 {
-            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
-                continue;
-            }
-            return;
-        }
-        let mut ready = fds[1..].iter().map(|f| f.revents != 0);
-        devices.retain_mut(|d| !ready.next().unwrap_or(false) || drain(d));
-        if fds[0].revents != 0 {
-            let mut buf = [0u8; 4096];
-            // SAFETY: reads into a buffer of the length given.
-            while unsafe { libc::read(watch, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
-            scan(&mut devices);
-        }
         let mut pad = Pad::default();
         for d in &devices {
             pad.merge(&d.state.pad());
@@ -261,6 +280,40 @@ fn run(watch: i32, tx: UnboundedSender<Pad>) {
                 return;
             }
         }
+        if GRAB.load(Ordering::Relaxed) != grabbed && !pad.active() {
+            grabbed = !grabbed;
+            for d in &devices {
+                set_grab(&d.file, grabbed);
+            }
+        }
+        let mut fds: Vec<libc::pollfd> = [watch, wake]
+            .into_iter()
+            .chain(devices.iter().map(|d| d.file.as_raw_fd()))
+            .map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 })
+            .collect();
+        // SAFETY: `fds` is a live array of its own length.
+        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, -1) } < 0 {
+            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return;
+        }
+        let mut ready = fds[2..].iter().map(|f| f.revents != 0);
+        devices.retain_mut(|d| !ready.next().unwrap_or(false) || drain(d));
+        let mut buf = [0u8; 4096];
+        if fds[1].revents != 0 {
+            // SAFETY: reads into a buffer of the length given.
+            unsafe { libc::read(wake, buf.as_mut_ptr().cast(), buf.len()) };
+        }
+        if fds[0].revents != 0 {
+            // SAFETY: as above.
+            while unsafe { libc::read(watch, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+            let known = devices.len();
+            scan(&mut devices);
+            if grabbed {
+                devices[known..].iter().for_each(|d| set_grab(&d.file, true));
+            }
+        }
     }
 }
 
@@ -269,7 +322,7 @@ mod tests {
     use super::*;
 
     fn xbox() -> State {
-        let mut s = State { has_rx: true, ..State::default() };
+        let mut s = State { has_rx: true, kind: Kind::Xbox, ..State::default() };
         for code in [ABS_X, ABS_Y, ABS_RX, ABS_RY] {
             s.axes[code as usize] = (0, -32768, 32767);
         }
@@ -282,7 +335,7 @@ mod tests {
     #[test]
     fn an_xbox_shaped_pad_reads_as_itself() {
         let mut s = xbox();
-        assert_eq!(s.pad(), Pad::default());
+        assert!(!s.pad().active());
         s.set_key(0x133, true);
         s.set_axis(ABS_HAT0Y, 1);
         s.set_axis(ABS_RY, 32767);

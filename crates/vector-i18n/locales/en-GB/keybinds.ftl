@@ -99,3 +99,20 @@ keys-key-tab = Tab
 keys-key-space = Space
 keys-key-home = Home
 keys-key-end = End
+
+## Game controller
+
+keys-pad-title = Controller
+keys-pad-hint = Click a shortcut, then press one button, or two together.
+keys-pad-press = Press buttons…
+keys-pad-click = Click
+keys-pad-move = Move the Pointer
+keys-pad-scroll = Scroll
+keys-pad-arrows = Arrow Keys
+keys-pad-menu = More Options
+keys-pad-back = Back
+keys-pad-keyboard = On-screen Keyboard
+keys-pad-slow = Slower
+keys-pad-fast = Faster
+keys-pad-unbound = Not set
+keys-pad-reset = Reset Controller
