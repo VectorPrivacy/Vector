@@ -190,31 +190,37 @@ struct Chip {
     proof: Option<Proof>,
 }
 
-/// Reads a new encoder's pictures back until one with some detail in it matches what went in:
-/// phones ship encoders that open and then give green or sheared pictures, and a camera's first
-/// ones are black, which proves nothing.
+/// Reads a new encoder's pictures back until enough of them, one with some detail in it, match
+/// what went in: phones ship encoders that open and then give green or sheared pictures, and a
+/// camera's first ones are black, which proves nothing.
 struct Proof {
     dec: openh264::decoder::Decoder,
     want: VecDeque<(u64, Means)>,
-    left: u32,
+    seen: u32,
+    detail: bool,
 }
 
 impl Proof {
+    /// More than the 16 references a stream may keep, which is when OpenH264 runs out of room for
+    /// one it can't follow.
+    const ENOUGH: u32 = 20;
+    /// Where it stops waiting for detail.
     const PICTURES: u32 = 90;
 
     fn new() -> Option<Self> {
-        Some(Self { dec: openh264::decoder::Decoder::new().ok()?, want: VecDeque::new(), left: Self::PICTURES })
+        Some(Self { dec: openh264::decoder::Decoder::new().ok()?, want: VecDeque::new(), seen: 0, detail: false })
     }
 
     /// None while there is more to see; then whether the encoder can be trusted.
     fn check(&mut self, ts_us: u64, au: &[u8]) -> Option<bool> {
         let Some((ts, want)) = self.want.pop_front() else { return Some(false) };
         let got = decode_means(&mut self.dec, au);
-        self.left -= 1;
+        self.seen += 1;
         if ts != ts_us || !got.is_some_and(|got| alike(&got, &want)) {
             return Some(false);
         }
-        (detailed(&want) || self.left == 0).then_some(true)
+        self.detail |= detailed(&want);
+        (self.seen >= if self.detail { Self::ENOUGH } else { Self::PICTURES }).then_some(true)
     }
 }
 
@@ -1112,6 +1118,8 @@ mod tests {
         Green,
         Stops,
         Swallows,
+        /// Five good pictures, then green ones.
+        Sours,
     }
 
     impl Hardware for Fake {
@@ -1124,7 +1132,7 @@ mod tests {
                 self.inner.force_key();
             }
             let mut pic = pic.to_vec();
-            if self.fault == Fault::Green {
+            if self.fault == Fault::Green || (self.fault == Fault::Sours && ts_us > 150_000) {
                 let luma = self.inner.size.0 * self.inner.size.1;
                 pic[luma..].fill(0);
             }
@@ -1224,7 +1232,7 @@ mod tests {
 
     #[test]
     fn hardware_that_gives_wrong_pictures_stops_or_stalls_hands_over_to_software() {
-        for (fault, before) in [(Fault::Green, 0), (Fault::Stops, 1), (Fault::Swallows, 0)] {
+        for (fault, before) in [(Fault::Green, 0), (Fault::Sours, 1), (Fault::Stops, 1), (Fault::Swallows, 0)] {
             let (s, sent) = on_fake(fault);
             assert!(s.software, "{before}");
             let keys = sent.iter().filter(|(h, _)| h.is_key()).count();
