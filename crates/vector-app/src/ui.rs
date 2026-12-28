@@ -631,7 +631,7 @@ enum MenuAct {
     SearchHere,
     AutoTranslate(String),
     /// The Messages door's catch-up: every unread DM.
-    ReadAllDms,
+    ReadAll,
     AddFriend,
     Bookmark,
     AppStore,
@@ -2823,8 +2823,9 @@ impl VectorApp {
                 }
             }
             MenuAct::ChatRead(id) => self.chat_mark_read(id, cx),
-            MenuAct::ReadAllDms => {
-                for id in self.unread_dms() {
+            MenuAct::ReadAll => {
+                let unread = self.store.borrow().unread_chats();
+                for id in unread {
                     self.chat_mark_read(id, cx);
                 }
             }
@@ -16540,10 +16541,10 @@ impl VectorApp {
             .collect()
     }
 
-    /// `openMessagesMenu`: the Messages door's catch-up.
+    /// The Messages door's catch-up, Communities included.
     pub(super) fn messages_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
-        let none = self.unread_dms().is_empty();
-        let rows = vec![(kit::MenuItem::new(t::chats_mark_all_read(), "check").disabled(none), MenuAct::ReadAllDms)];
+        let none = self.store.borrow().unread_chats().is_empty();
+        let rows = vec![(kit::MenuItem::new(t::chats_mark_all_read(), "check").disabled(none), MenuAct::ReadAll)];
         self.show_menu(at, rows, cx);
     }
 
