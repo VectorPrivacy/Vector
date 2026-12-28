@@ -392,6 +392,7 @@ core-community-channel-made-but-not = The channel was made, but not everything w
 core-community-no-room-order-these = No room to order these
 core-community-making-channel-private-needs = Making a channel private needs the community on the new roles
 core-community-only-edit-private-channel = You can only edit a private channel you can read
+core-community-turn-view-channel-back = Turn View Channel back on for everyone before making this channel public
 core-community-channel-public-every-member = Channel is public: every member already reads it
 core-community-channel-is-public-every-member-already = Channel is public — every member already reads it
 core-community-not-authorized-manage-channel = Not authorized to manage this channel's access

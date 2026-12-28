@@ -5921,6 +5921,16 @@ impl VectorApp {
     }
 
     fn open_chat(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let shut = {
+            let store = self.store.borrow();
+            store.hidden_channel(&id).then(|| store.community_of(&id).map(|c| c.community_id.clone())).flatten()
+        };
+        if let Some(community) = shut {
+            if self.community.as_ref().is_none_or(|v| v.id != community) {
+                self.open_community(community, window, cx);
+            }
+            return;
+        }
         // A DM opens before its first message, so its pending send has a chat to land in.
         if id.starts_with("npub1") {
             self.store.borrow_mut().ensure_dm(&id);
@@ -16105,7 +16115,7 @@ impl VectorApp {
             };
             let last = last_channels(&store.my_npub).remove(&id).filter(|ch| com.channel(ch).is_some_and(|c| c.visible()));
             (
-                to.or(last).or_else(|| com.landing().map(|c| c.channel_id.clone())),
+                to.filter(|ch| !store.hidden_channel(ch)).or(last).or_else(|| com.landing().map(|c| c.channel_id.clone())),
                 com.members.clone(),
             )
         };
@@ -16269,6 +16279,9 @@ impl VectorApp {
     }
 
     fn open_channel(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.store.borrow().hidden_channel(&id) {
+            return self.open_chat(id.into(), window, cx);
+        }
         if self.store.borrow().chat(&id).is_none() {
             let rx = backend::run(messaging::chat_snapshot(id.clone()));
             let want = id.clone();
@@ -21870,6 +21883,16 @@ impl VectorApp {
         crate::trim::soon();
     }
 
+    /// The Roster can take View from the channel on screen, or arrive after it opened.
+    fn shut_hidden_chat(&mut self) {
+        if self.open.as_deref().is_some_and(|id| self.store.borrow().hidden_channel(id)) {
+            self.open = None;
+            if self.live {
+                messaging::set_active_chat(None);
+            }
+        }
+    }
+
     fn leave_community(&mut self) {
         if self.community.take().is_some() {
             self.open = None;
@@ -22003,6 +22026,7 @@ impl VectorApp {
                 this.resolve_art(None, cx);
                 this.prefetch_banners(cx);
                 this.prefetch_rosters(cx);
+                this.shut_hidden_chat();
                 let gone = this
                     .community
                     .as_ref()
@@ -27824,6 +27848,39 @@ fn restyle(look: &mut crate::appearance::Look, live: bool, window: &mut Window, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn a_channel_without_view_is_never_on_screen(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (community, channel) = store
+            .communities
+            .iter()
+            .find_map(|c| c.channels.iter().find(|ch| store.chat(&ch.channel_id).is_some()).map(|ch| (c.community_id.clone(), ch.channel_id.clone())))
+            .unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        let open = |cx: &mut gpui::VisualTestContext| app.read_with(cx, |a, _| a.open.clone());
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(channel.clone().into(), window, cx));
+        cx.run_until_parked();
+        assert_eq!(open(&mut cx).as_deref(), Some(channel.as_str()));
+        app.update_in(&mut cx, |a, _, _| {
+            let mut store = a.store.borrow_mut();
+            let com = store.communities.edit().iter_mut().find(|c| c.community_id == community).unwrap();
+            com.channels.iter_mut().find(|c| c.channel_id == channel).unwrap().my_permissions = Some("0".into());
+            drop(store);
+            a.shut_hidden_chat();
+        });
+        assert_eq!(open(&mut cx), None, "View taken while it was open");
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(channel.clone().into(), window, cx));
+        cx.run_until_parked();
+        assert_ne!(open(&mut cx).as_deref(), Some(channel.as_str()), "opened by name");
+        app.update_in(&mut cx, |a, window, cx| a.open_community_to(community.clone(), Some(channel.clone()), window, cx));
+        cx.run_until_parked();
+        assert_ne!(open(&mut cx).as_deref(), Some(channel.as_str()), "opened through its Community");
+    }
 
     #[gpui::test]
     fn a_link_waits_for_the_accounts_chats(cx: &mut gpui::TestAppContext) {
