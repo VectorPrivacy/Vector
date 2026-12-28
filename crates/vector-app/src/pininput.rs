@@ -15,6 +15,7 @@ pub(crate) struct Digits<V> {
 /// Makes the box `focus` tracks take a phone's keyboard. A tap always asks for it again, so a
 /// keyboard that was dismissed or never came is one tap away.
 pub(crate) fn field<V: 'static>(row: Stateful<gpui::Div>, focus: FocusHandle, view: Entity<V>, digits: Digits<V>) -> Stateful<gpui::Div> {
+    let row = row.on_mouse_down(MouseButton::Left, |_, _, _| crate::composer::pressed_text_field());
     if !crate::touchsel::touch() {
         return row;
     }
