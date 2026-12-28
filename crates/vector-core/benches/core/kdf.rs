@@ -41,20 +41,6 @@ pub fn argon2id() {
         });
         println!("  {:<22} {ms:8.0} ms  {:.2}x", format!("{engine:?}"), crate_ms / ms);
     }
-    for (name, m, t) in [("in cache: 1 MB", 1024usize, 1500u32)] {
-        for engine in Engine::available() {
-            let ms = median(|| {
-                let mut memory: Vec<Block> = (0..m).map(|_| Block::ZERO).collect();
-                assert!(derive_with(engine, password, salt, t, &mut memory, &mut out));
-            });
-            println!("  TMP {name} {engine:?} {ms:.0} ms");
-        }
-        let ms = median(|| {
-            let params = argon2::Params::new(m as u32, t, 1, Some(32)).unwrap();
-            argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params).hash_password_into(password, salt, &mut out).unwrap();
-        });
-        println!("  TMP {name} crate {ms:.0} ms");
-    }
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
     let salt = Kdf::fresh();
     let ms = median(|| {

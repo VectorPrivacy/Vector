@@ -233,6 +233,7 @@ pub fn offenders(src: &Path) -> BTreeMap<String, Vec<(usize, String)>> {
                 rel.as_str(),
                 "devctl.rs" | "i18n_audit.rs" | "textfuzz.rs" | "t.rs" | "highlight.rs" | "langnames.rs" | "coretext_table.rs"
                     | "model3d/fbx.rs"
+                    | "model3d/fbx_binary.rs"
                     | "model3d/gltf.rs"
                     | "model3d/mesh_formats.rs"
                     | "model3d/gpu.rs"

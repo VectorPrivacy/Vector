@@ -1,4 +1,4 @@
-pub mod argon2id;
+pub use vector_argon2id as argon2id;
 pub mod batch_verify;
 pub mod chachapoly;
 pub mod nip44;

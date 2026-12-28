@@ -3370,7 +3370,6 @@ dependencies = [
  "anstream",
  "anstyle",
  "env_filter",
- "jiff",
  "log",
 ]
 
@@ -13934,6 +13933,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vector-argon2id"
+version = "0.1.0"
+dependencies = [
+ "blake2",
+ "zeroize",
+]
+
+[[package]]
 name = "vector-calls"
 version = "0.2.0"
 dependencies = [
@@ -13953,7 +13960,6 @@ dependencies = [
  "async-wsocket",
  "bip39",
  "bitcoin_hashes 1.2.0",
- "blake2",
  "blake3",
  "bytes",
  "chacha20 0.10.2",
@@ -14016,6 +14022,7 @@ dependencies = [
  "tor-rtcompat",
  "unicode-normalization",
  "url",
+ "vector-argon2id",
  "vector-calls",
  "vector-push",
  "wasm-bindgen",
