@@ -110,8 +110,12 @@ pub mod fault {
 
 /// Below this OpenH264 is as cheap as a round trip to the hardware, and quicker to a picture.
 const SMALLEST: usize = 480 * 270;
-/// Pictures a decoder may be behind by: one that keeps more shows a call late.
+/// Pictures a decoder may be behind by, and how long it has to catch up when more arrive at once
+/// or came while it woke: one that keeps them shows a call late.
 const DEPTH: usize = 6;
+const CATCH_UP_US: u64 = 400_000;
+/// However they arrive.
+const MOST: usize = 45;
 /// How long the first picture may take, and any other.
 const WAKE_US: u64 = 1_500_000;
 const STALL_US: u64 = 400_000;
@@ -122,6 +126,8 @@ pub struct Chip {
     size: (usize, usize),
     held: VecDeque<(u64, u64)>,
     begun: bool,
+    /// Since when it has been too many pictures behind.
+    behind: Option<u64>,
     proof: Option<Proof>,
 }
 
@@ -146,7 +152,7 @@ impl Chip {
 
     fn new(dec: Box<dyn Decoder>, size: (usize, usize)) -> Chip {
         let proof = openh264::decoder::Decoder::new().ok().map(|dec| Proof { dec, want: VecDeque::new(), left: 90 });
-        Chip { dec, size, held: VecDeque::new(), begun: false, proof }
+        Chip { dec, size, held: VecDeque::new(), begun: false, behind: None, proof }
     }
 
     /// Whether this keyframe opens a stream of another size, which wants a decoder of its own.
@@ -155,7 +161,8 @@ impl Chip {
     }
 
     pub fn push(&mut self, au: &[u8], ts_us: u64, key: bool, now_us: u64) -> Result<(), String> {
-        if self.held.len() >= DEPTH {
+        self.behind = (self.begun && self.held.len() >= DEPTH).then(|| self.behind.unwrap_or(now_us));
+        if self.held.len() >= MOST || self.behind.is_some_and(|from| now_us.saturating_sub(from) > CATCH_UP_US) {
             return Err("it keeps too many pictures".into()); // i18n-exempt: developer error
         }
         #[cfg(feature = "devctl")]
@@ -246,6 +253,8 @@ mod tests {
         Green,
         Stops,
         Swallows,
+        /// Ever further behind: a picture out for every two in.
+        Slow,
     }
 
     /// A decoder as hardware behaves: each picture comes out one call after it went in.
@@ -272,7 +281,7 @@ mod tests {
         }
 
         fn pull(&mut self) -> Result<Option<Shown>, String> {
-            let late = self.done.len() < 2 || matches!(self.fault, Fault::Swallows);
+            let late = self.done.len() < 2 || matches!(self.fault, Fault::Swallows) || (matches!(self.fault, Fault::Slow) && self.done.len() * 2 < self.seen);
             Ok(if late { None } else { self.done.pop_front() })
         }
     }
@@ -302,9 +311,20 @@ mod tests {
     }
 
     #[test]
+    fn a_burst_after_a_gap_is_no_fault() {
+        let frames = stream(640, 360, 24);
+        let dec = openh264::decoder::Decoder::new().unwrap();
+        let mut chip = Chip::new(Box::new(Fake { dec, done: VecDeque::new(), fault: Fault::None, seen: 0 }), (640, 360));
+        for (i, au) in frames.iter().enumerate() {
+            chip.push(au, i as u64 * 33_000, i == 0, 500_000).unwrap();
+        }
+        assert_eq!(chip.newest(510_000).unwrap().map(|p| p.ts_us), Some(22 * 33_000));
+    }
+
+    #[test]
     fn a_decoder_that_lies_stops_or_keeps_everything_is_left() {
-        let frames = stream(640, 360, 20);
-        for fault in [Fault::Green, Fault::Stops, Fault::Swallows] {
+        let frames = stream(640, 360, 60);
+        for fault in [Fault::Green, Fault::Stops, Fault::Swallows, Fault::Slow] {
             assert!(on_fake(fault, &frames).1.is_err());
         }
     }
