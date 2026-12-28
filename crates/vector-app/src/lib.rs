@@ -186,6 +186,7 @@ mod menus;
 mod message;
 mod moderation;
 mod netdialog;
+mod nochannels;
 mod netglyph;
 mod netinfo;
 mod routes;

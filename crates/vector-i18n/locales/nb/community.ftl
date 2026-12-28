@@ -101,3 +101,11 @@ community-upload-failed = Kunne ikke laste opp: { $error }
 
 community-unread-messages = Uleste meldinger
 community-unread-mentions = Uleste omtaler
+
+community-no-access-title = Ingen tilgang ennå
+community-no-access-text = Du kan ikke se noen kanaler her ennå. De dukker opp når du får en rolle som åpner dem.
+community-keys-wait-title = Låser opp kanalene dine
+community-keys-wait-text = Du er sluppet inn. Kanalene dukker opp når nøklene deres når denne enheten.
+community-no-channels-title = Ingen kanaler ennå
+community-no-channels-wait = Fellesskapet har ingen kanaler. De vises her når noen legger til en.
+community-no-channels-create = Opprett den første kanalen, så folk har et sted å prate.

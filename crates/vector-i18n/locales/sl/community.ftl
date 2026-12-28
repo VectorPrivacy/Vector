@@ -115,6 +115,14 @@ community-unread-messages = Neprebrana sporočila
 
 community-unread-mentions = Neprebrane omembe
 
+community-no-access-title = Dostopa še nimate
+community-no-access-text = Tukaj še ne vidite nobenega kanala. Prikazali se bodo, ko dobite vlogo, ki jih odpre.
+community-keys-wait-title = Odklepamo vaše kanale
+community-keys-wait-text = Spustili so vas noter. Kanali se prikažejo, ko njihovi ključi prispejo na to napravo.
+community-no-channels-title = Kanalov še ni
+community-no-channels-wait = Ta skupnost nima kanalov. Tu se bodo prikazali, ko kdo kakšnega doda.
+community-no-channels-create = Ustvarite prvi kanal, da se bodo ljudje imeli kje pogovarjati.
+
 community-section-admin = Skrbnik
 
 community-section-members = Člani

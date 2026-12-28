@@ -114,6 +114,14 @@ community-unread-messages = Непрочитане поруке
 
 community-unread-mentions = Непрочитана помињања
 
+community-no-access-title = Још немате приступ
+community-no-access-text = Овде још не видите ниједан канал. Појавиће се када добијете улогу која их отвара.
+community-keys-wait-title = Откључавамо ваше канале
+community-keys-wait-text = Пуштени сте унутра. Канали ће се појавити када њихови кључеви стигну на овај уређај.
+community-no-channels-title = Још нема канала
+community-no-channels-wait = Ова заједница нема канала. Појавиће се овде када неко дода неки.
+community-no-channels-create = Направите први канал да људи имају где да разговарају.
+
 community-section-admin = Админ
 
 community-section-members = Чланови

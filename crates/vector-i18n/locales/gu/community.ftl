@@ -59,6 +59,14 @@ community-member-count = { $count ->
 }
 community-unread-messages = ન વાંચેલા મેસેજ
 community-unread-mentions = ન વાંચેલા મેન્શન
+
+community-no-access-title = હજી ઍક્સેસ નથી
+community-no-access-text = તમને અહીં હજી કોઈ ચૅનલ દેખાતી નથી. તે ખોલતો રોલ મળશે ત્યારે દેખાશે.
+community-keys-wait-title = તમારી ચૅનલ અનલૉક થઈ રહી છે
+community-keys-wait-text = તમને પ્રવેશ મળ્યો છે. ચૅનલની કી આ ડિવાઇસ પર પહોંચશે ત્યારે ચૅનલ દેખાશે.
+community-no-channels-title = હજી કોઈ ચૅનલ નથી
+community-no-channels-wait = આ કમ્યુનિટીમાં કોઈ ચૅનલ નથી. કોઈ ઉમેરશે ત્યારે અહીં દેખાશે.
+community-no-channels-create = પહેલી ચૅનલ બનાવો, જેથી લોકોને વાત કરવા જગ્યા મળે.
 community-section-admin = ઍડમિન
 community-section-members = સભ્યો
 community-owner = માલિક

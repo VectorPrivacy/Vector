@@ -86,6 +86,14 @@ community-member-count = { $count } 位成员
 community-unread-messages = 未读消息
 community-unread-mentions = 未读提及
 
+community-no-access-title = 还没有访问权限
+community-no-access-text = 你在这里暂时看不到任何频道。获得可查看频道的身份组后，它们就会出现。
+community-keys-wait-title = 正在解锁你的频道
+community-keys-wait-text = 你已获准进入。频道密钥送达此设备后，频道就会出现。
+community-no-channels-title = 还没有频道
+community-no-channels-wait = 此社区没有频道。有人添加后会显示在这里。
+community-no-channels-create = 创建第一个频道，让大家有地方聊天。
+
 ## The member list
 
 community-section-admin = 管理员

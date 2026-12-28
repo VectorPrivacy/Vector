@@ -34,6 +34,8 @@ pub enum Act {
     /// A Category or member section folded or unfolded.
     Fold(String),
     Panel,
+    /// A first channel, in no Category.
+    NewChannel,
     /// The open channel's thread list.
     Threads,
     /// The Community's own menu, hung off its header.
@@ -775,6 +777,10 @@ pub fn sidebar(
     }
     if gap > 0. && !items.is_empty() {
         items.push(div().flex_none().h(px(gap)).into_any_element());
+    }
+    // Wide layouts say this in the empty conversation pane instead.
+    if let Some(why) = com.no_channels().filter(|_| slim) {
+        items.push(div().flex_none().child(crate::nochannels::view(why, manage, on)).into_any_element());
     }
 
     let edges = view.edges.get();

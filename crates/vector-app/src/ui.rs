@@ -434,6 +434,8 @@ pub struct VectorApp {
     moderation: Option<crate::moderation::Moderation>,
     /// Each community's last raid check: `(detected, suspects)`.
     raid: HashMap<String, (bool, usize)>,
+    /// The open Community just gained its first channel: open where it lands.
+    landing_due: bool,
     /// The expanded Nostr post, and a reference it waits on.
     embed_modal: Option<crate::embeds::Modal>,
     embed_wanted: Option<(String, Option<String>)>,
@@ -1512,6 +1514,7 @@ impl VectorApp {
             overview_icon: None,
             moderation: None,
             raid: HashMap::new(),
+            landing_due: false,
             embed_modal: None,
             embed_wanted: None,
             invite_details: None,
@@ -9406,6 +9409,9 @@ fn animation_idle(active: bool) {
 
 impl Render for VectorApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.landing_due) {
+            self.open_landing_later(window, cx);
+        }
         crate::presence::set_pinned(
             self.open
                 .iter()
@@ -10277,7 +10283,14 @@ impl VectorApp {
                                 );
                                 div().flex_1().min_w_0().h_full().flex().relative().child(el).child(veil).into_any_element()
                             }
-                            (None, None) => empty_pane(self.viktor.clone(), self.booted, self.on_community_act(cx)).into_any_element(),
+                            (None, None) => match self.community.as_ref().and_then(|v| store.community(&v.id)).and_then(|com| Some((com.no_channels()?, com.community_id.clone()))) {
+                                Some((why, id)) => {
+                                    let manage = self.community_caps(&id).contains("manage_channels");
+                                    let panel = crate::nochannels::view(why, manage, &on_community);
+                                    div().flex_1().min_w_0().h_full().child(crate::kit::stage("community-bare", 0., panel)).into_any_element()
+                                }
+                                None => empty_pane(self.viktor.clone(), self.booted, self.on_community_act(cx)).into_any_element(),
+                            },
                         })
                     })
                     .children(
@@ -16220,6 +16233,27 @@ impl VectorApp {
         }
     }
 
+    /// Opens the Community's landing channel, unless something else has the pane. A phone
+    /// stays on the list, where the channels have just appeared.
+    fn open_landing_later(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let app = cx.entity().downgrade();
+        window.defer(cx, move |window, cx| {
+            app.update(cx, |app, cx| {
+                if app.is_slim || app.open.is_some() || !app.bare() {
+                    return;
+                }
+                let landing = {
+                    let store = app.store.borrow();
+                    app.community.as_ref().and_then(|v| store.community(&v.id)).and_then(|c| c.landing()).map(|c| c.channel_id.clone())
+                };
+                if let Some(channel) = landing {
+                    app.open_channel(channel, window, cx);
+                }
+            })
+            .ok();
+        });
+    }
+
     /// The open community's member panel, read again.
     fn reload_roster(&mut self, id: String, cx: &mut Context<Self>) {
         let rx = backend::run(backend::community::roster(id.clone()));
@@ -16544,6 +16578,11 @@ impl VectorApp {
             Act::CategoryMenu(category, at) => {
                 if let Some(id) = self.community.as_ref().map(|v| v.id.clone()) {
                     self.category_menu(id, category, at, cx);
+                }
+            }
+            Act::NewChannel => {
+                if let Some(id) = self.community.as_ref().map(|v| v.id.clone()) {
+                    self.open_create_channel(id, None, false, window, cx);
                 }
             }
             Act::ChannelsMenu(at) => {
@@ -22065,6 +22104,11 @@ impl VectorApp {
                 .collect();
             this.update(cx, |this, cx| {
                 // A refresh that read back what is shown redraws nothing.
+                let bare = |app: &Self| {
+                    let store = app.store.borrow();
+                    app.community.as_ref().and_then(|v| store.community(&v.id)).is_some_and(|c| c.no_channels().is_some())
+                };
+                let was_bare = bare(this);
                 let changed = {
                     let mut store = this.store.borrow_mut();
                     let mut changed = *store.communities != list || store.hidden_banners != hidden;
@@ -22076,6 +22120,7 @@ impl VectorApp {
                     }
                     changed
                 };
+                this.landing_due |= was_bare && !bare(this);
                 this.resolve_art(None, cx);
                 this.prefetch_banners(cx);
                 this.prefetch_rosters(cx);
@@ -27933,6 +27978,36 @@ mod tests {
         app.update_in(&mut cx, |a, window, cx| a.open_community_to(community.clone(), Some(channel.clone()), window, cx));
         cx.run_until_parked();
         assert_ne!(open(&mut cx).as_deref(), Some(channel.as_str()), "opened through its Community");
+    }
+
+    #[gpui::test]
+    fn a_first_channel_arriving_opens_by_itself(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (community, channel) = store
+            .communities
+            .iter()
+            .find_map(|c| c.channels.iter().find(|ch| !ch.is_voice() && store.chat(&ch.channel_id).is_some()).map(|ch| (c.community_id.clone(), ch.channel_id.clone())))
+            .unwrap();
+        let com = store.communities.edit().iter_mut().find(|c| c.community_id == community).unwrap();
+        com.channels.iter_mut().for_each(|c| c.my_permissions = Some("0".into()));
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        app.update_in(&mut cx, |a, window, cx| a.open_community(community.clone(), window, cx));
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()), None, "nothing to land on");
+        app.update_in(&mut cx, |a, _, cx| {
+            let mut store = a.store.borrow_mut();
+            let com = store.communities.edit().iter_mut().find(|c| c.community_id == community).unwrap();
+            com.channels.iter_mut().find(|c| c.channel_id == channel).unwrap().my_permissions = None;
+            drop(store);
+            a.landing_due = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()).as_deref(), Some(channel.as_str()));
     }
 
     #[gpui::test]

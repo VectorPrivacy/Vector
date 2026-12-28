@@ -100,3 +100,11 @@ community-signer-unavailable = Signer er ikke tilgængelig: { $error }
 community-upload-failed = Kunne ikke uploade: { $error }
 community-unread-messages = Ulæste beskeder
 community-unread-mentions = Ulæste omtaler
+
+community-no-access-title = Ingen adgang endnu
+community-no-access-text = Du kan ikke se nogen kanaler her endnu. De dukker op, når du får en rolle, der åbner dem.
+community-keys-wait-title = Låser dine kanaler op
+community-keys-wait-text = Du er lukket ind. Kanalerne dukker op, når deres nøgler når frem til denne enhed.
+community-no-channels-title = Ingen kanaler endnu
+community-no-channels-wait = Fællesskabet har ingen kanaler. De vises her, når nogen tilføjer en.
+community-no-channels-create = Opret den første kanal, så folk har et sted at snakke.

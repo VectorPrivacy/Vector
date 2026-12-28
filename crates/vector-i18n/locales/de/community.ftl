@@ -89,6 +89,14 @@ community-member-count = { $count ->
 community-unread-messages = Ungelesene Nachrichten
 community-unread-mentions = Ungelesene Erwähnungen
 
+community-no-access-title = Noch kein Zugriff
+community-no-access-text = Du siehst hier noch keine Kanäle. Sie erscheinen, sobald du eine Rolle bekommst, die sie öffnet.
+community-keys-wait-title = Deine Kanäle werden entsperrt
+community-keys-wait-text = Du wurdest reingelassen. Die Kanäle erscheinen, sobald ihre Schlüssel dieses Gerät erreichen.
+community-no-channels-title = Noch keine Kanäle
+community-no-channels-wait = Diese Community hat keine Kanäle. Sie erscheinen hier, sobald jemand einen anlegt.
+community-no-channels-create = Leg den ersten Kanal an, damit die Leute irgendwo reden können.
+
 ## The member list. Section headings are shown in capitals.
 
 community-section-admin = Admin
