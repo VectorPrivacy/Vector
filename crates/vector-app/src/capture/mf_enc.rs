@@ -8,7 +8,9 @@ use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Direct3D11::{ID3D11Device, ID3D11Texture2D};
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+use windows::Win32::System::Com::{
+    CO_MTA_USAGE_COOKIE, COINIT_MULTITHREADED, CoDecrementMTAUsage, CoIncrementMTAUsage, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
 use windows::Win32::System::Variant::{VARENUM, VARIANT, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_BOOL, VT_UI4};
 use windows::core::{GUID, Interface};
 
@@ -20,20 +22,50 @@ const TAKE: Duration = Duration::from_millis(100);
 /// Pictures between a call's keyframes, which it asks for itself: some drivers refuse no limit.
 const CALL_GOP: u32 = 3000;
 
+/// How far ahead of its rate a call's encoder may spend. Left to themselves drivers allow a second,
+/// and what a lower rate then owes for is pictures not sent.
+const CALL_BUFFER_MS: u32 = 200;
+
+/// How long a call's encoder may take to ask for its first picture.
+const WAKE: Duration = Duration::from_millis(500);
+
+/// COM as an encoder's thread has it.
+enum Com {
+    /// The caller's own business.
+    Theirs,
+    /// Started on this thread, which the encoder never leaves.
+    Thread,
+    /// Held up for the whole process, for an encoder that is opened on one thread and used on another.
+    Process(CO_MTA_USAGE_COOKIE),
+}
+
+impl Com {
+    fn end(&self) {
+        // SAFETY: balances the start this was made from, on the same thread where that matters.
+        unsafe {
+            match self {
+                Com::Theirs => {}
+                Com::Thread => CoUninitialize(),
+                Com::Process(cookie) => {
+                    let _ = CoDecrementMTAUsage(*cookie);
+                }
+            }
+        }
+    }
+}
+
 /// Media Foundation held up for as long as one encoder lives; released after the transform.
 struct Started {
-    com: bool,
+    com: Com,
 }
 
 impl Drop for Started {
     fn drop(&mut self) {
-        // SAFETY: balances the startup this guard was made from, on the same thread.
+        // SAFETY: balances the startup this guard was made from.
         unsafe {
             let _ = MFShutdown();
-            if self.com {
-                CoUninitialize();
-            }
         }
+        self.com.end();
     }
 }
 
@@ -77,32 +109,33 @@ impl Encoder {
     /// An encoder fed NV12 from memory, on this thread.
     pub fn new(size: (usize, usize), kbps: u32, fps: u32, gop_secs: f32) -> Option<Encoder> {
         // SAFETY: COM is started on this thread and released by `Started` on it.
-        let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+        let com = if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok() { Com::Thread } else { Com::Theirs };
         Encoder::start(com, None, size, kbps, fps, Some(gop_secs))
     }
 
     /// A call's: a constant rate, keyframes only when asked, and the profile every peer's decoder
-    /// takes. Fed as `new`'s, with `offer`.
+    /// takes. Ready for its first picture, and fed with `offer` from whichever thread of the
+    /// multithreaded apartment it is then given to.
     pub fn for_call(size: (usize, usize), kbps: u32, fps: u32) -> Option<Encoder> {
-        // SAFETY: as in `new`.
-        let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-        Encoder::start(com, None, size, kbps, fps, None)
+        // SAFETY: released by `Started`; it may be from any thread.
+        let com = Com::Process(unsafe { CoIncrementMTAUsage() }.ok()?);
+        let mut enc = Encoder::start(com, None, size, kbps, fps, None)?;
+        // SAFETY: a transform no other thread has yet.
+        (enc.events.is_none() || unsafe { enc.pump(Some(Instant::now() + WAKE), &mut Vec::new()) }).then_some(enc)
     }
 
     /// An encoder fed NV12 textures of `dev`'s, on whichever threads of the multithreaded
     /// apartment the caller serialises its calls from.
     pub fn on_gpu(dev: &ID3D11Device, size: (usize, usize), kbps: u32, fps: u32, gop_secs: f32) -> Option<Encoder> {
-        Encoder::start(false, Some(dev), size, kbps, fps, Some(gop_secs))
+        Encoder::start(Com::Theirs, Some(dev), size, kbps, fps, Some(gop_secs))
     }
 
     /// `gop_secs` is replay's keyframe interval; None opens a call's encoder.
-    fn start(com: bool, dev: Option<&ID3D11Device>, (w, h): (usize, usize), kbps: u32, fps: u32, gop_secs: Option<f32>) -> Option<Encoder> {
+    fn start(com: Com, dev: Option<&ID3D11Device>, (w, h): (usize, usize), kbps: u32, fps: u32, gop_secs: Option<f32>) -> Option<Encoder> {
         // SAFETY: Media Foundation is started here and released by `Started`.
         let started = unsafe {
             if MFStartup(MF_VERSION, MFSTARTUP_LITE).is_err() {
-                if com {
-                    CoUninitialize();
-                }
+                com.end();
                 return None;
             }
             Started { com }
@@ -205,7 +238,10 @@ impl Encoder {
     /// A new bitrate from the next picture on, with no new stream.
     pub fn set_rate(&mut self, kbps: u32) -> bool {
         // SAFETY: this thread's transform.
-        self.codec.as_ref().is_some_and(|c| unsafe { c.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &ui4(kbps * 1000)) }.is_ok())
+        self.codec.as_ref().is_some_and(|c| unsafe {
+            let _ = c.SetValue(&CODECAPI_AVEncCommonBufferSize, &ui4(kbps * CALL_BUFFER_MS));
+            c.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &ui4(kbps * 1000)).is_ok()
+        })
     }
 
     unsafe fn submit(&mut self, sample: IMFSample, key: bool, out: &mut Vec<Frame>) {
@@ -433,6 +469,9 @@ unsafe fn open(activate: IMFActivate, manager: Option<&IMFDXGIDeviceManager>, ma
             let control = if gop_secs.is_some() { eAVEncCommonRateControlMode_UnconstrainedVBR } else { eAVEncCommonRateControlMode_CBR };
             set(&CODECAPI_AVEncCommonRateControlMode, ui4(control.0 as u32));
             set(&CODECAPI_AVEncCommonMeanBitRate, ui4(kbps * 1000));
+            if gop_secs.is_none() {
+                set(&CODECAPI_AVEncCommonBufferSize, ui4(kbps * CALL_BUFFER_MS));
+            }
             set(&CODECAPI_AVEncMPVGOPSize, ui4(gop_secs.map_or(CALL_GOP, |s| (fps as f32 * s).round() as u32)));
             set(&CODECAPI_AVEncMPVDefaultBPictureCount, ui4(0));
             set(&CODECAPI_AVLowLatencyMode, boolean(true));

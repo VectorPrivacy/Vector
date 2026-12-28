@@ -219,12 +219,23 @@ pub fn to_bgra(y: &[u8], u: &[u8], v: &[u8], strides: (usize, usize), w: usize, 
 }
 
 /// As `to_bgra`, with the chroma interleaved as hardware decoders give it: U first (NV12).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn nv12_to_bgra(y: &[u8], uv: &[u8], strides: (usize, usize), w: usize, h: usize) -> Vec<u8> {
-    let (ys, cs) = strides;
+    interleaved_to_bgra::<0, 1>(y, uv, strides, w, h)
+}
+
+/// As `nv12_to_bgra`, with V first (NV21), which some phones' decoders give.
+#[cfg(any(target_os = "android", test))]
+pub fn nv21_to_bgra(y: &[u8], vu: &[u8], strides: (usize, usize), w: usize, h: usize) -> Vec<u8> {
+    interleaved_to_bgra::<1, 0>(y, vu, strides, w, h)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn interleaved_to_bgra<const U: usize, const V: usize>(y: &[u8], c: &[u8], (ys, cs): (usize, usize), w: usize, h: usize) -> Vec<u8> {
     let half = w.div_ceil(2);
     bgra_rows(y, ys, w, h, |row, tint| {
-        for (t, c) in tint.iter_mut().zip(uv[row * cs..][..half * 2].chunks_exact(2)) {
-            *t = tinted(c[0], c[1]);
+        for (t, c) in tint.iter_mut().zip(c[row * cs..][..half * 2].chunks_exact(2)) {
+            *t = tinted(c[U], c[V]);
         }
     })
 }
@@ -288,6 +299,8 @@ mod tests {
             let uv: Vec<u8> = u.iter().zip(&v).flat_map(|(&u, &v)| [u, v]).collect();
             let planar = to_bgra(&y, &u, &v, (ys, cs), w, h);
             assert_eq!(planar, nv12_to_bgra(&y, &uv, (ys, cs * 2), w, h), "{w}x{h}");
+            let vu: Vec<u8> = uv.chunks_exact(2).flat_map(|c| [c[1], c[0]]).collect();
+            assert_eq!(planar, nv21_to_bgra(&y, &vu, (ys, cs * 2), w, h), "{w}x{h}");
             for (row, x) in [(0, 0), (h - 1, w - 1), (h / 2, w / 2)] {
                 let (l, u, v) = (y[row * ys + x] as i32, u[row / 2 * cs + x / 2] as i32 - 128, v[row / 2 * cs + x / 2] as i32 - 128);
                 let c = (l - 16) * 298;

@@ -53,6 +53,7 @@ unsafe extern "C" {
     fn AMediaFormat_delete(format: *mut c_void) -> i32;
     fn AMediaFormat_setInt32(format: *mut c_void, name: *const c_char, value: i32);
     fn AMediaFormat_getInt32(format: *mut c_void, name: *const c_char, value: *mut i32) -> bool;
+    fn AMediaFormat_getBuffer(format: *mut c_void, name: *const c_char, data: *mut *mut c_void, size: *mut usize) -> bool;
     fn AMediaFormat_setString(format: *mut c_void, name: *const c_char, value: *const c_char);
 }
 
@@ -93,6 +94,17 @@ impl Format {
     }
 }
 
+impl Format {
+    fn buffer(&self, key: &CStr) -> Option<Vec<u8>> {
+        let (mut at, mut n) = (ptr::null_mut(), 0);
+        // SAFETY: a live format, which owns the bytes until it changes: they are copied out here.
+        unsafe {
+            let got = AMediaFormat_getBuffer(self.0.as_ptr(), key.as_ptr(), &mut at, &mut n);
+            (got && !at.is_null()).then(|| std::slice::from_raw_parts(at.cast::<u8>(), n).to_vec())
+        }
+    }
+}
+
 impl Drop for Format {
     fn drop(&mut self) {
         // SAFETY: owned here.
@@ -101,16 +113,24 @@ impl Drop for Format {
 }
 
 /// Where a 4:2:0 picture's planes lie in a codec's buffer.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Layout {
-    interleaved: bool,
     stride: usize,
-    rows: usize,
+    /// Where U and V start, and how they stride.
+    chroma: [usize; 2],
+    chroma_stride: usize,
+    /// U and V take turns, whichever is first.
+    interleaved: bool,
+    /// Bytes in the whole picture, padding and all.
+    whole: usize,
 }
 
 impl Layout {
     /// None for a layout that isn't plain 4:2:0 (tiled, or 10 bits deep).
     fn of(format: Option<Format>, asked: i32, (w, h): (usize, usize)) -> Option<Self> {
+        if let Some(l) = format.as_ref().and_then(|f| f.buffer(c"image-data")).and_then(|d| Self::described(&d, (w, h))) {
+            return Some(l);
+        }
         let get = |key| format.as_ref().and_then(|f| f.get(key)).filter(|&v| v > 0);
         let interleaved = match get(c"color-format").filter(|&c| c != FLEXIBLE).unwrap_or(asked) {
             I420 => false,
@@ -119,25 +139,55 @@ impl Layout {
         };
         let stride = get(c"stride").map_or(w, |v| v as usize).max(w);
         let rows = get(c"slice-height").map_or(h, |v| v as usize).max(h);
-        Some(Self { interleaved, stride, rows })
+        let luma = stride * rows;
+        let (chroma, chroma_stride) = if interleaved {
+            ([luma, luma + 1], stride)
+        } else {
+            let cs = stride.div_ceil(2);
+            ([luma, luma + cs * rows.div_ceil(2)], cs)
+        };
+        Some(Self { stride, chroma, chroma_stride, interleaved, whole: luma * 3 / 2 })
     }
 
-    /// Where each chroma plane starts and how it strides; V is a byte on from U when interleaved.
-    fn chroma(&self) -> ([usize; 2], usize) {
-        let luma = self.stride * self.rows;
-        if self.interleaved {
-            ([luma, luma + 1], self.stride)
-        } else {
-            let cs = self.stride.div_ceil(2);
-            ([luma, luma + cs * self.rows.div_ceil(2)], cs)
+    /// From a `MediaImage2`, the codec's own account of its planes. The colour format beside it
+    /// may say no more than "flexible".
+    fn described(data: &[u8], (w, h): (usize, usize)) -> Option<Self> {
+        let mut words = data.chunks_exact(4).map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]) as usize);
+        let [kind, planes, _, _, depth, allocated] = std::array::from_fn(|_| words.next().unwrap_or(0));
+        // YUV, three planes, 8 bits in 8.
+        if [kind, planes, depth, allocated] != [1, 3, 8, 8] {
+            return None;
         }
+        // Each plane's offset, the steps to its next column and row, and how it is subsampled.
+        let [y, u, v]: [[usize; 5]; 3] = std::array::from_fn(|_| std::array::from_fn(|_| words.next().unwrap_or(0)));
+        let interleaved = u[1] == 2;
+        let ok = y[0] == 0
+            && [y[1], y[3], y[4]] == [1, 1, 1]
+            && u[1..] == v[1..]
+            && u[3..] == [2, 2]
+            && matches!(u[1], 1 | 2)
+            && (!interleaved || u[0].abs_diff(v[0]) == 1)
+            && y[2] >= w
+            && u[2] >= w / 2 * u[1]
+            && u[0].min(v[0]) >= y[2] * h;
+        let whole = u[0].min(v[0]) * 3 / 2;
+        ok.then_some(Self { stride: y[2], chroma: [u[0], v[0]], chroma_stride: u[2], interleaved, whole })
     }
 
     /// Bytes a picture of `w` x `h` reaches to.
     fn len(&self, (w, h): (usize, usize)) -> usize {
-        let ([_, v], cs) = self.chroma();
         let last = if self.interleaved { w / 2 * 2 - 1 } else { w / 2 };
-        v + cs * (h / 2).saturating_sub(1) + last
+        self.chroma[0].max(self.chroma[1]) + self.chroma_stride * (h / 2).saturating_sub(1) + last
+    }
+
+    /// The picture in `buf`, which reaches to `len`.
+    fn bgra(&self, buf: &[u8], (w, h): (usize, usize)) -> Vec<u8> {
+        let ([u, v], strides) = (self.chroma, (self.stride, self.chroma_stride));
+        match self.interleaved {
+            true if v > u => yuv::nv12_to_bgra(buf, &buf[u..], strides, w, h),
+            true => yuv::nv21_to_bgra(buf, &buf[v..], strides, w, h),
+            false => yuv::to_bgra(buf, &buf[u..], &buf[v..], strides, w, h),
+        }
     }
 }
 
@@ -199,6 +249,14 @@ impl Codec {
         NonNull::new(unsafe { AMediaCodec_getOutputFormat(self.0.as_ptr()) }).map(Format)
     }
 
+    /// How output buffer `i` is laid out, which only Android 9 on says for one buffer.
+    fn buffer_format(&self, i: usize) -> Option<Format> {
+        type Get = unsafe extern "C" fn(*mut c_void, usize) -> *mut c_void;
+        let Some(get) = since_9(c"AMediaCodec_getBufferFormat") else { return self.output_format() };
+        // SAFETY: the NDK's signature for that name; the format is ours to delete.
+        unsafe { NonNull::new(std::mem::transmute::<*mut c_void, Get>(get.as_ptr())(self.0.as_ptr(), i)).map(Format) }
+    }
+
     /// Fills a free input buffer: `fill` returns how much of it is the input, None to give up.
     /// Ok(false) when none came free within `wait_us`.
     fn feed(&mut self, wait_us: i64, ts_us: u64, fill: impl FnOnce(&mut [u8]) -> Option<usize>) -> Result<bool, String> {
@@ -223,8 +281,9 @@ impl Codec {
         }
     }
 
-    /// The next output that is ready, read and handed back. `changed` hears of a new format first.
-    fn next<T>(&mut self, mut changed: impl FnMut(&Self), read: impl FnOnce(&[u8], &BufferInfo) -> T) -> Result<Option<T>, String> {
+    /// The next output that is ready, read (its index, bytes and particulars) and handed back.
+    /// `changed` hears of a new format first.
+    fn next<T>(&mut self, mut changed: impl FnMut(), read: impl FnOnce(&Self, usize, &[u8], &BufferInfo) -> T) -> Result<Option<T>, String> {
         // SAFETY: a started codec; the buffer is ours from its dequeue until its release.
         unsafe {
             let codec = self.0.as_ptr();
@@ -232,7 +291,7 @@ impl Codec {
             loop {
                 match AMediaCodec_dequeueOutputBuffer(codec, &mut info, 0) {
                     TRY_AGAIN => return Ok(None),
-                    FORMAT_CHANGED => changed(self),
+                    FORMAT_CHANGED => changed(),
                     BUFFERS_CHANGED => {}
                     i if i >= 0 => {
                         let i = i as usize;
@@ -240,7 +299,7 @@ impl Codec {
                         let buf = AMediaCodec_getOutputBuffer(codec, i, &mut cap);
                         let at = info.offset.max(0) as usize;
                         let end = at + info.size.max(0) as usize;
-                        let got = (!buf.is_null() && end <= cap).then(|| read(&std::slice::from_raw_parts(buf, cap)[at..end], &info));
+                        let got = (!buf.is_null() && end <= cap).then(|| read(self, i, &std::slice::from_raw_parts(buf, cap)[at..end], &info));
                         AMediaCodec_releaseOutputBuffer(codec, i, false);
                         return got.map(Some).ok_or_else(|| "a bad output buffer".into()); // i18n-exempt: developer error
                     }
@@ -304,11 +363,12 @@ impl Encoder {
             to[..w].copy_from_slice(from);
         }
         let (u, v) = chroma.split_at(w / 2 * (h / 2));
-        let ([us, vs], cs) = layout.chroma();
+        let ([us, vs], cs) = (layout.chroma, layout.chroma_stride);
         if layout.interleaved {
-            for ((to, u), v) in buf[us..].chunks_mut(cs).zip(u.chunks_exact(w / 2)).zip(v.chunks_exact(w / 2)) {
-                for ((to, &u), &v) in to[..w].chunks_exact_mut(2).zip(u).zip(v) {
-                    to.copy_from_slice(&[u, v]);
+            let (first, second) = if us < vs { (u, v) } else { (v, u) };
+            for ((to, a), b) in buf[us.min(vs)..].chunks_mut(cs).zip(first.chunks_exact(w / 2)).zip(second.chunks_exact(w / 2)) {
+                for ((to, &a), &b) in to[..w].chunks_exact_mut(2).zip(a).zip(b) {
+                    to.copy_from_slice(&[a, b]);
                 }
             }
         } else {
@@ -318,7 +378,7 @@ impl Encoder {
                 }
             }
         }
-        Some((layout.stride * layout.rows * 3 / 2).min(buf.len()))
+        Some(layout.whole.max(layout.len((w, h))).min(buf.len()))
     }
 
     fn set(&self, key: &CStr, value: i32) -> bool {
@@ -346,7 +406,7 @@ impl Hardware for Encoder {
         let from = out.len();
         loop {
             let headers = &mut self.headers;
-            let got = self.codec.next(|_| {}, |au, info| {
+            let got = self.codec.next(|| {}, |_, _, au, info| {
                 if info.flags & FLAG_CONFIG != 0 {
                     headers.clear();
                     headers.extend_from_slice(au);
@@ -402,38 +462,24 @@ impl Decoder for Decode {
     }
 
     fn pull(&mut self) -> Result<Option<Shown>, String> {
-        let (size @ (w, h), layout) = (self.size, &mut self.layout);
-        let mut now = *layout;
-        let read = |c: &Codec| Layout::of(c.output_format(), NV12, size);
-        let seen = std::cell::Cell::new(None);
-        // The format always arrives ahead of the first picture; some phones skip the notice.
-        if now.is_none() {
-            now = read(&self.codec);
-        }
+        let (size @ (w, h), was) = (self.size, self.layout);
+        let changed = std::cell::Cell::new(false);
         let got = self.codec.next(
-            |c| seen.set(Some(read(c))),
-            |buf, info| {
-                let l = seen.get().unwrap_or(now)?;
-                if buf.len() < l.len(size) {
-                    return None;
-                }
-                let ([us, vs], cs) = l.chroma();
-                let bgra = if l.interleaved {
-                    yuv::nv12_to_bgra(buf, &buf[us..], (l.stride, cs), w, h)
-                } else {
-                    yuv::to_bgra(buf, &buf[us..], &buf[vs..], (l.stride, cs), w, h)
-                };
-                Some(Shown { ts_us: info.time_us.max(0) as u64, w, h, bgra })
+            || changed.set(true),
+            |codec, i, buf, info| {
+                let layout = was.filter(|_| !changed.get()).or_else(|| Layout::of(codec.buffer_format(i), NV12, size))?;
+                (buf.len() >= layout.len(size)).then(|| (layout, Shown { ts_us: info.time_us.max(0) as u64, w, h, bgra: layout.bgra(buf, size) }))
             },
         )?;
-        if let Some(l) = seen.get() {
-            log::info!("[video] decoder gives {l:?}");
-            *layout = l;
+        if changed.get() {
+            self.layout = None;
         }
         match got {
             None => Ok(None),
-            Some(Some(pic)) => {
-                *layout = layout.or(now);
+            Some(Some((layout, pic))) => {
+                if self.layout.replace(layout) != Some(layout) {
+                    log::info!("[video] decoder gives {layout:?}");
+                }
                 Ok(Some(pic))
             }
             Some(None) => Err("a picture laid out in a way we can't read".into()), // i18n-exempt: developer error

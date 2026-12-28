@@ -171,7 +171,7 @@ fn idle() -> f64 {
     all_cpu() - a
 }
 
-fn encode((w, h): (usize, usize), kbps: u32, n: usize) {
+fn encode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
     let pics: Vec<_> = (0..n).map(|t| picture(w, h, t)).collect();
     let base = idle();
     let mut s = Sender::new(VideoKind::Camera);
@@ -187,6 +187,27 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize) {
         paused: false,
         held: false,
     };
+    // OpenH264 carries the first pictures while the hardware opens: those aren't what is measured.
+    if hard {
+        let (from, mut held, mut t) = (Instant::now(), 0f64, 0u64);
+        while !s.on_hardware() && t < 90 {
+            let b = Instant::now();
+            s.frame(&pics[t as usize % 30], w, h, t * 33_333, gate);
+            held = held.max(b.elapsed().as_secs_f64() * 1e3);
+            t += 1;
+            std::thread::sleep(Duration::from_millis(33));
+        }
+        println!("  {w}x{h} hardware {} after {:.0} ms, longest hold {held:.1} ms", if s.on_hardware() { "ready" } else { "NEVER ready" }, from.elapsed().as_secs_f64() * 1e3);
+        if s.on_hardware() {
+            while s.waiting() && from.elapsed() < Duration::from_secs(4) {
+                s.poll();
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        s.want_key();
+    }
+    // The warm-up's pictures were earlier than these.
+    let start = 10_000_000u64;
     let (mut sent, mut late) = (Vec::new(), Vec::new());
     let (own, all, t0) = (own_cpu(), all_cpu(), Instant::now());
     let mut blocked = 0f64;
@@ -197,7 +218,7 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize) {
                 while let Some(f) = s.poll() {
                     sent.push(f);
                     late.push(
-                        (t0.elapsed().as_micros() as u64 - VideoHeader::parse(&sent.last().unwrap()[1..]).unwrap().ts_us) as f64 / 1e3,
+                        (t0.elapsed().as_micros() as u64 - (VideoHeader::parse(&sent.last().unwrap()[1..]).unwrap().ts_us - start)) as f64 / 1e3,
                     );
                 }
             }
@@ -215,11 +236,11 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize) {
             s.want_key();
         }
         let b = Instant::now();
-        let got = s.frame(pic, w, h, t as u64 * 33_333, gate);
+        let got = s.frame(pic, w, h, start + t as u64 * 33_333, gate);
         blocked = blocked.max(b.elapsed().as_secs_f64() * 1e3);
         if let Some(f) = got {
+            late.push((t0.elapsed().as_micros() as f64 - (VideoHeader::parse(&f[1..]).unwrap().ts_us - start) as f64) / 1e3);
             sent.push(f);
-            late.push(t0.elapsed().as_micros() as f64 / 1e3 - t as f64 * 33.333);
         }
     }
     let until = Instant::now() + Duration::from_millis(300);
@@ -232,10 +253,12 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize) {
     let secs = t0.elapsed().as_secs_f64();
     let (own, all) = ((own_cpu() - own) / n as f64, (all_cpu() - all - base * secs) / n as f64);
     let mut dec = openh264::decoder::Decoder::new().unwrap();
+    let mut sizes = vec![".".to_string(); n];
     let (mut q, mut keys, mut bytes) = (Vec::new(), Vec::new(), [0usize; 2]);
     for f in &sent {
         let hd = VideoHeader::parse(&f[1..]).unwrap();
-        let t = (hd.ts_us as usize + 10) / 33_333;
+        let t = ((hd.ts_us - start) as usize + 10) / 33_333;
+        sizes[t] = format!("{}{}", f.len() / 100, if hd.is_key() { "k" } else { "" });
         bytes[usize::from(t >= n / 2)] += f.len();
         if hd.is_key() {
             keys.push((t, f.len()));
@@ -249,6 +272,9 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize) {
             Ok(None) => println!("  frame {t}: nothing out"),
             Err(e) => println!("  frame {t}: {e}"),
         }
+    }
+    if hard {
+        println!("  {} {} sent; hundreds of bytes a picture: {}", if s.on_hardware() { "still in hardware," } else { "LEFT HARDWARE," }, sent.len(), sizes.join(" "));
     }
     let half = n as f64 / 60.0;
     println!(
@@ -383,7 +409,7 @@ fn main() {
         hw::register();
     }
     for (size, kbps) in [((640, 352), 800), ((352, 640), 800), ((1280, 720), 2000), ((1904, 1072), 4000)] {
-        encode(size, kbps, 120);
+        encode(size, kbps, 120, hard);
     }
     for (size, kbps) in [((640, 360), 800), ((360, 640), 800), ((1280, 720), 2000), ((1920, 1080), 4000)] {
         decode(size, kbps, 120, hard);

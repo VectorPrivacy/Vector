@@ -13,6 +13,7 @@
 
 use std::collections::VecDeque;
 use std::os::raw::{c_int, c_void};
+use std::sync::mpsc::{sync_channel, Receiver, TryRecvError};
 
 use openh264::encoder::{BitRate, Encoder as Inner, EncoderConfig, FrameRate, FrameType, QpRange, RateControlMode, UsageType, VuiConfig};
 use openh264::formats::YUVSlices;
@@ -125,7 +126,8 @@ pub trait Hardware: Send {
 /// The app's hardware encoders.
 #[derive(Clone, Copy)]
 pub struct HardwareEncoders {
-    /// Opens one for a size, rate and frame rate; None where the machine has none.
+    /// Opens one for a size, rate and frame rate, on a thread that ends once it has: another
+    /// drives and drops it. None where the machine has none.
     pub open: fn(VideoKind, (usize, usize), u32, u32) -> Option<Box<dyn Hardware>>,
     /// Widths and heights must be multiples of this.
     pub align: usize,
@@ -150,10 +152,35 @@ fn aligned((w, h): (usize, usize), align: usize) -> (usize, usize) {
     [(cw, ch), (cut(ch * w / h), ch), (cw, cut(cw * h / w))].into_iter().min_by(|a, b| off(*a).total_cmp(&off(*b))).unwrap_or((cw, ch))
 }
 
+/// Whether two sizes are one picture at two scales, give or take the cut to an even or aligned size.
+fn same_shape(a: (usize, usize), b: (usize, usize)) -> bool {
+    (a.0 * b.1).abs_diff(b.0 * a.1) * 20 <= b.0 * a.1
+}
+
 /// Pictures a hardware encoder may hold before captures are dropped rather than queued.
 const HARDWARE_DEPTH: usize = 2;
 /// The longest a picture may stay in one: its first waits for the hardware to wake.
 const HARDWARE_STALL_US: u64 = 1_000_000;
+
+/// A hardware encoder being opened, away from the pictures: a driver can take a second over it.
+struct Opening {
+    size: (usize, usize),
+    rate: (u32, u32),
+    done: Receiver<Option<Box<dyn Hardware>>>,
+}
+
+impl Opening {
+    fn new(hw: HardwareEncoders, kind: VideoKind, size: (usize, usize), spec: Rate) -> Self {
+        let rate = (spec.kbps.max(50), spec.fps.max(1));
+        let (tx, done) = sync_channel(1);
+        let open = move || {
+            let _ = tx.send((hw.open)(kind, size, rate.0, rate.1));
+        };
+        // One that can't start drops its end, which reads as no hardware.
+        let _ = std::thread::Builder::new().name("video-encoder".into()).spawn(open);
+        Self { size, rate, done }
+    }
+}
 
 /// A hardware encoder, and the pictures it is holding.
 struct Chip {
@@ -283,15 +310,6 @@ pub struct Encoder {
 impl Encoder {
     pub fn new(kind: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Result<Self, String> {
         Self::with_floor(kind, size, kbps, fps, 0)
-    }
-
-    /// The hardware's where there is one, else OpenH264.
-    fn best(kind: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Result<Self, String> {
-        let (kbps, fps) = (kbps.max(50), fps.max(1));
-        match HARDWARE.get().and_then(|hw| (hw.open)(kind, size, kbps, fps)) {
-            Some(enc) => Ok(Self::on_chip(enc, size, kbps, fps)),
-            None => Self::new(kind, size, kbps, fps),
-        }
     }
 
     fn on_chip(enc: Box<dyn Hardware>, size: (usize, usize), kbps: u32, fps: u32) -> Self {
@@ -470,6 +488,10 @@ pub struct Sender {
     scaled: Vec<u8>,
     last_len: usize,
     failed: bool,
+    /// The machine's hardware encoders, and the one on its way. OpenH264 carries the picture until
+    /// that is ready.
+    hw: Option<HardwareEncoders>,
+    opening: Option<Opening>,
     /// The hardware let this picture down: OpenH264 carries it until it stops.
     software: bool,
     /// Bytes sent that the rate has not paid for yet, as of `paid_at`.
@@ -491,7 +513,7 @@ pub struct Sender {
 
 impl Sender {
     pub fn new(kind: VideoKind) -> Self {
-        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, failed: false, software: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false, sharpening: false }
+        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, failed: false, hw: None, opening: None, software: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false, sharpening: false }
     }
 
     pub fn kind(&self) -> VideoKind {
@@ -517,6 +539,8 @@ impl Sender {
         self.sharpened = false;
         self.sharpening = false;
         self.enc = None;
+        self.hw = HARDWARE.get().copied();
+        self.opening = None;
         self.software = false;
         if let Some(r) = self.asked {
             self.set_rate(r);
@@ -526,6 +550,7 @@ impl Sender {
     pub fn stop(&mut self) {
         self.spec = None;
         self.enc = None;
+        self.opening = None;
         self.asked = None;
         self.scaled = Vec::new();
     }
@@ -561,6 +586,11 @@ impl Sender {
     /// The size frames go out at.
     pub fn size(&self) -> (usize, usize) {
         self.enc.as_ref().map_or((0, 0), Encoder::size)
+    }
+
+    /// Whether the machine's own encoder is making this picture.
+    pub fn on_hardware(&self) -> bool {
+        self.enc.as_ref().is_some_and(Encoder::hardware)
     }
 
     /// Frames and bytes sent since the last call.
@@ -606,6 +636,43 @@ impl Sender {
         (w & !1, h & !1)
     }
 
+    /// `target`, cut to what the hardware takes: OpenH264 keeps to it too while hardware may follow.
+    fn fitted(&self, cw: usize, ch: usize) -> (usize, usize) {
+        let size = self.target(cw, ch);
+        self.hw.filter(|_| !self.software).map_or(size, |hw| aligned(size, hw.align))
+    }
+
+    /// Has a hardware encoder of `size` opened, and takes it up once it is ready. A still screen
+    /// sent sharp is left alone: only a coarser picture could follow.
+    fn seek_hardware(&mut self, size: (usize, usize), spec: Rate) {
+        let Some(hw) = self.hw.filter(|_| !self.software && !self.sharpening && !self.sharpened) else { return };
+        if size.0 < 2 || size.1 < 2 {
+            return;
+        }
+        if self.enc.as_ref().is_some_and(|e| e.hardware() && e.size() == size) {
+            self.opening = None;
+            return;
+        }
+        if self.opening.as_ref().is_none_or(|o| o.size != size) {
+            self.opening = Some(Opening::new(hw, self.kind, size, spec));
+        }
+        let Some(Opening { rate, done, .. }) = &self.opening else { return };
+        let (rate, opened) = (*rate, done.try_recv());
+        match opened {
+            Err(TryRecvError::Empty) => return,
+            Ok(Some(enc)) => {
+                let mut enc = Encoder::on_chip(enc, size, rate.0, rate.1);
+                if enc.set_rate(spec.kbps, spec.fps).is_ok() {
+                    (self.enc, self.force_key, self.failed) = (Some(enc), true, false);
+                } else {
+                    self.leave_hardware("the hardware encoder refused a new rate");
+                }
+            }
+            Ok(None) | Err(TryRecvError::Disconnected) => self.software = true,
+        }
+        self.opening = None;
+    }
+
     /// The picture at `to`, left in `scaled` when that differs from what was captured.
     fn scale_to(&mut self, pic: &[u8], from: (usize, usize), to: (usize, usize)) {
         if from != to {
@@ -628,7 +695,7 @@ impl Sender {
                 }
                 None => break,
             };
-            let size = self.target(from.0, from.1);
+            let size = self.fitted(from.0, from.1);
             let mut coarser = Encoder::with_floor(self.kind, size, spec.kbps, spec.fps, floor).ok()?;
             self.scale_to(pic, from, size);
             let sized = if size == from { &pic[..i420::len(from.0, from.1)] } else { &self.scaled[..] };
@@ -647,7 +714,8 @@ impl Sender {
 
     /// Takes a screen down a size when it stays over budget, and back up once it has been cheap.
     fn resize_after(&mut self, over: usize, cheap: bool, ts_us: u64) {
-        if self.kind != VideoKind::Screen {
+        // The size already asked for is still on its way.
+        if self.kind != VideoKind::Screen || (self.on_hardware() && self.opening.is_some()) {
             return;
         }
         // Twice over is past arguing about.
@@ -697,18 +765,19 @@ impl Sender {
         if sharpen {
             (self.shrunk, self.strain, self.enc, self.sharpening) = (0, 0, None, true);
         }
-        let mut size = self.target(w, h);
-        if let Some(hw) = HARDWARE.get().filter(|_| !self.software) {
-            size = aligned(size, hw.align);
-        }
-        let (tw, th) = size;
+        let size = self.fitted(w, h);
+        self.seek_hardware(size, spec);
+        let (tw, th) = match &self.enc {
+            // One already running stays until the next is ready, unless the picture has turned.
+            Some(e) if e.hardware() && self.opening.is_some() && e.size().0 <= w && e.size().1 <= h && same_shape(e.size(), size) => e.size(),
+            _ => self.fitted(w, h),
+        };
         if tw < 2 || th < 2 || pic.len() < i420::len(w, h) {
             return None;
         }
         if self.enc.as_ref().is_none_or(|e| e.size() != (tw, th)) {
             self.enc = None;
-            let open = if self.software { Encoder::new } else { Encoder::best };
-            match open(self.kind, (tw, th), spec.kbps, spec.fps) {
+            match Encoder::new(self.kind, (tw, th), spec.kbps, spec.fps) {
                 Ok(e) => {
                     self.enc = Some(e);
                     self.force_key = true;
@@ -779,7 +848,7 @@ impl Sender {
     /// Hardware that fails mid-call is not asked again before the next start.
     fn leave_hardware(&mut self, why: &str) {
         crate::log_warn!("[video] {why}; encoding in software");
-        (self.software, self.enc, self.force_key) = (true, None, true);
+        (self.software, self.enc, self.opening, self.force_key) = (true, None, None, true);
     }
 
     /// What the next keyframe may cost.
@@ -1101,6 +1170,57 @@ mod tests {
         for (i, (h, _)) in sent.iter().enumerate() {
             assert_eq!((h.seq, h.ts_us, h.is_key()), (i as u32, i as u64 * 34_000, i == 0));
         }
+    }
+
+    /// Hardware that takes 150 ms to open, as `use_hardware` would register it.
+    fn slow(_: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Option<Box<dyn Hardware>> {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let inner = Encoder::new(VideoKind::Camera, size, kbps, fps).ok()?;
+        Some(Box::new(Fake { inner, queue: VecDeque::new(), fault: Fault::None }))
+    }
+
+    /// Sends pictures from the `from`th until `done`: how many that took, and what went out.
+    fn until(s: &mut Sender, from: usize, done: impl Fn(&Sender) -> bool) -> (usize, Vec<Vec<u8>>) {
+        let mut sent = Vec::new();
+        for t in from..from + 400 {
+            sent.extend(s.frame(&moving(640, 360, t), 640, 360, t as u64 * 34_000, H264));
+            if done(s) {
+                return (t + 1, sent);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("never got there");
+    }
+
+    #[test]
+    fn software_carries_the_picture_while_hardware_opens() {
+        let mut s = Sender::new(VideoKind::Camera);
+        s.start(30, 800);
+        s.hw = Some(HardwareEncoders { open: slow, align: 16 });
+        let (t, sent) = until(&mut s, 0, Sender::on_hardware);
+        assert!(sent.len() > 3 && sent.len() + 1 >= t, "{} of {t}", sent.len());
+        assert_eq!(sent.iter().filter(|f| header(f).is_key()).count(), 1);
+        assert_eq!(s.size(), (624, 352));
+
+        // A new size: the one running goes on until the next is ready.
+        s.set_rate(Rate { kbps: 400, width: 320, height: 180, fps: 30 });
+        let (t, sent) = until(&mut s, t, |s| s.size().0 < 624);
+        assert!(s.on_hardware());
+        let keys: Vec<_> = sent.iter().enumerate().filter(|(_, f)| header(f).is_key()).map(|(i, _)| i).collect();
+        assert_eq!(keys, [0], "only the first hardware picture");
+        assert!(sent.len() > 3);
+        let (_, sent) = until(&mut s, t, |s| s.frames > 0 && !s.waiting() || s.seq > 40);
+        assert!(!sent.is_empty());
+    }
+
+    #[test]
+    fn no_hardware_leaves_the_picture_with_software() {
+        let mut s = Sender::new(VideoKind::Camera);
+        s.start(30, 800);
+        s.hw = Some(HardwareEncoders { open: |_, _, _, _| None, align: 2 });
+        let (t, _) = until(&mut s, 0, |s| s.software);
+        let (_, sent) = until(&mut s, t, |s| s.seq > 20);
+        assert!(!s.on_hardware() && sent.iter().all(|f| !header(f).is_key()));
     }
 
     #[test]

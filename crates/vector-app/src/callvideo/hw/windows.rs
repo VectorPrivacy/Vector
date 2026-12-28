@@ -23,23 +23,22 @@ use crate::capture::replay::{Frame, mf_enc::Encoder};
 
 pub const ENCODERS: Option<HardwareEncoders> = Some(HardwareEncoders { open, align: 2 });
 
-/// How long the encoder may take to ask for its first picture, and any other.
-const WAKE: Duration = Duration::from_millis(200);
+/// How long the encoder may take to ask for a picture.
 const ROOM: Duration = Duration::from_millis(5);
 
 fn open(_: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Option<Box<dyn Hardware>> {
     let enc = Encoder::for_call(size, kbps, fps)?;
     log::info!("[video] {}x{} encodes in hardware", size.0, size.1); // i18n-exempt: developer log
-    Some(Box::new(Encode { enc, done: Vec::new(), wait: WAKE }))
+    Some(Box::new(Encode { enc, done: Vec::new() }))
 }
 
 struct Encode {
     enc: Encoder,
     done: Vec<Frame>,
-    wait: Duration,
 }
 
-// SAFETY: the call's video thread opens, drives and drops it; it never moves to another.
+// SAFETY: `for_call` keeps the process's multithreaded apartment up, which every thread that starts
+// no COM of its own is in, and one thread at a time has it.
 unsafe impl Send for Encode {}
 
 impl Hardware for Encode {
@@ -49,8 +48,7 @@ impl Hardware for Encode {
     }
 
     fn push(&mut self, pic: &[u8], ts_us: u64, key: bool) -> Result<bool, ()> {
-        let wait = std::mem::replace(&mut self.wait, ROOM);
-        self.enc.offer(pic, ts_us, key, wait, &mut self.done).ok_or(())
+        self.enc.offer(pic, ts_us, key, ROOM, &mut self.done).ok_or(())
     }
 
     fn pull(&mut self, out: &mut Vec<u8>) -> Result<Option<Coded>, ()> {
