@@ -1,0 +1,39 @@
+name: signed-apk
+on:
+  push:
+    branches: [claude/project-thread-d967jp]
+jobs:
+  touch:
+    if: ${{ contains(github.event.head_commit.message, '[signed]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    # Only a token that can write may read a draft release's files.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - name: Fetch both APKs
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p work/out
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/954539723" > work/old.apk
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/961408356" > work/new.apk
+          sha256sum work/*.apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: cd work && python3 ../.ci/signed.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: signed, path: work/out/, retention-days: 3 }
