@@ -164,6 +164,19 @@ def main():
                 palette.append(c)
             layers[name].append((layer, palette.index(c)))
 
+    # CoreText sizes a colour glyph by its base outline, so an empty one draws nothing there: a
+    # line from corner to corner of the layers has their box and no ink.
+    for name, stack in layers.items():
+        boxes = []
+        for layer, _ in stack:
+            glyphs[layer].recalcBounds(None)
+            boxes.append((glyphs[layer].xMin, glyphs[layer].yMin, glyphs[layer].xMax, glyphs[layer].yMax))
+        pen = TTGlyphPen(None)
+        pen.moveTo((min(b[0] for b in boxes), min(b[1] for b in boxes)))
+        pen.lineTo((max(b[2] for b in boxes), max(b[3] for b in boxes)))
+        pen.closePath()
+        glyphs[name] = pen.glyph()
+
     order = list(glyphs)
     fb = FontBuilder(1000, isTTF=True)
     fb.setupGlyphOrder(order)
@@ -176,6 +189,8 @@ def main():
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=ASCENT, descent=-DESCENT)
     fb.setupNameTable({"familyName": "Vector Emoji", "styleName": "Regular", "psName": "VectorEmoji-Regular",
+                       # CoreText panics on a face with no full name.
+                       "fullName": "Vector Emoji", "uniqueFontIdentifier": "VectorEmoji-Regular", "version": "Version 1.000",
                        "copyright": "Art: Twemoji, CC-BY 4.0; Noto Emoji, Apache 2.0"})
     fb.setupOS2(sTypoAscender=ASCENT, sTypoDescender=-DESCENT, usWinAscent=ASCENT, usWinDescent=DESCENT)
     fb.setupPost(keepGlyphNames=False)
