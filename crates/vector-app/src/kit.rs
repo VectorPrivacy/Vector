@@ -470,6 +470,36 @@ pub fn touch_follow(
     touch_listener(key.into(), false, true, on)
 }
 
+/// Hears its parent pressed (true), by the pointer or by a finger landing, whose tap reaches a mouse
+/// listener only once it lifts, and any scroll (false), which that finger may turn out to be.
+/// It claims nothing, and one press may be heard twice.
+pub fn pressed(on: impl Fn(&bool, &mut Window, &mut App) + 'static) -> impl IntoElement {
+    let on = std::rc::Rc::new(on);
+    gpui::canvas(
+        |b, window, _| window.insert_hitbox(b, gpui::HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            let (touch, scroll, over) = (on.clone(), on.clone(), hitbox.clone());
+            window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, w, cx| {
+                if phase == gpui::DispatchPhase::Bubble && e.phase == gpui::TouchPhase::Started && over.is_hovered(w) {
+                    touch(&true, w, cx);
+                }
+            });
+            window.on_mouse_event(move |_: &gpui::ScrollWheelEvent, phase, w, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    scroll(&false, w, cx);
+                }
+            });
+            window.on_mouse_event(move |e: &gpui::MouseDownEvent, phase, w, cx| {
+                if phase == gpui::DispatchPhase::Bubble && e.button == gpui::MouseButton::Left && hitbox.is_hovered(w) {
+                    on(&true, w, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
 fn touch_listener(
     key: SharedString,
     claims: bool,

@@ -202,6 +202,9 @@ pub struct VectorApp {
     emoji_picker: Entity<crate::picker::EmojiPicker>,
     /// The emoji picker is showing (for `picker`'s message, else the composer).
     picker_open: bool,
+    /// A press on the composer's emoji button: the picker is drawn unseen before the tap opens it,
+    /// so its slide only moves that drawing.
+    picker_ready: Option<web_time::Instant>,
     page_ahead: Option<PageAhead>,
     page_ahead_task: Option<gpui::Task<()>>,
     /// Counts events that change messages.
@@ -1462,6 +1465,7 @@ impl VectorApp {
             pack_import: None,
             emoji_picker,
             picker_open: false,
+            picker_ready: None,
             page_ahead: None,
             page_ahead_task: None,
             heard: 0,
@@ -7209,9 +7213,53 @@ impl VectorApp {
         self.picker_open = true;
         self.picker_in = web_time::Instant::now();
         self.picker_out = None;
-        self.picker = target.clone();
-        let picker = self.emoji_picker.clone();
         let reaction = target.is_some();
+        self.picker = target;
+        if self.picker_ready.take().is_none() || reaction {
+            self.fill_picker(reaction, window, cx);
+        }
+        self.emoji_picker.update(cx, |p, cx| p.show(window, cx));
+        if reaction {
+            cx.notify();
+        } else {
+            crate::pane::notify_alone(&self.panes.chat, cx);
+        }
+    }
+
+    /// The composer's emoji button is pressed: a tap that opens the picker is on its way.
+    fn ready_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        /// A press still held after this is no tap.
+        const HELD: std::time::Duration = std::time::Duration::from_millis(400);
+        if self.picker_open || self.picker_ready.is_some() || self.picker_closed.elapsed() < std::time::Duration::from_millis(300) {
+            return;
+        }
+        let at = web_time::Instant::now();
+        self.picker_ready = Some(at);
+        self.fill_picker(false, window, cx);
+        self.emoji_picker.update(cx, |p, _| p.unseen = true);
+        crate::pane::notify_alone(&self.panes.chat, cx);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(HELD).await;
+            this.update(cx, |this, cx| {
+                if this.picker_ready == Some(at) {
+                    this.unready_picker(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The press was no tap.
+    fn unready_picker(&mut self, cx: &mut Context<Self>) {
+        if self.picker_ready.take().is_some() {
+            crate::pane::notify_alone(&self.panes.chat, cx);
+        }
+    }
+
+    /// The picker back at its start, its packs and recents read again.
+    fn fill_picker(&mut self, reaction: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let picker = self.emoji_picker.clone();
         picker.update(cx, |p, cx| {
             p.reset(reaction, window, cx);
             p.prefetch_gifs(cx);
@@ -7234,11 +7282,6 @@ impl VectorApp {
                 });
             })
             .detach();
-        }
-        if reaction {
-            cx.notify();
-        } else {
-            crate::pane::notify_alone(&self.panes.chat, cx);
         }
     }
 
@@ -7269,13 +7312,15 @@ impl VectorApp {
                 (kit::bezier(0.4, 0., 0.2, 1.)(k), kit::bezier(0.25, 0.1, 0.25, 1.)(k))
             }
             (false, Some(k)) => (1. - kit::bezier(0.4, 0., 0.2, 1.)(k), 1. - kit::bezier(0.25, 0.1, 0.25, 1.)(k)),
+            // In its place, so a finger on the button isn't over it, and too faint to tint a pixel.
+            (false, None) if self.picker_ready.is_some() => (1., 0.001),
             (false, None) => return None,
         };
-        if fade < 1. {
+        if fade < 1. && self.picker_ready.is_none() {
             window.request_slide_frame();
         }
         let el = crate::picker::sliding(&self.emoji_picker, slide, fade, window);
-        let el = gpui::pass_through(el, !open).into_any_element();
+        let el = gpui::pass_through(el, !open && self.picker_ready.is_none()).into_any_element();
         Some((el, open && self.picker.is_none(), f32::from(window.viewport_size().width) < 700.))
     }
 
@@ -15050,6 +15095,10 @@ fn composer(
                     .opacity(back)
                     .aria_label(t::composer_emoji())
                     .cursor_pointer()
+                    .child(kit::pressed(cx.listener(|app, pressed: &bool, window, cx| match pressed {
+                        true => app.ready_picker(window, cx),
+                        false => app.unready_picker(cx),
+                    })))
                     .on_click(
                         cx.listener(|app, _, window, cx| app.toggle_picker(None, window, cx)),
                     ),

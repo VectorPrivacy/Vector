@@ -399,6 +399,8 @@ pub struct EmojiPicker {
     pub no_gifs: bool,
     /// Opened over a game: its picks go to the game overlay's composer, not the window's.
     pub for_overlay: bool,
+    /// Drawn ahead of the tap that opens it, whose own press lands outside it.
+    pub unseen: bool,
     kaomoji_list: ScrollHandle,
     kaomoji_strip: ScrollHandle,
     /// The category the kaomoji list is scrolled to.
@@ -489,6 +491,7 @@ impl EmojiPicker {
             reaction: false,
             no_gifs: false,
             for_overlay: false,
+            unseen: false,
             cols: COLS,
             kaomoji_list: ScrollHandle::new(),
             kaomoji_strip: ScrollHandle::new(),
@@ -525,8 +528,13 @@ impl EmojiPicker {
         self.query.clear();
         self.collapsed.retain(|s| !matches!(s, Section::Pack(_)));
         self.rebuild_top();
-        window.move_focus(Some(&self.search.read(cx).focus_handle(cx)), cx);
         cx.notify();
+    }
+
+    /// Opens it to the user: until then it may be drawn unseen, deaf to presses outside it.
+    pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.unseen = false;
+        window.move_focus(Some(&self.search.read(cx).focus_handle(cx)), cx);
     }
 
     pub fn set_usage(&mut self, used: HashMap<String, f64>, cx: &mut Context<Self>) {
@@ -2205,12 +2213,9 @@ fn box_size(vw: f32) -> gpui::Size<gpui::Pixels> {
     gpui::size(px(if vw < 700. { (vw * 0.9).min(400.) + 2. } else { 402. }), px(352.))
 }
 
-/// `picker` `slide` of the way up into its place, `fade` faded in. On its way it is drawn once and
-/// that drawing moved.
+/// `picker` `slide` of the way up into its place, `fade` faded in. It is drawn once, and that
+/// drawing moved, then kept where it lands.
 pub fn sliding(picker: &Entity<EmojiPicker>, slide: f32, fade: f32, window: &Window) -> gpui::Zoom {
-    if slide >= 1. && fade >= 1. {
-        return gpui::zoom(picker.clone());
-    }
     let size = box_size(f32::from(window.viewport_size().width));
     let view = gpui::AnyView::from(picker.clone()).cached(gpui::StyleRefinement::default().w(size.width).h(size.height));
     gpui::zoom(view.slides()).shift_rel(0., 1. - slide).opacity(fade)
@@ -2580,7 +2585,11 @@ impl Render for EmojiPicker {
                 spread_radius: px(0.),
                 inset: false,
             }])
-            .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(Dismissed)))
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                if !this.unseen {
+                    cx.emit(Dismissed)
+                }
+            }))
             .on_drop(cx.listener(|this, _: &PackDrag, _, cx| this.drop_pack(cx)))
             .child(search)
             .child(body)
@@ -2620,5 +2629,23 @@ mod tests {
         assert_eq!(read(1., "a"), 2);
         assert_eq!(read(0.9, "a"), 0, "faded scores keep their order");
         assert_eq!(read(0.9, "b"), 1);
+    }
+
+    #[gpui::test]
+    fn only_a_shown_picker_is_dismissed_by_a_press_outside_it(cx: &mut gpui::TestAppContext) {
+        let (picker, cx) = cx.add_window_view(|_, cx| EmojiPicker::new(cx));
+        let gone = Rc::new(std::cell::Cell::new(0));
+        let count = gone.clone();
+        let _watch = cx.update(|_, cx| cx.subscribe(&picker, move |_, _: &Dismissed, _| count.set(count.get() + 1)));
+        let outside = gpui::point(px(-5.), px(-5.));
+        picker.update(cx, |p, cx| {
+            p.unseen = true;
+            cx.notify();
+        });
+        cx.simulate_click(outside, Default::default());
+        assert_eq!(gone.get(), 0, "the press opening it");
+        picker.update_in(cx, |p, window, cx| p.show(window, cx));
+        cx.simulate_click(outside, Default::default());
+        assert_eq!(gone.get(), 1);
     }
 }

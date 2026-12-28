@@ -99,6 +99,7 @@ impl VectorApp {
         let picker = self.emoji_picker.clone();
         picker.update(cx, |p, cx| {
             p.reset(false, window, cx);
+            p.show(window, cx);
             p.for_overlay = true;
             p.prefetch_gifs(cx);
         });
