@@ -546,7 +546,7 @@ dependencies = [
 [[package]]
 name = "nostr"
 version = "0.45.7"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#743a016d639a3a1e8ee3f7e7d490725243ce1ecd"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3e7b0015e6c986794ef78715cc29ca0e7968ad13"
 dependencies = [
  "base64",
  "bech32",
