@@ -5,6 +5,9 @@ notify-new-message = Mesazh i ri
 notify-someone = Dikush
 
 notify-you-have-a-new-message = Ke një mesazh të ri
+notify-reply-failed = Nuk u dërgua: { $text }
+notify-reply-locked = Nuk u dërgua. Hap Vector për t’u përgjigjur: { $text }
+notify-reply-slow = Po dërgohet ende: { $text }
 
 notify-web-offer-text = Vector mund të të njoftojë kur vijnë mesazhe ndërsa është në sfond.<br><br>Mund ta ndryshosh më vonë te Cilësimet.
 

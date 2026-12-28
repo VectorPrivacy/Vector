@@ -36,6 +36,13 @@ poll-post = Afiŝi enketon
 poll-posting = Afiŝado…
 
 poll-needs-two = Enketo bezonas demandon kaj almenaŭ du respondojn.
+poll-add-to-post = Aldoni enketon
+poll-change = Ŝanĝi la enketon
+poll-remove = Forigi la enketon
+poll-title-asks = La titolo de via afiŝo estas la demando.
+poll-post-needs-two = Enketo bezonas almenaŭ du respondojn.
+poll-post-note = 📊 Ĉi tiu afiŝo havas enketon. Malfermu ĝin en la plej nova versio de Vector por voĉdoni.
+poll-title-fixed = La titolon de enketo ne eblas ŝanĝi.
 
 poll-label = Enketo
 

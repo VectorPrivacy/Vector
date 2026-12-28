@@ -146,3 +146,17 @@ keys-key-space = Zuriunea
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Kontrolagailua
+keys-pad-hint = Egin klik lasterbide batean, eta sakatu botoi bat, edo bi batera.
+keys-pad-press = Sakatu botoiak…
+keys-pad-click = Egin klik
+keys-pad-move = Mugitu erakuslea
+keys-pad-scroll = Korritu
+keys-pad-arrows = Gezi-teklak
+keys-pad-menu = Aukera gehiago
+keys-pad-back = Atzera
+keys-pad-keyboard = Pantailako teklatua
+keys-pad-slow = Motelago
+keys-pad-fast = Azkarrago
+keys-pad-unbound = Ezarri gabe
+keys-pad-reset = Berrezarri kontrolagailua

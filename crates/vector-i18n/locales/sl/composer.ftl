@@ -19,6 +19,7 @@ composer-staged-remove = Odstrani { $name }
 composer-attach-file = Datoteka
 
 composer-attach-folder = Mapa
+composer-attach-folder-failed = Te mape ni bilo mogoče prebrati
 
 composer-attach-commands = Ukazi
 

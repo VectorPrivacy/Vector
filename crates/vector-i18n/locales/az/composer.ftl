@@ -19,6 +19,7 @@ composer-staged-remove = Çıxar: { $name }
 composer-attach-file = Fayl
 
 composer-attach-folder = Qovluq
+composer-attach-folder-failed = Həmin qovluğu oxumaq mümkün olmadı
 
 composer-attach-commands = Əmrlər
 

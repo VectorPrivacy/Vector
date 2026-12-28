@@ -16,8 +16,50 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> sedang menaip
     [2] <b>{ $first }</b> dan <b>{ $second }</b> sedang menaip
     [3] <b>{ $first }</b>, <b>{ $second }</b> dan <b>{ $third }</b> sedang menaip
-   *[other] Beberapa orang sedang menaip
+   *[other] { $count } orang sedang menaip
 }
+doing-recording = <b>{ $name }</b> sedang merakam mesej suara
+doing-recording-short = <b>{ $name }</b> sedang merakam
+doing-sending-file = <b>{ $name }</b> sedang menghantar fail
+doing-sending-image = <b>{ $name }</b> sedang menghantar gambar
+doing-sending-video = <b>{ $name }</b> sedang menghantar video
+doing-sending-audio = <b>{ $name }</b> sedang menghantar fail audio
+doing-sending-voice = <b>{ $name }</b> sedang menghantar mesej suara
+doing-and-others = { $said }, { $count ->
+   *[other] { $count } lagi sedang menaip
+}
+doing-as-yapping = <b>{ $name }</b> tengah berceloteh
+doing-as-scribing = <b>{ $name }</b> tengah mencoret
+doing-as-pondering = <b>{ $name }</b> tengah termenung
+doing-as-waffling = <b>{ $name }</b> tengah merepek
+doing-as-spilling-tea = <b>{ $name }</b> bawa gosip
+doing-as-ranting = <b>{ $name }</b> tengah membebel
+doing-as-cooking = <b>{ $name }</b> tengah masak
+doing-as-scheming = <b>{ $name }</b> ada rancangan
+doing-as-strongly-debating = <b>{ $name }</b> berdebat hebat
+doing-as-daydreaming = <b>{ $name }</b> berangan
+doing-as-overthinking = <b>{ $name }</b> fikir lebih
+doing-as-typing-with-paws = <b>{ $name }</b> taip guna kaki
+doing-words-typing = menaip
+doing-words-yapping = berceloteh
+doing-words-scribing = mencoret
+doing-words-pondering = termenung
+doing-words-waffling = merepek
+doing-words-spilling-tea = bawa gosip
+doing-words-ranting = membebel
+doing-words-cooking = tengah masak
+doing-words-scheming = ada rancangan
+doing-words-strongly-debating = berdebat hebat
+doing-words-daydreaming = berangan
+doing-words-overthinking = fikir lebih
+doing-words-typing-with-paws = taip guna kaki
+doing-own-hint = rancang balas dendam
+doing-preview-recording = Merakam mesej suara...
+doing-preview-file = Menghantar fail...
+doing-preview-image = Menghantar gambar...
+doing-preview-video = Menghantar video...
+doing-preview-audio = Menghantar fail audio...
+doing-preview-voice = Menghantar mesej suara...
 
 hidden-blocked = Mesej disekat
 hidden-unauthorized = Penghantar tanpa kebenaran
@@ -43,6 +85,12 @@ system-wallpaper-removed = { $count ->
 system-pins-modified = { $count ->
     [one] <b>{ $name }</b> mengubah suai Semat
    *[other] <b>{ $name }</b> mengubah suai Semat sebanyak { $count } kali
+}
+system-hide-title = { $count ->
+   *[other] Sembunyikan { $count } mesej sistem ini?
+}
+system-hide-text = { $count ->
+   *[other] Sembunyikan mesej sistem ini secara kekal untuk semua orang dalam komuniti. Tindakan ini tidak boleh dibuat asal.
 }
 system-timer-set = <b>{ $name }</b> menetapkan Pemasa musnah sendiri kepada { $duration }
 system-timer-off = <b>{ $name }</b> mematikan Pemasa musnah sendiri
@@ -83,6 +131,8 @@ unblock-user-title = Nyahsekat pengguna
 unblock-user-text = Adakah anda pasti mahu menyahsekat { $name }?
 request-accept-failed = Gagal menerima
 wallpaper-remove-failed = Kertas dinding tidak dialih keluar
+self-destruct-share-failed = Pemasa pemusnahan diri tidak diubah
+self-destruct-unshared = Mesej terbaru { $name } tidak ditetapkan untuk hilang. Apl mereka mungkin belum berkongsi pemasa.
 wallpaper-processing = Memproses imej...
 wallpaper-bad-image = Tidak dapat menggunakan imej itu
 wallpaper-edit-mode = Mod Sunting didayakan.

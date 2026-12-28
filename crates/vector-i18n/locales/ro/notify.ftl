@@ -5,6 +5,9 @@ notify-new-message = Mesaj nou
 notify-someone = Cineva
 
 notify-you-have-a-new-message = Ai un mesaj nou
+notify-reply-failed = Netrimis: { $text }
+notify-reply-locked = Netrimis. Deschide Vector ca să răspunzi: { $text }
+notify-reply-slow = Încă se trimite: { $text }
 
 notify-web-offer-text = Vector te poate anunța când sosesc mesaje cât timp e în fundal.<br><br>Poți schimba asta mai târziu în Setări.
 

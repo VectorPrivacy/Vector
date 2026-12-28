@@ -57,6 +57,7 @@ embed-content-warning-reason = Përmbajtje e ndjeshme: { $reason }
 embed-show = Shfaq
 
 embed-video-failed = Videoja nuk u shkarkua dot. Prek për të provuar përsëri.
+embed-video-proxy-port = Proxy-ja e mediave nuk mund të marrë përmbajtje nga porta { $port }.
 
 embed-replying-to = Në përgjigje të
 

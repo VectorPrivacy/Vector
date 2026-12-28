@@ -81,6 +81,9 @@ login-encrypting = Zure gakoak zifratzen…
 login-strengthening = Zifratzea indartzen…
 
 login-strengthening-at = Zifratzea indartzen… % { $percent }
+login-upgrading = Zure mezuak eguneratzen…
+login-upgrading-at = Zure mezuak eguneratzen… % { $percent }
+login-upgrading-note = Eguneraketa baten ondoren behin bakarrik gertatzen da. Gailu motelagoetan minutu batzuk behar izan ditzake, beraz, utzi Vector irekita.
 
 login-protecting = Gailu honetako datuak babesten…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Sinatzaileak orri hau irekitzeko eskatu dizu. Nabigatza
 login-signer-offline = Urruneko sinatzailea deskonektatuta dago. Begiratu zure sinatzeko aplikazioa.
 
 login-signer-online = Urruneko sinatzailea berriro konektatu da.
+login-signer-unpaired = Sinatzaileak ez du Vector ezagutzen jada. Baimendu berriro hemen: Ezarpenak → Segurtasuna.
+login-signer-permissions = Sinatzaileak gauza gehiago batzuk baimendu behar ditu. Baimendu berriro hemen: Ezarpenak → Segurtasuna.
 
 login-invalid-nsec = nsec gakoa ez da zuzena
 

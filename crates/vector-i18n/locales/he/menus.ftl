@@ -1,0 +1,37 @@
+### he: machine-drafted, awaiting review by native speakers.
+
+menus-file = קובץ
+menus-edit = עריכה
+menus-view = תצוגה
+menus-go = מעבר
+menus-call = שיחה
+menus-window = חלון
+menus-help = עזרה
+menus-about = אודות Vector
+menus-settings = הגדרות…
+menus-services = שירותים
+menus-hide = הסתרת Vector
+menus-hide-others = הסתרת האחרים
+menus-show-all = הצגת הכול
+menus-quit = יציאה מ-Vector
+menus-close = סגירת החלון
+menus-undo = ביטול
+menus-redo = ביצוע מחדש
+menus-cut = גזירה
+menus-copy = העתקה
+menus-paste = הדבקה
+menus-select-all = בחירת הכול
+menus-full-screen = מעבר למסך מלא
+menus-minimise = מזעור
+menus-zoom = זום
+menus-all-to-front = הבאת הכול לחזית
+menus-docs = התיעוד של Vector
+menus-website = האתר של Vector
+menus-licences = רישיונות קוד פתוח
+licences-intro = Vector בנויה על תוכנות קוד פתוח. תודה לכל מי שיוצרים אותן.
+licences-search = חיפוש רכיבים
+licences-main = רכיבים ראשיים
+licences-others = כל השאר
+licences-none = לא נמצאו רכיבים.
+licences-website = אתר
+licences-about = גרסה { $version } · { $licence }

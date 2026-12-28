@@ -1,0 +1,37 @@
+### uk: machine-drafted, awaiting review by native speakers.
+
+menus-file = Файл
+menus-edit = Редагувати
+menus-view = Вигляд
+menus-go = Перехід
+menus-call = Дзвінок
+menus-window = Вікно
+menus-help = Довідка
+menus-about = Про Vector
+menus-settings = Налаштування…
+menus-services = Служби
+menus-hide = Сховати Vector
+menus-hide-others = Сховати інші
+menus-show-all = Показати всі
+menus-quit = Вийти з Vector
+menus-close = Закрити вікно
+menus-undo = Відмінити
+menus-redo = Повторити
+menus-cut = Вирізати
+menus-copy = Копіювати
+menus-paste = Вставити
+menus-select-all = Вибрати все
+menus-full-screen = Повноекранний режим
+menus-minimise = Згорнути
+menus-zoom = Масштабувати
+menus-all-to-front = Усі вікна на передній план
+menus-docs = Документація Vector
+menus-website = Сайт Vector
+menus-licences = Ліцензії відкритого коду
+licences-intro = Vector створено на основі програм із відкритим кодом. Дякуємо всім, хто їх робить.
+licences-search = Пошук компонентів
+licences-main = Основні компоненти
+licences-others = Усе інше
+licences-none = Компонентів не знайдено.
+licences-website = Сайт
+licences-about = Версія { $version } · { $licence }

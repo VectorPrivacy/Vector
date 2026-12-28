@@ -19,6 +19,7 @@ composer-staged-remove = Quitar { $name }
 composer-attach-file = Ficheiro
 
 composer-attach-folder = Cartafol
+composer-attach-folder-failed = Non se puido ler ese cartafol
 
 composer-attach-commands = Ordes
 

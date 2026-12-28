@@ -57,6 +57,7 @@ embed-content-warning-reason = Rhybudd cynnwys: { $reason }
 embed-show = Dangos
 
 embed-video-failed = Methu lawrlwytho’r fideo. Tapiwch i geisio eto.
+embed-video-proxy-port = Dydy’r dirprwy cyfryngau ddim yn gallu nôl o borth { $port }.
 
 embed-replying-to = Yn ateb
 

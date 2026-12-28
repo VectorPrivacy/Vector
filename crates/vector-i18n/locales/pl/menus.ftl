@@ -1,0 +1,37 @@
+### pl: machine-drafted, awaiting review by native speakers.
+
+menus-file = Plik
+menus-edit = Edycja
+menus-view = Widok
+menus-go = Idź
+menus-call = Połączenie
+menus-window = Okno
+menus-help = Pomoc
+menus-about = O programie Vector
+menus-settings = Ustawienia…
+menus-services = Usługi
+menus-hide = Ukryj Vector
+menus-hide-others = Ukryj pozostałe
+menus-show-all = Pokaż wszystkie
+menus-quit = Zakończ Vector
+menus-close = Zamknij okno
+menus-undo = Cofnij
+menus-redo = Ponów
+menus-cut = Wytnij
+menus-copy = Kopiuj
+menus-paste = Wklej
+menus-select-all = Zaznacz wszystko
+menus-full-screen = Przełącz pełny ekran
+menus-minimise = Minimalizuj
+menus-zoom = Powiększ
+menus-all-to-front = Przenieś wszystko na wierzch
+menus-docs = Dokumentacja Vector
+menus-website = Strona Vector
+menus-licences = Licencje open source
+licences-intro = Vector powstał na oprogramowaniu open source. Dziękujemy wszystkim, którzy je tworzą.
+licences-search = Szukaj składników
+licences-main = Główne składniki
+licences-others = Pozostałe
+licences-none = Żaden składnik nie pasuje.
+licences-website = Strona internetowa
+licences-about = Wersja { $version } · { $licence }

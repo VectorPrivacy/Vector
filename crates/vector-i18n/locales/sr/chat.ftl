@@ -19,10 +19,54 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> пише
     [2] <b>{ $first }</b> и <b>{ $second }</b> пишу
     [3] <b>{ $first }</b>, <b>{ $second }</b> и <b>{ $third }</b> пишу
-    [one] Више људи пише
-    [few] Више људи пише
-   *[other] Више људи пише
+    [one] { $count } особа пише
+    [few] { $count } особе пишу
+   *[other] { $count } особа пише
 }
+doing-recording = <b>{ $name }</b> снима гласовну поруку
+doing-recording-short = <b>{ $name }</b> снима
+doing-sending-file = <b>{ $name }</b> шаље фајл
+doing-sending-image = <b>{ $name }</b> шаље слику
+doing-sending-video = <b>{ $name }</b> шаље видео
+doing-sending-audio = <b>{ $name }</b> шаље аудио фајл
+doing-sending-voice = <b>{ $name }</b> шаље гласовну поруку
+doing-and-others = { $said }, { $count ->
+    [one] још { $count } особа пише
+    [few] још { $count } особе пишу
+   *[other] још { $count } особа пише
+}
+doing-as-yapping = <b>{ $name }</b> блебеће
+doing-as-scribing = <b>{ $name }</b> шкраба пером
+doing-as-pondering = <b>{ $name }</b> мудрује
+doing-as-waffling = <b>{ $name }</b> меље без везе
+doing-as-spilling-tea = <b>{ $name }</b> просипа трач
+doing-as-ranting = <b>{ $name }</b> се жести
+doing-as-cooking = <b>{ $name }</b> нешто кува
+doing-as-scheming = <b>{ $name }</b> кује заверу
+doing-as-strongly-debating = <b>{ $name }</b> жустро расправља
+doing-as-daydreaming = <b>{ $name }</b> сањари
+doing-as-overthinking = <b>{ $name }</b> превише мозга
+doing-as-typing-with-paws = <b>{ $name }</b> куца шапама
+doing-words-typing = пише
+doing-words-yapping = блебеће
+doing-words-scribing = шкраба пером
+doing-words-pondering = мудрује
+doing-words-waffling = меље без везе
+doing-words-spilling-tea = просипа трач
+doing-words-ranting = се жести
+doing-words-cooking = нешто кува
+doing-words-scheming = кује заверу
+doing-words-strongly-debating = жустро расправља
+doing-words-daydreaming = сањари
+doing-words-overthinking = превише мозга
+doing-words-typing-with-paws = куца шапама
+doing-own-hint = спрема освету
+doing-preview-recording = Снима гласовну поруку...
+doing-preview-file = Шаље фајл...
+doing-preview-image = Шаље слику...
+doing-preview-video = Шаље видео...
+doing-preview-audio = Шаље аудио фајл...
+doing-preview-voice = Шаље гласовну поруку...
 
 hidden-blocked = Порука блокиране особе
 

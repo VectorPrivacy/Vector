@@ -1,0 +1,97 @@
+### ml: machine-drafted, awaiting review by native speakers.
+
+hub-title = Vector Hub
+hub-explore = കമ്മ്യൂണിറ്റികൾ കണ്ടെത്തുക
+hub-explore-tip = Vector Hub-ൽ പൊതു കമ്മ്യൂണിറ്റികൾ കണ്ടെത്തുക
+hub-submit = സമർപ്പിക്കുക
+hub-status = Hub-ൽനിന്നുള്ള മറുപടി: { $status }
+hub-invalid = Hub-ലെ പട്ടിക വായിക്കാനായില്ല
+hub-loading = Hub ലോഡ് ചെയ്യുന്നു
+hub-failed = Hub-ൽ എത്താനാകുന്നില്ല
+hub-failed-text = കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക. നിങ്ങളുടെ ചാറ്റുകളെ ഇത് ബാധിച്ചിട്ടില്ല.
+hub-try-again = വീണ്ടും ശ്രമിക്കുക
+hub-open-web = vectorapp.io/hub ബ്രൗസറിൽ തുറക്കുക
+hub-offline = Hub-ൽ എത്താനാകുന്നില്ല. { $ago } മുമ്പ് സേവ് ചെയ്ത പട്ടിക കാണിക്കുന്നു.
+hub-retry = വീണ്ടും ശ്രമിക്കുക
+hub-spot-official = ഔദ്യോഗികം
+hub-spot-picked = നിങ്ങൾക്കായി തിരഞ്ഞെടുത്തത്
+hub-spot-new = Hub-ൽ പുതിയത്
+hub-spot-top = { $category } വിഭാഗത്തിൽ മുന്നിൽ
+hub-joined = ചേർന്നു
+hub-joining = ചേരുന്നു
+hub-join = ചേരുക
+hub-join-community = കമ്മ്യൂണിറ്റിയിൽ ചേരുക
+hub-view = കമ്മ്യൂണിറ്റി കാണുക
+hub-open-community = കമ്മ്യൂണിറ്റി തുറക്കുക
+hub-members = { $count ->
+    [one] { $count } അംഗം
+   *[other] { $count } അംഗങ്ങൾ
+}
+hub-by-category = വിഭാഗം തിരിച്ച്
+hub-all-listed = പട്ടികയിലെ എല്ലാം
+hub-size = വലുപ്പം
+hub-size-any = ഏതും
+hub-size-any-full = ഏത് വലുപ്പവും
+hub-size-s = 50-ൽ താഴെ
+hub-size-m = 50 മുതൽ 150 വരെ
+hub-size-l = 150 മുതൽ 500 വരെ
+hub-size-xl = 500-ൽ കൂടുതൽ
+hub-sort = ക്രമം
+hub-sort-popular = ജനപ്രിയം
+hub-sort-popular-hint = വലുപ്പം, യഥാർത്ഥ വിവരണവും ഐക്കണും, പുതുമ
+hub-sort-members = കൂടുതൽ അംഗങ്ങൾ
+hub-sort-members-hint = വലുത് ആദ്യം, മറ്റൊന്നുമില്ല
+hub-sort-new = പുതിയത്
+hub-sort-new-hint = ഒടുവിൽ ചേർത്തത് ആദ്യം
+hub-sort-az = A മുതൽ Z വരെ
+hub-categories = വിഭാഗങ്ങൾ
+hub-categories-all = എല്ലാം
+hub-clear = മായ്‌ക്കുക
+hub-clear-all = എല്ലാം മായ്‌ക്കുക
+hub-hide-joined = ചേർന്നവ മറയ്‌ക്കുക
+hub-hiding-joined = ചേർന്നവ മറച്ചിരിക്കുന്നു
+hub-results = { $total } കമ്മ്യൂണിറ്റികളിൽ { $shown } എണ്ണം
+hub-shelf-picked = നിങ്ങൾക്കായി തിരഞ്ഞെടുത്തത്
+hub-shelf-popular = ഏറ്റവും ജനപ്രിയം
+hub-shelf-new = അടുത്തിടെ ചേർത്തവ
+hub-see-all = എല്ലാം കാണുക
+hub-show-more = { $count } എണ്ണം കൂടി കാണിക്കുക
+hub-new = പുതിയത്
+hub-official = ഔദ്യോഗികം
+hub-why-in = നിങ്ങൾ { $name }-ൽ ഉള്ളതിനാൽ
+hub-why-pick = നിങ്ങളുടെ തിരഞ്ഞെടുപ്പിന് ചേരുന്നത്: { $category }
+hub-nothing = ആ ഫിൽട്ടറുകൾക്ക് ചേരുന്ന ഒന്നുമില്ല
+hub-nothing-text = ഒരു ഫിൽട്ടർ അയവാക്കുക, അല്ലെങ്കിൽ എല്ലാം മായ്‌ക്കുക.
+hub-since-short = { $date } മുതൽ
+hub-copy-link = ലിങ്ക് പകർത്തുക
+hub-link-copied = Hub ലിങ്ക് പകർത്തി
+hub-share = പങ്കിടുക
+hub-more-like = ഇതുപോലുള്ളവ
+hub-welcome-kicker = ആദ്യമായാണ് ഇവിടെ
+hub-welcome-title = നിങ്ങളുടെ കൂട്ടരെ കണ്ടെത്തൂ
+hub-welcome-text = എന്തിലാണ് നിങ്ങൾക്ക് താൽപ്പര്യം? കുറച്ചെണ്ണം തിരഞ്ഞെടുക്കൂ, Hub അതിനനുസരിച്ച് രൂപപ്പെടും. "വിഭാഗങ്ങൾ" എന്നതിൽ എപ്പോൾ വേണമെങ്കിലും ഇത് മാറ്റാം.
+hub-welcome-show = { $count ->
+    [one] എന്റെ { $count } കമ്മ്യൂണിറ്റി കാണിക്കുക
+   *[other] എന്റെ { $count } കമ്മ്യൂണിറ്റികൾ കാണിക്കുക
+}
+hub-welcome-everything = എല്ലാം കാണിക്കുക
+hub-welcome-skip = ഒഴിവാക്കി എല്ലാം കാണിക്കുക
+hub-welcome-note = നിങ്ങൾ ടാപ്പ് ചെയ്യുന്നതിനനുസരിച്ച് താഴെയുള്ള നിരകൾ മാറും.
+hub-close = അടയ്‌ക്കുക
+hub-previous = മുമ്പത്തേത്
+hub-next = അടുത്തത്
+hub-join-vector = Vector കമ്മ്യൂണിറ്റിയിൽ ചേരുക
+hub-intro = ആളുകൾ ഒപ്പമുണ്ടെങ്കിൽ Vector കൂടുതൽ രസമാണ്. കൂടുതൽ അറിയാനും ഹായ് പറയാനും ഔദ്യോഗിക കമ്മ്യൂണിറ്റിയിൽ ചേരൂ, അല്ലെങ്കിൽ നിങ്ങൾക്ക് ചേരുന്ന ഒന്ന് തിരയൂ.
+hub-cat-general = പൊതുവായത്
+hub-cat-crypto = Bitcoin & ക്രിപ്റ്റോ
+hub-cat-privacy = സ്വകാര്യതയും സുരക്ഷയും
+hub-cat-tech = സാങ്കേതികവിദ്യ
+hub-cat-art = കലയും സർഗ്ഗാത്മകതയും
+hub-cat-gaming = ഗെയിമിംഗ്
+hub-cat-music = സംഗീതം
+hub-cat-local = പ്രാദേശികം
+hub-cat-other = മറ്റുള്ളവ
+hub-translate-tip = ഈ വിവരണം വിവർത്തനം ചെയ്യുക
+hub-search-placeholder = കമ്മ്യൂണിറ്റികൾ തിരയുക
+hub-joined-toast = നിങ്ങൾ { $name }-ൽ ചേർന്നു
+hub-rail = കണ്ടെത്തുക

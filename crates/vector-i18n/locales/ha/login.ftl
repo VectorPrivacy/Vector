@@ -81,6 +81,18 @@ login-encrypting = Ana ɓoye maɓallanka...
 login-strengthening = Ana ƙarfafa ɓoyewarka…
 
 login-strengthening-at = Ana ƙarfafa ɓoyewarka… { $percent }%
+login-upgrading = Ana haɓaka saƙonninka…
+login-upgrading-at = Ana haɓaka saƙonninka… { $percent }%
+login-upgrading-note = Wannan yana faruwa sau ɗaya ne bayan sabuntawa. Yana iya ɗaukar mintuna kaɗan a na'urori masu jinkiri, don haka kada ka rufe Vector.
+login-protecting = Ana kare bayananka a wannan na'ura…
+login-protecting-at = Ana kare bayananka a wannan na'ura… { $percent }%
+login-protect-failed = Ba a Iya Kare Bayananka ba
+login-protect-failed-text = Vector bai iya matsar da maɓallanka cikin keychain na wannan na'ura ba, don haka ba abin da ya canza kuma Vector yana aiki kamar da.<br><br>Da fatan za a kwafi logs ɗinka a tura wa masu haɓaka Vector don mu gyara.
+login-device-key-lost = Ba a Iya Buɗe Wannan Asusun
+login-device-key-lost-text = An rufe bayanan wannan asusu da maɓallin da ake ajiyewa a keychain na tsarinka, kuma keychain ɗin ba shi da shi yanzu. Hakan na faruwa bayan an sake saita keychain, ko idan babban fayil ɗin Vector ya fito daga wata kwamfuta.<br><br>Sake gwadawa, ko fara daga farko: wannan zai cire bayanan asusun daga wannan na'ura don ka sake shiga da maɓallin sirrinka. Saƙonninka za su dawo daga relays.
+login-device-keychain-unreachable-text = An rufe bayanan wannan asusu da maɓallin da ake ajiyewa a keychain na tsarinka, kuma Vector bai iya isa gare shi ba. Bayananka suna nan lafiya.<br><br>Tabbatar keychain ɗinka yana aiki kuma a buɗe yake, sannan ka sake gwadawa. Idan hakan bai taimaka ba, fita daga Vector ka sake buɗewa.
+login-device-key-lost-afresh = Fara daga Farko
+login-device-key-lost-retry = Sake Gwadawa
 
 login-enter-pin = Shigar da PIN ɗin Buɗewarka
 
@@ -183,6 +195,7 @@ login-methods-title = Hanyoyin Shiga
 login-methods-text = <b>Lambar QR</b><br>Yi amfani da na'urar da ka riga ka shiga. A can, buɗe Saituna ka zaɓi Shiga a Wata Na'ura, sannan ka duba lambar da wannan na'ura ke nunawa ko ka rubuta ta. Na'urorin biyu suna tabbatar da lamba, don haka maɓallanka suna wucewa tsakaninsu ba tare da wani ya iya karanta su ba.<br><br><b>Maɓallin Sirri</b><br>Manna nsec ɗinka ko ka rubuta seed phrase ɗinka. Yana da kyau idan kana da maɓallinka a ajiye kuma babu wata na'ura a kusa.<br><br><b>Mai Sa Hannu na Nesa</b><br>Ajiye maɓallinka a manhajar mai sa hannu kamar Amber ko nsec.app, wadda ke amincewa da abin da Vector ke sawa hannu. Manna mahaɗinta na bunker://, ko ka haɗa ta ta duba lambar da Vector ke nunawa.
 
 login-loading-error = Kuskuren Lodawa
+login-load-retrying = Ba a iya loda hirarrakinka tukuna ba. Ana sake gwadawa…
 
 login-signer-open-title = Amince a mai sa hannunka
 
@@ -191,6 +204,8 @@ login-signer-open-text = Mai sa hannunka ya nemi ka buɗe wannan shafi. Yana bu�
 login-signer-offline = Mai sa hannu na nesa ba ya kan layi. Da fatan ka duba manhajar mai sa hannunka.
 
 login-signer-online = Mai sa hannu na nesa ya dawo kan layi.
+login-signer-unpaired = Mai sa hannunka bai san Vector ba kuma. Sake ba shi izini a Saituna → Tsaro.
+login-signer-permissions = Mai sa hannunka yana buƙatar ya ƙyale wasu ƙarin abubuwa. Sake ba shi izini a Saituna → Tsaro.
 
 login-invalid-nsec = nsec mara inganci
 

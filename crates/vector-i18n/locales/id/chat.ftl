@@ -30,8 +30,50 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> sedang mengetik
     [2] <b>{ $first }</b> dan <b>{ $second }</b> sedang mengetik
     [3] <b>{ $first }</b>, <b>{ $second }</b>, dan <b>{ $third }</b> sedang mengetik
-   *[other] Beberapa orang sedang mengetik
+   *[other] { $count } orang sedang mengetik
 }
+doing-recording = <b>{ $name }</b> sedang merekam pesan suara
+doing-recording-short = <b>{ $name }</b> sedang merekam
+doing-sending-file = <b>{ $name }</b> sedang mengirim file
+doing-sending-image = <b>{ $name }</b> sedang mengirim gambar
+doing-sending-video = <b>{ $name }</b> sedang mengirim video
+doing-sending-audio = <b>{ $name }</b> sedang mengirim file audio
+doing-sending-voice = <b>{ $name }</b> sedang mengirim pesan suara
+doing-and-others = { $said }, { $count ->
+   *[other] { $count } lainnya sedang mengetik
+}
+doing-as-yapping = <b>{ $name }</b> lagi ngoceh
+doing-as-scribing = <b>{ $name }</b> lagi nulis kitab
+doing-as-pondering = <b>{ $name }</b> lagi merenung
+doing-as-waffling = <b>{ $name }</b> lagi ngalor-ngidul
+doing-as-spilling-tea = <b>{ $name }</b> lagi spill the tea
+doing-as-ranting = <b>{ $name }</b> lagi ngomel
+doing-as-cooking = <b>{ $name }</b> lagi masak
+doing-as-scheming = <b>{ $name }</b> lagi bersiasat
+doing-as-strongly-debating = <b>{ $name }</b> lagi debat sengit
+doing-as-daydreaming = <b>{ $name }</b> lagi melamun
+doing-as-overthinking = <b>{ $name }</b> lagi overthinking
+doing-as-typing-with-paws = <b>{ $name }</b> mengetik pakai cakar
+doing-words-typing = mengetik
+doing-words-yapping = ngoceh
+doing-words-scribing = nulis kitab
+doing-words-pondering = merenung
+doing-words-waffling = ngalor-ngidul
+doing-words-spilling-tea = spill the tea
+doing-words-ranting = ngomel
+doing-words-cooking = masak
+doing-words-scheming = bersiasat
+doing-words-strongly-debating = debat sengit
+doing-words-daydreaming = melamun
+doing-words-overthinking = overthinking
+doing-words-typing-with-paws = mengetik pakai cakar
+doing-own-hint = merancang balas dendam
+doing-preview-recording = Sedang merekam pesan suara...
+doing-preview-file = Sedang mengirim file...
+doing-preview-image = Sedang mengirim gambar...
+doing-preview-video = Sedang mengirim video...
+doing-preview-audio = Sedang mengirim file audio...
+doing-preview-voice = Sedang mengirim pesan suara...
 
 ## Messages shown collapsed, on the button that reveals them
 

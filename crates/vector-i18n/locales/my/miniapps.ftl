@@ -33,6 +33,8 @@ miniapp-web-ip-host = Mini Apps အတွက် Vector ကို IP လိပ်
 miniapp-web-isolated = { $name } အတွက် ကွန်ပျူတာပေါ်ရှိ Chrome၊ Edge သို့မဟုတ် အခြား Chromium ဘရောက်ဇာ၊ သို့မဟုတ် Vector အက်ပ် လိုသည်
 
 miniapp-web-exit = Mini App မှ ထွက်ရန်
+miniapp-web-overlay = Overlay ဖွင့်ရန်
+miniapp-web-reply = စာပြန်ရန် နှိပ်ပါ
 
 miniapp-web-old-browser = သင့်ဘရောက်ဇာကို အပ်ဒိတ်လုပ်ရန် လိုသည်
 
@@ -97,6 +99,11 @@ miniapp-game-invite = ဖိတ်ရန်
 miniapp-game-not-now = ယခုမဟုတ်သေး
 
 miniapp-game-invite-failed = ဖိတ်စာ မပို့နိုင်ပါ
+miniapp-steam-invite-dm = <b>{ $name }</b> ကို { $app } သို့ ဖိတ်မလား။
+miniapp-steam-invite-channel = <b>#{ $channel }</b> ကို { $app } သို့ ဖိတ်မလား။
+miniapp-steam-invite-sub = သင့် Steam ပရိုဖိုင်ကို ပို့မည်။
+miniapp-steam-message = Steam ပေါ်ရှိ { $app } တွင် ပူးပေါင်းပါ- { $link }
+miniapp-steam-show-join = အခြေအနေတွင် Steam မှ ဝင်ရန် ပြ
 
 miniapp-game-card-title = { $app } ကစားရန်
 
@@ -119,3 +126,4 @@ miniapp-public-failed = ဂိမ်းကို အများသုံး မ
 miniapp-ask-to-join = သင့် { $app } ဂိမ်းသို့ ဝင်လို့ရမလား။ 🎮
 
 miniapp-asked-to-join = သင့်ကို ဖိတ်ရန် { $name } အား တောင်းဆိုပြီး
+miniapp-join-downloading = { $app } ဒေါင်းလုဒ်လုပ်နေသည်…

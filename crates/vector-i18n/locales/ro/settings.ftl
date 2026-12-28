@@ -30,7 +30,7 @@ settings-section-blocked = Utilizatori blocați
     .keys = utilizatori blocați blochează deblochează
 
 settings-section-display = Afișare
-    .keys = temă culoare vector satoshi chatstr cosmic violet neon xmr afișare tipuri imagine fundal imagine de fundal bogat compunere emoticoane sugestii timp sugestii numărătoare autocorectare trimite cu enter tasta enter player flotant meniu principal bară navigare fixate bară laterală file bară de sistem meniu minimizare pornire automată la pornirea sistemului startup boot autostart închidere fundal pictogramă monocrom colorat
+    .keys = temă culoare deschis închis gri negru dispozitiv sincronizare accent casetă de mesaje vector satoshi chatstr cosmic violet neon xmr afișare tipuri imagine fundal imagine de fundal bogat compunere emoticoane sugestii timp sugestii numărătoare autocorectare trimite cu enter tasta enter player flotant meniu principal bară navigare fixate bară laterală file bară de sistem meniu minimizare pornire automată la pornirea sistemului startup boot autostart închidere pictogramă monocrom colorat
 
 settings-section-language = Limbă
     .keys = limbă limbi traducere traduce localizare română engleză descarcă
@@ -98,12 +98,29 @@ settings-group-chat-list = Lista de conversații
 
 settings-group-auto-lock = Blocare automată
 
-settings-group-appearance = Aspect
 
 settings-group-tray = Bara de sistem
 settings-group-startup = Pornire
 
 settings-theme = Temă
+settings-theme-default = Temă implicită
+settings-theme-custom = Temă personalizată
+settings-theme-custom-note = Înlocuiește tema implicită și pe cea a dispozitivului
+settings-theme-device = Folosește tema dispozitivului
+settings-theme-sync = Sincronizează tema pe toate dispozitivele
+settings-theme-light = Deschis
+settings-theme-grey = Gri
+settings-theme-slate = Ardezie
+settings-theme-charcoal = Antracit
+settings-theme-black = Negru
+settings-theme-pitch = Negru complet
+settings-composer-colour = Culoarea casetei de mesaje
+settings-composer-colour-green = Verde Vector
+settings-composer-colour-strong = Intensă
+settings-composer-colour-medium = Medie
+settings-composer-colour-soft = Delicată
+settings-composer-colour-faint = Discretă
+settings-composer-colour-none = Niciuna
 
 settings-toggle-ws-nav = Meniul principal
 
@@ -471,6 +488,13 @@ settings-signer-offline = Semnatar offline
 settings-signer-offline-note = Cheia ta de identitate rămâne în aplicația de semnare. Vector nu păstrează nimic pe acest dispozitiv.
 
 settings-signer-reauthorized = Semnatar reautorizat.
+settings-signer-unpaired = Semnatarul tău nu mai recunoaște Vector. Reautorizează-l ca să poți semna și citi mesajele în continuare.
+settings-signer-permissions = Semnatarul tău n-a permis tot ce îi trebuie lui Vector, așa că unele mesaje pot aștepta aprobarea. Reautorizează-l o dată ca să rezolvi.
+settings-signer-waiting = { $count ->
+    [one] { $count } mesaj așteaptă semnatarul.
+    [few] { $count } mesaje așteaptă semnatarul.
+   *[other] { $count } de mesaje așteaptă semnatarul.
+}
 
 settings-signer-not-offline = Acesta nu este un cont cu semnatar offline.
 
@@ -562,6 +586,9 @@ settings-update-allow-installs = Permite instalările din Vector, apoi atinge di
 settings-update-confirm-install = Confirmă instalarea pentru a termina
 
 settings-new-badge = Nou
+settings-update-flatpak-missing = Sursele tale Flatpak nu au încă versiunea nouă. Încearcă din nou mai târziu sau reinstalează Vector de pe vectorapp.io dacă l-ai instalat dintr-un fișier.
+settings-update-flatpak-permissions = Această actualizare cere permisiuni noi. Instalează-o din aplicația de programe sau rulează flatpak update.
+settings-update-flatpak-denied = Sistemul nu a permis actualizarea
 
 settings-update-check-failed = Verificarea actualizărilor a eșuat
 
@@ -716,6 +743,10 @@ settings-sound-too-large-text = Sunetele de notificare trebuie să aibă sub 1 M
 settings-sound-too-long = Audio prea lung
 
 settings-sound-too-long-text = Sunetele de notificare trebuie să dureze cel mult 10 secunde.
+settings-sound-failed = Sunet indisponibil
+settings-sound-unreadable = Vector nu a putut citi acel fișier audio. Încearcă un fișier MP3, WAV sau OGG Vorbis.
+settings-sound-no-picker = Vector nu a putut deschide o fereastră de alegere a fișierelor pe acest sistem.
+settings-sound-no-output = Vector nu a putut reda sunet pe ieșirea ta audio.
 
 settings-link-copied = Link de setări copiat
 
@@ -811,4 +842,9 @@ settings-overlay-games = Jocuri și programe
 settings-overlay-search = Caută jocuri
 settings-overlay-miniapp = Mini App
 settings-overlay-program = Program
-settings-overlay-none = Aici apar jocurile pe care le joci și programele pe care le adaugi în Bibliotecă.
+settings-overlay-none = Aici apar jocurile pe care le joci și programele pe care le adaugi.
+settings-overlay-sandbox-title = Flatpak are nevoie de permisiunea ta pentru jocuri
+settings-overlay-sandbox-x11 = Ca să apară peste un joc, Vector are nevoie de acces la X11. Astfel, Vector poate vedea și alte ferestre X11 și ce se tastează în ele.
+settings-overlay-sandbox-steam = Ca să știe ce joc Steam joci, Vector trebuie să citească dosarele Steam, care conțin numele conturilor tale.
+settings-overlay-sandbox-how = Rulează această comandă sau activează aceleași opțiuni în Flatseal, apoi repornește Vector:
+settings-overlay-sandbox-copy = Copiază comanda

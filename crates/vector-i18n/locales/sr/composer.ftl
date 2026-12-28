@@ -19,6 +19,7 @@ composer-staged-remove = Уклони { $name }
 composer-attach-file = Фајл
 
 composer-attach-folder = Фолдер
+composer-attach-folder-failed = Та фасцикла није могла да се прочита
 
 composer-attach-commands = Команде
 

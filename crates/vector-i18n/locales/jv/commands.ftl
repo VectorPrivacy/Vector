@@ -27,6 +27,10 @@ command-coinflip = Uncalake dhuwit receh: gambar utawa angka
 command-coinflip-heads = 🪙 Uncal dhuwit: **Gambar**
 
 command-coinflip-tails = 🪙 Uncal dhuwit: **Angka**
+command-translate = Terjemahake pesenmu, banjur sunting sadurunge dikirim
+command-translate-language = Basa utawa kodene, kaya “ja” utawa “German”
+command-translate-text = Teks sing arep diterjemahake
+command-translate-unknown = /translate: “{ $language }” dudu basa sing bisa diterjemahake Vector
 
 command-arg-too-long = "{ $name }" kedawan (maks 1024 aksara)
 

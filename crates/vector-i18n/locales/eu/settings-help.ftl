@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Erreproduzitu emoji animatuak
 
 settings-help-game-overlay = Joko gaineko geruza
     .text = Vector-en geruza jokoen gainean irekitzen da, bere lasterbidearekin: txatak, deiak, gonbidapenak eta kapturak eskura izateko. Desaktibatu hemen joko guztietarako, edo behean banan-banan. Zure egoeran zertara jokatzen ari zaren agertuko den ala ez, berriz, Pribatutasuna atalean aukeratzen da.
+settings-help-theme-default = Gai lehenetsia
+    .text = Vector-en berezko itxura, <b>argitik</b> <b>beltz hutsera</b>; azken horrek energia aurrezten du OLED pantailetan.<br><br>Bat aukeratzean, gailuaren gaia eta edozein gai pertsonalizatu alde batera geratzen dira.
+settings-help-theme-custom = Gai pertsonalizatua
+    .text = Bere itxura propioa duen gaia. Aukeratuta dagoen bitartean, <b>gai lehenetsiaren eta gailuaren gaiaren gainetik dago</b>.<br><br>Aukeratu <b>Vector</b> atzera egiteko.
+settings-help-theme-device = Erabili gailuaren gaia
+    .text = Aktibatuta dagoenean, Vector-ek zure gailuaren <b>modu argia edo iluna</b> jarraitzen du. Modu ilunean, aukeratu duzun azken gai iluna erabiltzen du.
+settings-help-theme-sync = Sinkronizatu gaia gailu guztietan
+    .text = Aktibatuta dagoenean, <b>zure kontuko gailu guztiek gai bera dute</b>, egindako azken aldaketaren arabera. Desaktibatzen baduzu, gailu bakoitzak berea gordetzen du.<br><br>Ezarpena zifratuta dago, beraz, zuk bakarrik irakur dezakezu.
+settings-help-composer-colour = Mezu-kutxaren kolorea
+    .text = Vector gaian <b>mezuaren kutxaren eta aukeratutako eremuen</b> inguruko kolorea.<br><br><b>Vector berdea</b> da jatorrizkoa.

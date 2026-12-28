@@ -5,6 +5,9 @@ notify-new-message = Новае паведамленне
 notify-someone = Нехта
 
 notify-you-have-a-new-message = У вас новае паведамленне
+notify-reply-failed = Не адпраўлена: { $text }
+notify-reply-locked = Не адпраўлена. Каб адказаць, адкрыйце Vector: { $text }
+notify-reply-slow = Усё яшчэ адпраўляецца: { $text }
 
 notify-web-offer-text = Vector можа паведамляць пра новыя паведамленні, нават калі працуе ў фоне.<br><br>Пазней гэта можна змяніць у наладах.
 

@@ -30,7 +30,7 @@ settings-section-blocked = Defnyddwyr wedi’u blocio
     .keys = blocio dadflocio rhwystro defnyddwyr wedi’u blocio block unblock
 
 settings-section-display = Arddangos
-    .keys = thema lliw lliwiau golwg vector satoshi chatstr cosmic purple neon xmr arddangos lluniau math cefndir papur wal blwch ysgrifennu emoticon awgrymiadau amser cyfri i lawr cywiro sillafu awtogywiro anfon enter chwaraewr arnofio prif ddewislen llywio pinio bar ochr tabiau hambwrdd bar dewislen cychwyn mewngofnodi awtomatig lleihau cau eicon unlliw dark theme
+    .keys = thema lliw lliwiau golwg golau tywyll llwyd du dyfais cysoni blwch ysgrifennu acen vector satoshi chatstr cosmic purple neon xmr arddangos lluniau math cefndir papur wal emoticon awgrymiadau amser cyfri i lawr cywiro sillafu awtogywiro anfon enter chwaraewr arnofio prif ddewislen llywio pinio bar ochr tabiau hambwrdd bar dewislen cychwyn mewngofnodi awtomatig lleihau cau eicon unlliw dark theme colour color light grey black device sync composer accent
 
 settings-section-language = Iaith
     .keys = iaith ieithoedd cyfieithu cyfieithiad cymraeg saesneg lawrlwytho language welsh
@@ -98,13 +98,30 @@ settings-group-chat-list = Rhestr sgyrsiau
 
 settings-group-auto-lock = Cloi’n awtomatig
 
-settings-group-appearance = Golwg
 
 settings-group-tray = Hambwrdd system
 
 settings-group-startup = Cychwyn
 
 settings-theme = Thema
+settings-theme-default = Thema ddiofyn
+settings-theme-custom = Thema bersonol
+settings-theme-custom-note = Yn disodli’r Thema ddiofyn a Thema’r ddyfais
+settings-theme-device = Defnyddio thema’r ddyfais
+settings-theme-sync = Cysoni’r thema i bob dyfais
+settings-theme-light = Golau
+settings-theme-grey = Llwyd
+settings-theme-slate = Llechen
+settings-theme-charcoal = Golosg
+settings-theme-black = Du
+settings-theme-pitch = Du fel y fagddu
+settings-composer-colour = Lliw’r blwch ysgrifennu
+settings-composer-colour-green = Gwyrdd Vector
+settings-composer-colour-strong = Cryf
+settings-composer-colour-medium = Canolig
+settings-composer-colour-soft = Meddal
+settings-composer-colour-faint = Gwan
+settings-composer-colour-none = Dim
 
 settings-toggle-ws-nav = Prif ddewislen
 
@@ -475,6 +492,12 @@ settings-signer-offline = Llofnodwr all-lein
 settings-signer-offline-note = Mae eich allwedd hunaniaeth yn aros yn eich ap llofnodi. Dydy Vector yn cadw dim ar y ddyfais hon.
 
 settings-signer-reauthorized = Llofnodwr wedi’i awdurdodi eto.
+settings-signer-unpaired = Dydy eich llofnodwr ddim yn adnabod Vector bellach. Awdurdodwch ef eto i barhau i lofnodi a darllen negeseuon.
+settings-signer-permissions = Dydy eich llofnodwr ddim wedi caniatáu popeth sydd ei angen ar Vector, felly gall rhai negeseuon aros am gymeradwyaeth. Awdurdodwch ef eto unwaith i ddatrys hyn.
+settings-signer-waiting = { $count ->
+    [one] Mae { $count } neges yn aros am eich llofnodwr.
+   *[other] Mae { $count } neges yn aros am eich llofnodwr.
+}
 
 settings-signer-not-offline = Dydy’r cyfrif hwn ddim yn defnyddio llofnodwr all-lein.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Caniatewch i Vector osod apiau, yna tapiwch eto
 settings-update-confirm-install = Cadarnhewch eich bod am osod yr ap i orffen
 
 settings-new-badge = Newydd
+settings-update-flatpak-missing = Dydy’r fersiwn newydd ddim yn eich ffynonellau Flatpak eto. Rhowch gynnig arall arni yn nes ymlaen, neu ailosodwch Vector o vectorapp.io os gosodoch chi ef o ffeil.
+settings-update-flatpak-permissions = Mae angen caniatâd newydd ar y diweddariad hwn. Gosodwch ef o’ch ap meddalwedd, neu rhedwch flatpak update.
+settings-update-flatpak-denied = Wnaeth y system ddim caniatáu’r diweddariad
 
 settings-update-check-failed = Methu chwilio am ddiweddariadau
 
@@ -717,6 +743,10 @@ settings-sound-too-large-text = Rhaid i sain hysbysu fod o dan 1MB. Dewiswch gli
 settings-sound-too-long = Sain rhy hir
 
 settings-sound-too-long-text = Rhaid i sain hysbysu fod yn 10 eiliad neu lai.
+settings-sound-failed = Sain ddim ar gael
+settings-sound-unreadable = Methodd Vector â darllen y ffeil sain honno. Rhowch gynnig ar glip MP3, WAV neu OGG Vorbis.
+settings-sound-no-picker = Methodd Vector ag agor dewisydd ffeiliau ar y system hon.
+settings-sound-no-output = Methodd Vector â chwarae sain ar eich allbwn sain.
 
 settings-link-copied = Dolen i’r gosodiad wedi’i chopïo
 
@@ -825,4 +855,9 @@ settings-overlay-miniapp = Ap Mini
 
 settings-overlay-program = Rhaglen
 
-settings-overlay-none = Bydd y gemau rydych chi’n eu chwarae, a’r rhaglenni rydych chi’n eu hychwanegu at y Llyfrgell, yn ymddangos yma.
+settings-overlay-none = Mae gemau rydych chi’n eu chwarae, a rhaglenni rydych chi’n eu hychwanegu, yn ymddangos yma.
+settings-overlay-sandbox-title = Mae angen eich caniatâd ar Flatpak ar gyfer gemau
+settings-overlay-sandbox-x11 = I ymddangos dros gêm, mae angen mynediad X11 ar Vector. Mae hynny hefyd yn gadael i Vector weld ffenestri X11 eraill a’r hyn sy’n cael ei deipio ynddyn nhw.
+settings-overlay-sandbox-steam = I wybod pa gêm Steam rydych chi’n ei chwarae, mae angen i Vector ddarllen ffolderi Steam, sy’n cynnwys enwau eich cyfrifon.
+settings-overlay-sandbox-how = Rhedwch y gorchymyn hwn, neu trowch yr un switshis ymlaen yn Flatseal, yna ailgychwynnwch Vector:
+settings-overlay-sandbox-copy = Copïo’r gorchymyn

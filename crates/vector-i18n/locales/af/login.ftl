@@ -81,6 +81,9 @@ login-encrypting = Enkripteer jou sleutels...
 login-strengthening = Versterk jou enkripsie…
 
 login-strengthening-at = Versterk jou enkripsie… { $percent }%
+login-upgrading = Werk tans jou boodskappe op…
+login-upgrading-at = Werk tans jou boodskappe op… { $percent }%
+login-upgrading-note = Dit gebeur net een keer ná ’n opdatering. Op stadiger toestelle kan dit ’n paar minute neem, so hou Vector oop.
 
 login-protecting = Beskerm jou data op hierdie toestel…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Jou ondertekenaar vra dat jy hierdie bladsy oopmaak. Di
 login-signer-offline = Afgeleë ondertekenaar is vanlyn. Kyk na jou ondertekenaar-app.
 
 login-signer-online = Afgeleë ondertekenaar is weer aanlyn.
+login-signer-unpaired = Jou ondertekenaar ken Vector nie meer nie. Magtig dit weer in Instellings → Sekuriteit.
+login-signer-permissions = Jou ondertekenaar moet nog ’n paar dinge toelaat. Magtig dit weer in Instellings → Sekuriteit.
 
 login-invalid-nsec = Ongeldige nsec
 

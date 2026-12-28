@@ -65,6 +65,8 @@ settings-help-strip-tracking = Copot Tandha Pelacakan
 
 settings-help-minimize-to-tray = Cilikake menyang Tray
     .text = Yen diuripake, nutup jendhela <b>ndhelikake Vector ing tray sistem</b> tinimbang metu. Tetep mlaku: pesen teka, notifikasi katon lan telpon muni, dene jendhela ora nggambar apa-apa.<br><br>Klik ikon tray kanggo langsung mbalekake, wis paling anyar.<br><br>Mati: nutup jendhela metu saka Vector.
+settings-help-open-at-startup = Bukak Vector nalika komputer urip
+    .text = Yen diaktifake, Vector <b>mbukak dhewe</b> nalika kowe mlebu komputer, dadi pesen lan telpon bisa tekan tanpa dibukak dhisik.<br><br>Mati: Vector mung mbukak yen kowe sing mbukak.
 
 settings-help-private-clipboard = Clipboard Pribadi
     .text = Yen diaktifake, berkas sing kok salin ing Vector <b>tetep ana ing memori Vector</b>: tempelna ing obrolan apa wae ing kene lan teka kanthi jeneng lan jinise, tanpa tau nyenggol disk.<br><br>Aplikasi liyane ora bisa nempel nalika iki urip.<br><br>Mati: berkas sing disalin dilebokake ing clipboard sistemmu minangka berkas nyata, mula bisa ditempel ing aplikasi apa wae, Finder utawa Explorer. Iki nulis salinan sementara ing disk, sing diresiki nalika Vector dibukak sabanjure.
@@ -220,3 +222,19 @@ settings-help-web-previews-routed = Kowe nyalakake <b>{ $network }</b>, mula nju
 settings-help-web-previews-exposed = Iki bisa mbukak alamat IP-mu menyang situs sing dilink. <b>Gunakake VPN</b> yen kuwatir.
 
 settings-help-web-previews-exposed-networks = Iki bisa mbukak alamat IP-mu menyang situs sing dilink. <b>Gunakake { $networks }</b> (Privasi, Rute) <b>utawa VPN</b> yen kuwatir.
+settings-help-autoplay-gifs = Puter GIF lan Klip
+    .text = Yen diaktifake, <b>GIF, gambar animasi lan klip sing muter terus bakal muter dhewe</b> ing obrolan lan pratinjau link.<br><br>Pateni supaya katon kaya gambar meneng. Yen dibukak ing panampil tetep diputer. Kurangi Obahan ngalahake iki.<br><br>Iki mung kanggo piranti iki.
+settings-help-autoplay-emoji = Puter Emoji Animasi
+    .text = Yen diaktifake, <b>emoji kustom animasi muter dhewe</b> ing pesen, reaksi lan pamilih emoji.<br><br>Pateni supaya katon kaya gambar meneng. Kurangi Obahan ngalahake iki.<br><br>Iki mung kanggo piranti iki.
+settings-help-game-overlay = Overlay Game
+    .text = Overlay Vector mbukak ing ndhuwur game nganggo pintasan dhewe, kanggo obrolan, telpon, undhangan lan rekaman. Pateni ing kene kanggo kabeh game, utawa ing ngisor siji-siji. Game sing katon ing statusmu disetel ing Privasi.
+settings-help-theme-default = Tema Bawaan
+    .text = Tampilan Vector dhewe, saka <b>padhang</b> nganti <b>ireng pekat</b>, sing ngirit daya ing layar OLED.<br><br>Yen milih salah siji, tema piranti lan tema kustom ditinggalake.
+settings-help-theme-custom = Tema Kustom
+    .text = Tampilan bertema dhewe. Nalika dipilih, tema iki <b>ngalahake Tema Bawaan lan Tema Piranti</b>.<br><br>Pilih <b>Vector</b> kanggo bali.
+settings-help-theme-device = Nganggo Tema Piranti
+    .text = Yen diaktifake, Vector melu <b>mode padhang utawa peteng</b> pirantimu. Mode peteng nganggo tema peteng sing pungkasan kok pilih.
+settings-help-theme-sync = Sinkronake Tema menyang Kabeh Piranti
+    .text = Yen diaktifake, <b>kabeh piranti ing akunmu nganggo tema sing padha</b>, miturut owahan paling anyar. Yen dipateni, saben piranti nyimpen temane dhewe.<br><br>Setelan iki dienkripsi, dadi mung kowe sing bisa maca.
+settings-help-composer-colour = Werna Composer
+    .text = Werna ing sakubenge <b>kothak pesen lan kolom sing lagi dienggo</b> ing tema Vector.<br><br><b>Ijo Vector</b> iku asline.

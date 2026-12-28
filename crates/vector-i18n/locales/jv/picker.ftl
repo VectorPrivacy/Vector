@@ -26,6 +26,14 @@ picker-gifs-no-trending = Ora ana GIF tren
 picker-gifs-none = Ora ana GIF kanggo "{ $query }"
 
 picker-gifs-failed = Gagal mbukak GIF
+picker-gifs-favourites = Favorit
+picker-gifs-favourites-count = { $count ->
+   *[other] { $count } GIF
+}
+picker-gifs-back = Bali
+gif-favourite = Favoritake GIF
+gif-unfavourite = Busak GIF saka Favorit
+gif-favourites-full = GIF favoritmu wis kebak
 
 picker-gifs-search-failed = Panelusuran gagal
 
@@ -46,3 +54,4 @@ picker-pack-missing-3 = Pack iki ora bisa ditemokake maneh.
 picker-pack-dead-note = Pesen lawas isih bakal nuduhake emojine.
 
 picker-pack-remove = Busak Pack
+picker-copy-url = Salin URL

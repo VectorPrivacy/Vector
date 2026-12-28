@@ -32,6 +32,7 @@ embed-content-warning = Tahadhari ya maudhui
 embed-content-warning-reason = Tahadhari ya maudhui: { $reason }
 embed-show = Onyesha
 embed-video-failed = Video haijapakuliwa. Gusa ili ujaribu tena.
+embed-video-proxy-port = Proksi ya media haiwezi kuchukua kitu kutoka mlango { $port }.
 embed-replying-to = Anajibu
 embed-reply-post = chapisho
 embed-reply-comment = maoni

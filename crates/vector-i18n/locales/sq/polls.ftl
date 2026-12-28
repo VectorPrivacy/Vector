@@ -36,6 +36,13 @@ poll-post = Posto sondazhin
 poll-posting = Po postohet...
 
 poll-needs-two = Një sondazh duhet të ketë një pyetje dhe të paktën dy përgjigje.
+poll-add-to-post = Shto sondazh
+poll-change = Ndrysho sondazhin
+poll-remove = Hiq sondazhin
+poll-title-asks = Titulli i postimit është pyetja.
+poll-post-needs-two = Një sondazh duhet të ketë të paktën dy përgjigje.
+poll-post-note = 📊 Ky postim ka një sondazh. Hape në versionin më të fundit të Vector për të votuar.
+poll-title-fixed = Titulli i një sondazhi nuk mund të ndryshohet.
 
 poll-label = Sondazh
 

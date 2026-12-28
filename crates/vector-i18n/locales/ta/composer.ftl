@@ -9,6 +9,7 @@ composer-staged-edit = { $name }-ஐ திருத்து
 composer-staged-remove = { $name }-ஐ நீக்கு
 composer-attach-file = கோப்பு
 composer-attach-folder = கோப்புறை
+composer-attach-folder-failed = அந்தக் கோப்புறையைப் படிக்க முடியவில்லை
 composer-attach-commands = கட்டளைகள்
 composer-attach-miniapps = மினி ஆப்கள்
 composer-no-words = அந்தப் பதிவில் வார்த்தைகள் எதுவும் கேட்கவில்லை

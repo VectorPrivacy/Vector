@@ -282,12 +282,19 @@ store-add-program = Ychwanegu rhaglen
 store-programs-empty = Dim rhaglenni eto
 
 store-add-program-hint = Dewiswch ffeil .exe y gêm i ddefnyddio’r droshaen drosti
+store-add-program-hint-mac = Dewiswch ap y gêm i ddefnyddio’r droshaen drosti
+store-add-program-hint-linux = Dewiswch raglen, AppImage neu ffeil .exe y gêm i ddefnyddio’r droshaen drosti
 
 store-program-remove = Tynnu o’r llyfrgell
 
 store-program-not-exe = Dydy’r droshaen ddim yn gweithio gyda’r rhaglen honno
 
 store-program-failed = Methu cychwyn y rhaglen honno
+store-program-missing = Dydy { $name } ddim yno mwyach. Tynnwch y rhaglen o’r llyfrgell a’i hychwanegu eto
+store-program-not-executable = Does dim hawl i redeg { $name }. Gwnewch y ffeil yn weithredadwy yn ei phriodweddau, neu gyda chmod +x, a rhowch gynnig arall arni
+store-program-needs-wine = Gosodwch Wine i gychwyn rhaglenni Windows yma
+store-program-closed = Caeodd { $name } cyn gynted ag y dechreuodd
+store-program-closed-appimage = Caeodd { $name } cyn gynted ag y dechreuodd. Mae angen gosod FUSE (libfuse2) ar gyfer rhai AppImages
 
 store-overlay-shown = Mae’r droshaen ymlaen ar gyfer y gêm hon. Cliciwch i’w diffodd
 

@@ -48,6 +48,7 @@ call-quality-excellent = Cemerlang
 call-quality-good = Baik
 call-quality-fair = Sederhana
 call-quality-poor = Lemah
+call-weak-connection = Sambungan perlahan atau kehilangan paket
 
 call-your-voice = Suara anda
 call-processing = Pemprosesan suara
@@ -109,6 +110,8 @@ call-window = Tetingkap
 call-window-change = Tukar…
 call-sound = Bunyi
 call-sound-sharing = Dikongsi
+call-share-window-audio = Kongsi audio tetingkap
+call-share-system-audio = Kongsi audio sistem
 call-sound-not-shared = Tidak dikongsi
 call-sound-permission = Kebenaran sistem diperlukan
 call-sound-unavailable = Tidak ditawarkan oleh tetingkap ini
@@ -116,6 +119,8 @@ call-their-camera = Kamera mereka
 call-their-screen = Skrin mereka
 
 call-share-unavailable = Kongsi skrin tidak tersedia pada sistem ini
+call-share-needs-portal = Kongsi skrin pada desktop ini memerlukan PipeWire dan xdg-desktop-portal
+call-share-desktop-asks = Desktop anda akan bertanya skrin atau tetingkap mana yang hendak dikongsi.
 call-share-entire-screen = Seluruh skrin
 call-share-screen = Skrin { $number }
 call-share-window = { $title } — { $app }

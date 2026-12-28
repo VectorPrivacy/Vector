@@ -103,6 +103,10 @@ overlay-got-it = Skjønar
 overlay-close = Lukk
 
 overlay-quit = Avslutt
+game-bar-paused = Sett på pause
+game-bar-played = Pause · spelt i { $minutes } min
+game-bar-played-hours = Pause · spelt i { $hours } t { $minutes } min
+game-bar-resume = Hald fram
 
 overlay-edit-layout = Rediger oppsettet
 

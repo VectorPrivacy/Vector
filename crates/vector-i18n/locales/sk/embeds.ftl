@@ -27,6 +27,7 @@ embed-content-warning = Upozornenie na obsah
 embed-content-warning-reason = Upozornenie na obsah: { $reason }
 embed-show = Zobraziť
 embed-video-failed = Video sa nepodarilo stiahnuť. Klepnutím to skús znova.
+embed-video-proxy-port = Proxy pre médiá nevie sťahovať z portu { $port }.
 embed-replying-to = Odpoveď na
 embed-reply-post = príspevok
 embed-reply-comment = komentár

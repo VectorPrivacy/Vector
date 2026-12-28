@@ -10,6 +10,7 @@ composer-staged-remove = Ondoa { $name }
 
 composer-attach-file = Faili
 composer-attach-folder = Folda
+composer-attach-folder-failed = Folda hiyo haikuweza kusomwa
 composer-attach-commands = Amri
 composer-attach-miniapps = Programu Ndogo
 

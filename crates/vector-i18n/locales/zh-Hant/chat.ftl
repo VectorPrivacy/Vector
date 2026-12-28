@@ -16,8 +16,48 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> 正在輸入
     [2] <b>{ $first }</b> 和 <b>{ $second }</b> 正在輸入
     [3] <b>{ $first }</b>、<b>{ $second }</b> 和 <b>{ $third }</b> 正在輸入
-   *[other] 多人正在輸入
+   *[other] { $count } 人正在輸入
 }
+doing-recording = <b>{ $name }</b> 正在錄製語音訊息
+doing-recording-short = <b>{ $name }</b> 正在錄音
+doing-sending-file = <b>{ $name }</b> 正在傳送檔案
+doing-sending-image = <b>{ $name }</b> 正在傳送圖片
+doing-sending-video = <b>{ $name }</b> 正在傳送影片
+doing-sending-audio = <b>{ $name }</b> 正在傳送音訊檔
+doing-sending-voice = <b>{ $name }</b> 正在傳送語音訊息
+doing-and-others = { $said }，另有 { $count } 人正在輸入
+doing-as-yapping = <b>{ $name }</b> 正在嘰哩呱啦
+doing-as-scribing = <b>{ $name }</b> 正在振筆疾書
+doing-as-pondering = <b>{ $name }</b> 正在沉思
+doing-as-waffling = <b>{ $name }</b> 正在長篇大論
+doing-as-spilling-tea = <b>{ $name }</b> 正在爆料
+doing-as-ranting = <b>{ $name }</b> 正在大吐苦水
+doing-as-cooking = <b>{ $name }</b> 正在憋大招
+doing-as-scheming = <b>{ $name }</b> 正在打歪主意
+doing-as-strongly-debating = <b>{ $name }</b> 正在激烈辯論
+doing-as-daydreaming = <b>{ $name }</b> 正在做白日夢
+doing-as-overthinking = <b>{ $name }</b> 正在想太多
+doing-as-typing-with-paws = <b>{ $name }</b> 正在用肉球打字
+doing-words-typing = 正在輸入
+doing-words-yapping = 正在嘰哩呱啦
+doing-words-scribing = 正在振筆疾書
+doing-words-pondering = 正在沉思
+doing-words-waffling = 正在長篇大論
+doing-words-spilling-tea = 正在爆料
+doing-words-ranting = 正在大吐苦水
+doing-words-cooking = 正在憋大招
+doing-words-scheming = 正在打歪主意
+doing-words-strongly-debating = 正在激烈辯論
+doing-words-daydreaming = 正在做白日夢
+doing-words-overthinking = 正在想太多
+doing-words-typing-with-paws = 正在用肉球打字
+doing-own-hint = 正在策劃復仇
+doing-preview-recording = 正在錄製語音訊息…
+doing-preview-file = 正在傳送檔案…
+doing-preview-image = 正在傳送圖片…
+doing-preview-video = 正在傳送影片…
+doing-preview-audio = 正在傳送音訊檔…
+doing-preview-voice = 正在傳送語音訊息…
 
 hidden-blocked = 已封鎖的訊息
 hidden-unauthorized = 沒有發言權限的成員

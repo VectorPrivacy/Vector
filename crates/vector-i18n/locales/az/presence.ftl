@@ -52,8 +52,12 @@ presence-join = Qoşul
 
 presence-join-full = Dolub
 
-settings-section-presence = Status və fəaliyyət
-    .keys = status onlayn uzaqda məşğul narahat etməyin görünməz oflayn fəaliyyət oynayır dinləyir musiqi oyun nöqtə presence
+settings-section-presence = Status
+    .keys = status onlayn uzaqda məşğul narahat etməyin görünməz oflayn fəaliyyət oynayır dinləyir musiqi oyun status nöqtəsi presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-section-activity = Fəaliyyət göstəriciləri
+    .keys = yazır göstəricisi səs yazma səsli mesaj fayl göndərmə yükləmə gedişatı sözlər status typing indicator recording voice message sending file upload progress words status
+settings-activity-show = Bunları edərkən göstər
+settings-activity-private-note = Statusunuzu yalnız kontaktlar görə bildiyi müddətdə İcmalarda söndürülüb.
 
 settings-toggle-presence-private = Gizli rejim
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Səs kanalında olduğumu icmalara 
 settings-toggle-presence-dmcall-contacts = Şəxsi zəngdə olduğumu kontaktlara göstər
 
 settings-toggle-presence-dmcall-communities = Şəxsi zəngdə olduğumu icmalara göstər
+settings-toggle-presence-typing-contacts = Yazdığımı kontaktlara göstər
+settings-toggle-presence-typing-communities = Yazdığımı İcmalarda göstər
+settings-toggle-presence-recording-contacts = Səsli mesaj yazdığımı kontaktlara göstər
+settings-toggle-presence-recording-communities = Səsli mesaj yazdığımı İcmalarda göstər
+settings-toggle-presence-sending-contacts = Fayl göndərdiyimi kontaktlara göstər
+settings-toggle-presence-sending-communities = Fayl göndərdiyimi İcmalarda göstər
 
 settings-toggle-presence-music-public = Musiqini Nostr-da hamıya açıq paylaş
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Oyunlar və mini tətbiqlər
 settings-presence-voice-hint = Kanalın adını yalnız üzvləri görür
 
 settings-presence-dmcall-hint = Kiminlə danışdığınız heç vaxt göstərilmir
+settings-presence-typing = Yazı
+settings-presence-typing-hint = Yalnız yazdığınız söhbətdə
+settings-presence-recording = Səs yazma
+settings-presence-recording-hint = Səsli mesajlar və keçən vaxt
+settings-presence-sending = Fayl göndərmə
+settings-presence-sending-hint = Təxmini gedişat, faylın adı isə heç vaxt
+settings-typing-words = Yazarkən bu göstərilsin
+settings-typing-words-own = Öz sözləriniz
+settings-typing-words-locked = İstənilən Vector nişanı ilə açılır
+settings-help-typing-words = Yazı ifadələri
+    .text = “yazır” sözünü daha maraqlı bir şeylə əvəz edin, məsələn, “<b>dərin düşünür</b>” və ya “<b>çərənləyir</b>”.<br><br>İstənilən Vector nişanı hazır ifadələri açır. Səviyyə 3 sahibləri 16 simvola qədər öz ifadəsini yaza bilər.
 
 settings-presence-dot-note = Status nöqtənizi onlar həmişə görür.
 

@@ -9,6 +9,7 @@ composer-staged-edit = { $name }を編集
 composer-staged-remove = { $name }を削除
 composer-attach-file = ファイル
 composer-attach-folder = フォルダ
+composer-attach-folder-failed = そのフォルダを読み込めませんでした
 composer-attach-commands = コマンド
 composer-attach-miniapps = ミニアプリ
 composer-no-words = 録音から言葉を聞き取れませんでした

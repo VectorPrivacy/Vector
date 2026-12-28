@@ -47,6 +47,9 @@ login-decrypting = Desxifrant les teves claus...
 login-encrypting = Xifrant les teves claus...
 login-strengthening = Reforçant el xifratge…
 login-strengthening-at = Reforçant el xifratge… { $percent }%
+login-upgrading = Actualitzant els teus missatges…
+login-upgrading-at = Actualitzant els teus missatges… { $percent }%
+login-upgrading-note = Això només passa una vegada després d’una actualització. En dispositius lents pot trigar uns minuts, així que mantingues Vector obert.
 login-protecting = Protegint les teves dades en aquest dispositiu…
 login-protecting-at = Protegint les teves dades en aquest dispositiu… { $percent }%
 login-protect-failed = No s’han pogut protegir les teves dades
@@ -124,6 +127,8 @@ login-signer-open-title = Aprova-ho al signador
 login-signer-open-text = El teu signador t’ha demanat que obris aquesta pàgina. S’obre al navegador, fora de la teva xarxa privada.<br><code>{ $link }</code>
 login-signer-offline = Signador remot fora de línia. Revisa l’aplicació signadora.
 login-signer-online = Signador remot de nou en línia.
+login-signer-unpaired = El teu signador ja no reconeix Vector. Torna’l a autoritzar a Configuració → Seguretat.
+login-signer-permissions = El teu signador ha de permetre algunes coses més. Torna’l a autoritzar a Configuració → Seguretat.
 
 ## Per què ha fallat iniciar la sessió o afegir un compte
 

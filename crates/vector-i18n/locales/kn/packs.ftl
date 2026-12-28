@@ -14,6 +14,8 @@ packs-full-hint = ಮೊದಲು ಒಂದು ಪ್ಯಾಕ್ ತೆಗೆ�
 packs-name-placeholder = ಪ್ಯಾಕ್ ಹೆಸರು
 packs-save = ಪ್ಯಾಕ್ ಉಳಿಸಿ
 packs-upload = ಎಮೋಜಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ
+packs-upload-drop = ಅಥವಾ ಫೈಲ್‌ಗಳು, ಫೋಲ್ಡರ್ ಅಥವಾ zip ಅನ್ನು ಇಲ್ಲಿ ಬಿಡಿ
+packs-upload-many = ಹಲವು ಫೈಲ್‌ಗಳು ಅಥವಾ zip ಆಯ್ಕೆಮಾಡಿ
 packs-upload-full = ಗರಿಷ್ಠ { $max } ತಲುಪಿದೆ
 packs-icon-gone = ಈ ಪ್ಯಾಕ್ ಐಕಾನ್ ಇನ್ನು ಲಭ್ಯವಿಲ್ಲ (ಅದನ್ನು ಅಳಿಸಿರಬಹುದು).
 packs-emoji-gone = ಈ ಎಮೋಜಿ ಇನ್ನು ಲಭ್ಯವಿಲ್ಲ (ಅದನ್ನು ಅಳಿಸಿರಬಹುದು).
@@ -99,3 +101,44 @@ packs-file-too-large = ಫೈಲ್ ಗಾತ್ರ { $size } KB, ಗರಿಷ�
 packs-file-empty = ಫೈಲ್ ಖಾಲಿಯಾಗಿದೆ.
 packs-no-media-servers = ಯಾವುದೇ Blossom ಸರ್ವರ್‌ಗಳನ್ನು ಕಾನ್ಫಿಗರ್ ಮಾಡಿಲ್ಲ.
 packs-needs-emoji = ಪ್ಯಾಕ್‌ಗೆ ಕನಿಷ್ಠ ಒಂದು ಎಮೋಜಿ ಬೇಕು.
+packs-import-title = ಎಮೋಜಿಗಳನ್ನು ಆಮದು ಮಾಡಿ
+packs-import-reading = ನಿಮ್ಮ ಚಿತ್ರಗಳನ್ನು ಓದಲಾಗುತ್ತಿದೆ…
+packs-import-count = { $count } ಆಯ್ಕೆಯಾಗಿವೆ, { $room } ಖಾಲಿ ಜಾಗ
+packs-import-fill = ಚೌಕ ತುಂಬಿಸಿ
+packs-import-keep = ಚೌಕಟ್ಟು ಉಳಿಸಿ
+packs-import-upload = { $count ->
+    [one] { $count } ಎಮೋಜಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ
+   *[other] { $count } ಎಮೋಜಿಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ
+}
+packs-import-over = { $over ->
+    [one] ಈ ಪ್ಯಾಕ್‌ಗೆ { $over } ಎಮೋಜಿ ಹೆಚ್ಚಾಗಿದೆ.
+   *[other] ಈ ಪ್ಯಾಕ್‌ಗೆ { $over } ಎಮೋಜಿಗಳು ಹೆಚ್ಚಾಗಿವೆ.
+}
+packs-import-trim = ಹೆಚ್ಚುವರಿ ಬಿಟ್ಟುಬಿಡಿ
+packs-import-skipped = { $count ->
+    [one] ಚಿತ್ರವಲ್ಲದ { $count } ಫೈಲ್ ಬಿಡಲಾಗಿದೆ.
+   *[other] ಚಿತ್ರವಲ್ಲದ { $count } ಫೈಲ್‌ಗಳನ್ನು ಬಿಡಲಾಗಿದೆ.
+}
+packs-import-cut = ಮೊದಲ { $max } ಚಿತ್ರಗಳನ್ನು ಮಾತ್ರ ತೆಗೆದುಕೊಳ್ಳಲಾಗಿದೆ.
+packs-import-bad-zip = ಒಂದು zip ತೆರೆಯಲಾಗಲಿಲ್ಲ, ಅಥವಾ ಅದು ತುಂಬಾ ದೊಡ್ಡದಾಗಿದೆ.
+packs-import-empty = ಅಲ್ಲಿ ಯಾವ ಚಿತ್ರವೂ ಸಿಗಲಿಲ್ಲ.
+packs-import-hint = ಹೆಸರು ಬದಲಿಸಲು ಅಥವಾ ಕ್ರಾಪ್ ಮಾಡಲು ಎಮೋಜಿ ಆಯ್ಕೆಮಾಡಿ.
+packs-import-crop = ಕ್ರಾಪ್
+packs-import-uncrop = ಕ್ರಾಪ್ ರದ್ದುಮಾಡಿ
+packs-import-remove = ತೆಗೆದುಹಾಕಿ
+packs-import-renamed = ಆ ಹೆಸರು ಈಗಾಗಲೇ ಇದ್ದುದರಿಂದ ಸಂಖ್ಯೆ ಸೇರಿಸಲಾಗಿದೆ.
+packs-import-wide = ಇದು ತುಂಬಾ ಅಗಲ ಅಥವಾ ಎತ್ತರವಾಗಿದೆ, ಹಾಗಾಗಿ ಚಿಕ್ಕದಾಗಿ ಕಾಣಬಹುದು.
+packs-import-duplicate = ಎರಡು ಎಮೋಜಿಗಳಿಗೆ ಒಂದೇ ಹೆಸರು ಇರುವಂತಿಲ್ಲ.
+packs-import-unreadable = ಈ ಚಿತ್ರ ಓದಲಾಗಲಿಲ್ಲ.
+packs-import-too-large = ಈ ಚಿತ್ರ ತೆಗೆದುಕೊಳ್ಳಲು ತುಂಬಾ ದೊಡ್ಡದಾಗಿದೆ.
+packs-import-too-long = ಈ ಅನಿಮೇಷನ್‌ನಲ್ಲಿ ತುಂಬಾ ಫ್ರೇಮ್‌ಗಳಿವೆ.
+packs-import-too-big = ಕುಗ್ಗಿಸಿದರೂ 256 KB ಗಿಂತ ಹೆಚ್ಚಿದೆ. ಕ್ರಾಪ್ ಮಾಡಿ ನೋಡಿ.
+packs-import-left-out = { $count ->
+    [one] { $count } ಚಿತ್ರ ಬಳಸಲಾಗದು, ಅದನ್ನು ಬಿಡಲಾಗುತ್ತದೆ.
+   *[other] { $count } ಚಿತ್ರಗಳನ್ನು ಬಳಸಲಾಗದು, ಅವುಗಳನ್ನು ಬಿಡಲಾಗುತ್ತದೆ.
+}
+packs-retry = { $count ->
+    [one] { $count } ಅಪ್‌ಲೋಡ್ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ
+   *[other] { $count } ಅಪ್‌ಲೋಡ್‌ಗಳನ್ನು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ
+}
+packs-upload-partial = { $total } ಎಮೋಜಿಗಳಲ್ಲಿ { $failed } ಅಪ್‌ಲೋಡ್ ಆಗಲಿಲ್ಲ. ಉಳಿದವು ಇಲ್ಲಿ ಉಳಿದಿವೆ: ಪ್ಯಾಕ್ ಪೂರ್ಣಗೊಳಿಸಲು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.

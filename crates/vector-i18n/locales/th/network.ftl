@@ -19,5 +19,7 @@ outside-browser-text = ลิงก์จะโหลดนอก { $network }<b
 outside-browser-text-unknown = ลิงก์จะโหลดนอกเครือข่ายที่ใช้อยู่<br><br>{ $url }
 outside-browser-open = เปิด
 outside-browser-copy = คัดลอกลิงก์
+link-request-title = เปิดลิงก์นี้?
+link-request-warning = คุณยังไม่ได้ยอมรับคนนี้ เปิดเฉพาะเมื่อคุณไว้ใจ
 # $count is how many relays you use.
 network-relays-unreachable = เข้าถึงรีเลย์ของคุณไม่ได้ ({ $count } ตัว) ข้อความใหม่อาจขาดหาย

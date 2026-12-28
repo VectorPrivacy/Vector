@@ -13,8 +13,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ
     [2] <b>{ $first }</b> ಮತ್ತು <b>{ $second }</b> ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ
     [3] <b>{ $first }</b>, <b>{ $second }</b> ಮತ್ತು <b>{ $third }</b> ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ
-   *[other] ಹಲವರು ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ
+   *[other] { $count } ಜನರು ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ
 }
+doing-recording = <b>{ $name }</b> ಧ್ವನಿ ಸಂದೇಶ ರೆಕಾರ್ಡ್ ಮಾಡುತ್ತಿದ್ದಾರೆ
+doing-recording-short = <b>{ $name }</b> ರೆಕಾರ್ಡ್ ಮಾಡುತ್ತಿದ್ದಾರೆ
+doing-sending-file = <b>{ $name }</b> ಫೈಲ್ ಕಳುಹಿಸುತ್ತಿದ್ದಾರೆ
+doing-sending-image = <b>{ $name }</b> ಚಿತ್ರ ಕಳುಹಿಸುತ್ತಿದ್ದಾರೆ
+doing-sending-video = <b>{ $name }</b> ವೀಡಿಯೊ ಕಳುಹಿಸುತ್ತಿದ್ದಾರೆ
+doing-sending-audio = <b>{ $name }</b> ಆಡಿಯೊ ಫೈಲ್ ಕಳುಹಿಸುತ್ತಿದ್ದಾರೆ
+doing-sending-voice = <b>{ $name }</b> ಧ್ವನಿ ಸಂದೇಶ ಕಳುಹಿಸುತ್ತಿದ್ದಾರೆ
+doing-and-others = { $said }, { $count ->
+    [one] ಇನ್ನೂ { $count } ಜನ ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ
+   *[other] ಇನ್ನೂ { $count } ಜನ ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ
+}
+doing-as-yapping = <b>{ $name }</b> ಹರಟೆ ಹೊಡೀತಿದ್ದಾರೆ
+doing-as-scribing = <b>{ $name }</b> ಗೀಚುತ್ತಿದ್ದಾರೆ
+doing-as-pondering = <b>{ $name }</b> ಚಿಂತಿಸುತ್ತಿದ್ದಾರೆ
+doing-as-waffling = <b>{ $name }</b> ಪುರಾಣ ಹೇಳ್ತಿದ್ದಾರೆ
+doing-as-spilling-tea = <b>{ $name }</b> ಗಾಸಿಪ್ ಬಿಡ್ತಿದ್ದಾರೆ
+doing-as-ranting = <b>{ $name }</b> ಗೊಣಗುತ್ತಿದ್ದಾರೆ
+doing-as-cooking = <b>{ $name }</b> ಮಸಾಲೆ ಅರೀತಿದ್ದಾರೆ
+doing-as-scheming = <b>{ $name }</b> ಸ್ಕೆಚ್ ಹಾಕ್ತಿದ್ದಾರೆ
+doing-as-strongly-debating = <b>{ $name }</b> ಜೋರು ವಾದದಲ್ಲಿ
+doing-as-daydreaming = <b>{ $name }</b> ಹಗಲುಗನಸಲ್ಲಿ
+doing-as-overthinking = <b>{ $name }</b> ಅತಿಯಾಗಿ ಯೋಚಿಸ್ತಿದ್ದಾರೆ
+doing-as-typing-with-paws = <b>{ $name }</b> ಪಂಜದಲ್ಲಿ ಟೈಪಿಂಗ್
+doing-words-typing = ಟೈಪಿಂಗ್
+doing-words-yapping = ಹರಟೆ
+doing-words-scribing = ಗೀಚುವುದು
+doing-words-pondering = ಚಿಂತನೆ
+doing-words-waffling = ಪುರಾಣ
+doing-words-spilling-tea = ಗಾಸಿಪ್
+doing-words-ranting = ಗೊಣಗಾಟ
+doing-words-cooking = ಮಸಾಲೆ ಅರೆಯುವುದು
+doing-words-scheming = ಸ್ಕೆಚ್ ಹಾಕುವುದು
+doing-words-strongly-debating = ಜೋರು ವಾದ
+doing-words-daydreaming = ಹಗಲುಗನಸು
+doing-words-overthinking = ಅತಿ ಯೋಚನೆ
+doing-words-typing-with-paws = ಪಂಜದಲ್ಲಿ ಟೈಪಿಂಗ್
+doing-own-hint = ಸೇಡಿನ ಸ್ಕೆಚ್
+doing-preview-recording = ಧ್ವನಿ ಸಂದೇಶ ರೆಕಾರ್ಡ್ ಆಗುತ್ತಿದೆ...
+doing-preview-file = ಫೈಲ್ ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ...
+doing-preview-image = ಚಿತ್ರ ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ...
+doing-preview-video = ವೀಡಿಯೊ ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ...
+doing-preview-audio = ಆಡಿಯೊ ಫೈಲ್ ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ...
+doing-preview-voice = ಧ್ವನಿ ಸಂದೇಶ ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ...
 hidden-blocked = ನಿರ್ಬಂಧಿತ ಸಂದೇಶ
 hidden-unauthorized = ಅನಧಿಕೃತ ಕಳುಹಿಸುವವರು
 hidden-no-send = ಅವರು ಕಳುಹಿಸಲಾಗದ ಸ್ಥಳದಲ್ಲಿ ಪೋಸ್ಟ್ ಮಾಡಲಾಗಿದೆ
@@ -39,6 +82,14 @@ system-wallpaper-removed = { $count ->
 system-pins-modified = { $count ->
     [one] <b>{ $name }</b> ಪಿನ್‌ಗಳನ್ನು ಬದಲಾಯಿಸಿದ್ದಾರೆ
    *[other] <b>{ $name }</b> ಪಿನ್‌ಗಳನ್ನು { $count } ಬಾರಿ ಬದಲಾಯಿಸಿದ್ದಾರೆ
+}
+system-hide-title = { $count ->
+    [one] ಈ { $count } ಸಿಸ್ಟಮ್ ಸಂದೇಶವನ್ನು ಮರೆಮಾಡಬೇಕೇ?
+   *[other] ಈ { $count } ಸಿಸ್ಟಮ್ ಸಂದೇಶಗಳನ್ನು ಮರೆಮಾಡಬೇಕೇ?
+}
+system-hide-text = { $count ->
+    [one] ಈ ಸಿಸ್ಟಮ್ ಸಂದೇಶವನ್ನು ಸಮುದಾಯದ ಎಲ್ಲರಿಗೂ ಶಾಶ್ವತವಾಗಿ ಮರೆಮಾಡಿ. ಇದನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗದು.
+   *[other] ಈ ಸಿಸ್ಟಮ್ ಸಂದೇಶಗಳನ್ನು ಸಮುದಾಯದ ಎಲ್ಲರಿಗೂ ಶಾಶ್ವತವಾಗಿ ಮರೆಮಾಡಿ. ಇದನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗದು.
 }
 system-timer-set = <b>{ $name }</b> ಸ್ವಯಂ-ನಾಶ ಟೈಮರ್ ಹೊಂದಿಸಿದ್ದಾರೆ: { $duration }
 system-timer-off = <b>{ $name }</b> ಸ್ವಯಂ-ನಾಶ ಟೈಮರ್ ಆಫ್ ಮಾಡಿದ್ದಾರೆ
@@ -71,6 +122,8 @@ unblock-user-title = ಬಳಕೆದಾರರ ನಿರ್ಬಂಧ ತೆಗೆ
 unblock-user-text = ನೀವು ಖಂಡಿತವಾಗಿಯೂ ಇವರ ನಿರ್ಬಂಧ ತೆಗೆಯಲು ಬಯಸುವಿರಾ: { $name }?
 request-accept-failed = ಸ್ವೀಕರಿಸಲು ವಿಫಲವಾಗಿದೆ
 wallpaper-remove-failed = ವಾಲ್‌ಪೇಪರ್ ತೆಗೆದುಹಾಕಲಾಗಿಲ್ಲ
+self-destruct-share-failed = ಸ್ವಯಂ-ನಾಶ ಟೈಮರ್ ಬದಲಾಗಲಿಲ್ಲ
+self-destruct-unshared = { $name } ಅವರ ಇತ್ತೀಚಿನ ಸಂದೇಶಕ್ಕೆ ಅಳಿಸುವ ಸಮಯ ನಿಗದಿಯಾಗಿಲ್ಲ. ಅವರ ಆ್ಯಪ್ ಇನ್ನೂ ಟೈಮರ್ ಹಂಚಿಕೊಳ್ಳದಿರಬಹುದು.
 wallpaper-processing = ಚಿತ್ರವನ್ನು ಸಂಸ್ಕರಿಸಲಾಗುತ್ತಿದೆ...
 wallpaper-bad-image = ಆ ಚಿತ್ರವನ್ನು ಬಳಸಲಾಗಲಿಲ್ಲ
 wallpaper-edit-mode = ಸಂಪಾದನೆ ಮೋಡ್ ಸಕ್ರಿಯವಾಗಿದೆ.

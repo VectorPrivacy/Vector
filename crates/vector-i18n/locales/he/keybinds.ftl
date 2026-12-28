@@ -14,8 +14,13 @@ keys-show-sheet = הצגת דף הקיצורים
 keys-replace = החלפה
 
 keys-conflict = { $chord } כבר שייך ל-“{ $action }”. אם יוחלף, לפעולה הזו לא יהיה קיצור.
+keys-taken = שולחן העבודה משתמש ב-{ $chord } עבור “{ $action }”. יש לבחור קיצור אחר.
+keys-taken-app = אפליקציה אחרת כבר משתמשת ב-{ $chord }. יש לבחור קיצור אחר.
+keys-unavailable = שולחן העבודה לא מאפשר ל-Vector להשתמש ב-{ $chord } מעל משחקי Wayland. יש לבחור צירוף אחר.
+keys-taken-title = קיצור שכבת העל לא זמין
 
 keys-refused-plain = קיצור צריך מקש שינוי לחוץ, כמו Ctrl, Alt או Shift, כדי שלא יפריע להקלדה. רק Esc ומקשי הפונקציה עובדים לבד.
+keys-refused-plain-game = קיצור של שכבת העל צריך מקש שינוי לחוץ, כמו Ctrl, Alt או Shift, כדי שלא יפריע למשחק. מקשי הפונקציה עובדים לבד.
 
 keys-refused-reserved = { $chord } שמור לעריכת טקסט בתיבת ההודעה.
 
@@ -26,6 +31,10 @@ keys-group-navigation = ניווט
 keys-group-messages = צ'אט
 keys-group-voice = קול ושיחות
 keys-group-app = אפליקציה
+keys-group-game = שכבת העל במשחק
+keys-game-summon = פתיחה או סגירה של שכבת העל
+keys-game-clip = שמירת קליפ של הרגעים האחרונים
+keys-game-shot = צילום מסך של המשחק
 
 keys-quick-switcher = מעבר מהיר
 keys-search-chat = חיפוש בצ'אט הזה
@@ -71,3 +80,17 @@ keys-key-tab = Tab
 keys-key-space = Space
 keys-key-home = Home
 keys-key-end = End
+keys-pad-title = בקר
+keys-pad-hint = לוחצים על קיצור ואז על כפתור אחד, או על שניים יחד.
+keys-pad-press = יש ללחוץ על כפתורים…
+keys-pad-click = לחיצה
+keys-pad-move = הזזת הסמן
+keys-pad-scroll = גלילה
+keys-pad-arrows = מקשי חצים
+keys-pad-menu = אפשרויות נוספות
+keys-pad-back = חזרה
+keys-pad-keyboard = מקלדת על המסך
+keys-pad-slow = לאט יותר
+keys-pad-fast = מהר יותר
+keys-pad-unbound = לא הוגדר
+keys-pad-reset = איפוס הבקר

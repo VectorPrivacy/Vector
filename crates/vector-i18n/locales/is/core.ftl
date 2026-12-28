@@ -1312,5 +1312,12 @@ core-miniapp-invalid-manifest = Ógild upplýsingaskrá: { $error }
 core-search-prepare-failed = Ekki tókst að undirbúa leitina: { $error }
 
 core-search-query-failed = Leitin mistókst: { $error }
+core-signer-not-answering = Undirritunarforritið svarar ekki. Gakktu úr skugga um að það sé opið og nettengt.
+core-signer-undecided = Undirritunarforritið fékk ekki svar í tæka tíð. Samþykktu beiðnina þar og reyndu svo aftur.
+core-signer-relays-unreachable = Ekki náðist í neinn af endurvörpum undirritunarforritsins. Athugaðu tenginguna.
+core-signer-declined = Undirritunarforritið hafnaði þessu.
+core-signer-dismissed = Undirritunarforritinu var lokað áður en það svaraði.
+core-signer-needs-foreground = Undirritunarforritið þarf samþykki þitt. Opnaðu Vector og reyndu aftur.
+core-signer-missing = Undirritunarforritið er ekki lengur uppsett. Settu það upp aftur og reyndu svo aftur.
 
 core-dm-already-holds-pins = { $max } skilaboð eru þegar fest í þessu spjalli. Losaðu ein þeirra fyrst.

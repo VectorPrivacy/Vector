@@ -81,6 +81,9 @@ login-encrypting = Võtmete krüptimine…
 login-strengthening = Krüptimise tugevdamine…
 
 login-strengthening-at = Krüptimise tugevdamine… { $percent }%
+login-upgrading = Sinu sõnumeid uuendatakse…
+login-upgrading-at = Sinu sõnumeid uuendatakse… { $percent }%
+login-upgrading-note = See toimub pärast uuendust ainult üks kord. Aeglasemates seadmetes võib see võtta mõne minuti, seega ära Vectorit sulge.
 
 login-protecting = Selles seadmes olevate andmete kaitsmine…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Allkirjastaja palus sul selle lehe avada. See avaneb br
 login-signer-offline = Kaugallkirjastaja pole võrgus. Kontrolli allkirjastaja rakendust.
 
 login-signer-online = Kaugallkirjastaja on jälle võrgus.
+login-signer-unpaired = Sinu allkirjastaja ei tunne Vectorit enam. Anna luba uuesti: Seaded → Turvalisus.
+login-signer-permissions = Sinu allkirjastaja peab lubama veel paar asja. Anna luba uuesti: Seaded → Turvalisus.
 
 login-invalid-nsec = Vigane nsec
 

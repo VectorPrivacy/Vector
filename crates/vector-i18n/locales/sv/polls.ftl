@@ -36,6 +36,13 @@ poll-post = Skicka omröstning
 poll-posting = Skickar...
 
 poll-needs-two = En omröstning behöver en fråga och minst två svar.
+poll-add-to-post = Lägg till omröstning
+poll-change = Ändra omröstningen
+poll-remove = Ta bort omröstningen
+poll-title-asks = Inläggets rubrik är frågan.
+poll-post-needs-two = En omröstning behöver minst två svar.
+poll-post-note = 📊 Det här inlägget har en omröstning. Öppna det i den senaste versionen av Vector för att rösta.
+poll-title-fixed = Rubriken på en omröstning går inte att ändra.
 
 poll-label = Omröstning
 

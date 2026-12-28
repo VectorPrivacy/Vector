@@ -103,6 +103,10 @@ overlay-got-it = E kuptova
 overlay-close = Mbyll
 
 overlay-quit = Dil
+game-bar-paused = Në pauzë
+game-bar-played = Në pauzë · { $minutes } min luajtur
+game-bar-played-hours = Në pauzë · { $hours } orë { $minutes } min luajtur
+game-bar-resume = Vazhdo
 
 overlay-edit-layout = Ndrysho paraqitjen
 

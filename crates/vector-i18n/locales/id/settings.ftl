@@ -24,7 +24,7 @@ settings-section-privacy = Privasi
 settings-section-blocked = Pengguna yang diblokir
     .keys = diblokir blokir buka blokir pengguna blocked users block unblock
 settings-section-display = Tampilan
-    .keys = tema warna tampilan jenis gambar latar belakang wallpaper saran emotikon saran waktu hitung mundur koreksi otomatis kirim dengan enter pemutar mengambang menu utama navigasi sematan bilah samping tab baki menu bar perkecil tutup ikon monokrom berwarna theme colour color display image types background wallpaper rich composer emoticon suggestions time countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray minimise minimize close icon monochrome coloured
+    .keys = tema warna terang gelap abu-abu hitam perangkat sinkron kolom pesan tampilan jenis gambar latar belakang wallpaper saran emotikon saran waktu hitung mundur koreksi otomatis kirim dengan enter pemutar mengambang menu utama navigasi sematan bilah samping tab baki menu bar perkecil tutup ikon monokrom berwarna theme colour color light dark grey black device sync composer accent vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray startup login boot autostart minimise minimize close icon monochrome coloured
 settings-section-language = Bahasa
     .keys = bahasa terjemahan terjemahkan lokal inggris unduh language languages translation translate locale english download
 settings-section-translation = Terjemahan pesan
@@ -70,11 +70,28 @@ settings-group-composer = Kolom pesan
 settings-group-media = Media
 settings-group-chat-list = Daftar obrolan
 settings-group-auto-lock = Kunci otomatis
-settings-group-appearance = Tampilan
 # The heading over the system tray rows (the menu bar on macOS).
 settings-group-tray = Baki sistem
 settings-group-startup = Saat dinyalakan
 settings-theme = Tema
+settings-theme-default = Tema bawaan
+settings-theme-custom = Tema kustom
+settings-theme-custom-note = Menimpa tema bawaan & perangkat
+settings-theme-device = Gunakan tema perangkat
+settings-theme-sync = Sinkronkan tema ke semua perangkat
+settings-theme-light = Terang
+settings-theme-grey = Abu-abu
+settings-theme-slate = Batu tulis
+settings-theme-charcoal = Arang
+settings-theme-black = Hitam
+settings-theme-pitch = Hitam pekat
+settings-composer-colour = Warna kolom pesan
+settings-composer-colour-green = Hijau Vector
+settings-composer-colour-strong = Kuat
+settings-composer-colour-medium = Sedang
+settings-composer-colour-soft = Lembut
+settings-composer-colour-faint = Samar
+settings-composer-colour-none = Tanpa warna
 
 settings-toggle-ws-nav = Menu utama
 settings-toggle-display-image-types = Tampilkan jenis gambar
@@ -333,6 +350,11 @@ settings-signer-note = Kunci identitasmu ada di aplikasi signer. Vector hanya me
 settings-signer-offline = Signer offline
 settings-signer-offline-note = Kunci identitasmu tetap di aplikasi signer. Vector tidak menyimpan apa pun di perangkat ini.
 settings-signer-reauthorized = Signer sudah diizinkan ulang.
+settings-signer-unpaired = Signer-mu sudah tidak mengenali Vector. Izinkan ulang agar tetap bisa menandatangani dan membaca pesan.
+settings-signer-permissions = Signer-mu belum mengizinkan semua yang dibutuhkan Vector, jadi sebagian pesan mungkin menunggu persetujuan. Izinkan ulang sekali untuk memperbaikinya.
+settings-signer-waiting = { $count ->
+   *[other] { $count } pesan menunggu signer-mu.
+}
 settings-signer-not-offline = Akun ini tidak memakai signer offline.
 settings-signer-app-missing = Tidak ada aplikasi signer yang kompatibel. Instal Amber lalu coba lagi.
 settings-signer-other-identity = Signer memberikan identitas yang berbeda dari akun ini. Untuk memakai identitas lain, keluar lalu tambahkan lagi akunnya.
@@ -388,6 +410,9 @@ settings-update-allow-installs = Izinkan Vector menginstal aplikasi, lalu ketuk 
 settings-update-confirm-install = Konfirmasi penginstalan untuk menyelesaikannya
 # A badge on something just added. Shown in capitals.
 settings-new-badge = Baru
+settings-update-flatpak-missing = Sumber Flatpak-mu belum punya versi baru. Coba lagi nanti, atau instal ulang Vector dari vectorapp.io kalau kamu menginstalnya dari file.
+settings-update-flatpak-permissions = Pembaruan ini butuh izin baru. Instal dari aplikasi pengelola perangkat lunakmu, atau jalankan flatpak update.
+settings-update-flatpak-denied = Sistem tidak mengizinkan pembaruan
 settings-update-check-failed = Gagal memeriksa pembaruan
 settings-update-download-stopped = Unduhan berhenti
 # The banner across the top. $version is the new version, like "0.5.3".
@@ -498,6 +523,10 @@ settings-sound-too-large = File terlalu besar
 settings-sound-too-large-text = Suara notifikasi harus di bawah 1 MB. Pilih klip audio yang lebih pendek.
 settings-sound-too-long = Audio terlalu panjang
 settings-sound-too-long-text = Suara notifikasi paling lama 10 detik.
+settings-sound-failed = Suara tidak tersedia
+settings-sound-unreadable = Vector tidak bisa membaca file audio itu. Coba klip MP3, WAV, atau OGG Vorbis.
+settings-sound-no-picker = Vector tidak bisa membuka pemilih file di sistem ini.
+settings-sound-no-output = Vector tidak bisa memutar suara di keluaran audiomu.
 
 ## Other settings notices
 
@@ -579,4 +608,9 @@ settings-overlay-games = Game dan program
 settings-overlay-search = Cari game
 settings-overlay-miniapp = Mini app
 settings-overlay-program = Program
-settings-overlay-none = Game yang kamu mainkan dan program yang kamu tambahkan ke “Pustaka” muncul di sini.
+settings-overlay-none = Game yang kamu mainkan, dan program yang kamu tambahkan, muncul di sini.
+settings-overlay-sandbox-title = Flatpak butuh izinmu untuk game
+settings-overlay-sandbox-x11 = Untuk tampil di atas game, Vector butuh akses X11. Akses itu juga membuat Vector bisa melihat jendela X11 lain dan apa yang diketik di dalamnya.
+settings-overlay-sandbox-steam = Untuk tahu game Steam mana yang kamu mainkan, Vector perlu membaca folder Steam, yang berisi nama akunmu.
+settings-overlay-sandbox-how = Jalankan perintah ini, atau aktifkan sakelar yang sama di Flatseal, lalu mulai ulang Vector:
+settings-overlay-sandbox-copy = Salin perintah

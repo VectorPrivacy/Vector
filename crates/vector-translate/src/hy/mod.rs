@@ -197,13 +197,14 @@ pub fn candidate(memory_mb: u64, phone: bool) -> Option<Device> {
     devices(memory_mb, phone).first().copied()
 }
 
+/// Vector's codes where Hy's differ. Hy's plain `kk` and `mn` are the scripts written in China;
+/// Vector's are the Cyrillic ones most people write and the detector learned.
+const RENAMED: &[(&str, &str)] =
+    &[("zh-Hans", "zh"), ("zh-Hant", "zh-TR"), ("kk", "kk-Cyrl"), ("kk-Arab", "kk"), ("mn", "mn-Cyrl"), ("mn-Mong", "mn")];
+
 /// Hy-MT3's code for one of Vector's, if it has the language.
 pub fn code(lang: &str) -> Option<&'static str> {
-    let l = match lang {
-        "zh-Hans" => "zh",
-        "zh-Hant" => "zh-TR",
-        other => other,
-    };
+    let l = RENAMED.iter().find(|(ours, _)| *ours == lang).map_or(lang, |(_, hy)| hy);
     LANGUAGES.iter().find(|(c, _, _)| *c == l).map(|(c, _, _)| *c)
 }
 
@@ -211,14 +212,7 @@ pub fn code(lang: &str) -> Option<&'static str> {
 pub fn languages() -> &'static [&'static str] {
     static ALL: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
-        let mut v: Vec<&str> = LANGUAGES
-            .iter()
-            .map(|(c, _, _)| match *c {
-                "zh" => "zh-Hans",
-                "zh-TR" => "zh-Hant",
-                c => c,
-            })
-            .collect();
+        let mut v: Vec<&str> = LANGUAGES.iter().map(|(c, _, _)| RENAMED.iter().find(|(_, hy)| hy == c).map_or(*c, |(ours, _)| *ours)).collect();
         v.sort_unstable();
         v
     })

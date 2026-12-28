@@ -17,6 +17,8 @@ outside-browser-text-unknown = Iki dimuat ing njaba jaringan sing dienggo.<br><b
 outside-browser-open = Bukak
 
 outside-browser-copy = Salin Link
+link-request-title = Bukak link iki?
+link-request-warning = Kowe durung nampa wong iki. Bukak mung yen kowe percaya.
 
 network-relays-unreachable = { $count ->
    *[other] Ora bisa nyambung menyang salah siji saka { $count } relaymu, pesen anyar bisa uga ora katon

@@ -146,3 +146,17 @@ keys-key-space = Bylchwr
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Rheolydd
+keys-pad-hint = Cliciwch lwybr byr, wedyn pwyswch un botwm, neu ddau gyda’i gilydd.
+keys-pad-press = Pwyswch fotymau…
+keys-pad-click = Clicio
+keys-pad-move = Symud y pwyntydd
+keys-pad-scroll = Sgrolio
+keys-pad-arrows = Bysellau saeth
+keys-pad-menu = Rhagor o ddewisiadau
+keys-pad-back = Yn ôl
+keys-pad-keyboard = Bysellfwrdd ar y sgrin
+keys-pad-slow = Arafach
+keys-pad-fast = Cyflymach
+keys-pad-unbound = Heb ei osod
+keys-pad-reset = Ailosod y rheolydd

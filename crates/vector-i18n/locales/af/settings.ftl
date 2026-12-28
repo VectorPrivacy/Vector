@@ -30,7 +30,7 @@ settings-section-blocked = Geblokkeerde gebruikers
     .keys = geblokkeer gebruikers blokkeer deblokkeer
 
 settings-section-display = Vertoon
-    .keys = tema kleur vector satoshi chatstr cosmic pers neon xmr vertoon prenttipes agtergrond muurpapier wallpaper emotikon voorstelle tyd aftelling outokorrigeer stuur enter swewende speler hoofkieslys menu navigasie spelde kantbalk oortjies stelselbalk tray begin aanmeld outobegin minimeer toemaak agtergrond ikoon eenkleurig
+    .keys = tema kleur lig donker grys swart toestel sinkroniseer skryfblokkie aksent vector satoshi chatstr cosmic pers neon xmr vertoon prenttipes agtergrond muurpapier wallpaper emotikon voorstelle tyd aftelling outokorrigeer stuur enter swewende speler hoofkieslys menu navigasie spelde kantbalk oortjies stelselbalk tray begin aanmeld outobegin minimeer toemaak agtergrond ikoon eenkleurig theme colour color light dark grey black device sync composer accent
 
 settings-section-language = Taal
     .keys = taal tale vertaling vertaal language engels afrikaans aflaai
@@ -98,13 +98,30 @@ settings-group-chat-list = Kletslys
 
 settings-group-auto-lock = Outosluit
 
-settings-group-appearance = Voorkoms
 
 settings-group-tray = Stelselbalk
 
 settings-group-startup = Begin
 
 settings-theme = Tema
+settings-theme-default = Verstektema
+settings-theme-custom = Eie tema
+settings-theme-custom-note = Geld bo die Verstek- en toesteltema
+settings-theme-device = Gebruik toesteltema
+settings-theme-sync = Sinkroniseer tema na alle toestelle
+settings-theme-light = Lig
+settings-theme-grey = Grys
+settings-theme-slate = Leiblou
+settings-theme-charcoal = Houtskool
+settings-theme-black = Swart
+settings-theme-pitch = Pikswart
+settings-composer-colour = Kleur van die skryfblokkie
+settings-composer-colour-green = Vector-groen
+settings-composer-colour-strong = Sterk
+settings-composer-colour-medium = Medium
+settings-composer-colour-soft = Sag
+settings-composer-colour-faint = Dof
+settings-composer-colour-none = Geen
 
 settings-toggle-ws-nav = Hoofkieslys
 
@@ -475,6 +492,12 @@ settings-signer-offline = Vanlyn ondertekenaar
 settings-signer-offline-note = Jou identiteitsleutel bly in jou ondertekenaar-app. Vector hou niks op hierdie toestel nie.
 
 settings-signer-reauthorized = Ondertekenaar weer gemagtig.
+settings-signer-unpaired = Jou ondertekenaar ken Vector nie meer nie. Magtig dit weer om aan te hou teken en boodskappe te lees.
+settings-signer-permissions = Jou ondertekenaar het nie alles toegelaat wat Vector nodig het nie, so sommige boodskappe wag dalk vir goedkeuring. Magtig dit een keer weer om dit reg te stel.
+settings-signer-waiting = { $count ->
+    [one] { $count } boodskap wag vir jou ondertekenaar.
+   *[other] { $count } boodskappe wag vir jou ondertekenaar.
+}
 
 settings-signer-not-offline = Hierdie rekening gebruik nie ’n vanlyn ondertekenaar nie.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Laat installasies vanaf Vector toe en tik dan w
 settings-update-confirm-install = Bevestig die installasie om klaar te maak
 
 settings-new-badge = Nuut
+settings-update-flatpak-missing = Jou Flatpak-bronne het nog nie die nuwe weergawe nie. Probeer later weer, of installeer Vector weer van vectorapp.io af as jy dit uit ’n lêer geïnstalleer het.
+settings-update-flatpak-permissions = Hierdie opdatering benodig nuwe toestemmings. Installeer dit vanaf jou sagteware-app, of voer flatpak update uit.
+settings-update-flatpak-denied = Die stelsel het nie die opdatering toegelaat nie
 
 settings-update-check-failed = Kon nie vir bywerkings kyk nie
 
@@ -720,6 +746,10 @@ settings-sound-too-large-text = Kennisgewingklanke moet kleiner as 1 MB wees. Ki
 settings-sound-too-long = Oudio te lank
 
 settings-sound-too-long-text = Kennisgewingklanke mag hoogstens 10 sekondes lank wees.
+settings-sound-failed = Klank nie beskikbaar nie
+settings-sound-unreadable = Vector kon nie daardie oudiolêer lees nie. Probeer ’n MP3-, WAV- of OGG Vorbis-greep.
+settings-sound-no-picker = Vector kon nie ’n lêerkieser op hierdie stelsel oopmaak nie.
+settings-sound-no-output = Vector kon nie klank op jou oudio-uitvoer speel nie.
 
 settings-link-copied = Skakel na instelling gekopieer
 
@@ -828,4 +858,9 @@ settings-overlay-miniapp = Mini-app
 
 settings-overlay-program = Program
 
-settings-overlay-none = Speletjies wat jy speel, en programme wat jy by die biblioteek voeg, wys hier.
+settings-overlay-none = Speletjies wat jy speel, en programme wat jy byvoeg, wys hier.
+settings-overlay-sandbox-title = Flatpak het jou toestemming nodig vir speletjies
+settings-overlay-sandbox-x11 = Om bo-oor ’n speletjie te wys, het Vector X11-toegang nodig. Dit laat Vector ook ander X11-vensters sien en wat daarin getik word.
+settings-overlay-sandbox-steam = Om te weet watter Steam-speletjie jy speel, moet Vector Steam se vouers lees, wat jou rekeningname bevat.
+settings-overlay-sandbox-how = Voer hierdie opdrag uit, of skakel dieselfde skakelaars in Flatseal aan, en begin dan Vector weer:
+settings-overlay-sandbox-copy = Kopieer opdrag

@@ -1,0 +1,97 @@
+### bg: machine-drafted, awaiting review by native speakers.
+
+hub-title = Vector Hub
+hub-explore = Разгледай общности
+hub-explore-tip = Намери публични общности във Vector Hub
+hub-submit = Добави своя
+hub-status = Hub отговори { $status }
+hub-invalid = Списъкът на Hub не можа да се прочете
+hub-loading = Зареждане на Hub
+hub-failed = Няма връзка с Hub
+hub-failed-text = Провери връзката си и опитай пак. Чатовете ти не са засегнати.
+hub-try-again = Опитай пак
+hub-open-web = Отвори vectorapp.io/hub в браузъра
+hub-offline = Няма връзка с Hub. Показва се списъкът, запазен преди { $ago }.
+hub-retry = Опитай пак
+hub-spot-official = Официална
+hub-spot-picked = Подбрана за теб
+hub-spot-new = Ново в Hub
+hub-spot-top = Водеща в { $category }
+hub-joined = Вече си в нея
+hub-joining = Присъединяване
+hub-join = Присъедини се
+hub-join-community = Присъедини се към общността
+hub-view = Виж общността
+hub-open-community = Отвори общността
+hub-members = { $count ->
+    [one] { $count } член
+   *[other] { $count } членове
+}
+hub-by-category = По категория
+hub-all-listed = Всички в списъка
+hub-size = Размер
+hub-size-any = Всякакъв
+hub-size-any-full = Всякакъв размер
+hub-size-s = Под 50
+hub-size-m = 50 до 150
+hub-size-l = 150 до 500
+hub-size-xl = Над 500
+hub-sort = Подредба
+hub-sort-popular = Популярни
+hub-sort-popular-hint = Размер, истинско описание и икона, свежест
+hub-sort-members = Най-много членове
+hub-sort-members-hint = Най-големите първи, нищо друго
+hub-sort-new = Най-нови
+hub-sort-new-hint = Последно добавените първи
+hub-sort-az = А до Я
+hub-categories = Категории
+hub-categories-all = Всички
+hub-clear = Изчисти
+hub-clear-all = Изчисти всичко
+hub-hide-joined = Скрий моите
+hub-hiding-joined = Моите са скрити
+hub-results = { $shown } от { $total } общности
+hub-shelf-picked = Подбрани за теб
+hub-shelf-popular = Най-популярни
+hub-shelf-new = Наскоро добавени
+hub-see-all = Виж всички
+hub-show-more = Покажи още { $count }
+hub-new = Ново
+hub-official = Официална
+hub-why-in = Защото си в { $name }
+hub-why-pick = Отговаря на избора ти: { $category }
+hub-nothing = Нищо не отговаря на тези филтри
+hub-nothing-text = Разхлаби някой филтър или ги изчисти всичките.
+hub-since-short = от { $date }
+hub-copy-link = Копирай връзката
+hub-link-copied = Връзката към Hub е копирана
+hub-share = Сподели
+hub-more-like = Още подобни
+hub-welcome-kicker = За първи път тук
+hub-welcome-title = Намери своите хора
+hub-welcome-text = Какво те влече? Избери няколко неща и Hub ще се подреди около тях. Можеш да го промениш по всяко време от „Категории“.
+hub-welcome-show = { $count ->
+    [one] Покажи моята { $count } общност
+   *[other] Покажи моите { $count } общности
+}
+hub-welcome-everything = Покажи всичко
+hub-welcome-skip = Пропусни и покажи всичко
+hub-welcome-note = Рафтовете по-долу следват избора ти, докато докосваш.
+hub-close = Затвори
+hub-previous = Предишна
+hub-next = Следваща
+hub-join-vector = Присъедини се към общността на Vector
+hub-intro = Vector е по-хубав с хора. Присъедини се към официалната общност, за да научиш повече и да кажеш здрасти, или се огледай за такава, която ти пасва.
+hub-cat-general = Общи
+hub-cat-crypto = Биткойн и крипто
+hub-cat-privacy = Поверителност и сигурност
+hub-cat-tech = Технологии
+hub-cat-art = Изкуство и творчество
+hub-cat-gaming = Игри
+hub-cat-music = Музика
+hub-cat-local = Местни и регионални
+hub-cat-other = Други
+hub-translate-tip = Преведи това описание
+hub-search-placeholder = Търси общности
+hub-joined-toast = Вече си в { $name }
+hub-rail = Разгледай

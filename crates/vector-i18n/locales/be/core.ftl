@@ -1363,3 +1363,10 @@ core-miniapp-invalid-manifest = Няправільны маніфест: { $erro
 core-search-prepare-failed = Не ўдалося падрыхтаваць пошукавы запыт: { $error }
 
 core-search-query-failed = Не ўдалося выканаць пошукавы запыт: { $error }
+core-signer-not-answering = Падпісант не адказвае. Праверце, ці ён адкрыты і падключаны да сеткі.
+core-signer-undecided = Падпісант не дачакаўся адказу. Ухваліце запыт у ім і паспрабуйце зноў.
+core-signer-relays-unreachable = Не ўдалося звязацца ні з адным рэлеем падпісанта. Праверце злучэнне.
+core-signer-declined = Падпісант адхіліў запыт.
+core-signer-dismissed = Падпісанта закрылі раней, чым ён адказаў.
+core-signer-needs-foreground = Падпісанту патрэбна ваша ўхваленне. Адкрыйце Vector і паспрабуйце зноў.
+core-signer-missing = Праграма-падпісант больш не ўсталяваная. Усталюйце яе зноў і паспрабуйце яшчэ раз.

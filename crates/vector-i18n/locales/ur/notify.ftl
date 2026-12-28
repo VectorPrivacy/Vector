@@ -3,6 +3,9 @@
 notify-new-message = نیا پیغام
 notify-someone = کوئی
 notify-you-have-a-new-message = آپ کے لیے نیا پیغام
+notify-reply-failed = نہیں بھیجا گیا: { $text }
+notify-reply-locked = نہیں بھیجا گیا۔ جواب دینے کے لیے Vector کھولیں: { $text }
+notify-reply-slow = ابھی بھیجا جا رہا ہے: { $text }
 notify-web-offer-text = Vector بیک گراؤنڈ میں ہو تب بھی آپ کو نئے پیغام کی اطلاع دے سکتا ہے۔<br><br>یہ بعد میں ترتیبات میں بدلا جا سکتا ہے۔
 notify-web-allow = اجازت دیں
 

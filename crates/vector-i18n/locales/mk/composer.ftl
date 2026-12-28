@@ -19,6 +19,7 @@ composer-staged-remove = Отстрани { $name }
 composer-attach-file = Датотека
 
 composer-attach-folder = Папка
+composer-attach-folder-failed = Папката не можеше да се прочита
 
 composer-attach-commands = Команди
 

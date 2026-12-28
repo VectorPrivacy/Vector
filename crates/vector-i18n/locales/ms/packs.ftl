@@ -17,6 +17,8 @@ packs-full-hint = Buang Satu Pek Dahulu.
 packs-name-placeholder = Nama pek
 packs-save = Simpan Pek
 packs-upload = Muat Naik Emoji
+packs-upload-drop = atau lepaskan fail, folder atau zip
+packs-upload-many = pilih beberapa, atau satu zip
 packs-upload-full = Maksimum { $max } dicapai
 packs-icon-gone = Ikon pek ini tidak lagi tersedia (mungkin telah dipadam).
 packs-emoji-gone = Emoji ini tidak lagi tersedia (mungkin telah dipadam).
@@ -104,3 +106,39 @@ packs-file-too-large = Fail ialah { $size } KB, maksimum ialah { $max } KB.
 packs-file-empty = Fail kosong.
 packs-no-media-servers = Tiada pelayan Blossom dikonfigurasikan.
 packs-needs-emoji = Pek memerlukan sekurang-kurangnya satu emoji.
+packs-import-title = Import emoji
+packs-import-reading = Membaca gambar anda…
+packs-import-count = { $count } dipilih, { $room } slot kosong
+packs-import-fill = Penuhi petak
+packs-import-keep = Kekalkan bingkai
+packs-import-upload = { $count ->
+   *[other] Muat naik { $count } emoji
+}
+packs-import-over = { $over ->
+   *[other] Terlebih { $over } emoji untuk pek ini.
+}
+packs-import-trim = Tinggalkan yang lebih
+packs-import-skipped = { $count ->
+   *[other] { $count } fail yang bukan gambar telah dilangkau.
+}
+packs-import-cut = Hanya { $max } gambar pertama diambil.
+packs-import-bad-zip = Zip tidak dapat dibuka, atau terlalu besar.
+packs-import-empty = Tiada gambar ditemui di sana.
+packs-import-hint = Pilih emoji untuk menamakan semula atau memangkasnya.
+packs-import-crop = Pangkas
+packs-import-uncrop = Buat asal pangkasan
+packs-import-remove = Buang
+packs-import-renamed = Nama itu sudah digunakan, jadi nombor ditambah.
+packs-import-wide = Yang ini sangat lebar atau tinggi, jadi mungkin kelihatan kecil.
+packs-import-duplicate = Dua emoji tidak boleh berkongsi nama.
+packs-import-unreadable = Gambar ini tidak dapat dibaca.
+packs-import-too-large = Gambar ini terlalu besar untuk diambil.
+packs-import-too-long = Animasi ini terlalu banyak bingkai.
+packs-import-too-big = Masih melebihi 256 KB selepas dikecilkan. Cuba pangkas.
+packs-import-left-out = { $count ->
+   *[other] { $count } gambar tidak boleh digunakan dan akan ditinggalkan.
+}
+packs-retry = { $count ->
+   *[other] Cuba semula { $count } muat naik
+}
+packs-upload-partial = { $failed } daripada { $total } emoji tidak dimuat naik. Selebihnya disimpan di sini: cuba semula untuk melengkapkan pek.

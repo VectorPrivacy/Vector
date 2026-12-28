@@ -17,8 +17,53 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> scrie
     [2] <b>{ $first }</b> și <b>{ $second }</b> scriu
     [3] <b>{ $first }</b>, <b>{ $second }</b> și <b>{ $third }</b> scriu
-   *[other] Mai multe persoane scriu
+    [few] { $count } persoane scriu
+   *[other] { $count } de persoane scriu
 }
+doing-recording = <b>{ $name }</b> înregistrează un mesaj vocal
+doing-recording-short = <b>{ $name }</b> înregistrează
+doing-sending-file = <b>{ $name }</b> trimite un fișier
+doing-sending-image = <b>{ $name }</b> trimite o imagine
+doing-sending-video = <b>{ $name }</b> trimite un videoclip
+doing-sending-audio = <b>{ $name }</b> trimite un fișier audio
+doing-sending-voice = <b>{ $name }</b> trimite un mesaj vocal
+doing-and-others = { $said }, { $count ->
+    [one] încă { $count } persoană scrie
+    [few] încă { $count } persoane scriu
+   *[other] încă { $count } de persoane scriu
+}
+doing-as-yapping = <b>{ $name }</b> trăncănește
+doing-as-scribing = <b>{ $name }</b> caligrafiază
+doing-as-pondering = <b>{ $name }</b> cugetă
+doing-as-waffling = <b>{ $name }</b> bate câmpii
+doing-as-spilling-tea = <b>{ $name }</b> dă din casă
+doing-as-ranting = <b>{ $name }</b> se descarcă
+doing-as-cooking = <b>{ $name }</b> gătește ceva
+doing-as-scheming = <b>{ $name }</b> urzește
+doing-as-strongly-debating = <b>{ $name }</b> dezbate aprins
+doing-as-daydreaming = <b>{ $name }</b> visează
+doing-as-overthinking = <b>{ $name }</b> despică firul
+doing-as-typing-with-paws = <b>{ $name }</b> scrie cu lăbuțele
+doing-words-typing = scrie
+doing-words-yapping = trăncănește
+doing-words-scribing = caligrafiază
+doing-words-pondering = cugetă
+doing-words-waffling = bate câmpii
+doing-words-spilling-tea = dă din casă
+doing-words-ranting = se descarcă
+doing-words-cooking = gătește ceva
+doing-words-scheming = urzește
+doing-words-strongly-debating = dezbate aprins
+doing-words-daydreaming = visează
+doing-words-overthinking = despică firul
+doing-words-typing-with-paws = scrie cu lăbuțele
+doing-own-hint = pune la cale o răzbunare
+doing-preview-recording = Se înregistrează un mesaj vocal...
+doing-preview-file = Se trimite un fișier...
+doing-preview-image = Se trimite o imagine...
+doing-preview-video = Se trimite un videoclip...
+doing-preview-audio = Se trimite un fișier audio...
+doing-preview-voice = Se trimite un mesaj vocal...
 
 hidden-blocked = Mesaj blocat
 

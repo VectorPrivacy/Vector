@@ -29,6 +29,7 @@ embed-content-warning = Peringatan konten
 embed-content-warning-reason = Peringatan konten: { $reason }
 embed-show = Tampilkan
 embed-video-failed = Gagal mengunduh video. Ketuk untuk mencoba lagi.
+embed-video-proxy-port = Proxy media tidak bisa mengambil dari port { $port }.
 embed-replying-to = Membalas
 embed-reply-post = sebuah postingan
 embed-reply-comment = sebuah komentar

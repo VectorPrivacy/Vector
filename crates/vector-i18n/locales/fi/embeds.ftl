@@ -44,6 +44,7 @@ embed-content-warning = Sisältövaroitus
 embed-content-warning-reason = Sisältövaroitus: { $reason }
 embed-show = Näytä
 embed-video-failed = Videota ei voitu ladata. Yritä uudelleen napauttamalla.
+embed-video-proxy-port = Mediavälityspalvelin ei voi hakea portista { $port }.
 embed-replying-to = Vastaus:
 embed-reply-post = julkaisu
 embed-reply-comment = kommentti

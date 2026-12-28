@@ -9,6 +9,7 @@ composer-staged-edit = { $name } એડિટ કરો
 composer-staged-remove = { $name } દૂર કરો
 composer-attach-file = ફાઇલ
 composer-attach-folder = ફોલ્ડર
+composer-attach-folder-failed = તે ફોલ્ડર વાંચી ન શકાયું
 composer-attach-commands = કમાન્ડ
 composer-attach-miniapps = મિની ઍપ
 composer-no-words = તે રેકોર્ડિંગમાં કોઈ શબ્દ સંભળાયો નહીં

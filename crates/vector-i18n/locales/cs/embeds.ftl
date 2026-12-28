@@ -57,6 +57,7 @@ embed-content-warning-reason = Upozornění na obsah: { $reason }
 embed-show = Zobrazit
 
 embed-video-failed = Video se nepodařilo stáhnout. Klepnutím to zkus znovu.
+embed-video-proxy-port = Proxy pro média neumí stahovat z portu { $port }.
 
 embed-replying-to = Odpověď na
 

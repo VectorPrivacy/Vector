@@ -16,8 +16,60 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> يكتب
     [2] <b>{ $first }</b> و<b>{ $second }</b> يكتبان
     [3] <b>{ $first }</b> و<b>{ $second }</b> و<b>{ $third }</b> يكتبون
-   *[other] عدة أشخاص يكتبون
+    [zero] لا أحد يكتب
+    [one] شخص واحد يكتب
+    [two] شخصان يكتبان
+    [few] { $count } أشخاص يكتبون
+    [many] { $count } شخصًا يكتبون
+   *[other] { $count } شخص يكتبون
 }
+doing-recording = <b>{ $name }</b> يسجّل رسالة صوتية
+doing-recording-short = <b>{ $name }</b> يسجّل
+doing-sending-file = <b>{ $name }</b> يرسل ملفًا
+doing-sending-image = <b>{ $name }</b> يرسل صورة
+doing-sending-video = <b>{ $name }</b> يرسل فيديو
+doing-sending-audio = <b>{ $name }</b> يرسل ملفًا صوتيًا
+doing-sending-voice = <b>{ $name }</b> يرسل رسالة صوتية
+doing-and-others = { $said }، { $count ->
+    [zero] ولا أحد آخر يكتب
+    [one] وشخص آخر يكتب
+    [two] وشخصان آخران يكتبان
+    [few] و{ $count } أشخاص آخرين يكتبون
+    [many] و{ $count } شخصًا آخر يكتبون
+   *[other] و{ $count } شخص آخر يكتبون
+}
+doing-as-yapping = <b>{ $name }</b> يثرثر
+doing-as-scribing = <b>{ $name }</b> يخطّ بقلمه
+doing-as-pondering = <b>{ $name }</b> يتأمّل
+doing-as-waffling = <b>{ $name }</b> يلفّ ويدور
+doing-as-spilling-tea = <b>{ $name }</b> يفضح المستور
+doing-as-ranting = <b>{ $name }</b> يفشّ غليله
+doing-as-cooking = <b>{ $name }</b> يطبخ شيئًا
+doing-as-scheming = <b>{ $name }</b> يحيك مؤامرة
+doing-as-strongly-debating = <b>{ $name }</b> يجادل بحرارة
+doing-as-daydreaming = <b>{ $name }</b> سرحان في الخيال
+doing-as-overthinking = <b>{ $name }</b> غارق في التفكير
+doing-as-typing-with-paws = <b>{ $name }</b> يكتب بمخالبه
+doing-words-typing = يكتب
+doing-words-yapping = يثرثر
+doing-words-scribing = يخطّ بقلمه
+doing-words-pondering = يتأمّل
+doing-words-waffling = يلفّ ويدور
+doing-words-spilling-tea = يفضح المستور
+doing-words-ranting = يفشّ غليله
+doing-words-cooking = يطبخ شيئًا
+doing-words-scheming = يحيك مؤامرة
+doing-words-strongly-debating = يجادل بحرارة
+doing-words-daydreaming = سرحان في الخيال
+doing-words-overthinking = غارق في التفكير
+doing-words-typing-with-paws = يكتب بمخالبه
+doing-own-hint = يدبّر للانتقام
+doing-preview-recording = يسجّل رسالة صوتية...
+doing-preview-file = يرسل ملفًا...
+doing-preview-image = يرسل صورة...
+doing-preview-video = يرسل فيديو...
+doing-preview-audio = يرسل ملفًا صوتيًا...
+doing-preview-voice = يرسل رسالة صوتية...
 
 hidden-blocked = رسالة محجوبة
 hidden-unauthorized = ليس لديه إذن بالنشر

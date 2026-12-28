@@ -1,0 +1,37 @@
+### hr: machine-drafted, awaiting review by native speakers.
+
+menus-file = Datoteka
+menus-edit = Uređivanje
+menus-view = Prikaz
+menus-go = Idi
+menus-call = Poziv
+menus-window = Prozor
+menus-help = Pomoć
+menus-about = O Vectoru
+menus-settings = Postavke…
+menus-services = Usluge
+menus-hide = Sakrij Vector
+menus-hide-others = Sakrij ostale
+menus-show-all = Prikaži sve
+menus-quit = Zatvori Vector
+menus-close = Zatvori prozor
+menus-undo = Poništi
+menus-redo = Ponovi
+menus-cut = Izreži
+menus-copy = Kopiraj
+menus-paste = Zalijepi
+menus-select-all = Odaberi sve
+menus-full-screen = Cijeli zaslon
+menus-minimise = Minimiziraj
+menus-zoom = Zumiraj
+menus-all-to-front = Sve prozore naprijed
+menus-docs = Dokumentacija Vectora
+menus-website = Web-mjesto Vectora
+menus-licences = Licence otvorenog koda
+licences-intro = Vector je izgrađen na softveru otvorenog koda. Hvala svima koji ga stvaraju.
+licences-search = Pretraži komponente
+licences-main = Glavne komponente
+licences-others = Sve ostalo
+licences-none = Nijedna komponenta ne odgovara.
+licences-website = Web-mjesto
+licences-about = Verzija { $version } · { $licence }

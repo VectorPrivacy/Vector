@@ -21,6 +21,13 @@ poll-visible-note = ఎవరు దేనికి ఓటు వేశారో
 poll-post = పోల్‌ను పోస్ట్ చేయండి
 poll-posting = పోస్ట్ అవుతోంది...
 poll-needs-two = పోల్‌కు ఒక ప్రశ్న, కనీసం రెండు ఆప్షన్‌లు కావాలి.
+poll-add-to-post = పోల్ జోడించండి
+poll-change = పోల్ మార్చండి
+poll-remove = పోల్ తీసేయండి
+poll-title-asks = మీ పోస్ట్ శీర్షికే ప్రశ్న.
+poll-post-needs-two = పోల్‌కు కనీసం రెండు ఆప్షన్‌లు కావాలి.
+poll-post-note = 📊 ఈ పోస్ట్‌లో ఒక పోల్ ఉంది. ఓటు వేయడానికి Vector తాజా వెర్షన్‌లో తెరవండి.
+poll-title-fixed = పోల్ శీర్షికను మార్చలేరు.
 
 poll-label = పోల్
 poll-label-multiple = పోల్ · ఎన్నైనా ఎంచుకోవచ్చు

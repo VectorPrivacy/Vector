@@ -9,6 +9,8 @@ outside-browser-text = ಇದು { $network } ನೆಟ್‌ವರ್ಕ್‌�
 outside-browser-text-unknown = ಇದು ಬಳಕೆಯಲ್ಲಿರುವ ನೆಟ್‌ವರ್ಕ್‌ನ ಹೊರಗೆ ಲೋಡ್ ಆಗುತ್ತದೆ.<br><br>{ $url }
 outside-browser-open = ತೆರೆಯಿರಿ
 outside-browser-copy = ಲಿಂಕ್ ನಕಲಿಸಿ
+link-request-title = ಈ ಲಿಂಕ್ ತೆರೆಯಬೇಕೇ?
+link-request-warning = ನೀವು ಇವರನ್ನು ಇನ್ನೂ ಸ್ವೀಕರಿಸಿಲ್ಲ. ನಂಬಿಕೆಯಿದ್ದರೆ ಮಾತ್ರ ತೆರೆಯಿರಿ.
 network-relays-unreachable = { $count ->
     [one] ನಿಮ್ಮ ರಿಲೇ ತಲುಪಲಾಗಲಿಲ್ಲ, ಹೊಸ ಸಂದೇಶಗಳು ಕಾಣೆಯಾಗಿರಬಹುದು
    *[other] ನಿಮ್ಮ { $count } ರಿಲೇಗಳಲ್ಲಿ ಯಾವುದನ್ನೂ ತಲುಪಲಾಗಲಿಲ್ಲ, ಹೊಸ ಸಂದೇಶಗಳು ಕಾಣೆಯಾಗಿರಬಹುದು

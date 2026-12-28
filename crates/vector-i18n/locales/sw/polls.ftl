@@ -20,6 +20,13 @@ poll-visible-note = Wanachama wanaona nani amechagua nini.
 poll-post = Tuma Kura
 poll-posting = Inatuma...
 poll-needs-two = Kura inahitaji swali na angalau majibu mawili.
+poll-add-to-post = Ongeza Kura
+poll-change = Badilisha kura
+poll-remove = Ondoa kura
+poll-title-asks = Kichwa cha chapisho lako ndicho swali.
+poll-post-needs-two = Kura inahitaji angalau majibu mawili.
+poll-post-note = 📊 Chapisho hili lina kura. Lifungue kwenye toleo jipya kabisa la Vector ili upige kura.
+poll-title-fixed = Kichwa cha kura hakiwezi kubadilishwa.
 
 poll-label = Kura
 poll-label-multiple = Kura · Chagua zaidi ya moja

@@ -52,8 +52,12 @@ presence-join = Ymuno
 
 presence-join-full = Llawn
 
-settings-section-presence = Statws a gweithgarwch
-    .keys = statws gweithgarwch ar-lein i ffwrdd prysur tarfu anweledig all-lein chwarae gwrando cerddoriaeth gêm smotyn
+settings-section-presence = Statws
+    .keys = statws presenoldeb gweithgarwch ar-lein i ffwrdd prysur tarfu anweledig all-lein chwarae gwrando cerddoriaeth gêm smotyn presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-section-activity = Dangosyddion gweithgarwch
+    .keys = dangosydd teipio recordio neges lais anfon ffeil uwchlwytho cynnydd geiriau statws typing indicator recording voice message sending file upload progress words status
+settings-activity-show = Dangos pan fydda i’n
+settings-activity-private-note = Wedi’i ddiffodd mewn Cymunedau tra mai dim ond Cysylltiadau sy’n gallu gweld eich statws.
 
 settings-toggle-presence-private = Modd preifat
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Dangos i Gymunedau pan fydda i mewn
 settings-toggle-presence-dmcall-contacts = Dangos i gysylltiadau pan fydda i mewn galwad uniongyrchol
 
 settings-toggle-presence-dmcall-communities = Dangos i Gymunedau pan fydda i mewn galwad uniongyrchol
+settings-toggle-presence-typing-contacts = Dangos i gysylltiadau pan fydda i’n teipio
+settings-toggle-presence-typing-communities = Dangos i Gymunedau pan fydda i’n teipio
+settings-toggle-presence-recording-contacts = Dangos i gysylltiadau pan fydda i’n recordio neges lais
+settings-toggle-presence-recording-communities = Dangos i Gymunedau pan fydda i’n recordio neges lais
+settings-toggle-presence-sending-contacts = Dangos i gysylltiadau pan fydda i’n anfon ffeil
+settings-toggle-presence-sending-communities = Dangos i Gymunedau pan fydda i’n anfon ffeil
 
 settings-toggle-presence-music-public = Rhannu cerddoriaeth yn gyhoeddus ar Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Gemau ac Apiau Mini
 settings-presence-voice-hint = Dim ond aelodau’r sianel sy’n gweld ei henw
 
 settings-presence-dmcall-hint = Byth yn dweud gyda phwy
+settings-presence-typing = Teipio
+settings-presence-typing-hint = Dim ond yn y sgwrs rydych chi’n ysgrifennu ynddi
+settings-presence-recording = Recordio
+settings-presence-recording-hint = Negeseuon llais, a pha mor hir hyd yma
+settings-presence-sending = Anfon ffeiliau
+settings-presence-sending-hint = Cynnydd bras, byth enw’r ffeil
+settings-typing-words = Pan fydda i’n teipio, dangos
+settings-typing-words-own = Eich geiriau eich hun
+settings-typing-words-locked = Ar gael gydag unrhyw fathodyn Vector
+settings-help-typing-words = Geiriau teipio
+    .text = Cyfnewidiwch “yn teipio” am rywbeth â mwy o gymeriad, fel “<b>yn pendroni</b>” neu “<b>yn clebran</b>”.<br><br>Mae unrhyw fathodyn Vector yn datgloi’r geiriau parod. Gall Lefel 3 ysgrifennu eu geiriau eu hunain, hyd at 16 nod.
 
 settings-presence-dot-note = Maen nhw bob amser yn gweld eich smotyn statws.
 

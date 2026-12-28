@@ -38,6 +38,13 @@ poll-post = Zveřejnit anketu
 poll-posting = Zveřejňuji...
 
 poll-needs-two = Anketa potřebuje otázku a alespoň dvě odpovědi.
+poll-add-to-post = Přidat anketu
+poll-change = Změnit anketu
+poll-remove = Odebrat anketu
+poll-title-asks = Otázkou je název příspěvku.
+poll-post-needs-two = Anketa potřebuje aspoň dvě odpovědi.
+poll-post-note = 📊 Tento příspěvek obsahuje anketu. Otevři ho v nejnovější verzi Vectoru a hlasuj.
+poll-title-fixed = Název ankety nelze změnit.
 
 poll-label = Anketa
 

@@ -14,6 +14,10 @@ command-face = സന്ദേശത്തിൽ { $face } ചേർക്കു
 command-coinflip = നാണയം എറിയുക: ഹെഡ്‌സ് അല്ലെങ്കിൽ ടെയിൽസ്
 command-coinflip-heads = 🪙 നാണയ ടോസ്: **ഹെഡ്‌സ്**
 command-coinflip-tails = 🪙 നാണയ ടോസ്: **ടെയിൽസ്**
+command-translate = നിങ്ങളുടെ സന്ദേശം വിവർത്തനം ചെയ്യുക, അയയ്‌ക്കും മുമ്പ് തിരുത്തുക
+command-translate-language = ഒരു ഭാഷ അല്ലെങ്കിൽ അതിന്റെ കോഡ്, ഉദാ. “ja” അല്ലെങ്കിൽ “German”
+command-translate-text = വിവർത്തനം ചെയ്യേണ്ടത്
+command-translate-unknown = /translate: “{ $language }” എന്ന ഭാഷയിലേക്ക് Vector-ന് വിവർത്തനം ചെയ്യാനാകില്ല
 
 command-arg-too-long = "{ $name }" വളരെ നീണ്ടതാണ് (പരമാവധി 1024 അക്ഷരങ്ങൾ)
 command-arg-whole-number = "{ $name }" ഒരു പൂർണ്ണസംഖ്യയായിരിക്കണം

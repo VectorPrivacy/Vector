@@ -5,6 +5,9 @@ notify-new-message = Pesen Anyar
 notify-someone = Ana wong
 
 notify-you-have-a-new-message = Kowe duwe pesen anyar
+notify-reply-failed = Ora kekirim: { $text }
+notify-reply-locked = Ora kekirim. Bukak Vector kanggo mangsuli: { $text }
+notify-reply-slow = Isih ngirim: { $text }
 
 notify-web-offer-text = Vector bisa ngabari kowe yen ana pesen teka nalika ana ing latar mburi.<br><br>Iki bisa kok ganti mengko ing Setelan.
 

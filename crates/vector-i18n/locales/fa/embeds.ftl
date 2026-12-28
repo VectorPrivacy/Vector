@@ -33,6 +33,7 @@ embed-content-warning = هشدار محتوا
 embed-content-warning-reason = هشدار محتوا: { $reason }
 embed-show = نمایش
 embed-video-failed = ویدیو دانلود نشد. بزنید تا دوباره امتحان شود.
+embed-video-proxy-port = پروکسی رسانه نمی‌تواند از پورت { $port } دریافت کند.
 embed-replying-to = در پاسخ به
 embed-reply-post = یک پست
 embed-reply-comment = یک نظر

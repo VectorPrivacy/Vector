@@ -20,8 +20,52 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> anaandika
     [2] <b>{ $first }</b> na <b>{ $second }</b> wanaandika
     [3] <b>{ $first }</b>, <b>{ $second }</b> na <b>{ $third }</b> wanaandika
-   *[other] Watu kadhaa wanaandika
+    [one] Mtu { $count } anaandika
+   *[other] Watu { $count } wanaandika
 }
+doing-recording = <b>{ $name }</b> anarekodi ujumbe wa sauti
+doing-recording-short = <b>{ $name }</b> anarekodi
+doing-sending-file = <b>{ $name }</b> anatuma faili
+doing-sending-image = <b>{ $name }</b> anatuma picha
+doing-sending-video = <b>{ $name }</b> anatuma video
+doing-sending-audio = <b>{ $name }</b> anatuma faili la sauti
+doing-sending-voice = <b>{ $name }</b> anatuma ujumbe wa sauti
+doing-and-others = { $said }, { $count ->
+    [one] mwingine { $count } anaandika
+   *[other] wengine { $count } wanaandika
+}
+doing-as-yapping = <b>{ $name }</b> anabwabwaja
+doing-as-scribing = <b>{ $name }</b> anacharaza
+doing-as-pondering = <b>{ $name }</b> anatafakari
+doing-as-waffling = <b>{ $name }</b> anazungusha
+doing-as-spilling-tea = <b>{ $name }</b> anamwaga umbea
+doing-as-ranting = <b>{ $name }</b> anafoka
+doing-as-cooking = <b>{ $name }</b> anapika kitu
+doing-as-scheming = <b>{ $name }</b> anapanga njama
+doing-as-strongly-debating = <b>{ $name }</b> anabisha vikali
+doing-as-daydreaming = <b>{ $name }</b> anaota mchana
+doing-as-overthinking = <b>{ $name }</b> anawaza mno
+doing-as-typing-with-paws = <b>{ $name }</b> anachapa na makucha
+doing-words-typing = anaandika
+doing-words-yapping = anabwabwaja
+doing-words-scribing = anacharaza
+doing-words-pondering = anatafakari
+doing-words-waffling = anazungusha
+doing-words-spilling-tea = anamwaga umbea
+doing-words-ranting = anafoka
+doing-words-cooking = anapika kitu
+doing-words-scheming = anapanga njama
+doing-words-strongly-debating = anabisha vikali
+doing-words-daydreaming = anaota mchana
+doing-words-overthinking = anawaza mno
+doing-words-typing-with-paws = anachapa na makucha
+doing-own-hint = anapanga kisasi
+doing-preview-recording = Anarekodi ujumbe wa sauti...
+doing-preview-file = Anatuma faili...
+doing-preview-image = Anatuma picha...
+doing-preview-video = Anatuma video...
+doing-preview-audio = Anatuma faili la sauti...
+doing-preview-voice = Anatuma ujumbe wa sauti...
 
 ## Messages shown collapsed
 

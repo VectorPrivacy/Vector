@@ -81,6 +81,9 @@ login-encrypting = Krypterer nøklane...
 login-strengthening = Styrker krypteringa…
 
 login-strengthening-at = Styrker krypteringa… { $percent } %
+login-upgrading = Oppgraderer meldingane dine…
+login-upgrading-at = Oppgraderer meldingane dine… { $percent } %
+login-upgrading-note = Dette skjer berre éin gong etter ei oppdatering. Det kan ta nokre minutt på tregare einingar, så la Vector vere open.
 
 login-protecting = Vernar dataa dine på denne eininga…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Signeringsappen bad deg opne denne sida. Ho opnar seg i
 login-signer-offline = Signeringsappen er fråkopla. Sjekk appen.
 
 login-signer-online = Signeringsappen er pålogga igjen.
+login-signer-unpaired = Signeringsappen kjenner ikkje Vector lenger. Godkjenn han på nytt i Innstillingar → Tryggleik.
+login-signer-permissions = Signeringsappen må tillate nokre ting til. Godkjenn han på nytt i Innstillingar → Tryggleik.
 
 login-invalid-nsec = Ugyldig nsec
 

@@ -16,8 +16,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> টাইপ করছেন
     [2] <b>{ $first }</b> ও <b>{ $second }</b> টাইপ করছেন
     [3] <b>{ $first }</b>, <b>{ $second }</b> ও <b>{ $third }</b> টাইপ করছেন
-   *[other] কয়েকজন টাইপ করছেন
+   *[other] { $count } জন টাইপ করছেন
 }
+doing-recording = <b>{ $name }</b> ভয়েস মেসেজ রেকর্ড করছেন
+doing-recording-short = <b>{ $name }</b> রেকর্ড করছেন
+doing-sending-file = <b>{ $name }</b> ফাইল পাঠাচ্ছেন
+doing-sending-image = <b>{ $name }</b> ছবি পাঠাচ্ছেন
+doing-sending-video = <b>{ $name }</b> ভিডিও পাঠাচ্ছেন
+doing-sending-audio = <b>{ $name }</b> অডিও ফাইল পাঠাচ্ছেন
+doing-sending-voice = <b>{ $name }</b> ভয়েস মেসেজ পাঠাচ্ছেন
+doing-and-others = { $said }, { $count ->
+    [one] আরও { $count } জন টাইপ করছেন
+   *[other] আরও { $count } জন টাইপ করছেন
+}
+doing-as-yapping = <b>{ $name }</b> বকবক করছেন
+doing-as-scribing = <b>{ $name }</b> কলম চালাচ্ছেন
+doing-as-pondering = <b>{ $name }</b> ভাবনায় ডুবে
+doing-as-waffling = <b>{ $name }</b> প্যাঁচাল পাড়ছেন
+doing-as-spilling-tea = <b>{ $name }</b> গসিপ ছাড়ছেন
+doing-as-ranting = <b>{ $name }</b> ঝাল ঝাড়ছেন
+doing-as-cooking = <b>{ $name }</b> রান্না চড়িয়েছেন
+doing-as-scheming = <b>{ $name }</b> ফন্দি আঁটছেন
+doing-as-strongly-debating = <b>{ $name }</b> তুমুল তর্কে
+doing-as-daydreaming = <b>{ $name }</b> দিবাস্বপ্নে
+doing-as-overthinking = <b>{ $name }</b> বেশিই ভাবছেন
+doing-as-typing-with-paws = <b>{ $name }</b> থাবা চালাচ্ছেন
+doing-words-typing = টাইপিং
+doing-words-yapping = বকবক
+doing-words-scribing = কলমবাজি
+doing-words-pondering = গভীর ভাবনা
+doing-words-waffling = প্যাঁচাল
+doing-words-spilling-tea = গসিপ
+doing-words-ranting = ঝাল ঝাড়া
+doing-words-cooking = রান্না চলছে
+doing-words-scheming = ফন্দি আঁটা
+doing-words-strongly-debating = তুমুল তর্ক
+doing-words-daydreaming = দিবাস্বপ্ন
+doing-words-overthinking = অতিরিক্ত ভাবনা
+doing-words-typing-with-paws = থাবায় টাইপিং
+doing-own-hint = বদলার ছক কষা
+doing-preview-recording = ভয়েস মেসেজ রেকর্ড করা হচ্ছে...
+doing-preview-file = ফাইল পাঠানো হচ্ছে...
+doing-preview-image = ছবি পাঠানো হচ্ছে...
+doing-preview-video = ভিডিও পাঠানো হচ্ছে...
+doing-preview-audio = অডিও ফাইল পাঠানো হচ্ছে...
+doing-preview-voice = ভয়েস মেসেজ পাঠানো হচ্ছে...
 
 hidden-blocked = ব্লক করা মেসেজ
 hidden-unauthorized = অনুমতি ছাড়া পাঠানো

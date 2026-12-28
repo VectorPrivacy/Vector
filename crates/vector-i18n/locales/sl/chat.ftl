@@ -17,8 +17,56 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> tipka
     [2] <b>{ $first }</b> in <b>{ $second }</b> tipkata
     [3] <b>{ $first }</b>, <b>{ $second }</b> in <b>{ $third }</b> tipkajo
-   *[other] Več oseb tipka
+    [one] { $count } oseba tipka
+    [two] { $count } osebi tipkata
+    [few] { $count } osebe tipkajo
+   *[other] { $count } oseb tipka
 }
+doing-recording = <b>{ $name }</b> snema glasovno sporočilo
+doing-recording-short = <b>{ $name }</b> snema
+doing-sending-file = <b>{ $name }</b> pošilja datoteko
+doing-sending-image = <b>{ $name }</b> pošilja sliko
+doing-sending-video = <b>{ $name }</b> pošilja videoposnetek
+doing-sending-audio = <b>{ $name }</b> pošilja zvočno datoteko
+doing-sending-voice = <b>{ $name }</b> pošilja glasovno sporočilo
+doing-and-others = { $said }, { $count ->
+    [one] tipka še { $count } oseba
+    [two] tipkata še { $count } osebi
+    [few] tipkajo še { $count } osebe
+   *[other] tipka še { $count } oseb
+}
+doing-as-yapping = <b>{ $name }</b> čveka
+doing-as-scribing = <b>{ $name }</b> škrablja
+doing-as-pondering = <b>{ $name }</b> tuhta
+doing-as-waffling = <b>{ $name }</b> naklada
+doing-as-spilling-tea = <b>{ $name }</b> širi govorice
+doing-as-ranting = <b>{ $name }</b> se huduje
+doing-as-cooking = <b>{ $name }</b> nekaj kuha
+doing-as-scheming = <b>{ $name }</b> spletkari
+doing-as-strongly-debating = <b>{ $name }</b> se krega
+doing-as-daydreaming = <b>{ $name }</b> sanjari
+doing-as-overthinking = <b>{ $name }</b> komplicira
+doing-as-typing-with-paws = <b>{ $name }</b> tipka s tačkami
+doing-words-typing = tipka
+doing-words-yapping = čveka
+doing-words-scribing = škrablja
+doing-words-pondering = tuhta
+doing-words-waffling = naklada
+doing-words-spilling-tea = širi govorice
+doing-words-ranting = se huduje
+doing-words-cooking = nekaj kuha
+doing-words-scheming = spletkari
+doing-words-strongly-debating = se krega
+doing-words-daydreaming = sanjari
+doing-words-overthinking = komplicira
+doing-words-typing-with-paws = tipka s tačkami
+doing-own-hint = kuje maščevanje
+doing-preview-recording = Snema glasovno sporočilo...
+doing-preview-file = Pošilja datoteko...
+doing-preview-image = Pošilja sliko...
+doing-preview-video = Pošilja videoposnetek...
+doing-preview-audio = Pošilja zvočno datoteko...
+doing-preview-voice = Pošilja glasovno sporočilo...
 
 hidden-blocked = Blokirano sporočilo
 

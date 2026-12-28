@@ -287,12 +287,19 @@ store-add-program = Додај програм
 store-programs-empty = Још нема програма
 
 store-add-program-hint = Изабери .exe неке игре да преко ње користиш оверлеј
+store-add-program-hint-mac = Изабери апликацију игре да преко ње користиш оверлеј
+store-add-program-hint-linux = Изабери програм игре, AppImage или .exe да преко ње користиш оверлеј
 
 store-program-remove = Уклони из Библиотеке
 
 store-program-not-exe = Vector не може да прикаже оверлеј преко тог програма
 
 store-program-failed = Програм није покренут
+store-program-missing = Фајла { $name } више нема тамо. Уклони га из Библиотеке и додај поново
+store-program-not-executable = Фајл { $name } нема дозволу за покретање. Учини га извршним у својствима фајла или командом chmod +x и покушај поново
+store-program-needs-wine = Инсталирај Wine да овде покрећеш Windows програме
+store-program-closed = Програм { $name } се затворио чим је покренут
+store-program-closed-appimage = Програм { $name } се затворио чим је покренут. Неким AppImage програмима треба FUSE (libfuse2)
 
 store-overlay-shown = Оверлеј у игри је укључен. Кликни да га искључиш за ову игру
 

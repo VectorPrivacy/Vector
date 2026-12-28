@@ -37,6 +37,10 @@ language-pack-mismatch = Undhuhan ora cocog karo dhaptar basa
 language-pack-unsaved = Basa ora bisa disimpen ing piranti iki
 
 language-not-listed = Durung siyap diundhuh
+language-change = Ganti
+language-search = Goleki basa
+language-search-none = Ora ana basa sing cocog
+language-fonts-missing = Ora ana font sing dipasang kanggo aksara iki, mula bisa katon kothak-kothak. Pasang { $package } lan urip-ulang Vector.
 
 language-offer = Vector kasedhiya ing <b>{ $name }</b>. Ganti?
 

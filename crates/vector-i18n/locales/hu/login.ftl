@@ -81,6 +81,9 @@ login-encrypting = Kulcsok titkosítása...
 login-strengthening = Titkosítás megerősítése…
 
 login-strengthening-at = Titkosítás megerősítése… { $percent }%
+login-upgrading = Üzenetek frissítése…
+login-upgrading-at = Üzenetek frissítése… { $percent }%
+login-upgrading-note = Ez frissítés után csak egyszer történik meg. Lassabb eszközökön eltarthat néhány percig, ezért hagyd nyitva a Vectort.
 login-protecting = Az eszközön tárolt adataid védelme…
 login-protecting-at = Az eszközön tárolt adataid védelme… { $percent }%
 login-protect-failed = Nem sikerült levédeni az adataidat
@@ -201,6 +204,8 @@ login-signer-open-text = Az aláíród azt kéri, hogy nyisd meg ezt az oldalt. 
 login-signer-offline = A távoli aláíró nem érhető el. Nézd meg az aláíró alkalmazást.
 
 login-signer-online = A távoli aláíró újra elérhető.
+login-signer-unpaired = Az aláíród már nem ismeri a Vectort. Engedélyezd újra itt: Beállítások → Biztonság.
+login-signer-permissions = Az aláíródnak még néhány dolgot engedélyeznie kell. Engedélyezd újra itt: Beállítások → Biztonság.
 
 login-invalid-nsec = Érvénytelen nsec
 

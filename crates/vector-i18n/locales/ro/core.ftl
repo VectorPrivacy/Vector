@@ -1335,3 +1335,10 @@ core-miniapp-invalid-manifest = Manifest nevalid: { $error }
 core-search-prepare-failed = Interogarea de căutare nu a putut fi pregătită: { $error }
 
 core-search-query-failed = Interogarea de căutare nu a putut fi rulată: { $error }
+core-signer-not-answering = Semnatarul tău nu răspunde. Verifică dacă e deschis și online.
+core-signer-undecided = Semnatarul tău n-a primit un răspuns la timp. Aprobă cererea acolo, apoi încearcă din nou.
+core-signer-relays-unreachable = Niciunul dintre releurile semnatarului nu a putut fi contactat. Verifică-ți conexiunea.
+core-signer-declined = Semnatarul tău a refuzat.
+core-signer-dismissed = Semnatarul a fost închis înainte să răspundă.
+core-signer-needs-foreground = Semnatarul tău are nevoie de aprobarea ta. Deschide Vector și încearcă din nou.
+core-signer-missing = Aplicația de semnare nu mai e instalată. Reinstaleaz-o, apoi încearcă din nou.

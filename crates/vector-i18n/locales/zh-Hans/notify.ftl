@@ -2,6 +2,9 @@
 notify-new-message = 新消息
 notify-someone = 有人
 notify-you-have-a-new-message = 你有一条新消息
+notify-reply-failed = 未发送：{ $text }
+notify-reply-locked = 未发送。请打开 Vector 回复：{ $text }
+notify-reply-slow = 仍在发送：{ $text }
 notify-web-offer-text = Vector 在后台运行时，可以在收到消息时通知你。<br><br>之后可以在设置中更改。
 notify-web-allow = 允许
 notify-settings = 通知设置

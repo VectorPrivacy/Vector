@@ -146,3 +146,17 @@ keys-key-space = स्पेस
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = कन्ट्रोलर
+keys-pad-hint = कुनै सर्टकटमा क्लिक गर्नुहोस्, अनि एउटा बटन वा दुईवटा सँगै थिच्नुहोस्।
+keys-pad-press = बटन थिच्नुहोस्…
+keys-pad-click = क्लिक
+keys-pad-move = पोइन्टर सार्नुहोस्
+keys-pad-scroll = स्क्रोल
+keys-pad-arrows = एरो की
+keys-pad-menu = थप विकल्प
+keys-pad-back = पछाडि
+keys-pad-keyboard = अन-स्क्रिन किबोर्ड
+keys-pad-slow = ढिलो
+keys-pad-fast = छिटो
+keys-pad-unbound = राखिएको छैन
+keys-pad-reset = कन्ट्रोलर रिसेट गर्नुहोस्

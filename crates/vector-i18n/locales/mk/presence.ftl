@@ -52,8 +52,12 @@ presence-join = Влези
 
 presence-join-full = Полно
 
-settings-section-presence = Статус и активност
-    .keys = статус присуство онлајн отсутен зафатен не вознемирувај невидлив активност игра слуша музика точка status presence activity
+settings-section-presence = Статус
+    .keys = статус присуство онлајн отсутен зафатен не вознемирувај невидлив активност игра слуша музика точка presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-section-activity = Индикатори за активност
+    .keys = индикатор за пишување пишува снимање гласовна порака испраќање датотека прикачување напредок зборови статус typing indicator recording voice message sending file upload progress words status
+settings-activity-show = Прикажувај кога
+settings-activity-private-note = Во заедниците е исклучено додека твојот статус го гледаат само контактите.
 
 settings-toggle-presence-private = Приватен режим
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Заедниците гледаат
 settings-toggle-presence-dmcall-contacts = Контактите гледаат кога сум во директен повик
 
 settings-toggle-presence-dmcall-communities = Заедниците гледаат кога сум во директен повик
+settings-toggle-presence-typing-contacts = Контактите гледаат кога пишувам
+settings-toggle-presence-typing-communities = Заедниците гледаат кога пишувам
+settings-toggle-presence-recording-contacts = Контактите гледаат кога снимам гласовна порака
+settings-toggle-presence-recording-communities = Заедниците гледаат кога снимам гласовна порака
+settings-toggle-presence-sending-contacts = Контактите гледаат кога испраќам датотека
+settings-toggle-presence-sending-communities = Заедниците гледаат кога испраќам датотека
 
 settings-toggle-presence-music-public = Споделувај музика јавно на Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Игри и мини апликации
 settings-presence-voice-hint = Името на каналот го гледаат само неговите членови
 
 settings-presence-dmcall-hint = Никогаш не се кажува со кого
+settings-presence-typing = Пишувам
+settings-presence-typing-hint = Се гледа само во разговорот во кој пишуваш
+settings-presence-recording = Снимам
+settings-presence-recording-hint = Гласовни пораки и колку траат
+settings-presence-sending = Испраќам датотеки
+settings-presence-sending-hint = Приближен напредок, никогаш името на датотеката
+settings-typing-words = Кога пишувам, прикажувај
+settings-typing-words-own = Свои зборови
+settings-typing-words-locked = Доаѓа со која било значка на Vector
+settings-help-typing-words = Зборови при пишување
+    .text = Замени го „пишува“ со нешто поинтересно, на пример „<b>мудрува</b>“ или „<b>дрдори</b>“.<br><br>Која било значка на Vector ги отклучува готовите зборови. Со ниво 3 можеш да напишеш свои, до 16 знаци.
 
 settings-presence-dot-note = Точката за твојот статус секогаш ја гледаат.
 

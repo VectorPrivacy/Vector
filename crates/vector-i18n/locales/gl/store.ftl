@@ -284,12 +284,19 @@ store-add-program = Engadir programa
 store-programs-empty = Aínda non hai programas
 
 store-add-program-hint = Escolle o .exe dun xogo para poñerlle a superposición enriba
+store-add-program-hint-mac = Escolle a aplicación dun xogo para poñerlle a superposición enriba
+store-add-program-hint-linux = Escolle o programa, AppImage ou .exe dun xogo para poñerlle a superposición enriba
 
 store-program-remove = Quitar da biblioteca
 
 store-program-not-exe = Vector non pode poñerse enriba dese programa
 
 store-program-failed = Non se puido iniciar ese programa
+store-program-missing = { $name } xa non está aí. Quítao da biblioteca e volve engadilo
+store-program-not-executable = { $name } non ten permiso de execución. Faino executable nas propiedades do ficheiro, ou con chmod +x, e proba de novo
+store-program-needs-wine = Instala Wine para abrir aquí programas de Windows
+store-program-closed = { $name } pechouse nada máis abrirse
+store-program-closed-appimage = { $name } pechouse nada máis abrirse. Algunhas AppImage precisan ter FUSE (libfuse2) instalado
 
 store-overlay-shown = A superposición está activada neste xogo. Preme para desactivala
 

@@ -16,7 +16,12 @@ keys-reset-all = Vrati sve na zadano
 keys-show-sheet = Prikaži podsjetnik
 keys-replace = Zamijeni
 keys-conflict = { $chord } već pripada radnji „{ $action }”. Zamjenom ta radnja ostaje bez prečaca.
+keys-taken = Tvoja radna površina koristi { $chord } za „{ $action }”. Odaberi drugi prečac.
+keys-taken-app = Prečac { $chord } već koristi druga aplikacija. Odaberi drugi.
+keys-unavailable = Radna površina ne daje Vectoru { $chord } u Wayland igrama. Odaberi drugi.
+keys-taken-title = Prečac za overlay nije dostupan
 keys-refused-plain = Prečac treba držati pritisnutu modifikatorsku tipku, poput Ctrl, Alt ili Shift, kako ne bi smetao pri tipkanju. Esc i funkcijske tipke rade same.
+keys-refused-plain-game = Prečacu za overlay treba modifikatorska tipka, poput Ctrl, Alt ili Shift, kako ne bi smetao igri. Funkcijske tipke rade same.
 keys-refused-reserved = { $chord } je rezervirano za uređivanje teksta u okviru za poruku.
 
 ## Podsjetnik
@@ -30,6 +35,10 @@ keys-group-navigation = Navigacija
 keys-group-messages = Chat
 keys-group-voice = Glas i pozivi
 keys-group-app = Aplikacija
+keys-group-game = Overlay u igri
+keys-game-summon = Otvori ili zatvori overlay
+keys-game-clip = Spremi isječak posljednjih trenutaka
+keys-game-shot = Snimi zaslon igre
 
 ## Radnje
 
@@ -79,3 +88,17 @@ keys-key-tab = Tab
 keys-key-space = Razmaknica
 keys-key-home = Home
 keys-key-end = End
+keys-pad-title = Kontroler
+keys-pad-hint = Klikni prečac pa pritisni jedan gumb ili dva zajedno.
+keys-pad-press = Pritisni gumbe…
+keys-pad-click = Klik
+keys-pad-move = Pomicanje pokazivača
+keys-pad-scroll = Pomicanje
+keys-pad-arrows = Strelice
+keys-pad-menu = Više opcija
+keys-pad-back = Natrag
+keys-pad-keyboard = Zaslonska tipkovnica
+keys-pad-slow = Sporije
+keys-pad-fast = Brže
+keys-pad-unbound = Nije postavljeno
+keys-pad-reset = Vrati zadani kontroler

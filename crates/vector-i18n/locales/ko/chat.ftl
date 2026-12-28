@@ -16,8 +16,48 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> 님이 입력 중
     [2] <b>{ $first }</b> 님, <b>{ $second }</b> 님이 입력 중
     [3] <b>{ $first }</b> 님, <b>{ $second }</b> 님, <b>{ $third }</b> 님이 입력 중
-   *[other] 여러 명이 입력 중
+   *[other] { $count }명이 입력 중
 }
+doing-recording = <b>{ $name }</b> 님이 음성 메시지 녹음 중
+doing-recording-short = <b>{ $name }</b> 님이 녹음 중
+doing-sending-file = <b>{ $name }</b> 님이 파일 보내는 중
+doing-sending-image = <b>{ $name }</b> 님이 사진 보내는 중
+doing-sending-video = <b>{ $name }</b> 님이 동영상 보내는 중
+doing-sending-audio = <b>{ $name }</b> 님이 오디오 파일 보내는 중
+doing-sending-voice = <b>{ $name }</b> 님이 음성 메시지 보내는 중
+doing-and-others = { $said }, 외 { $count }명 입력 중
+doing-as-yapping = <b>{ $name }</b> 님이 수다 중
+doing-as-scribing = <b>{ $name }</b> 님이 일필휘지 중
+doing-as-pondering = <b>{ $name }</b> 님이 사색 중
+doing-as-waffling = <b>{ $name }</b> 님이 주절주절 중
+doing-as-spilling-tea = <b>{ $name }</b> 님이 썰 푸는 중
+doing-as-ranting = <b>{ $name }</b> 님이 열변 중
+doing-as-cooking = <b>{ $name }</b> 님이 한 건 준비 중
+doing-as-scheming = <b>{ $name }</b> 님이 꿍꿍이 중
+doing-as-strongly-debating = <b>{ $name }</b> 님이 격론 중
+doing-as-daydreaming = <b>{ $name }</b> 님이 공상 중
+doing-as-overthinking = <b>{ $name }</b> 님이 생각 과부하 중
+doing-as-typing-with-paws = <b>{ $name }</b> 님이 솜방망이로 입력 중
+doing-words-typing = 입력 중
+doing-words-yapping = 수다 중
+doing-words-scribing = 일필휘지 중
+doing-words-pondering = 사색 중
+doing-words-waffling = 주절주절 중
+doing-words-spilling-tea = 썰 푸는 중
+doing-words-ranting = 열변 중
+doing-words-cooking = 한 건 준비 중
+doing-words-scheming = 꿍꿍이 중
+doing-words-strongly-debating = 격론 중
+doing-words-daydreaming = 공상 중
+doing-words-overthinking = 생각 과부하 중
+doing-words-typing-with-paws = 솜방망이로 입력 중
+doing-own-hint = 복수 계획 중
+doing-preview-recording = 음성 메시지 녹음 중…
+doing-preview-file = 파일 보내는 중…
+doing-preview-image = 사진 보내는 중…
+doing-preview-video = 동영상 보내는 중…
+doing-preview-audio = 오디오 파일 보내는 중…
+doing-preview-voice = 음성 메시지 보내는 중…
 
 hidden-blocked = 차단한 사용자의 메시지
 hidden-unauthorized = 작성 권한이 없는 멤버의 메시지

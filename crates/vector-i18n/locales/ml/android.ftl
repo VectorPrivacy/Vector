@@ -43,6 +43,7 @@ android-biometric-enable = ബയോമെട്രിക് അൺലോക്�
 android-biometric-unlock = Vector അൺലോക്ക് ചെയ്യുക
 
 android-miniapp-exit = Mini App അടയ്‌ക്കുക
+android-miniapp-overlay = ഓവർലേ തുറക്കുക
 android-miniapp-resume = Mini App-ലേക്ക് മടങ്ങുക
 android-miniapp-crashed = Mini App അപ്രതീക്ഷിതമായി നിന്നുപോയി
 android-player-crashed = പ്ലെയർ അപ്രതീക്ഷിതമായി നിന്നുപോയി

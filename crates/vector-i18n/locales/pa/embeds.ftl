@@ -57,6 +57,7 @@ embed-content-warning-reason = ਸਮੱਗਰੀ ਬਾਰੇ ਚਿਤਾਵ�
 embed-show = ਦਿਖਾਓ
 
 embed-video-failed = ਵੀਡੀਓ ਡਾਊਨਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਲਈ ਟੈਪ ਕਰੋ।
+embed-video-proxy-port = ਮੀਡੀਆ ਪ੍ਰੌਕਸੀ ਪੋਰਟ { $port } ਤੋਂ ਡਾਟਾ ਨਹੀਂ ਲਿਆ ਸਕਦੀ।
 
 embed-replying-to = ਇਸਦਾ ਜਵਾਬ:
 

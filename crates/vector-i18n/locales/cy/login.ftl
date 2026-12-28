@@ -81,6 +81,9 @@ login-encrypting = Wrthi’n amgryptio’ch allweddi…
 login-strengthening = Wrthi’n cryfhau’ch amgryptio…
 
 login-strengthening-at = Wrthi’n cryfhau’ch amgryptio… { $percent }%
+login-upgrading = Wrthi’n uwchraddio eich negeseuon…
+login-upgrading-at = Wrthi’n uwchraddio eich negeseuon… { $percent }%
+login-upgrading-note = Dim ond unwaith ar ôl diweddariad mae hyn yn digwydd. Gall gymryd rhai munudau ar ddyfeisiau arafach, felly cadwch Vector ar agor.
 
 login-protecting = Wrthi’n diogelu’ch data ar y ddyfais hon…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Mae’ch llofnodwr wedi gofyn i chi agor y dudalen hon.
 login-signer-offline = Mae’r llofnodwr o bell all-lein. Agorwch eich ap llofnodi.
 
 login-signer-online = Mae’r llofnodwr o bell yn ôl ar-lein.
+login-signer-unpaired = Dydy eich llofnodwr ddim yn adnabod Vector bellach. Awdurdodwch ef eto o dan Gosodiadau → Diogelwch.
+login-signer-permissions = Mae angen i’ch llofnodwr ganiatáu ychydig mwy o bethau. Awdurdodwch ef eto o dan Gosodiadau → Diogelwch.
 
 login-invalid-nsec = nsec annilys
 

@@ -1338,5 +1338,12 @@ core-miniapp-invalid-manifest = Neispravan manifest: { $error }
 core-search-prepare-failed = Priprema pretrage nije uspjela: { $error }
 
 core-search-query-failed = Pretraga nije uspjela: { $error }
+core-signer-not-answering = Potpisnik ne odgovara. Provjeri da li je otvoren i na mreži.
+core-signer-undecided = Potpisnik nije na vrijeme dobio odgovor. Odobri zahtjev u njemu, pa pokušaj ponovo.
+core-signer-relays-unreachable = Nijedan relej potpisnika nije dostupan. Provjeri vezu.
+core-signer-declined = Potpisnik je odbio zahtjev.
+core-signer-dismissed = Potpisnik je zatvoren prije nego što je odgovorio.
+core-signer-needs-foreground = Potpisnik treba tvoje odobrenje. Otvori Vector i pokušaj ponovo.
+core-signer-missing = Aplikacija potpisnika više nije instalirana. Instaliraj je ponovo, pa pokušaj opet.
 
 core-dm-already-holds-pins = Ovaj chat već ima { $max } zakačenih poruka. Prvo otkači neku.

@@ -52,8 +52,12 @@ presence-join = Pridruži se
 
 presence-join-full = Puno
 
-settings-section-presence = Status i aktivnost
-    .keys = status aktivnost prisustvo na mreži odsustvo zauzeto ne uznemiravaj nevidljivo igram slušam muzika igra tačkica presence online
+settings-section-presence = Status
+    .keys = status aktivnost prisustvo na mreži odsustvo zauzeto ne uznemiravaj nevidljivo igram slušam muzika igra tačkica presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-section-activity = Indikatori aktivnosti
+    .keys = indikator kucanja piše snimanje glasovne poruke slanje fajla otpremanje napredak reči status typing indicator recording voice message sending file upload progress words status
+settings-activity-show = Prikaži kada
+settings-activity-private-note = U zajednicama je isključeno dok tvoj status vide samo kontakti.
 
 settings-toggle-presence-private = Privatni režim
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Prikaži zajednicama kad sam u glas
 settings-toggle-presence-dmcall-contacts = Prikaži kontaktima kad sam u privatnom pozivu
 
 settings-toggle-presence-dmcall-communities = Prikaži zajednicama kad sam u privatnom pozivu
+settings-toggle-presence-typing-contacts = Prikaži kontaktima kad pišem
+settings-toggle-presence-typing-communities = Prikaži zajednicama kad pišem
+settings-toggle-presence-recording-contacts = Prikaži kontaktima kad snimam glasovnu poruku
+settings-toggle-presence-recording-communities = Prikaži zajednicama kad snimam glasovnu poruku
+settings-toggle-presence-sending-contacts = Prikaži kontaktima kad šaljem fajl
+settings-toggle-presence-sending-communities = Prikaži zajednicama kad šaljem fajl
 
 settings-toggle-presence-music-public = Javno deli muziku na mreži Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Igre i mini-aplikacije
 settings-presence-voice-hint = Naziv kanala vide samo njegovi članovi
 
 settings-presence-dmcall-hint = Nikad se ne vidi s kim
+settings-presence-typing = Pišem
+settings-presence-typing-hint = Vidi se samo u ćaskanju u kom pišeš
+settings-presence-recording = Snimam
+settings-presence-recording-hint = Glasovne poruke i koliko traju
+settings-presence-sending = Šaljem fajlove
+settings-presence-sending-hint = Okvirni napredak, nikad naziv fajla
+settings-typing-words = Kad pišem, prikaži
+settings-typing-words-own = Svoje reči
+settings-typing-words-locked = Dobija se uz bilo koju Vector značku
+settings-help-typing-words = Reči pri pisanju
+    .text = Zameni „piše” nečim zanimljivijim, npr. „<b>mudruje</b>” ili „<b>blebeće</b>”.<br><br>Bilo koja Vector značka otključava gotove reči. Sa nivoom 3 možeš da napišeš svoje, do 16 znakova.
 
 settings-presence-dot-note = Tvoju statusnu tačkicu uvek vide.
 

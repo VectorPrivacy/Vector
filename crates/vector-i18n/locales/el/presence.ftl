@@ -50,8 +50,12 @@ presence-join = Συμμετοχή
 
 presence-join-full = Γεμάτο
 
-settings-section-presence = Κατάσταση και δραστηριότητα
-    .keys = παρουσία σύνδεση απουσιάζει απασχολημένος μην ενοχλείτε αόρατος δραστηριότητα παίζω ακούω μουσική παιχνίδι κουκκίδα κατάσταση presence status online away invisible
+settings-section-presence = Κατάσταση
+    .keys = παρουσία σύνδεση απουσιάζει απασχολημένος μην ενοχλείτε αόρατος δραστηριότητα παίζω ακούω μουσική παιχνίδι κουκκίδα κατάσταση presence status online away busy do not disturb invisible activity playing listening music game status dot
+settings-section-activity = Ενδείξεις δραστηριότητας
+    .keys = ένδειξη πληκτρολόγησης γράφει ηχογράφηση φωνητικό μήνυμα αποστολή αρχείου ανέβασμα πρόοδος λέξεις κατάσταση typing indicator recording voice message sending file upload progress words status
+settings-activity-show = Εμφάνιση όταν
+settings-activity-private-note = Ανενεργό στις κοινότητες όσο την κατάστασή σου βλέπουν μόνο οι επαφές.
 
 settings-toggle-presence-private = Ιδιωτική λειτουργία
 
@@ -70,6 +74,12 @@ settings-toggle-presence-voice-communities = Οι κοινότητες να βλ
 settings-toggle-presence-dmcall-contacts = Οι επαφές να βλέπουν πότε είμαι σε ιδιωτική κλήση
 
 settings-toggle-presence-dmcall-communities = Οι κοινότητες να βλέπουν πότε είμαι σε ιδιωτική κλήση
+settings-toggle-presence-typing-contacts = Οι επαφές να βλέπουν πότε πληκτρολογώ
+settings-toggle-presence-typing-communities = Οι κοινότητες να βλέπουν πότε πληκτρολογώ
+settings-toggle-presence-recording-contacts = Οι επαφές να βλέπουν πότε ηχογραφώ φωνητικό μήνυμα
+settings-toggle-presence-recording-communities = Οι κοινότητες να βλέπουν πότε ηχογραφώ φωνητικό μήνυμα
+settings-toggle-presence-sending-contacts = Οι επαφές να βλέπουν πότε στέλνω αρχείο
+settings-toggle-presence-sending-communities = Οι κοινότητες να βλέπουν πότε στέλνω αρχείο
 
 settings-toggle-presence-music-public = Δημόσια κοινοποίηση της μουσικής μου στο Nostr
 
@@ -102,6 +112,17 @@ settings-presence-playing-hint = Παιχνίδια και Mini Apps
 settings-presence-voice-hint = Το όνομα του καναλιού το βλέπουν μόνο τα μέλη του
 
 settings-presence-dmcall-hint = Δεν φαίνεται ποτέ με ποιον μιλάς
+settings-presence-typing = Πληκτρολόγηση
+settings-presence-typing-hint = Μόνο στη συνομιλία όπου γράφεις
+settings-presence-recording = Ηχογράφηση
+settings-presence-recording-hint = Φωνητικά μηνύματα και η διάρκειά τους ως τώρα
+settings-presence-sending = Αποστολή αρχείων
+settings-presence-sending-hint = Πρόοδος κατά προσέγγιση, ποτέ το όνομα του αρχείου
+settings-typing-words = Όταν γράφω, να φαίνεται
+settings-typing-words-own = Δικές σου λέξεις
+settings-typing-words-locked = Με οποιοδήποτε σήμα του Vector
+settings-help-typing-words = Λέξεις πληκτρολόγησης
+    .text = Άλλαξε το «πληκτρολογεί» με κάτι με περισσότερο χαρακτήρα, όπως «<b>φιλοσοφεί</b>» ή «<b>πολυλογεί</b>».<br><br>Οποιοδήποτε σήμα του Vector ξεκλειδώνει τις έτοιμες λέξεις. Με Επίπεδο 3 γράφεις τις δικές σου, έως 16 χαρακτήρες.
 
 settings-presence-dot-note = Την κουκκίδα κατάστασής σου τη βλέπουν πάντα.
 

@@ -1309,3 +1309,10 @@ core-miniapp-invalid-manifest = ਐਪ ਦੀ ਮੈਨੀਫ਼ੈਸਟ ਫ਼
 core-search-prepare-failed = ਖੋਜ ਤਿਆਰ ਨਹੀਂ ਹੋ ਸਕੀ: { $error }
 
 core-search-query-failed = ਖੋਜ ਨਹੀਂ ਹੋ ਸਕੀ: { $error }
+core-signer-not-answering = ਤੁਹਾਡਾ ਸਾਈਨਰ ਜਵਾਬ ਨਹੀਂ ਦੇ ਰਿਹਾ। ਦੇਖੋ ਕਿ ਉਹ ਖੁੱਲ੍ਹਾ ਅਤੇ ਆਨਲਾਈਨ ਹੈ।
+core-signer-undecided = ਤੁਹਾਡੇ ਸਾਈਨਰ ਨੂੰ ਸਮੇਂ ਸਿਰ ਜਵਾਬ ਨਹੀਂ ਮਿਲਿਆ। ਉੱਥੇ ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਕਰੋ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+core-signer-relays-unreachable = ਤੁਹਾਡੇ ਸਾਈਨਰ ਦੇ ਕਿਸੇ ਵੀ ਰਿਲੇਅ ਨਾਲ ਸੰਪਰਕ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਆਪਣਾ ਕਨੈਕਸ਼ਨ ਜਾਂਚੋ।
+core-signer-declined = ਤੁਹਾਡੇ ਸਾਈਨਰ ਨੇ ਇਸ ਤੋਂ ਇਨਕਾਰ ਕਰ ਦਿੱਤਾ।
+core-signer-dismissed = ਜਵਾਬ ਦੇਣ ਤੋਂ ਪਹਿਲਾਂ ਹੀ ਤੁਹਾਡਾ ਸਾਈਨਰ ਬੰਦ ਹੋ ਗਿਆ।
+core-signer-needs-foreground = ਤੁਹਾਡੇ ਸਾਈਨਰ ਨੂੰ ਤੁਹਾਡੀ ਮਨਜ਼ੂਰੀ ਚਾਹੀਦੀ ਹੈ। Vector ਖੋਲ੍ਹੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+core-signer-missing = ਤੁਹਾਡੀ ਸਾਈਨਰ ਐਪ ਹੁਣ ਇੰਸਟਾਲ ਨਹੀਂ ਹੈ। ਉਸਨੂੰ ਦੁਬਾਰਾ ਇੰਸਟਾਲ ਕਰੋ, ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।

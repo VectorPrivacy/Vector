@@ -1317,3 +1317,10 @@ core-miniapp-invalid-manifest = Maniffest annilys: { $error }
 core-search-prepare-failed = Methu paratoi’r chwiliad: { $error }
 
 core-search-query-failed = Methu chwilio: { $error }
+core-signer-not-answering = Dydy eich llofnodwr ddim yn ateb. Gwnewch yn siŵr ei fod ar agor ac ar-lein.
+core-signer-undecided = Chafodd eich llofnodwr ddim ateb mewn pryd. Cymeradwywch y cais yno, yna rhowch gynnig arall arni.
+core-signer-relays-unreachable = Methu cyrraedd yr un o releiau eich llofnodwr. Gwiriwch eich cysylltiad.
+core-signer-declined = Gwrthododd eich llofnodwr hyn.
+core-signer-dismissed = Caewyd eich llofnodwr cyn iddo ateb.
+core-signer-needs-foreground = Mae angen eich cymeradwyaeth ar eich llofnodwr. Agorwch Vector a rhowch gynnig arall arni.
+core-signer-missing = Dydy eich ap llofnodi ddim wedi’i osod mwyach. Ailosodwch ef, yna rhowch gynnig arall arni.

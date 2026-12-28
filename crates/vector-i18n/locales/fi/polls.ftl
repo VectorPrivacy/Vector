@@ -24,6 +24,13 @@ poll-visible-note = Jäsenet näkevät, kuka äänesti mitäkin.
 poll-post = Julkaise kysely
 poll-posting = Julkaistaan…
 poll-needs-two = Kyselyssä on oltava kysymys ja vähintään kaksi vastausta.
+poll-add-to-post = Lisää kysely
+poll-change = Muuta kyselyä
+poll-remove = Poista kysely
+poll-title-asks = Julkaisun otsikko toimii kysymyksenä.
+poll-post-needs-two = Kyselyssä on oltava vähintään kaksi vastausta.
+poll-post-note = 📊 Tässä julkaisussa on kysely. Avaa se Vectorin uusimmassa versiossa, niin voit äänestää.
+poll-title-fixed = Kyselyn otsikkoa ei voi muuttaa.
 
 ## Kysely aikajanalla
 

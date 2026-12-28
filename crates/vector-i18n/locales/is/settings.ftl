@@ -30,7 +30,7 @@ settings-section-blocked = Notendur sem lokað er á
     .keys = lokað notendur loka á opna á blokka útiloka block
 
 settings-section-display = Útlit
-    .keys = þema litur litir vector satoshi chatstr cosmic purple neon xmr birta gerð mynda bakgrunnur veggfóður innsláttur broskarlar tjákn tillögur tími niðurtalning leiðrétting stafsetning senda enter færslulykill fljótandi spilari aðalvalmynd valmynd flakk festingar hliðarstika flipar kerfisbakki valmyndastika ræsing innskráning ræsa sjálfkrafa fela loka tákn einlitt lit theme
+    .keys = þema litur litir ljóst dökkt grátt svart tæki samstilling skilaboðareitur áherslulitur vector satoshi chatstr cosmic purple neon xmr birta gerð mynda bakgrunnur veggfóður innsláttur broskarlar tjákn tillögur tími niðurtalning leiðrétting stafsetning senda enter færslulykill fljótandi spilari aðalvalmynd valmynd flakk festingar hliðarstika flipar kerfisbakki valmyndastika ræsing innskráning ræsa sjálfkrafa fela loka tákn einlitt lit theme colour color light dark grey black device sync composer accent
 
 settings-section-language = Tungumál
     .keys = tungumál mál íslenska þýðing þýða enska sækja language
@@ -98,13 +98,30 @@ settings-group-chat-list = Spjalllisti
 
 settings-group-auto-lock = Sjálfvirk læsing
 
-settings-group-appearance = Útlit
 
 settings-group-tray = Kerfisbakki
 
 settings-group-startup = Ræsing
 
 settings-theme = Þema
+settings-theme-default = Sjálfgefið þema
+settings-theme-custom = Sérsniðið þema
+settings-theme-custom-note = Gengur framar sjálfgefnu þema og þema tækisins
+settings-theme-device = Nota þema tækisins
+settings-theme-sync = Samstilla þema á öllum tækjum
+settings-theme-light = Ljóst
+settings-theme-grey = Grátt
+settings-theme-slate = Blágrátt
+settings-theme-charcoal = Kolagrátt
+settings-theme-black = Svart
+settings-theme-pitch = Kolsvart
+settings-composer-colour = Litur skilaboðareits
+settings-composer-colour-green = Vector-grænn
+settings-composer-colour-strong = Sterkur
+settings-composer-colour-medium = Miðlungs
+settings-composer-colour-soft = Mildur
+settings-composer-colour-faint = Daufur
+settings-composer-colour-none = Enginn
 
 settings-toggle-ws-nav = Aðalvalmynd
 
@@ -475,6 +492,12 @@ settings-signer-offline = Undirritun á tækinu
 settings-signer-offline-note = Einkalykillinn þinn fer aldrei úr undirritunarforritinu. Enginn lykill er geymdur í Vector.
 
 settings-signer-reauthorized = Undirritun heimiluð aftur.
+settings-signer-unpaired = Undirritunarforritið þekkir Vector ekki lengur. Heimilaðu það aftur til að geta haldið áfram að undirrita og lesa skilaboð.
+settings-signer-permissions = Undirritunarforritið hefur ekki leyft allt sem Vector þarf, svo sum skilaboð gætu beðið eftir samþykki. Heimilaðu það aftur einu sinni til að laga þetta.
+settings-signer-waiting = { $count ->
+    [one] { $count } skilaboð bíða eftir undirritunarforritinu.
+   *[other] { $count } skilaboð bíða eftir undirritunarforritinu.
+}
 
 settings-signer-not-offline = Þessi aðgangur notar ekki undirritun á tækinu.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Leyfðu Vector að setja upp öpp og ýttu svo 
 settings-update-confirm-install = Staðfestu uppsetninguna til að ljúka henni
 
 settings-new-badge = Nýtt
+settings-update-flatpak-missing = Nýja útgáfan er ekki enn komin í Flatpak-veiturnar þínar. Reyndu aftur síðar, eða settu Vector upp aftur af vectorapp.io ef þú settir það upp úr skrá.
+settings-update-flatpak-permissions = Þessi uppfærsla þarf nýjar heimildir. Settu hana upp í hugbúnaðarforritinu þínu eða keyrðu flatpak update.
+settings-update-flatpak-denied = Kerfið leyfði ekki uppfærsluna
 
 settings-update-check-failed = Ekki tókst að leita að uppfærslum
 
@@ -720,6 +746,10 @@ settings-sound-too-large-text = Tilkynningahljóð verða að vera undir 1 MB. V
 settings-sound-too-long = Hljóðið er of langt
 
 settings-sound-too-long-text = Tilkynningahljóð mega ekki vera lengri en 10 sekúndur.
+settings-sound-failed = Hljóð ekki tiltækt
+settings-sound-unreadable = Vector gat ekki lesið þessa hljóðskrá. Prófaðu MP3-, WAV- eða OGG Vorbis-skrá.
+settings-sound-no-picker = Vector gat ekki opnað skráaval á þessu kerfi.
+settings-sound-no-output = Vector gat ekki spilað hljóð á hljóðúttakinu þínu.
 
 settings-link-copied = Hlekkur á stillingu afritaður
 
@@ -831,4 +861,9 @@ settings-overlay-miniapp = Smáapp
 
 settings-overlay-program = Forrit
 
-settings-overlay-none = Hér birtast leikir sem þú spilar og forrit sem þú bætir í safnið.
+settings-overlay-none = Leikir sem þú spilar og forrit sem þú bætir við birtast hér.
+settings-overlay-sandbox-title = Flatpak þarf leyfi frá þér fyrir leiki
+settings-overlay-sandbox-x11 = Til að birtast yfir leik þarf Vector aðgang að X11. Þá getur Vector líka séð aðra X11-glugga og það sem er skrifað í þá.
+settings-overlay-sandbox-steam = Til að vita hvaða Steam-leik þú ert að spila þarf Vector að lesa möppur Steam, sem innihalda notandanöfnin á reikningunum þínum.
+settings-overlay-sandbox-how = Keyrðu þessa skipun, eða kveiktu á sömu rofum í Flatseal, og endurræstu svo Vector:
+settings-overlay-sandbox-copy = Afrita skipun

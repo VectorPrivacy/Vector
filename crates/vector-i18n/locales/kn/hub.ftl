@@ -1,0 +1,97 @@
+### kn: machine-drafted, awaiting review by native speakers.
+
+hub-title = Vector Hub
+hub-explore = ಸಮುದಾಯಗಳನ್ನು ಅನ್ವೇಷಿಸಿ
+hub-explore-tip = Vector Hub ನಲ್ಲಿ ಸಾರ್ವಜನಿಕ ಸಮುದಾಯಗಳನ್ನು ಹುಡುಕಿ
+hub-submit = ಸಲ್ಲಿಸಿ
+hub-status = Hub ನಿಂದ ಬಂದ ಉತ್ತರ: { $status }
+hub-invalid = Hub ಪಟ್ಟಿಯನ್ನು ಓದಲಾಗಲಿಲ್ಲ
+hub-loading = Hub ಲೋಡ್ ಆಗುತ್ತಿದೆ
+hub-failed = Hub ತಲುಪಲಾಗುತ್ತಿಲ್ಲ
+hub-failed-text = ನಿಮ್ಮ ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ. ನಿಮ್ಮ ಚಾಟ್‌ಗಳಿಗೆ ಇದರಿಂದ ಏನೂ ಆಗಿಲ್ಲ.
+hub-try-again = ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ
+hub-open-web = vectorapp.io/hub ಅನ್ನು ಬ್ರೌಸರ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ
+hub-offline = Hub ತಲುಪಲಾಗುತ್ತಿಲ್ಲ. { $ago } ಹಿಂದೆ ಉಳಿಸಿದ ಪಟ್ಟಿ ತೋರಿಸಲಾಗುತ್ತಿದೆ.
+hub-retry = ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ
+hub-spot-official = ಅಧಿಕೃತ
+hub-spot-picked = ನಿಮಗಾಗಿ ಆಯ್ದದ್ದು
+hub-spot-new = Hub ನಲ್ಲಿ ಹೊಸದು
+hub-spot-top = { $category } ವಿಭಾಗದಲ್ಲಿ ಅಗ್ರ
+hub-joined = ಸೇರಿದ್ದೀರಿ
+hub-joining = ಸೇರಲಾಗುತ್ತಿದೆ
+hub-join = ಸೇರಿ
+hub-join-community = ಸಮುದಾಯಕ್ಕೆ ಸೇರಿ
+hub-view = ಸಮುದಾಯ ನೋಡಿ
+hub-open-community = ಸಮುದಾಯ ತೆರೆಯಿರಿ
+hub-members = { $count ->
+    [one] { $count } ಸದಸ್ಯ
+   *[other] { $count } ಸದಸ್ಯರು
+}
+hub-by-category = ವರ್ಗದ ಪ್ರಕಾರ
+hub-all-listed = ಪಟ್ಟಿಯಲ್ಲಿರುವ ಎಲ್ಲವೂ
+hub-size = ಗಾತ್ರ
+hub-size-any = ಯಾವುದಾದರೂ
+hub-size-any-full = ಯಾವುದೇ ಗಾತ್ರ
+hub-size-s = 50 ಕ್ಕಿಂತ ಕಡಿಮೆ
+hub-size-m = 50 ರಿಂದ 150
+hub-size-l = 150 ರಿಂದ 500
+hub-size-xl = 500 ಕ್ಕಿಂತ ಹೆಚ್ಚು
+hub-sort = ವಿಂಗಡಿಸಿ
+hub-sort-popular = ಜನಪ್ರಿಯ
+hub-sort-popular-hint = ಗಾತ್ರ, ನಿಜವಾದ ವಿವರಣೆ ಮತ್ತು ಐಕಾನ್, ತಾಜಾತನ
+hub-sort-members = ಹೆಚ್ಚು ಸದಸ್ಯರು
+hub-sort-members-hint = ದೊಡ್ಡದು ಮೊದಲು, ಬೇರೇನೂ ಇಲ್ಲ
+hub-sort-new = ಹೊಸದು
+hub-sort-new-hint = ಇತ್ತೀಚೆಗೆ ಪಟ್ಟಿಗೆ ಸೇರಿದ್ದು ಮೊದಲು
+hub-sort-az = A ಯಿಂದ Z
+hub-categories = ವರ್ಗಗಳು
+hub-categories-all = ಎಲ್ಲಾ
+hub-clear = ತೆರವುಗೊಳಿಸಿ
+hub-clear-all = ಎಲ್ಲಾ ತೆರವುಗೊಳಿಸಿ
+hub-hide-joined = ಸೇರಿರುವುದನ್ನು ಮರೆಮಾಡಿ
+hub-hiding-joined = ಸೇರಿರುವುದು ಮರೆಯಾಗಿದೆ
+hub-results = { $total } ಸಮುದಾಯಗಳಲ್ಲಿ { $shown }
+hub-shelf-picked = ನಿಮಗಾಗಿ ಆಯ್ದದ್ದು
+hub-shelf-popular = ಅತ್ಯಂತ ಜನಪ್ರಿಯ
+hub-shelf-new = ಇತ್ತೀಚೆಗೆ ಸೇರಿಸಿದ್ದು
+hub-see-all = ಎಲ್ಲಾ ನೋಡಿ
+hub-show-more = ಇನ್ನೂ { $count } ತೋರಿಸಿ
+hub-new = ಹೊಸದು
+hub-official = ಅಧಿಕೃತ
+hub-why-in = ನೀವು { $name } ನಲ್ಲಿರುವುದರಿಂದ
+hub-why-pick = ನಿಮ್ಮ ಆಯ್ಕೆಗೆ ಹೊಂದುತ್ತದೆ: { $category }
+hub-nothing = ಆ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಏನೂ ಹೊಂದುವುದಿಲ್ಲ
+hub-nothing-text = ಒಂದು ಫಿಲ್ಟರ್ ಸಡಿಲಿಸಿ, ಅಥವಾ ಎಲ್ಲವನ್ನೂ ತೆರವುಗೊಳಿಸಿ.
+hub-since-short = { $date } ರಿಂದ
+hub-copy-link = ಲಿಂಕ್ ನಕಲಿಸಿ
+hub-link-copied = Hub ಲಿಂಕ್ ನಕಲಿಸಲಾಗಿದೆ
+hub-share = ಹಂಚಿಕೊಳ್ಳಿ
+hub-more-like = ಇಂಥವು ಇನ್ನಷ್ಟು
+hub-welcome-kicker = ಮೊದಲ ಬಾರಿಗೆ ಇಲ್ಲಿ
+hub-welcome-title = ನಿಮ್ಮ ಬಳಗ ಹುಡುಕಿ
+hub-welcome-text = ನಿಮಗೆ ಯಾವುದರಲ್ಲಿ ಆಸಕ್ತಿ? ಕೆಲವನ್ನು ಆಯ್ಕೆಮಾಡಿ, Hub ಅವುಗಳಿಗೆ ತಕ್ಕಂತೆ ರೂಪುಗೊಳ್ಳುತ್ತದೆ. "ವರ್ಗಗಳು" ಅಡಿಯಲ್ಲಿ ಯಾವಾಗ ಬೇಕಾದರೂ ಬದಲಾಯಿಸಬಹುದು.
+hub-welcome-show = { $count ->
+    [one] ನನ್ನ { $count } ಸಮುದಾಯ ತೋರಿಸಿ
+   *[other] ನನ್ನ { $count } ಸಮುದಾಯಗಳನ್ನು ತೋರಿಸಿ
+}
+hub-welcome-everything = ಎಲ್ಲವನ್ನೂ ತೋರಿಸಿ
+hub-welcome-skip = ಬಿಟ್ಟುಬಿಡಿ, ಎಲ್ಲವನ್ನೂ ತೋರಿಸಿ
+hub-welcome-note = ನೀವು ಟ್ಯಾಪ್ ಮಾಡಿದಂತೆ ಕೆಳಗಿನ ಸಾಲುಗಳು ನಿಮ್ಮ ಆಯ್ಕೆಗೆ ತಕ್ಕಂತೆ ಬದಲಾಗುತ್ತವೆ.
+hub-close = ಮುಚ್ಚಿ
+hub-previous = ಹಿಂದಿನದು
+hub-next = ಮುಂದಿನದು
+hub-join-vector = Vector ಸಮುದಾಯಕ್ಕೆ ಸೇರಿ
+hub-intro = Vector ಜನರೊಂದಿಗೆ ಇನ್ನೂ ಚೆನ್ನಾಗಿರುತ್ತದೆ. ಇನ್ನಷ್ಟು ತಿಳಿಯಲು ಮತ್ತು ಹಾಯ್ ಹೇಳಲು ಅಧಿಕೃತ ಸಮುದಾಯಕ್ಕೆ ಸೇರಿ, ಅಥವಾ ನಿಮಗೆ ಹೊಂದುವುದನ್ನು ಹುಡುಕಿ.
+hub-cat-general = ಸಾಮಾನ್ಯ
+hub-cat-crypto = Bitcoin ಮತ್ತು ಕ್ರಿಪ್ಟೊ
+hub-cat-privacy = ಗೌಪ್ಯತೆ ಮತ್ತು ಭದ್ರತೆ
+hub-cat-tech = ತಂತ್ರಜ್ಞಾನ
+hub-cat-art = ಕಲೆ ಮತ್ತು ಸೃಜನಶೀಲತೆ
+hub-cat-gaming = ಗೇಮಿಂಗ್
+hub-cat-music = ಸಂಗೀತ
+hub-cat-local = ಸ್ಥಳೀಯ ಮತ್ತು ಪ್ರಾದೇಶಿಕ
+hub-cat-other = ಇತರೆ
+hub-translate-tip = ಈ ವಿವರಣೆಯನ್ನು ಅನುವಾದಿಸಿ
+hub-search-placeholder = ಸಮುದಾಯಗಳನ್ನು ಹುಡುಕಿ
+hub-joined-toast = ನೀವು { $name } ಗೆ ಸೇರಿದ್ದೀರಿ
+hub-rail = ಅನ್ವೇಷಿಸಿ
