@@ -49,7 +49,8 @@
 //! - `dev:sel`: the message paragraphs on screen and what is selected
 //! - `dev:call:<start:npub|accept|hangup>`: a muted, silent call; `dev:call:<camera|screen>[:off]` sends a
 //!   moving test picture as that track; `dev:call` says what each end sends, gets and how well it matches;
-//!   `dev:call:fail:<encoder|decoder>` breaks the hardware from here on
+//!   `dev:call:fail:<encoder|decoder>` breaks the hardware from here on; `dev:call:drill[:<npub>]` runs a
+//!   whole call by itself, ringing that npub or answering whoever rings
 //! - `dev:caches`: each decoded picture cache's entries, MB and frames, and the video clips held
 //! - `dev:a11y`: the accessibility tree a screen reader would get, built from the next frames on
 //! - `dev:logout` / `dev:logout:hold`: the never-backed-up warning, or the press-and-hold card

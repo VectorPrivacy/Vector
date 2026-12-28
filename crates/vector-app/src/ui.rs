@@ -27362,6 +27362,7 @@ impl VectorApp {
         }
         let (verb, rest) = what.split_once(':').unwrap_or((what, ""));
         let rx = match verb {
+            "drill" => return self.dev_call_drill(rest.to_string(), cx),
             "start" => {
                 let npub = rest.to_string();
                 backend::run(vector_core::db::scoped(async move { quiet(session::start(npub, false).await.map(|_| ())).await }))
@@ -27392,6 +27393,57 @@ impl VectorApp {
         cx.spawn(async move |_, _| {
             let done = rx.await.unwrap_or_else(|_| Err("dropped".into())); // i18n-exempt: developer error
             crate::devctl::answer(serde_json::json!({ "done": done.is_ok(), "error": done.err() }));
+        })
+        .detach();
+    }
+
+    /// A whole test call with nobody at either end: rings `peer`, or with none waits and answers,
+    /// then takes the same steps on both and writes what it sees each second to
+    /// `$TMPDIR/vector-call-drill.jsonl`.
+    #[cfg(not(target_family = "wasm"))]
+    fn dev_call_drill(&mut self, peer: String, cx: &mut Context<Self>) {
+        use crate::call::Phase;
+        // Seconds into the call. The two ends break their hardware apart, so each fault is seen alone.
+        let caller = !peer.is_empty();
+        let steps: Vec<(u64, &str)> = if caller {
+            vec![(2, "camera"), (40, "screen"), (80, "screen:off"), (90, "fail:encoder"), (125, "hangup")]
+        } else {
+            vec![(2, "camera"), (40, "screen"), (80, "screen:off"), (105, "fail:decoder")]
+        };
+        cx.spawn(async move |this, cx| {
+            use std::io::Write;
+            let Ok(mut log) = std::fs::File::create(std::env::temp_dir().join("vector-call-drill.jsonl")) else { return };
+            if caller {
+                this.update(cx, |this, cx| this.dev_call(&format!("start:{peer}"), cx)).ok();
+            }
+            let (mut begun, mut next, mut answered) = (None::<web_time::Instant>, 0, false);
+            // Ten minutes for the other end to turn up, then the call's own length.
+            for _ in 0..900u32 {
+                cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
+                let line = this.update(cx, |this, cx| {
+                    if this.call.phase == Some(Phase::Ringing) && !caller && !answered {
+                        answered = true;
+                        this.dev_call("accept", cx);
+                    }
+                    if this.call.phase == Some(Phase::Active) && this.video.link_open() {
+                        begun.get_or_insert_with(web_time::Instant::now);
+                    }
+                    let at = begun.map(|b| b.elapsed().as_secs());
+                    while let Some(step) = steps.get(next).filter(|s| at.is_some_and(|at| at >= s.0)) {
+                        this.dev_call(step.1, cx);
+                        next += 1;
+                    }
+                    let mut line = this.dev_call_state();
+                    line["at"] = serde_json::json!(at);
+                    line["threads_cpu_ms"] = serde_json::json!(crate::memprobe::thread_cpu().into_iter().collect::<Vec<_>>());
+                    (line, this.call.live())
+                });
+                let Ok((line, live)) = line else { return };
+                let _ = writeln!(log, "{line}");
+                if begun.is_some() && !live {
+                    break;
+                }
+            }
         })
         .detach();
     }
