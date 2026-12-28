@@ -115,6 +115,10 @@ pub struct VideoSnapshot {
     pub bytes_in: u64,
     pub dropped: u64,
     pub key_requests: u64,
+    /// The path's round trip at rest, and how long the last second's captures were held back:
+    /// with the call's own round trip and loss, why the ladder stands where it does.
+    pub floor_ms: u32,
+    pub held_ms: u32,
     pub camera: TrackSnapshot,
     pub screen: TrackSnapshot,
 }
@@ -172,6 +176,7 @@ struct Shared {
     choice: Mutex<VideoChoice>,
     /// The selected path's round-trip floor, in ms (0 until it has one).
     floor_ms: AtomicU32,
+    held_ms: AtomicU32,
 }
 
 impl Shared {
@@ -299,6 +304,7 @@ impl VideoTrack {
             rate: Mutex::new([None, None]),
             choice: Mutex::new(super::settings::video_choice()),
             floor_ms: AtomicU32::new(0),
+            held_ms: AtomicU32::new(0),
         });
         let (taker_tx, taker_rx) = mpsc::channel::<LinkConn>(1);
         platform.set_video_taker(Some(taker_tx));
@@ -439,6 +445,8 @@ impl VideoTrack {
             bytes_in: l(&self.stats.bytes_in),
             dropped: l(&self.stats.dropped),
             key_requests: l(&self.stats.key_requests),
+            floor_ms: self.shared.floor_ms.load(Ordering::Relaxed),
+            held_ms: self.shared.held_ms.load(Ordering::Relaxed),
             camera: track(VideoKind::Camera),
             screen: track(VideoKind::Screen),
         }
@@ -650,6 +658,7 @@ async fn rate_loop(conn: Connection, shared: Arc<Shared>, hooks: Arc<Hooks>) {
         // real share of the captures; a sample of the in-flight count is the cap working.
         let fps = shared.sending_fps() as u64;
         let (holding, held) = shared.take_held();
+        shared.held_ms.store(held.as_millis() as u32, Ordering::Relaxed);
         let backlog = stale > last_stale || held > BACKLOG_HELD || (skipped - last_skipped) * BACKLOG_SKIP_SHARE > fps;
         tick += 1;
         let received = shared.stats.received.load(Ordering::Relaxed);

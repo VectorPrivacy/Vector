@@ -483,6 +483,9 @@ pub struct VectorApp {
     screen_pick: Option<crate::screenpick::Picker>,
     pub(crate) stream_sheet: Option<crate::streamquality::Sheet>,
     call_seen: crate::call::Seen,
+    /// The call's own numbers, whole, for a test call's log.
+    #[cfg(feature = "devctl")]
+    dev_call_stats: Value,
     voice_seen: crate::voice::Seen,
     /// Members' pictures the worker decodes, by key (hex) and track.
     voice_wanted: std::collections::HashSet<(String, usize)>,
@@ -1550,6 +1553,8 @@ impl VectorApp {
             screen_pick: None,
             stream_sheet: None,
             call_seen: Default::default(),
+            #[cfg(feature = "devctl")]
+            dev_call_stats: Value::Null,
             voice_seen: Default::default(),
             voice_wanted: Default::default(),
             call_audio: None,
@@ -5053,6 +5058,10 @@ impl VectorApp {
             }
             "call_stats" => {
                 self.call.apply_stats(&payload);
+                #[cfg(feature = "devctl")]
+                {
+                    self.dev_call_stats = payload.clone();
+                }
                 crate::pane::notify(&self.panes.chrome, cx);
                 self.scoped = true;
             }
@@ -27531,6 +27540,7 @@ impl VectorApp {
             "call": vector_media::calls::session::snapshot(),
             "sending": self.call.video_stats.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>(),
             "receiving_camera_screen": seen,
+            "stats": self.dev_call_stats,
         })
     }
 
