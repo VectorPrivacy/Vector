@@ -1625,13 +1625,18 @@ impl VectorApp {
     }
 
     /// A 3D model's frame landed: paint it.
-    fn listen_video(&mut self, cx: &mut Context<Self>) {
+    fn listen_video(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((mut rx, pending)) = self.video.take_wake() else { return };
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             use futures::StreamExt;
             while rx.next().await.is_some() {
                 pending.store(false, std::sync::atomic::Ordering::Release);
-                if kit::update_ended(&this.update(cx, |_, cx| cx.notify()), &this) {
+                // Taken here as well as on a draw: an overlay shows them while this window is hidden.
+                let woke = this.update_in(cx, |app, window, cx| {
+                    app.video_tick(window, cx);
+                    cx.notify();
+                });
+                if kit::update_ended(&woke, &this) {
                     break;
                 }
             }
@@ -1639,7 +1644,8 @@ impl VectorApp {
         .detach();
     }
 
-    /// Video, each frame: the link follows the call (or the voice Channel's), the stage's
+    /// Video, each frame and each change of call (a hidden window draws none, and its camera must
+    /// still stop with the call): the link follows the call (or the voice Channel's), the stage's
     /// wants are told, stopped captures are told, and the newest pictures are taken.
     fn video_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::callvideo::VideoKind;
@@ -1814,7 +1820,7 @@ impl VectorApp {
         Self::perf_arm(window, cx);
         app.listen_models(cx);
         app.listen_tray_models(cx);
-        app.listen_video(cx);
+        app.listen_video(window, cx);
         app.reload_picker_packs(cx);
         if let Some(v) = app.net_initial() {
             app.on_transport_view(v, cx);
@@ -2396,7 +2402,7 @@ impl VectorApp {
         crate::appearance::Look::stored().wear();
         app.listen_models(cx);
         app.listen_tray_models(cx);
-        app.listen_video(cx);
+        app.listen_video(window, cx);
         {
             let me = cx.entity().downgrade();
             #[cfg(target_family = "wasm")]
@@ -4937,7 +4943,12 @@ impl VectorApp {
                 self.prefetch_banners(cx);
             }
             "rail_layout_updated" => self.rail_event(&payload, cx),
-            "voice_state" | "voice_levels" | "voice_presence" => self.voice_event(name, &payload, cx),
+            "voice_state" | "voice_levels" | "voice_presence" => {
+                self.voice_event(name, &payload, cx);
+                if name == "voice_state" {
+                    self.video_tick(window, cx);
+                }
+            }
             "channel_purged" => {
                 if let Some(ch) = payload.get("channel_id").and_then(Value::as_str) {
                     self.store.borrow_mut().chats.edit().retain(|c| c.id != ch);
@@ -5016,6 +5027,7 @@ impl VectorApp {
                 }
                 self.answer_if_pending(cx);
                 self.call_started(cx);
+                self.video_tick(window, cx);
                 self.sync_call_meter();
                 // Once per call: it went ahead without a microphone, so say why it is muted.
                 if self.call.mic_off
@@ -28119,6 +28131,30 @@ fn restyle(look: &mut crate::appearance::Look, live: bool, window: &mut Window, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn a_hidden_windows_camera_stops_with_the_call(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let state = |phase: &str, camera: bool| {
+            UiEvent::Core(
+                "call_state".into(),
+                serde_json::json!({ "id": "c", "peer": "p", "phase": phase, "peer_decodes": ["h264"], "video_mine": { "camera": camera, "screen": false } }),
+            )
+        };
+        main.update(cx, |app, window, cx| {
+            app.on_event(state("active", true), window, cx);
+            let (camera, stopped) = crate::callvideo::Capture::idle();
+            app.video.attach(crate::callvideo::VideoKind::Camera, camera);
+            assert!(!stopped.load(std::sync::atomic::Ordering::Relaxed));
+            app.on_event(state("ended", false), window, cx);
+            // Still inside the update, so nothing has drawn.
+            assert!(stopped.load(std::sync::atomic::Ordering::Relaxed));
+        })
+        .unwrap();
+    }
 
     #[gpui::test]
     fn a_channel_without_view_is_never_on_screen(cx: &mut gpui::TestAppContext) {
