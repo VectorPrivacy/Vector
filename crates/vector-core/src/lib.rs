@@ -2029,6 +2029,14 @@ impl VectorCore {
             .collect()
     }
 
+    /// Whether this account's Roster denies it View Channel there: a client shows nothing of it,
+    /// whatever keys it holds.
+    pub fn channel_hidden(&self, community_id: &str, channel_id: &str) -> bool {
+        use crate::community::roles::Permissions;
+        let (Ok(community), Ok(id)) = (Self::v2_community(community_id), Self::channel_id_of(channel_id)) else { return false };
+        Self::my_channel_permissions(&community).get(&id.0).is_some_and(|p| p & Permissions::VIEW_CHANNEL == 0)
+    }
+
     /// A community's Categories in sidebar order, as the summaries carry them.
     pub fn categories_json(community: &crate::community::v2::community::CommunityV2) -> serde_json::Value {
         community

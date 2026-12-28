@@ -487,7 +487,7 @@ impl VectorApp {
             if let Some(com) = store.community(&v.id) {
                 let people = v.members.iter().chain(v.unlisted.keys()).cloned();
                 v.find.dir = Directory::community(&store, com, people);
-                v.find.scope = com.channels.iter().filter(|c| c.view != "voice").map(|c| c.channel_id.clone()).collect();
+                v.find.scope = com.channels.iter().filter(|c| c.view != "voice" && c.visible()).map(|c| c.channel_id.clone()).collect();
             }
             drop(store);
             v.find.loading = true;
