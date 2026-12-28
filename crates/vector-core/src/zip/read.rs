@@ -114,7 +114,11 @@ impl<R: Read + Seek> ZipArchive<R> {
         let entry = &self.directory.entries[index];
         let inflate = match method {
             Method::Stored => None,
-            Method::Deflated => Some(Inflate { state: Decompress::new(false), buf: vec![0; CHUNK].into(), at: 0, len: 0 }),
+            // No larger than the entry: most are a few kilobytes.
+            Method::Deflated => {
+                let chunk = entry.compressed.clamp(1, CHUNK as u64) as usize;
+                Some(Inflate { state: Decompress::new(false), buf: vec![0; chunk].into(), at: 0, len: 0 })
+            }
         };
         Ok(EntryReader {
             reader: &mut self.reader,

@@ -509,8 +509,7 @@ impl PackageArchive {
             .or_else(|| self.folded().get(normalized.to_ascii_lowercase().as_str()).copied())
             .ok_or_else(|| Error::FileNotFound(path.to_string()))?;
         let mut zip = self.zip.clone();
-        let mut entry = zip.by_index(index).map_err(|_| Error::FileNotFound(path.to_string()))?;
-        MiniAppPackage::read_entry_capped(&mut entry, MAX_ENTRY_BYTES)
+        zip.read(index, MAX_ENTRY_BYTES).map_err(Error::Zip)
     }
 
     /// Lowercased names, built on the first mis-cased request; the first entry of a name wins.

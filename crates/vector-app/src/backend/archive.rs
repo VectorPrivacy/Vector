@@ -261,7 +261,7 @@ pub fn zip_paths(
                 }
             }
             files += 1;
-            zw.start_file(&rel, options.large(item.size >= u32::MAX as u64))
+            zw.start_file(&rel, options.large(item.size >= 0xFF00_0000))
                 .map_err(|e| crate::t::preview_zip_start_file_failed(e.to_string()).to_string())?;
             if item.size > 0 {
                 let data = match held {
