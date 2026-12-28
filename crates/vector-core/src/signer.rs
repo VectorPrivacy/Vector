@@ -329,8 +329,38 @@ pub async fn unwrap_gift_wrap(gift_wrap: &Event) -> Result<UnwrappedGift, Signer
     if signs_locally() {
         return crate::crypto::GuardedSigner::unwrap_gift_wrap(gift_wrap).map_err(judged_locally);
     }
+    if let Some(rumor) = own_copies().lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(id, _)| *id == gift_wrap.id).map(|(_, r)| r.clone()) {
+        return Ok(UnwrappedGift { sender: rumor.pubkey, rumor });
+    }
     let signer = active_signer().map_err(SignerError::unavailable)?;
     unwrap_remotely(&signer, gift_wrap).await
+}
+
+const OWN_COPIES: usize = 32;
+
+/// The latest wraps this device addressed to its own account, with what is inside: relays send
+/// each straight back, and asking the signer to open it would be two prompts for nothing.
+struct OwnCopies;
+
+fn own_copies() -> std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(EventId, UnsignedEvent)>>> {
+    crate::db::current_session().scoped::<OwnCopies, _>()
+}
+
+/// Remember a wrap built for this account's own inbox. A local key opens its own for free.
+pub(crate) fn remember_own_copy(wrap: EventId, recipient: &PublicKey, rumor: impl FnOnce() -> UnsignedEvent) {
+    if signs_locally() || crate::state::my_public_key() != Some(*recipient) {
+        return;
+    }
+    let rumor = rumor();
+    if rumor.pubkey != *recipient {
+        return;
+    }
+    let copies = own_copies();
+    let mut copies = copies.lock().unwrap_or_else(|e| e.into_inner());
+    if copies.len() == OWN_COPIES {
+        copies.pop_front();
+    }
+    copies.push_back((wrap, rumor));
 }
 
 /// Whether `payload` has the shape of NIP-44 v2, so a signer is only asked about what it

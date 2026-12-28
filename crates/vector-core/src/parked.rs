@@ -399,6 +399,24 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     #[allow(clippy::await_holding_lock)]
+    async fn our_own_copy_of_a_sent_message_opens_without_the_signer() {
+        let (_guard, fake, _inbox) = sign_in(&[]);
+        fake.allow_all();
+        let me = fake.keys.public_key();
+        let client = crate::nostr_client_builder().build();
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "sent").tag(Tag::public_key(Keys::generate().public_key())).finalize_unsigned(me);
+        let built = crate::inbox_relays::build_gift_wrap_retained(&client, &me, rumor.clone(), []).await.unwrap();
+        let asked = fake.asked.load(Ordering::SeqCst);
+        let mine = crate::signer::unwrap_gift_wrap(&built.event).await.unwrap();
+        assert_eq!((mine.sender, mine.rumor.content.as_str()), (me, "sent"));
+        assert!(mine.rumor.id.is_some());
+        assert_eq!(fake.asked.load(Ordering::SeqCst), asked);
+        crate::signer::unwrap_gift_wrap(&dm(fake, "theirs")).await.unwrap();
+        assert_eq!(fake.asked.load(Ordering::SeqCst), asked + 2, "anyone else's is still opened by the signer");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::await_holding_lock)]
     async fn kept_messages_survive_a_restart() {
         let (_guard, fake, inbox) = sign_in(&[Tap::AllowAlways]);
         fake.foreground.store(false, Ordering::SeqCst);
