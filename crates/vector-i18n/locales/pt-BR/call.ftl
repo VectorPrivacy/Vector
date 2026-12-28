@@ -129,11 +129,8 @@ call-screen-quality = Qualidade do compartilhamento de tela
 call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 # What one of their pictures arrives as.
 call-video-size = { $size } · { $fps } fps
-call-frame-rate = Taxa de quadros
 # The quality or frame rate the call picks for itself as the connection changes.
 call-adaptive = Adaptável
-# A frame rate. $fps is frames a second.
-call-fps = { $fps } fps
 call-rung-low = Baixa
 call-rung-medium = Média
 call-rung-high = Alta
@@ -178,3 +175,16 @@ call-share-screens = Telas
 call-share-windows = Janelas
 call-share-something-else = Compartilhar outra coisa
 call-share-button = Compartilhar
+
+call-stream-quality = Qualidade da transmissão
+call-stream-screen = Tela
+call-stream-camera = Câmera
+call-stream-sharp = Texto nítido
+call-stream-smooth = Movimento fluido
+call-stream-full-size = Tamanho completo
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Acompanha sua conexão
+call-stream-watching = Assistindo: { $count } · cerca de { $rate } Mbit/s do seu upload
+call-stream-copies = Cada pessoa que assiste recebe a própria cópia, então quanto mais gente, mais upload você usa.
+call-stream-relay = Passa por um relay, então fica em { $rate } Mbit/s para as vozes continuarem nítidas.

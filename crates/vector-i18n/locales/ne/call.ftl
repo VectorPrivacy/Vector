@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = फ्रेम रेट
 
 call-adaptive = आफैँ मिल्ने
 
-call-fps = { $fps } fps
 
 call-rung-low = कम
 
@@ -251,3 +249,16 @@ call-share-windows = विन्डोहरू
 call-share-something-else = अरू केही सेयर गर्नुहोस्
 
 call-share-button = सेयर गर्नुहोस्
+
+call-stream-quality = स्ट्रिम गुणस्तर
+call-stream-screen = स्क्रिन
+call-stream-camera = क्यामेरा
+call-stream-sharp = स्पष्ट पाठ
+call-stream-smooth = सहज चाल
+call-stream-full-size = पूरा आकार
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = तपाईंको जडानअनुसार
+call-stream-watching = हेर्दै: { $count } · तपाईंको अपलोडको करिब { $rate } Mbit/s
+call-stream-copies = हेर्ने प्रत्येकले आफ्नै प्रति पाउँछ, त्यसैले धेरै दर्शकले तपाईंको धेरै अपलोड खपत गर्छन्।
+call-stream-relay = रिलेमार्फत भएकाले आवाज स्पष्ट राख्न { $rate } Mbit/s मा राखिएको छ।

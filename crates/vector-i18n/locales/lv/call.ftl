@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } kadri/s · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } kadri/s
 
-call-frame-rate = Kadru ātrums
 
 call-adaptive = Automātiski
 
-call-fps = { $fps } kadri/s
 
 call-rung-low = Zema
 
@@ -251,3 +249,16 @@ call-share-windows = Logi
 call-share-something-else = Kopīgot ko citu
 
 call-share-button = Kopīgot
+
+call-stream-quality = Straumes kvalitāte
+call-stream-screen = Ekrāns
+call-stream-camera = Kamera
+call-stream-sharp = Ass teksts
+call-stream-smooth = Plūstoša kustība
+call-stream-full-size = Pilns izmērs
+call-stream-spec = { $size } · { $fps } kadri/s · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } kadri/s
+call-stream-auto-note = Pielāgojas savienojumam
+call-stream-watching = Skatās: { $count } · apmēram { $rate } Mbit/s no jūsu augšupielādes
+call-stream-copies = Katrs skatītājs saņem savu kopiju, tāpēc vairāk skatītāju patērē vairāk jūsu augšupielādes.
+call-stream-relay = Iet caur releju, tāpēc paliek pie { $rate } Mbit/s, lai balsis būtu skaidras.

@@ -258,6 +258,7 @@ mod pane;
 mod select;
 mod touchsel;
 mod sprite;
+mod streamquality;
 mod stretch;
 mod video;
 mod av1;

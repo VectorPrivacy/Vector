@@ -75,6 +75,8 @@ impl Picker {
 pub enum Act {
     Select(usize),
     Sound(bool),
+    /// Open the stream quality sheet.
+    Quality,
     Share,
     Cancel,
 }
@@ -172,7 +174,7 @@ pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyEleme
                 .into_any_element()
         }
     };
-    let (share, cancel) = (on.clone(), on.clone());
+    let (share, cancel, quality) = (on.clone(), on.clone(), on.clone());
     let can = p.chosen().is_some();
     let sound = p.sound.map(|wanted| {
         let window = p.chosen().is_some_and(|c| matches!(c.target, Target::Window(_)));
@@ -203,7 +205,26 @@ pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyEleme
                 .items_center()
                 .justify_end()
                 .gap(px(10.))
-                .children(sound.map(|s| div().mr_auto().child(s)))
+                .flex_wrap()
+                .child(
+                    div()
+                        .mr_auto()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(14.))
+                        .children(sound)
+                        .child(
+                            div()
+                                .id("screen-pick-quality")
+                                .cursor_pointer()
+                                .text_size(px(13.))
+                                .text_color(white_a(0.7))
+                                .hover(|d| d.text_color(c(0xffffff)))
+                                .on_click(move |_, w, cx| quality(Act::Quality, w, cx))
+                                .child(crate::t::call_stream_quality()),
+                        ),
+                )
                 .child(button("screen-pick-cancel", crate::t::dialog_cancel(), false, true, move |w, cx| cancel(Act::Cancel, w, cx)))
                 .child(button("screen-pick-share", crate::t::call_share_button(), true, can, move |w, cx| share(Act::Share, w, cx))),
         );
