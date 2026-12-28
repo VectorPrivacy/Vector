@@ -59,6 +59,8 @@ channel-editor-perm-move = Sposta membri
 channel-editor-perm-timeout = Metti in timeout i membri
     .desc = Metti in timeout qui i membri di grado inferiore.
 channel-editor-perm-closed = Un canale privato si apre solo ai ruoli e ai membri che autorizzi.
+channel-editor-perm-hides-only = Questo nasconde soltanto il canale. I membri possono ancora leggere un canale pubblico: rendilo privato per escluderli.
+channel-editor-perm-locks = Il canale diventa privato: solo i ruoli e i membri che autorizzi potranno leggere ciò che verrà scritto d’ora in poi.
 
 channel-editor-view-chat = Testo
     .desc = Prima i messaggi.

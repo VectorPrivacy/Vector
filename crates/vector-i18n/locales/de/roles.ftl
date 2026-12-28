@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = Spitznamen verwalten
     .desc = Spitznamen von Mitgliedern mit niedrigerem Rang ändern.
 roles-perm-view-channels = Kanäle ansehen
     .desc = Kanäle sehen und lesen, was darin gepostet wird.
+roles-perm-view-channels-locks = Solange dies aus ist, werden Kanäle privat: Nur die Rollen und Mitglieder, die ein Kanal erlaubt, können ihn lesen.
 roles-perm-send = Nachrichten senden
     .desc = In Kanälen schreiben.
 roles-perm-threads = In Threads senden

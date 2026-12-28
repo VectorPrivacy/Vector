@@ -84,6 +84,8 @@ channel-editor-perm-timeout = Dávat členům timeout
     .desc = Dávat zde timeout členům pod sebou.
 
 channel-editor-perm-closed = Soukromý kanál je otevřený jen rolím a členům, které povolíš.
+channel-editor-perm-hides-only = Tím se kanál jen skryje. Veřejný kanál mohou členové číst i dál: chceš-li je vyloučit, nastav ho jako soukromý.
+channel-editor-perm-locks = Kanál se stane soukromým: co se v něm od teď napíše, si přečtou jen role a členové, kterým to povolíš.
 
 channel-editor-view-chat = Text
     .desc = Nejdřív zprávy.

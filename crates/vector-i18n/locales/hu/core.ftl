@@ -461,6 +461,7 @@ core-community-no-room-order-these = Nincs elég hely a sorrend beállításáho
 core-community-making-channel-private-needs = A csatornát csak akkor teheted priváttá, ha a közösség már az új rangokat használja
 
 core-community-only-edit-private-channel = Csak olyan privát csatornát szerkeszthetsz, amelyet olvashatsz is
+core-community-turn-view-channel-back = Mielőtt nyilvánossá teszed ezt a csatornát, kapcsold vissza mindenkinek a „Csatorna megtekintése” jogot
 
 core-community-channel-public-every-member = Ez a csatorna nyilvános, már minden tag olvashatja
 

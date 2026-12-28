@@ -84,6 +84,8 @@ channel-editor-perm-timeout = Suspendă temporar membri
     .desc = Suspendă temporar aici membrii cu rang inferior.
 
 channel-editor-perm-closed = Un canal privat se deschide doar pentru rolurile și membrii cărora le dai acces.
+channel-editor-perm-hides-only = Așa canalul doar se ascunde. Membrii pot citi în continuare un canal public: fă-l privat ca să-i lași pe dinafară.
+channel-editor-perm-locks = Canalul devine privat: doar rolurile și membrii cărora le dai acces vor putea citi ce se scrie de acum înainte.
 
 channel-editor-view-chat = Text
     .desc = Mai întâi mesajele.

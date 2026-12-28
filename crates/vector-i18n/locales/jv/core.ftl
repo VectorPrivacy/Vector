@@ -438,6 +438,7 @@ core-community-no-room-order-these = Ora ana ruang kanggo ngurutake iki
 core-community-making-channel-private-needs = Ndadekake kanal pribadi butuh komunitas nganggo peran anyar
 
 core-community-only-edit-private-channel = Kowe mung bisa nyunting kanal pribadi sing bisa kok waca
+core-community-turn-view-channel-back = Uripna maneh “Deleng Kanal” kanggo kabeh wong sadurunge ndadekake kanal iki umum
 
 core-community-channel-public-every-member = Kanal iki umum: saben anggota wis bisa maca
 

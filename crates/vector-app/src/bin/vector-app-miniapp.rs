@@ -18,6 +18,11 @@ mod wire;
 mod keys;
 
 #[cfg(target_os = "linux")]
+#[path = "../headers.rs"]
+#[allow(dead_code)]
+mod headers;
+
+#[cfg(target_os = "linux")]
 #[path = "../capture/replay.rs"]
 #[allow(dead_code)]
 mod replay;

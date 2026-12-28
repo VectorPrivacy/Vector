@@ -272,6 +272,7 @@ core-community-channel-made-but-not = Каналът е създаден, но �
 core-community-no-room-order-these = Няма място за подреждането им
 core-community-making-channel-private-needs = За да направиш канал личен, общността трябва да е на новите роли
 core-community-only-edit-private-channel = Можеш да редактираш само личен канал, който можеш да четеш
+core-community-turn-view-channel-back = Включи отново „Преглед на канала“ за всички, преди да направиш този канал публичен
 core-community-channel-public-every-member = Каналът е публичен: всеки член вече го чете
 core-community-channel-is-public-every-member-already = Каналът е публичен — всеки член вече го чете
 core-community-not-authorized-manage-channel = Нямаш право да управляваш достъпа до този канал

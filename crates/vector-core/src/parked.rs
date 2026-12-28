@@ -399,6 +399,24 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     #[allow(clippy::await_holding_lock)]
+    async fn our_own_copy_of_a_sent_message_opens_without_the_signer() {
+        let (_guard, fake, _inbox) = sign_in(&[]);
+        fake.allow_all();
+        let me = fake.keys.public_key();
+        let client = crate::nostr_client_builder().build();
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "sent").tag(Tag::public_key(Keys::generate().public_key())).finalize_unsigned(me);
+        let built = crate::inbox_relays::build_gift_wrap_retained(&client, &me, rumor.clone(), []).await.unwrap();
+        let asked = fake.asked.load(Ordering::SeqCst);
+        let mine = crate::signer::unwrap_gift_wrap(&built.event).await.unwrap();
+        assert_eq!((mine.sender, mine.rumor.content.as_str()), (me, "sent"));
+        assert!(mine.rumor.id.is_some());
+        assert_eq!(fake.asked.load(Ordering::SeqCst), asked);
+        crate::signer::unwrap_gift_wrap(&dm(fake, "theirs")).await.unwrap();
+        assert_eq!(fake.asked.load(Ordering::SeqCst), asked + 2, "anyone else's is still opened by the signer");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::await_holding_lock)]
     async fn kept_messages_survive_a_restart() {
         let (_guard, fake, inbox) = sign_in(&[Tap::AllowAlways]);
         fake.foreground.store(false, Ordering::SeqCst);
@@ -497,5 +515,20 @@ mod tests {
         assert_eq!(fake.prompted(), 1);
         assert_ne!(header("upload", b"b").await, header("delete", b"b").await);
         assert_eq!(fake.prompted(), 3);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::await_holding_lock)]
+    async fn reading_from_a_server_prompts_nobody_and_signs_once() {
+        let (_guard, fake, _inbox) = sign_in(&[Tap::Allow]);
+        let header = async |server: &str| crate::blossom_info::get_header(&server.parse().unwrap(), Duration::from_secs(5)).await;
+        assert!(header("https://a.example/").await.is_none());
+        assert!(header("https://a.example/").await.is_none());
+        assert_eq!((fake.prompted(), fake.asked.load(Ordering::SeqCst)), (0, 1), "nor is the signer asked each time");
+        fake.allow_all();
+        let all = futures_util::future::join_all((0..50).map(|_| header("https://b.example/"))).await;
+        assert!(all[0].is_some() && all.iter().all(|h| *h == all[0]));
+        assert_ne!(header("https://c.example/").await, all[0], "each server gets its own");
+        assert_eq!((fake.prompted(), fake.asked.load(Ordering::SeqCst)), (0, 3));
     }
 }

@@ -243,7 +243,7 @@ async fn merge_media_servers() {
         return;
     };
     let servers = state::get_blossom_servers();
-    if blossom_info::refresh_all(signer.clone(), servers.clone(), Duration::from_secs(60)).await > 0
+    if blossom_info::refresh_all(servers.clone(), Duration::from_secs(60)).await > 0
     {
         vector_core::emit_event("blossom_info_updated", &());
     }

@@ -269,6 +269,7 @@ core-community-channel-made-but-not = Saluran telah dicipta, tetapi tidak semuan
 core-community-no-room-order-these = Tiada ruang untuk menyusun ini
 core-community-making-channel-private-needs = Menjadikan saluran persendirian memerlukan komuniti menggunakan peranan baharu
 core-community-only-edit-private-channel = Anda hanya boleh menyunting saluran persendirian yang dapat anda baca
+core-community-turn-view-channel-back = Hidupkan semula “Lihat Saluran” untuk semua orang sebelum menjadikan saluran ini awam
 core-community-channel-public-every-member = Saluran ini awam: setiap ahli sudah boleh membacanya
 core-community-channel-is-public-every-member-already = Saluran ini awam — setiap ahli sudah boleh membacanya
 core-community-not-authorized-manage-channel = Tidak dibenarkan mengurus akses saluran ini

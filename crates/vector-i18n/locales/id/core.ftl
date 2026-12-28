@@ -230,6 +230,7 @@ core-community-channel-made-but-not = Kanalnya sudah dibuat, tetapi tidak semuan
 core-community-no-room-order-these = Urutan ini tidak bisa disimpan
 core-community-making-channel-private-needs = Untuk menjadikan kanal privat, komunitas harus memakai sistem peran baru
 core-community-only-edit-private-channel = Kamu hanya bisa mengedit kanal privat yang bisa kamu baca
+core-community-turn-view-channel-back = Aktifkan lagi “Lihat kanal” untuk semua orang sebelum membuat kanal ini publik
 core-community-channel-public-every-member = Kanal ini publik, jadi semua anggota sudah bisa membacanya
 core-community-channel-is-public-every-member-already = Kanal ini publik, jadi semua anggota sudah bisa membacanya
 core-community-not-authorized-manage-channel = Kamu tidak punya izin untuk mengatur akses kanal ini

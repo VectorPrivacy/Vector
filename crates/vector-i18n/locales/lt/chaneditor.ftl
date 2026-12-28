@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Laikinai nutildyti narius
     .desc = Šiame kanale laikinai nutildyti žemesnes roles turinčius narius.
 
 channel-editor-perm-closed = Privatų kanalą mato tik tos rolės ir nariai, kuriems tai leidi.
+channel-editor-perm-hides-only = Taip kanalas tik paslepiamas. Nariai vis tiek gali skaityti viešą kanalą: kad jų neįleistum, padaryk jį privatų.
+channel-editor-perm-locks = Kanalas taps privatus: tai, kas bus parašyta nuo šiol, galės skaityti tik rolės ir nariai, kuriems leidi.
 
 channel-editor-view-chat = Tekstas
     .desc = Pirmiausia rodomos žinutės.

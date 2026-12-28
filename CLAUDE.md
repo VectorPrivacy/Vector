@@ -42,7 +42,12 @@ image code and the Android JNI layer, plus its icons, sounds, themes and emoji d
 Video compression (`video` feature): `scripts/build-ffmpeg.sh [rust-target]` builds a selective
 static FFmpeg into `native-deps/ffmpeg/<target>/`; set `FFMPEG_DIR` to it and build with
 `--features video-static`. macOS (VideoToolbox) and Windows (Media Foundation; MSYS2 + clang-cl, see
-the script) releases build it; Linux has no encoder wired, so never gets it.
+the script) releases build it. Linux's too: it codes calls and overlay recordings on the graphics card
+(VA-API, NVENC), never compresses attachments, and needs `libva-dev` to build (loaded at runtime).
+
+Call video prefers the machine's own codecs (`src/callvideo/hw/`, `calls::h264::Hardware`): their first
+pictures are checked against OpenH264's, which takes over if anything fails. `VECTOR_HW_VIDEO=0` forces
+OpenH264; `crates/vector-app/hwcheck` measures a machine's codecs without the app.
 
 Vector Core test suite: `cd crates && cargo nextest run -p vector-core` (~17s), plus
 `cargo test -p vector-core --doc` for the doc tests nextest skips. nextest gives each test its own
@@ -74,7 +79,7 @@ All business logic lives here, fully decoupled from any UI. Any client (GUI, CLI
 - **`stored_event.rs`** — StoredEvent, StoredEventBuilder, event_kind constants
 - **`sending.rs`** — SendCallback trait, SendConfig, send_dm/send_file_dm/send_rumor_dm, retry_send_gift_wrap
 - **`blossom.rs`** — File upload with progress tracking, retry, server failover
-- **`signer.rs`** — `ActiveSigner` (local key, `nip46.rs` remote signer, `nip55.rs` Android signer app, `nip07.rs` extension). Every kind an account signs goes in `SIGNED_KINDS`, which pairing asks the signer for: one that is missing prompts each time or fails in the background
+- **`signer.rs`** — `ActiveSigner` (local key, `nip46.rs` remote signer, `nip55.rs` Android signer app, `nip07.rs` extension). Every kind an account signs goes in `SIGNED_KINDS`, which pairing asks the signer for: one that is missing prompts each time or fails in the background. Automatic extras (typing, presence, pictures) go through `signer::unprompted`, so they never raise a prompt
 - **`parked.rs`** — gift wraps the signer couldn't open (away, slow, declined): kept and retried, never dropped. Check `SignerError::undecided()` before giving up on anything it was asked
 - **`inbox_relays.rs`** — NIP-17 kind 10050 relay resolution, stampede-protected cache, gift-wrap sending
 - **`net.rs`** — SSRF protection, build_http_client

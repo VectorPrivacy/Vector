@@ -215,6 +215,7 @@ core-community-channel-made-but-not = Đã tạo kênh, nhưng chưa sao chép �
 core-community-no-room-order-these = Không còn chỗ để sắp xếp các mục này
 core-community-making-channel-private-needs = Cộng đồng phải dùng hệ thống vai trò mới thì mới chuyển kênh sang riêng tư được
 core-community-only-edit-private-channel = Bạn chỉ sửa được kênh riêng tư mà mình đọc được
+core-community-turn-view-channel-back = Hãy bật lại “Xem kênh” cho mọi người trước khi công khai kênh này
 core-community-channel-public-every-member = Kênh này công khai: mọi thành viên đều đọc được
 core-community-channel-is-public-every-member-already = Kênh này công khai, mọi thành viên đều đọc được
 core-community-not-authorized-manage-channel = Bạn không có quyền quản lý ai được vào kênh này

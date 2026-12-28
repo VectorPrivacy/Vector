@@ -115,6 +115,14 @@ community-unread-messages = Neskaitytos žinutės
 
 community-unread-mentions = Neskaityti paminėjimai
 
+community-no-access-title = Prieigos dar nėra
+community-no-access-text = Čia dar nematote jokių kanalų. Jie atsiras, kai gausite juos atveriantį vaidmenį.
+community-keys-wait-title = Atrakinami jūsų kanalai
+community-keys-wait-text = Jus įleido. Kanalai atsiras, kai jų raktai pasieks šį įrenginį.
+community-no-channels-title = Kanalų dar nėra
+community-no-channels-wait = Šioje bendruomenėje kanalų nėra. Jie atsiras čia, kai kas nors pridės.
+community-no-channels-create = Sukurkite pirmą kanalą, kad žmonės turėtų kur pasikalbėti.
+
 community-section-admin = Administratoriai
 
 community-section-members = Nariai

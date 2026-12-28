@@ -84,6 +84,8 @@ channel-editor-perm-timeout = Dakatar da Membobi
     .desc = Dakatar da membobin da ke ƙarƙashinsu a nan.
 
 channel-editor-perm-closed = Tasha ta sirri tana buɗewa ne kawai ga matsayi da membobin da ka yarda.
+channel-editor-perm-hides-only = Wannan yana ɓoye tashar ne kawai. Membobi har yanzu suna iya karanta tashar jama’a: mai da ita ta sirri don hana su.
+channel-editor-perm-locks = Tashar za ta zama ta sirri: matsayi da membobin da ka yarda kaɗai ne za su iya karanta abin da za a faɗa daga yanzu.
 
 channel-editor-view-chat = Rubutu
     .desc = Saƙonni a farko.

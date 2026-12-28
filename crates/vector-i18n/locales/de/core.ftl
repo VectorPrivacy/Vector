@@ -273,6 +273,7 @@ core-community-channel-made-but-not = Der Kanal wurde erstellt, aber nicht alles
 core-community-no-room-order-these = So lässt sich das nicht anordnen, es ist kein Platz mehr
 core-community-making-channel-private-needs = Damit ein Kanal privat werden kann, muss die Community die neuen Rollen verwenden
 core-community-only-edit-private-channel = Du kannst nur private Kanäle bearbeiten, die du auch lesen kannst
+core-community-turn-view-channel-back = Aktiviere „Kanal ansehen“ wieder für alle, bevor du diesen Kanal öffentlich machst
 core-community-channel-public-every-member = Der Kanal ist öffentlich: Jedes Mitglied liest ihn bereits
 core-community-channel-is-public-every-member-already = Der Kanal ist öffentlich – jedes Mitglied liest ihn bereits
 core-community-not-authorized-manage-channel = Du darfst den Zugriff auf diesen Kanal nicht verwalten

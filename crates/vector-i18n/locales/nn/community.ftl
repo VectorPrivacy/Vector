@@ -113,6 +113,14 @@ community-unread-messages = Ulesne meldingar
 
 community-unread-mentions = Ulesne omtalar
 
+community-no-access-title = Ingen tilgang enno
+community-no-access-text = Du kan ikkje sjå nokon kanalar her enno. Dei dukkar opp når du får ei rolle som opnar dei.
+community-keys-wait-title = Låser opp kanalane dine
+community-keys-wait-text = Du er sleppt inn. Kanalane dukkar opp når nøklane deira når denne eininga.
+community-no-channels-title = Ingen kanalar enno
+community-no-channels-wait = Dette fellesskapet har ingen kanalar. Dei blir viste her når nokon legg til ein.
+community-no-channels-create = Lag den første kanalen, så folk har ein stad å prate.
+
 community-section-admin = Administrator
 
 community-section-members = Medlemer

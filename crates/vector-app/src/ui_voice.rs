@@ -182,6 +182,7 @@ impl VectorApp {
             Act::Moved => self.save_pill_pos(),
             Act::Camera(on) => self.set_video(0, on, cx),
             Act::Share(on) => self.set_video(1, on, cx),
+            Act::Quality => self.open_stream_sheet(self.stream_tab(), false),
             Act::Pick(npub) => {
                 let me = self.store.borrow().my_npub.clone();
                 let ch = self

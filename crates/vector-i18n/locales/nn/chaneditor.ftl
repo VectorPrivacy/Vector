@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Gi medlemer timeout
     .desc = Gi timeout her til medlemer med lågare rang.
 
 channel-editor-perm-closed = Ein privat kanal er berre open for rollene og medlemene du slepper inn.
+channel-editor-perm-hides-only = Dette berre gøymer kanalen. Medlemer kan framleis lese ein offentleg kanal: gjer han privat for å stengje dei ute.
+channel-editor-perm-locks = Kanalen blir privat: berre rollene og medlemene du slepper inn, kan lese det som blir skrive frå no av.
 
 channel-editor-view-chat = Tekst
     .desc = Meldingane først.

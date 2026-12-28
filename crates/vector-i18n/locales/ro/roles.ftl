@@ -52,6 +52,7 @@ roles-perm-manage-nicknames = Gestionează poreclele
 
 roles-perm-view-channels = Vezi canalele
     .desc = Vede canalele și citește ce se postează în ele.
+roles-perm-view-channels-locks = Cât timp e dezactivat, canalele devin private: le pot citi doar rolurile și membrii cărora canalul le dă acces.
 
 roles-perm-send = Trimite mesaje
     .desc = Postează în canale.

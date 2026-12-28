@@ -59,6 +59,8 @@ channel-editor-perm-move = Déplacer des membres
 channel-editor-perm-timeout = Exclure temporairement des membres
     .desc = Exclure temporairement ici les membres de rang inférieur.
 channel-editor-perm-closed = Un salon privé n’est ouvert qu’aux rôles et aux membres que vous autorisez.
+channel-editor-perm-hides-only = Cela ne fait que masquer le salon. Les membres peuvent toujours lire un salon public : rendez-le privé pour les en exclure.
+channel-editor-perm-locks = Le salon devient privé : seuls les rôles et les membres que vous autorisez pourront lire ce qui s’y dit désormais.
 
 channel-editor-view-chat = Texte
     .desc = Les messages d’abord.

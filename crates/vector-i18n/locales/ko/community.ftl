@@ -70,6 +70,14 @@ community-member-count = { $count ->
 community-unread-messages = 읽지 않은 메시지
 community-unread-mentions = 읽지 않은 멘션
 
+community-no-access-title = 아직 접근 권한이 없어요
+community-no-access-text = 여기에서 볼 수 있는 채널이 아직 없어요. 채널을 열어 주는 역할을 받으면 나타나요.
+community-keys-wait-title = 채널을 잠금 해제하는 중
+community-keys-wait-text = 입장이 허락됐어요. 채널 키가 이 기기에 도착하면 채널이 나타나요.
+community-no-channels-title = 아직 채널이 없어요
+community-no-channels-wait = 이 커뮤니티에는 채널이 없어요. 누군가 추가하면 여기에 표시돼요.
+community-no-channels-create = 첫 채널을 만들어 사람들이 이야기할 곳을 마련하세요.
+
 community-section-admin = 관리자
 community-section-members = 멤버
 community-owner = 소유자

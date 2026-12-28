@@ -177,11 +177,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Adadin frame
 
 call-adaptive = Mai daidaitawa
 
-call-fps = { $fps } fps
 
 call-rung-low = Ƙasa
 
@@ -246,3 +244,16 @@ call-share-windows = Tagogi
 call-share-something-else = Raba wani abu daban
 
 call-share-button = Raba
+
+call-stream-quality = Ingancin yaɗawa
+call-stream-screen = Fuskar allo
+call-stream-camera = Kyamara
+call-stream-sharp = Rubutu sarai
+call-stream-smooth = Motsi mai santsi
+call-stream-full-size = Cikakken girma
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Yana bin haɗinka
+call-stream-watching = Masu kallo: { $count } · kusan { $rate } Mbit/s na ɗorawarka
+call-stream-copies = Kowane mai kallo yana samun nasa kwafin, don haka ƙarin masu kallo na cin ƙarin ɗorawarka.
+call-stream-relay = Ta hanyar relay ne, saboda haka an tsare shi a { $rate } Mbit/s don muryoyi su fito sarai.

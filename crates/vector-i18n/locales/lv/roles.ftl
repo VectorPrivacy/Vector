@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Pārvaldīt segvārdus
 
 roles-perm-view-channels = Skatīt kanālus
     .desc = Redzēt kanālus un lasīt, kas tajos rakstīts.
+roles-perm-view-channels-locks = Kamēr izslēgts, kanāli kļūst privāti: tos var lasīt tikai lomas un dalībnieki, kam kanāls to atļauj.
 
 roles-perm-send = Sūtīt ziņas
     .desc = Rakstīt kanālos.

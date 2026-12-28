@@ -982,7 +982,7 @@ fn editor(m: &CommSettings, store: &Store, on: &OnAct, cx: &App) -> AnyElement {
             perms = perms.child(perm_row(
                 SharedString::from(format!("role-perm-{}", p.bit)),
                 (p.name)(),
-                (p.desc)(),
+                if p.bit == 13 && !has && e.everyone { t::roles_perm_view_channels_locks() } else { (p.desc)() },
                 has,
                 r.can_toggle(bit),
                 click(on, move || CsAct::Role(Act::Perm(b))),

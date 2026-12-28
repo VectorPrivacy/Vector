@@ -131,11 +131,8 @@ call-screen-quality = Kualitas berbagi layar
 call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/dtk
 # What one of their pictures arrives as. $size is its width×height, like 1280×720.
 call-video-size = { $size } · { $fps } fps
-call-frame-rate = Frame rate
 # The quality or frame rate the call picks for itself as the connection changes.
 call-adaptive = Adaptif
-# A frame rate. $fps is frames a second.
-call-fps = { $fps } fps
 call-rung-low = Rendah
 call-rung-medium = Sedang
 call-rung-high = Tinggi
@@ -180,3 +177,16 @@ call-share-screens = Layar
 call-share-windows = Jendela
 call-share-something-else = Bagikan yang lain
 call-share-button = Bagikan
+
+call-stream-quality = Kualitas siaran
+call-stream-screen = Layar
+call-stream-camera = Kamera
+call-stream-sharp = Teks tajam
+call-stream-smooth = Gerakan mulus
+call-stream-full-size = Ukuran penuh
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/dtk
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Mengikuti koneksi Anda
+call-stream-watching = Menonton: { $count } · sekitar { $rate } Mbit/dtk dari unggahan Anda
+call-stream-copies = Setiap penonton mendapat salinannya sendiri, jadi makin banyak penonton, makin besar unggahan Anda terpakai.
+call-stream-relay = Lewat relay, jadi ditahan di { $rate } Mbit/dtk agar suara tetap jernih.

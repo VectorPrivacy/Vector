@@ -108,6 +108,8 @@ struct UnreadJump {
     paused: bool,
 }
 
+const GAME_ASK_AGAIN_MS: u64 = 10 * 60 * 1000;
+
 pub struct VectorApp {
     /// The channel an overlay over a game shows posts or threads of: kept current as the open one is.
     overlay_forum: Option<String>,
@@ -432,6 +434,8 @@ pub struct VectorApp {
     moderation: Option<crate::moderation::Moderation>,
     /// Each community's last raid check: `(detected, suspects)`.
     raid: HashMap<String, (bool, usize)>,
+    /// The open Community just gained its first channel: open where it lands.
+    landing_due: bool,
     /// The expanded Nostr post, and a reference it waits on.
     embed_modal: Option<crate::embeds::Modal>,
     embed_wanted: Option<(String, Option<String>)>,
@@ -477,6 +481,7 @@ pub struct VectorApp {
     call: crate::call::Call,
     video: crate::callvideo::Video,
     screen_pick: Option<crate::screenpick::Picker>,
+    pub(crate) stream_sheet: Option<crate::streamquality::Sheet>,
     call_seen: crate::call::Seen,
     voice_seen: crate::voice::Seen,
     /// Members' pictures the worker decodes, by key (hex) and track.
@@ -514,6 +519,8 @@ pub struct VectorApp {
     translate_view: crate::settings::TranslateView,
     /// The open chat's rows changed: Auto Translate looks for new messages on the next render.
     translate_auto_due: bool,
+    /// Lapsed game invites on screen whose relays haven't been asked lately.
+    game_asks: Vec<(String, vector_core::xdc_state::invite::Invite)>,
     translate_ticking: bool,
     channel_editor: Option<crate::chaneditor::ChannelEditor>,
     /// The menus a submenu was opened from, for its row back.
@@ -631,7 +638,7 @@ enum MenuAct {
     SearchHere,
     AutoTranslate(String),
     /// The Messages door's catch-up: every unread DM.
-    ReadAllDms,
+    ReadAll,
     AddFriend,
     Bookmark,
     AppStore,
@@ -1508,6 +1515,7 @@ impl VectorApp {
             overview_icon: None,
             moderation: None,
             raid: HashMap::new(),
+            landing_due: false,
             embed_modal: None,
             embed_wanted: None,
             invite_details: None,
@@ -1540,6 +1548,7 @@ impl VectorApp {
             call: crate::call::Call::at(Self::saved_pill_pos()),
             video: Default::default(),
             screen_pick: None,
+            stream_sheet: None,
             call_seen: Default::default(),
             voice_seen: Default::default(),
             voice_wanted: Default::default(),
@@ -1563,6 +1572,7 @@ impl VectorApp {
             translating: Vec::new(),
             translate_view: Default::default(),
             translate_auto_due: false,
+            game_asks: Vec::new(),
             translate_ticking: false,
             channel_editor: None,
             menu_trail: Vec::new(),
@@ -2823,8 +2833,9 @@ impl VectorApp {
                 }
             }
             MenuAct::ChatRead(id) => self.chat_mark_read(id, cx),
-            MenuAct::ReadAllDms => {
-                for id in self.unread_dms() {
+            MenuAct::ReadAll => {
+                let unread = self.store.borrow().unread_chats();
+                for id in unread {
                     self.chat_mark_read(id, cx);
                 }
             }
@@ -4443,7 +4454,7 @@ impl VectorApp {
         let store = self.store.borrow();
         let now = store.now_ms();
         store.chats.iter().fold(0xcbf29ce484222325u64, |h, chat| {
-            let (unit, n) = data::ago_unit(now, chat.messages.last().map_or(0, |m| m.at));
+            let (unit, n) = data::ago_unit(now, store.last_shown(chat).map_or(0, |m| m.at));
             (h ^ (u64::from(unit) << 56 | n)).wrapping_mul(0x100000001b3)
         })
     }
@@ -5668,6 +5679,38 @@ impl VectorApp {
         }
     }
 
+    /// A lapsed invite whose game is still being played comes back into its chat.
+    fn ask_games(&mut self, cx: &mut Context<Self>) {
+        let asks = std::mem::take(&mut self.game_asks);
+        let now = self.store.borrow().now_ms();
+        let mut topics = std::collections::HashSet::new();
+        for (chat, invite) in asks {
+            if !topics.insert(invite.topic.clone()) {
+                continue;
+            }
+            self.store.borrow_mut().game_asked.insert(invite.topic.clone(), now);
+            let topic = invite.topic.clone();
+            let id = chat.clone();
+            let rx = backend::run(vector_core::db::scoped(async move { vector_core::xdc_state::invite::last_activity(&invite, &id, now).await }));
+            cx.spawn(async move |this, cx| {
+                let Ok(Some(seen)) = rx.await else { return };
+                if !vector_core::xdc_state::invite::standing(0, Some(seen), now) {
+                    return;
+                }
+                this.update(cx, |this, cx| {
+                    this.store.borrow_mut().game_seen.insert(topic, seen);
+                    if this.open.as_deref() == Some(chat.as_str()) {
+                        this.refresh_rows(false);
+                    }
+                    this.notify_list_rows([chat.as_str()], cx);
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
+    }
+
     fn rebuild_rows(&mut self) -> usize {
         if let Some(rows) = self.thread_rows() {
             let store = self.store.borrow();
@@ -5698,11 +5741,20 @@ impl VectorApp {
             .open
             .as_ref()
             .and_then(|id| store.chat(id))
-            .map(|c| data::timeline(c, store.system.get(&c.id).map_or(&[][..], Vec::as_slice), self.history_done.contains(&c.id), store.now_ms(), self.read_anchor.as_ref(), names.as_deref(), &|m| store.hidden(c, m) == Some(data::Hidden::Blocked), &|m| store.revealed_as(c, m).is_some(), store.community_of(&c.id).and_then(|com| com.channel(&c.id)).is_some_and(|ch| ch.threads_apart())))
+            .map(|c| data::timeline(c, store.system.get(&c.id).map_or(&[][..], Vec::as_slice), self.history_done.contains(&c.id), store.now_ms(), self.read_anchor.as_ref(), names.as_deref(), &|m| store.hidden(c, m) == Some(data::Hidden::Blocked), &|m| store.revealed_as(c, m).is_some(), store.community_of(&c.id).and_then(|com| com.channel(&c.id)).is_some_and(|ch| ch.threads_apart()), &|m| store.lapsed(m)))
             .unwrap_or_default();
+        self.game_asks = self.open.as_ref().and_then(|id| store.chat(id)).map_or_else(Vec::new, |c| {
+            let now = store.now_ms();
+            let due = |topic: &str| store.game_asked.get(topic).is_none_or(|at| now.saturating_sub(*at) >= GAME_ASK_AGAIN_MS);
+            c.messages
+                .iter()
+                .filter(|m| store.lapsed(m))
+                .filter_map(|m| m.xdc_invite.as_deref().filter(|i| due(&i.topic)).map(|i| (c.id.clone(), i.clone())))
+                .collect()
+        });
         let gap = self.gap_index(&store);
         if let Some(g) = gap {
-            if let Some(r) = rows.iter().position(|r| matches!(r, Row::Message { index, .. } if *index == g)) {
+            if let Some(r) = rows.iter().rposition(|r| matches!(r, Row::Message { index, .. } if *index <= g)) {
                 rows.truncate(r + 1);
             }
         }
@@ -5921,6 +5973,16 @@ impl VectorApp {
     }
 
     fn open_chat(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let shut = {
+            let store = self.store.borrow();
+            store.hidden_channel(&id).then(|| store.community_of(&id).map(|c| c.community_id.clone())).flatten()
+        };
+        if let Some(community) = shut {
+            if self.community.as_ref().is_none_or(|v| v.id != community) {
+                self.open_community(community, window, cx);
+            }
+            return;
+        }
         // A DM opens before its first message, so its pending send has a chat to land in.
         if id.starts_with("npub1") {
             self.store.borrow_mut().ensure_dm(&id);
@@ -9349,6 +9411,9 @@ fn animation_idle(active: bool) {
 
 impl Render for VectorApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.landing_due) {
+            self.open_landing_later(window, cx);
+        }
         crate::presence::set_pinned(
             self.open
                 .iter()
@@ -9741,6 +9806,12 @@ impl VectorApp {
             let me = cx.entity().downgrade();
             window.after_each_prepaint(move |window, cx| {
                 kit::easing_elsewhere(window);
+                if me.update(cx, |app, _| !app.game_asks.is_empty()).unwrap_or(false) {
+                    let me = me.clone();
+                    cx.defer(move |cx| {
+                        me.update(cx, |app, cx| app.ask_games(cx)).ok();
+                    });
+                }
                 let due = me.update(cx, |app, _| std::mem::take(&mut app.translate_auto_due)).unwrap_or(false);
                 if due {
                     let me = me.clone();
@@ -10214,7 +10285,14 @@ impl VectorApp {
                                 );
                                 div().flex_1().min_w_0().h_full().flex().relative().child(el).child(veil).into_any_element()
                             }
-                            (None, None) => empty_pane(self.viktor.clone(), self.booted, self.on_community_act(cx)).into_any_element(),
+                            (None, None) => match self.community.as_ref().and_then(|v| store.community(&v.id)).and_then(|com| Some((com.no_channels()?, com.community_id.clone()))) {
+                                Some((why, id)) => {
+                                    let manage = self.community_caps(&id).contains("manage_channels");
+                                    let panel = crate::nochannels::view(why, manage, &on_community);
+                                    div().flex_1().min_w_0().h_full().child(crate::kit::stage("community-bare", 0., panel)).into_any_element()
+                                }
+                                None => empty_pane(self.viktor.clone(), self.booted, self.on_community_act(cx)).into_any_element(),
+                            },
                         })
                     })
                     .children(
@@ -10411,6 +10489,9 @@ impl VectorApp {
                     app.update(cx, |app, cx| app.on_screen_pick(act, cx)).ok();
                 });
                 crate::screenpick::render(p, window.viewport_size(), &on)
+            }))
+            .children(self.stream_sheet.as_ref().filter(|s| !s.over_game).map(|s| {
+                crate::streamquality::render(s, &self.stream_view(), window.viewport_size(), &self.stream_on(cx))
             }))
             .children(self.edit_history.as_ref().map(|h| {
                 let app = cx.entity().downgrade();
@@ -11840,7 +11921,7 @@ fn chat_list(
                         let id = gpui::ElementId::NamedInteger("chat-row".into(), slim_ops::str_hash(&chat.id));
                         let chat_id = chat.id.clone();
                         // Its "2m"-style time ages with the clock, which notifies nothing.
-                        let minute = data::ago_key(st.now_ms(), chat.messages.last().map_or(0, |m| m.at));
+                        let minute = data::ago_key(st.now_ms(), st.last_shown(chat).map_or(0, |m| m.at));
                         // Opening a chat moves the open-row bar, which a replay would leave behind.
                         let key = minute ^ u64::from(open.as_deref() == Some(chat.id.as_str())) << 63 ^ st.row_changes(&chat.id) << 40;
                         drop(st);
@@ -12271,7 +12352,7 @@ fn preview_line_hot(store: &Store, chat: &SerializableChat, color: gpui::Hsla, s
             .into_any_element();
     }
     let look = crate::inline::Look::new(RUBIK, size, line, color);
-    let Some(m) = chat.messages.last() else {
+    let Some(m) = store.last_shown(chat) else {
         let text = match chat.metadata.get_member_count() {
             _ if !group => t::chats_preview_start(),
             Some(n) => t::chats_preview_members(n),
@@ -12386,7 +12467,7 @@ fn chat_row(store: &Store, chat: &SerializableChat, active: bool, pinned: bool) 
     } else {
         ca(160, 160, 160, 0.5)
     };
-    let last = chat.messages.last().map(|m| m.at).unwrap_or(0);
+    let last = store.last_shown(chat).map(|m| m.at).unwrap_or(0);
     let group = SharedString::from(format!("row-g-{}", chat.id));
     div()
         .id(SharedString::from(format!("row-{}", chat.id)))
@@ -16105,7 +16186,7 @@ impl VectorApp {
             };
             let last = last_channels(&store.my_npub).remove(&id).filter(|ch| com.channel(ch).is_some_and(|c| c.visible()));
             (
-                to.or(last).or_else(|| com.landing().map(|c| c.channel_id.clone())),
+                to.filter(|ch| !store.hidden_channel(ch)).or(last).or_else(|| com.landing().map(|c| c.channel_id.clone())),
                 com.members.clone(),
             )
         };
@@ -16155,6 +16236,27 @@ impl VectorApp {
                 cx.notify();
             }
         }
+    }
+
+    /// Opens the Community's landing channel, unless something else has the pane. A phone
+    /// stays on the list, where the channels have just appeared.
+    fn open_landing_later(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let app = cx.entity().downgrade();
+        window.defer(cx, move |window, cx| {
+            app.update(cx, |app, cx| {
+                if app.is_slim || app.open.is_some() || !app.bare() {
+                    return;
+                }
+                let landing = {
+                    let store = app.store.borrow();
+                    app.community.as_ref().and_then(|v| store.community(&v.id)).and_then(|c| c.landing()).map(|c| c.channel_id.clone())
+                };
+                if let Some(channel) = landing {
+                    app.open_channel(channel, window, cx);
+                }
+            })
+            .ok();
+        });
     }
 
     /// The open community's member panel, read again.
@@ -16269,6 +16371,9 @@ impl VectorApp {
     }
 
     fn open_channel(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.store.borrow().hidden_channel(&id) {
+            return self.open_chat(id.into(), window, cx);
+        }
         if self.store.borrow().chat(&id).is_none() {
             let rx = backend::run(messaging::chat_snapshot(id.clone()));
             let want = id.clone();
@@ -16480,6 +16585,11 @@ impl VectorApp {
                     self.category_menu(id, category, at, cx);
                 }
             }
+            Act::NewChannel => {
+                if let Some(id) = self.community.as_ref().map(|v| v.id.clone()) {
+                    self.open_create_channel(id, None, false, window, cx);
+                }
+            }
             Act::ChannelsMenu(at) => {
                 if let Some(id) = self.community.as_ref().map(|v| v.id.clone()) {
                     self.channels_menu(id, at, cx);
@@ -16540,10 +16650,10 @@ impl VectorApp {
             .collect()
     }
 
-    /// `openMessagesMenu`: the Messages door's catch-up.
+    /// The Messages door's catch-up, Communities included.
     pub(super) fn messages_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
-        let none = self.unread_dms().is_empty();
-        let rows = vec![(kit::MenuItem::new(t::chats_mark_all_read(), "check").disabled(none), MenuAct::ReadAllDms)];
+        let none = self.store.borrow().unread_chats().is_empty();
+        let rows = vec![(kit::MenuItem::new(t::chats_mark_all_read(), "check").disabled(none), MenuAct::ReadAll)];
         self.show_menu(at, rows, cx);
     }
 
@@ -21115,7 +21225,7 @@ impl VectorApp {
             self.close_screen_pick();
             return true;
         }
-        if self.call.pref_open.take().is_some() {
+        if self.stream_sheet.take().is_some() {
             return true;
         }
         if self.menu.take().is_some()
@@ -21870,6 +21980,16 @@ impl VectorApp {
         crate::trim::soon();
     }
 
+    /// The Roster can take View from the channel on screen, or arrive after it opened.
+    fn shut_hidden_chat(&mut self) {
+        if self.open.as_deref().is_some_and(|id| self.store.borrow().hidden_channel(id)) {
+            self.open = None;
+            if self.live {
+                messaging::set_active_chat(None);
+            }
+        }
+    }
+
     fn leave_community(&mut self) {
         if self.community.take().is_some() {
             self.open = None;
@@ -21989,6 +22109,11 @@ impl VectorApp {
                 .collect();
             this.update(cx, |this, cx| {
                 // A refresh that read back what is shown redraws nothing.
+                let bare = |app: &Self| {
+                    let store = app.store.borrow();
+                    app.community.as_ref().and_then(|v| store.community(&v.id)).is_some_and(|c| c.no_channels().is_some())
+                };
+                let was_bare = bare(this);
                 let changed = {
                     let mut store = this.store.borrow_mut();
                     let mut changed = *store.communities != list || store.hidden_banners != hidden;
@@ -22000,9 +22125,11 @@ impl VectorApp {
                     }
                     changed
                 };
+                this.landing_due |= was_bare && !bare(this);
                 this.resolve_art(None, cx);
                 this.prefetch_banners(cx);
                 this.prefetch_rosters(cx);
+                this.shut_hidden_chat();
                 let gone = this
                     .community
                     .as_ref()
@@ -23414,7 +23541,7 @@ impl VectorApp {
                     return;
                 }
             }
-            Act::PrefOpen(o) => self.call.pref_open = o,
+            Act::Quality(k) => self.open_stream_sheet(k, false),
             Act::ChangeScreen => {
                 if self.video.capturing(crate::callvideo::VideoKind::Screen) {
                     self.open_screen_pick(true, cx);
@@ -23423,18 +23550,6 @@ impl VectorApp {
             Act::ShareAudio(on) => {
                 self.call.share_audio_mine = on;
                 self.call_cmd(backend::calls::set_share_audio(on), cx);
-            }
-            Act::Pref(k, fps, v) => {
-                self.call.pref_open = None;
-                let p = &mut self.call.prefs[k];
-                if fps { p.1 = v } else { p.0 = v }
-                let (rung, rate) = *p;
-                let kind = [crate::callvideo::VideoKind::Camera, crate::callvideo::VideoKind::Screen][k];
-                if self.live
-                    && let Err(e) = backend::calls::set_video_prefs(kind, rung, rate)
-                {
-                    self.show_toast(&e, cx);
-                }
             }
         }
         cx.notify();
@@ -23532,6 +23647,60 @@ impl VectorApp {
         .detach();
     }
 
+    pub(crate) fn open_stream_sheet(&mut self, tab: usize, over_game: bool) {
+        let choice = if self.live { backend::calls::video_choice() } else { Default::default() };
+        self.stream_sheet = Some(crate::streamquality::Sheet { tab, choice, over_game });
+    }
+
+    /// The picture the sheet opens on from a call's own controls: the screen, where one can go.
+    pub(crate) fn stream_tab(&self) -> usize {
+        let camera_only = self.voice.session.as_ref().map_or(self.call.video_mine == [true, false], |s| s.camera && !s.sharing);
+        if camera_only || !crate::callvideo::can_share_screen() { crate::streamquality::CAMERA } else { crate::streamquality::SCREEN }
+    }
+
+    /// What the sheet shows of the call under way.
+    pub(crate) fn stream_view(&self) -> crate::streamquality::View {
+        use crate::streamquality::Sending;
+        let voice = (!self.call.live()).then_some(self.voice.session.as_ref()).flatten();
+        let sending = match voice {
+            Some(s) => s.video_targets.map(|t| t.map(|t| Sending { viewers: t.viewers, kbps: t.kbps, limited: t.limited })),
+            None => [0, 1].map(|k| {
+                self.call.video_target(k).filter(|_| self.call.video_mine[k]).map(|t| Sending { viewers: 1, kbps: t.kbps, limited: t.limited })
+            }),
+        };
+        crate::streamquality::View { voice: voice.is_some(), can_screen: crate::callvideo::can_share_screen(), sending }
+    }
+
+    pub(crate) fn stream_on(&self, cx: &mut Context<Self>) -> crate::streamquality::OnAct {
+        let app = cx.entity().downgrade();
+        Rc::new(move |act, _, cx| {
+            app.update(cx, |app, cx| app.on_stream(act, cx)).ok();
+        })
+    }
+
+    pub(crate) fn on_stream(&mut self, act: crate::streamquality::Act, cx: &mut Context<Self>) {
+        use crate::streamquality::Act;
+        match act {
+            Act::Close => self.stream_sheet = None,
+            Act::Tab(tab) => {
+                if let Some(s) = self.stream_sheet.as_mut() {
+                    s.tab = tab;
+                }
+            }
+            Act::Choose(choice) => {
+                if let Some(s) = self.stream_sheet.as_mut() {
+                    s.choice = choice;
+                }
+                if self.live
+                    && let Err(e) = backend::calls::set_video_choice(choice)
+                {
+                    self.show_toast(&e, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
     /// The screen picker; its sources are found off the UI thread, a grab apiece.
     fn open_screen_pick(&mut self, change: bool, cx: &mut Context<Self>) {
         if self.screen_pick.is_some() {
@@ -23576,6 +23745,7 @@ impl VectorApp {
         let Some(p) = self.screen_pick.as_mut() else { return };
         match act {
             Act::Select(i) => p.selected = Some(i),
+            Act::Quality => self.open_stream_sheet(crate::streamquality::SCREEN, false),
             Act::Sound(on) => {
                 p.sound = Some(on);
                 if self.live {
@@ -27824,6 +27994,69 @@ fn restyle(look: &mut crate::appearance::Look, live: bool, window: &mut Window, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn a_channel_without_view_is_never_on_screen(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (community, channel) = store
+            .communities
+            .iter()
+            .find_map(|c| c.channels.iter().find(|ch| store.chat(&ch.channel_id).is_some()).map(|ch| (c.community_id.clone(), ch.channel_id.clone())))
+            .unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        let open = |cx: &mut gpui::VisualTestContext| app.read_with(cx, |a, _| a.open.clone());
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(channel.clone().into(), window, cx));
+        cx.run_until_parked();
+        assert_eq!(open(&mut cx).as_deref(), Some(channel.as_str()));
+        app.update_in(&mut cx, |a, _, _| {
+            let mut store = a.store.borrow_mut();
+            let com = store.communities.edit().iter_mut().find(|c| c.community_id == community).unwrap();
+            com.channels.iter_mut().find(|c| c.channel_id == channel).unwrap().my_permissions = Some("0".into());
+            drop(store);
+            a.shut_hidden_chat();
+        });
+        assert_eq!(open(&mut cx), None, "View taken while it was open");
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(channel.clone().into(), window, cx));
+        cx.run_until_parked();
+        assert_ne!(open(&mut cx).as_deref(), Some(channel.as_str()), "opened by name");
+        app.update_in(&mut cx, |a, window, cx| a.open_community_to(community.clone(), Some(channel.clone()), window, cx));
+        cx.run_until_parked();
+        assert_ne!(open(&mut cx).as_deref(), Some(channel.as_str()), "opened through its Community");
+    }
+
+    #[gpui::test]
+    fn a_first_channel_arriving_opens_by_itself(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (community, channel) = store
+            .communities
+            .iter()
+            .find_map(|c| c.channels.iter().find(|ch| !ch.is_voice() && store.chat(&ch.channel_id).is_some()).map(|ch| (c.community_id.clone(), ch.channel_id.clone())))
+            .unwrap();
+        let com = store.communities.edit().iter_mut().find(|c| c.community_id == community).unwrap();
+        com.channels.iter_mut().for_each(|c| c.my_permissions = Some("0".into()));
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        app.update_in(&mut cx, |a, window, cx| a.open_community(community.clone(), window, cx));
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()), None, "nothing to land on");
+        app.update_in(&mut cx, |a, _, cx| {
+            let mut store = a.store.borrow_mut();
+            let com = store.communities.edit().iter_mut().find(|c| c.community_id == community).unwrap();
+            com.channels.iter_mut().find(|c| c.channel_id == channel).unwrap().my_permissions = None;
+            drop(store);
+            a.landing_due = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()).as_deref(), Some(channel.as_str()));
+    }
 
     #[gpui::test]
     fn a_link_waits_for_the_accounts_chats(cx: &mut gpui::TestAppContext) {

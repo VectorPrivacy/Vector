@@ -130,7 +130,7 @@ async fn hydrate() {
     vector_core::emit_event("gif_favourites_updated", &());
     // Edits a quit cut off before they reached the relays.
     for pref in synced_prefs::unsent_projections() {
-        super::prefs::publish_projection(pref);
+        super::prefs::republish(pref);
     }
     pinned_chats::republish_if_unsent(&client).await;
 }

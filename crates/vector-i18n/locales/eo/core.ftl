@@ -462,6 +462,7 @@ core-community-no-room-order-these = Ne estas loko por tia ordo
 core-community-making-channel-private-needs = Por fari kanalon privata, la komunumo devas uzi la novajn rolojn
 
 core-community-only-edit-private-channel = Vi povas redakti nur privatajn kanalojn, kiujn vi povas legi
+core-community-turn-view-channel-back = Reŝaltu “Vidi kanalon” por ĉiuj antaŭ ol publikigi ĉi tiun kanalon
 
 core-community-channel-public-every-member = La kanalo estas publika: ĉiu membro jam povas legi ĝin
 

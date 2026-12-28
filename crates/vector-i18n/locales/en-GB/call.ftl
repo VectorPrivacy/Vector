@@ -130,11 +130,8 @@ call-screen-quality = Screenshare quality
 call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 # What one of their pictures arrives as. $size is its width×height, like 1280×720.
 call-video-size = { $size } · { $fps } fps
-call-frame-rate = Frame rate
-# The quality or frame rate the call picks for itself as the connection changes.
+# The quality the call picks for itself as the connection changes.
 call-adaptive = Adaptive
-# A frame rate. $fps is frames a second.
-call-fps = { $fps } fps
 call-rung-low = Low
 call-rung-medium = Medium
 call-rung-high = High
@@ -181,3 +178,23 @@ call-share-screens = Screens
 call-share-windows = Windows
 call-share-something-else = Share something else
 call-share-button = Share
+
+## The stream quality sheet: how much of our screen and camera to send.
+
+call-stream-quality = Stream quality
+call-stream-screen = Screen
+call-stream-camera = Camera
+call-stream-sharp = Sharp text
+call-stream-smooth = Smooth motion
+# The size of a picture sent at the screen's own resolution.
+call-stream-full-size = Full size
+# What a quality level sends. $size is like 1440p or "Full size", $fps frames a second, $rate megabits a second.
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbps
+# What is going out now, on the button that opens the sheet. $size is like 1440p or "Full size".
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Follows your connection
+# How much of our upload the viewers take. $count is how many watch, $rate is megabits a second.
+call-stream-watching = Watching: { $count } · about { $rate } Mbps of your upload
+call-stream-copies = Everyone watching gets their own copy, so more viewers use more of your upload.
+# A relay holds the chosen quality back. $rate is megabits a second.
+call-stream-relay = Through a relay, so held at { $rate } Mbps to keep voices clear.

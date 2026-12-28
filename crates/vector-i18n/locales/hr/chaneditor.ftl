@@ -65,6 +65,8 @@ channel-editor-perm-move = Premještanje članova
 channel-editor-perm-timeout = Privremeno utišavanje članova
     .desc = Privremeno utišati članove ispod sebe ovdje.
 channel-editor-perm-closed = Privatni kanal otvoren je samo ulogama i članovima kojima dopustiš.
+channel-editor-perm-hides-only = Ovo samo skriva kanal. Članovi i dalje mogu čitati javni kanal: učini ga privatnim da ih isključiš.
+channel-editor-perm-locks = Kanal postaje privatan: ono što se od sada napiše mogu čitati samo uloge i članovi kojima dopustiš.
 
 ## Pregled
 

@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = Zarządzanie pseudonimami
     .desc = Zmiana pseudonimów członków o niższej randze.
 roles-perm-view-channels = Podgląd kanałów
     .desc = Widzenie kanałów i czytanie tego, co w nich napisano.
+roles-perm-view-channels-locks = Gdy to wyłączone, kanały stają się prywatne: czytać je mogą tylko role i członkowie dopuszczeni przez kanał.
 roles-perm-send = Wysyłanie wiadomości
     .desc = Pisanie na kanałach.
 roles-perm-threads = Wysyłanie w wątkach

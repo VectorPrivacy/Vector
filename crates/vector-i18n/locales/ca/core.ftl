@@ -294,6 +294,7 @@ core-community-channel-made-but-not = El canal s’ha creat, però no s’hi ha 
 core-community-no-room-order-these = No hi ha lloc per ordenar-los
 core-community-making-channel-private-needs = Per fer privat un canal, la comunitat ha de fer servir els rols nous
 core-community-only-edit-private-channel = Només pots editar un canal privat que puguis llegir
+core-community-turn-view-channel-back = Torna a activar «Veure el canal» per a tothom abans de fer públic aquest canal
 core-community-channel-public-every-member = El canal és públic: tots els membres ja el llegeixen
 core-community-channel-is-public-every-member-already = El canal és públic — tots els membres ja el llegeixen
 core-community-not-authorized-manage-channel = No tens permís per gestionar l’accés a aquest canal

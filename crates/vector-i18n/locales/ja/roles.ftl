@@ -37,6 +37,7 @@ roles-perm-manage-nicknames = ニックネームの管理
     .desc = 自分より下位のメンバーのニックネームを変更できます。
 roles-perm-view-channels = チャンネルの表示
     .desc = チャンネルを見て、投稿を読めます。
+roles-perm-view-channels-locks = オフの間、チャンネルはプライベートになります。読めるのは、チャンネルが許可したロールとメンバーだけです。
 roles-perm-send = メッセージの送信
     .desc = チャンネルに投稿できます。
 roles-perm-threads = スレッドで送信

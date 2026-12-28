@@ -462,6 +462,7 @@ core-community-no-room-order-these = Bunları sıralamaq üçün yer yoxdur
 core-community-making-channel-private-needs = Kanalı gizli etmək üçün icma yeni rollara keçməlidir
 
 core-community-only-edit-private-channel = Yalnız oxuya bildiyiniz gizli kanalı redaktə edə bilərsiniz
+core-community-turn-view-channel-back = Bu kanalı açıq etməzdən əvvəl “Kanala baxmaq” icazəsini hamı üçün yenidən yandırın
 
 core-community-channel-public-every-member = Kanal açıqdır, bütün üzvlər onsuz da oxuyur
 

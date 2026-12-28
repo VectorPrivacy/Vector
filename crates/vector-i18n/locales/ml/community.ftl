@@ -71,6 +71,14 @@ community-member-count = { $count ->
 community-unread-messages = വായിക്കാത്ത സന്ദേശങ്ങൾ
 community-unread-mentions = വായിക്കാത്ത മെൻഷനുകൾ
 
+community-no-access-title = ഇതുവരെ ആക്‌സസ് ഇല്ല
+community-no-access-text = നിങ്ങൾക്ക് ഇവിടെ ഇതുവരെ ചാനലുകളൊന്നും കാണാനാവില്ല. അവ തുറക്കുന്ന ഒരു റോൾ ലഭിക്കുമ്പോൾ അവ കാണാം.
+community-keys-wait-title = നിങ്ങളുടെ ചാനലുകൾ അൺലോക്ക് ചെയ്യുന്നു
+community-keys-wait-text = നിങ്ങൾക്ക് പ്രവേശനം ലഭിച്ചു. അവയുടെ കീകൾ ഈ ഉപകരണത്തിൽ എത്തുമ്പോൾ ചാനലുകൾ കാണാം.
+community-no-channels-title = ഇതുവരെ ചാനലുകളില്ല
+community-no-channels-wait = ഈ കമ്മ്യൂണിറ്റിയിൽ ചാനലുകളില്ല. ആരെങ്കിലും ചേർക്കുമ്പോൾ ഇവിടെ കാണാം.
+community-no-channels-create = ആളുകൾക്ക് സംസാരിക്കാൻ ഇടമുണ്ടാകാൻ ആദ്യ ചാനൽ സൃഷ്ടിക്കൂ.
+
 community-section-admin = അഡ്മിൻ
 community-section-members = അംഗങ്ങൾ
 community-owner = ഉടമ

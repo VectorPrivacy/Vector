@@ -54,6 +54,8 @@ channel-editor-perm-move = Flytt medlemmer
 channel-editor-perm-timeout = Gi medlemmer timeout
     .desc = Gi medlemmer med lavere rolle timeout her.
 channel-editor-perm-closed = En privat kanal er bare åpen for rollene og medlemmene du tillater.
+channel-editor-perm-hides-only = Dette bare skjuler kanalen. Medlemmer kan fortsatt lese en offentlig kanal: gjør den privat for å stenge dem ute.
+channel-editor-perm-locks = Kanalen blir privat: bare rollene og medlemmene du tillater, kan lese det som skrives fra nå av.
 
 channel-editor-view-chat = Tekst
     .desc = Meldinger først.

@@ -91,6 +91,14 @@ community-member-count = { $count ->
 community-unread-messages = Nepročitane poruke
 community-unread-mentions = Nepročitani spomeni
 
+community-no-access-title = Još nemate pristup
+community-no-access-text = Ovdje još ne vidite nijedan kanal. Pojavit će se kad dobijete ulogu koja ih otvara.
+community-keys-wait-title = Otključavamo vaše kanale
+community-keys-wait-text = Pušteni ste unutra. Kanali će se pojaviti kad njihovi ključevi stignu na ovaj uređaj.
+community-no-channels-title = Još nema kanala
+community-no-channels-wait = Ova zajednica nema kanala. Pojavit će se ovdje kad netko doda jedan.
+community-no-channels-create = Napravite prvi kanal da ljudi imaju gdje razgovarati.
+
 ## Popis članova. Naslovi odjeljaka prikazuju se velikim slovima.
 
 community-section-admin = Administrator

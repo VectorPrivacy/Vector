@@ -266,6 +266,7 @@ core-community-channel-made-but-not = ചാനൽ ഉണ്ടാക്കി, 
 core-community-no-room-order-these = ഇവ ക്രമീകരിക്കാൻ സ്ഥലമില്ല
 core-community-making-channel-private-needs = ചാനൽ സ്വകാര്യമാക്കാൻ കമ്മ്യൂണിറ്റി പുതിയ റോളുകളിലായിരിക്കണം
 core-community-only-edit-private-channel = നിങ്ങൾക്ക് വായിക്കാനാകുന്ന സ്വകാര്യ ചാനൽ മാത്രമേ തിരുത്താനാകൂ
+core-community-turn-view-channel-back = ഈ ചാനൽ പൊതുവാക്കുന്നതിന് മുമ്പ് എല്ലാവർക്കും “ചാനൽ കാണുക” വീണ്ടും ഓണാക്കൂ
 core-community-channel-public-every-member = ചാനൽ പൊതുവാണ്: എല്ലാ അംഗങ്ങളും ഇതിനകം അത് വായിക്കുന്നു
 core-community-channel-is-public-every-member-already = ചാനൽ പൊതുവാണ് — എല്ലാ അംഗങ്ങളും ഇതിനകം അത് വായിക്കുന്നു
 core-community-not-authorized-manage-channel = ഈ ചാനലിന്റെ ആക്‌സസ് നിയന്ത്രിക്കാൻ അനുമതിയില്ല

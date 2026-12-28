@@ -42,6 +42,7 @@ roles-perm-manage-nicknames = نک نیم سنبھالنا
     .desc = اپنے سے نیچے والے اراکین کے نک نیم بدلنا۔
 roles-perm-view-channels = چینلز دیکھنا
     .desc = چینلز دیکھنا اور ان کے پیغامات پڑھنا۔
+roles-perm-view-channels-locks = بند ہونے پر چینلز نجی ہو جاتے ہیں: صرف وہی رولز اور اراکین انہیں پڑھ سکتے ہیں جنہیں چینل اجازت دے۔
 roles-perm-send = پیغامات بھیجنا
     .desc = چینلز میں لکھنا۔
 roles-perm-threads = تھریڈز میں بھیجنا

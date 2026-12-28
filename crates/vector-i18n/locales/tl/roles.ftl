@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = Pamahalaan ang mga Palayaw
     .desc = Palitan ang palayaw ng mga miyembrong mas mababa sa kanila.
 roles-perm-view-channels = Tingnan ang mga Channel
     .desc = Makita ang mga channel at mabasa ang mga naka-post doon.
+roles-perm-view-channels-locks = Habang naka-off, nagiging pribado ang mga channel: ang mga role at miyembrong pinapayagan ng channel lang ang makakabasa.
 roles-perm-send = Magpadala ng mga Mensahe
     .desc = Mag-post sa mga channel.
 roles-perm-threads = Magpadala sa mga Thread

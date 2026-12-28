@@ -1714,6 +1714,11 @@ pub(super) fn expired_json(tags_json: &str, now_secs: u64) -> bool {
     extract_tag_from_json(tags_json, "expiration").and_then(|s| s.parse::<u64>().ok()).is_some_and(|exp| exp <= now_secs)
 }
 
+/// A game invite stored before this second no longer previews or badges.
+fn stale_invite_secs() -> i64 {
+    (crate::clock::now_ms().saturating_sub(crate::xdc_state::invite::GUEST_IDLE_MS) / 1000) as i64
+}
+
 pub(super) fn stored_at_ms(created_at: u64, tags_json: &str) -> u64 {
     let ms = extract_tag_from_json(tags_json, "ms").and_then(|s| s.parse::<u64>().ok()).filter(|ms| *ms <= 999);
     created_at * 1000 + ms.unwrap_or(0)
@@ -2213,20 +2218,23 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                  SELECT c.id, c.chat_identifier, ( \
                      SELECT e2.created_at FROM events e2 WHERE e2.chat_id = c.id \
                      AND e2.kind IN (?1, ?2, ?3) AND instr(e2.tags, '[\"unauthorized\"]') = 0 \
+                     AND NOT (e2.created_at < ?4 AND instr(e2.tags, '[\"xdc-invite\"') > 0) \
                      ORDER BY e2.created_at DESC LIMIT 1) AS at \
                  FROM chats c WHERE c.chat_type != 1) \
              SELECT n.chat_identifier, \
              e.id, e.kind, e.chat_id, e.user_id, e.content, e.tags, e.reference_id, \
              e.created_at, e.received_at, e.mine, e.pending, e.failed, e.wrapper_event_id, e.npub, e.preview_metadata, e.rowid \
              FROM newest n CROSS JOIN events e ON e.chat_id = n.id AND e.created_at = n.at \
-             WHERE e.kind IN (?1, ?2, ?3) AND instr(e.tags, '[\"unauthorized\"]') = 0"
+             WHERE e.kind IN (?1, ?2, ?3) AND instr(e.tags, '[\"unauthorized\"]') = 0 \
+             AND NOT (e.created_at < ?4 AND instr(e.tags, '[\"xdc-invite\"') > 0)"
         ).map_err(|e| format!("Failed to prepare: {}", e))?;
 
         let rows = stmt.query_map(
             rusqlite::params![
                 event_kind::CHAT_MESSAGE as i32,
                 event_kind::PRIVATE_DIRECT_MESSAGE as i32,
-                event_kind::FILE_ATTACHMENT as i32
+                event_kind::FILE_ATTACHMENT as i32,
+                stale_invite_secs()
             ],
             |row| {
                 let chat_id: String = row.get(0)?;
@@ -2499,6 +2507,7 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
                     WHERE e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) AND {theirs} \
                       AND e.created_at >= COALESCE(a.from_ts, a.anchor_ts + 1) \
                       AND instr(e.tags, '[\"unauthorized\"]') = 0 \
+                      AND NOT (e.created_at < ?6 AND instr(e.tags, '[\"xdc-invite\"') > 0) \
                       AND (e.npub IS NULL OR e.npub NOT IN ( \
                             SELECT chat_identifier FROM chats WHERE muted = 1 \
                             UNION \
@@ -2523,7 +2532,8 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
                 event_kind::PRIVATE_DIRECT_MESSAGE as i32,
                 event_kind::FILE_ATTACHMENT as i32,
                 UNREAD_COUNT_CAP,
-                bans
+                bans,
+                stale_invite_secs()
             ],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u32)),
         )
@@ -2560,6 +2570,7 @@ pub async fn unread_count_for_chat(chat_identifier: &str) -> Result<u32, String>
              SELECT COUNT(*) FROM (SELECT 1 FROM a JOIN events e ON e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) AND {theirs} \
                AND e.created_at >= COALESCE(a.from_ts, a.anchor_ts + 1) \
              WHERE instr(e.tags, '[\"unauthorized\"]') = 0 \
+               AND NOT (e.created_at < ?7 AND instr(e.tags, '[\"xdc-invite\"') > 0) \
                AND (e.npub IS NULL OR e.npub NOT IN ( \
                      SELECT chat_identifier FROM chats WHERE muted = 1 \
                      UNION \
@@ -2577,7 +2588,8 @@ pub async fn unread_count_for_chat(chat_identifier: &str) -> Result<u32, String>
                     event_kind::FILE_ATTACHMENT as i32,
                     chat_identifier,
                     bans,
-                    UNREAD_COUNT_CAP
+                    UNREAD_COUNT_CAP,
+                    stale_invite_secs()
                 ],
                 |row| row.get(0),
             )
@@ -3773,6 +3785,45 @@ mod tests {
         // A span the content can't hold is dropped, never painted past the end.
         save_edit_event("c1f", "c1", "bye", &[], &[TextSpan::Color(ColorSpan { from: 0, to: 9, effect: Effect::Rainbow, colors: vec![] })], cid, None, "npub1author").await.unwrap();
         assert!(page(get_message_views(cid, 50, 0).await.unwrap()).text_spans.is_empty());
+    }
+
+    // A day-old game invite is gone from the chat list: it neither previews nor badges.
+    #[tokio::test]
+    async fn a_day_old_game_invite_neither_previews_nor_badges() {
+        use crate::xdc_state::invite::{Invite, GUEST_IDLE_MS};
+        let (_tmp, _guard) = init_test_db();
+        let chat = "npub1invitechat";
+        let invite = Invite {
+            v: 1,
+            id: "i".into(),
+            name: "Snek".into(),
+            store: None,
+            topic: crate::webxdc::base32_nopad_encode(&[7u8; 32]),
+            planes: vec!["11".repeat(32)],
+            relays: vec!["wss://relay.example".into()],
+            host: nostr_sdk::prelude::Keys::generate().public_key().to_hex(),
+            public: false,
+            expires: None,
+            file: None,
+            epoch: None,
+        };
+        let now = crate::clock::now_ms();
+        let from = |id: &str, at: u64, xdc_invite: Option<Box<Invite>>| Message {
+            id: id.into(), content: id.into(), at, npub: Some("npub1friend".into()), xdc_invite, ..Default::default()
+        };
+        save_message(chat, &from("hello", now - 3 * GUEST_IDLE_MS, None)).await.unwrap();
+        save_message(chat, &from("old", now - 2 * GUEST_IDLE_MS, Some(Box::new(invite.clone())))).await.unwrap();
+        let newest = || async { get_all_chats_last_messages().await.unwrap()[chat][0].id.clone() };
+        let unread = || async {
+            let all = unread_counts().await.unwrap().get(chat).copied().unwrap_or(0);
+            assert_eq!(unread_count_for_chat(chat).await.unwrap(), all);
+            all
+        };
+        assert_eq!(newest().await, "hello");
+        assert_eq!(unread().await, 1);
+        save_message(chat, &from("fresh", now - 1000, Some(Box::new(invite)))).await.unwrap();
+        assert_eq!(newest().await, "fresh");
+        assert_eq!(unread().await, 2);
     }
 
     /// Local Encryption on for one test, off again however it ends.

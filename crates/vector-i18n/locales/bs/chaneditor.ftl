@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Ušutkavanje članova
     .desc = Može ovdje privremeno ušutkati članove s nižom ulogom.
 
 channel-editor-perm-closed = Privatni kanal vide samo uloge i članovi kojima to dozvoliš.
+channel-editor-perm-hides-only = Ovo samo skriva kanal. Članovi i dalje mogu čitati javni kanal: učini ga privatnim da ih isključiš.
+channel-editor-perm-locks = Kanal postaje privatan: ono što se od sada napiše mogu čitati samo uloge i članovi kojima to dozvoliš.
 
 channel-editor-view-chat = Tekst
     .desc = Poruke su u prvom planu.

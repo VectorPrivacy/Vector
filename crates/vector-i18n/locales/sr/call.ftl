@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Број кадрова у секунди
 
 call-adaptive = Прилагодљиво
 
-call-fps = { $fps } fps
 
 call-rung-low = Низак
 
@@ -251,3 +249,16 @@ call-share-windows = Прозори
 call-share-something-else = Подели нешто друго
 
 call-share-button = Подели
+
+call-stream-quality = Квалитет преноса
+call-stream-screen = Екран
+call-stream-camera = Камера
+call-stream-sharp = Оштар текст
+call-stream-smooth = Глатко кретање
+call-stream-full-size = Пуна величина
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Прати вашу везу
+call-stream-watching = Гледају: { $count } · око { $rate } Mbit/s вашег отпремања
+call-stream-copies = Сваки гледалац добија своју копију, па више гледалаца троши више вашег отпремања.
+call-stream-relay = Иде преко релеја, па остаје на { $rate } Mbit/s да би гласови остали јасни.

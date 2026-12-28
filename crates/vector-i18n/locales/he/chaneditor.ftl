@@ -57,6 +57,8 @@ channel-editor-perm-move = העברת חברים
 channel-editor-perm-timeout = השהיית חברים
     .desc = השהיית חברים שמתחתם בדרגה כאן.
 channel-editor-perm-closed = ערוץ פרטי נפתח רק לתפקידים ולחברים שאישרת.
+channel-editor-perm-hides-only = זה רק מסתיר את הערוץ. חברים עדיין יכולים לקרוא ערוץ ציבורי: כדי להשאיר אותם בחוץ, הפכו אותו לפרטי.
+channel-editor-perm-locks = הערוץ הופך לפרטי: רק תפקידים וחברים שאישרת יוכלו לקרוא את מה שייכתב מעכשיו.
 
 channel-editor-view-chat = טקסט
     .desc = קודם כול הודעות.

@@ -295,6 +295,7 @@ core-community-channel-made-but-not = הערוץ נוצר, אבל לא הכול 
 core-community-no-room-order-these = אין מקום לסדר את אלה
 core-community-making-channel-private-needs = הפיכת ערוץ לפרטי דורשת שהקהילה תעבור לתפקידים החדשים
 core-community-only-edit-private-channel = אפשר לערוך רק ערוץ פרטי שיש לך גישה לקרוא בו
+core-community-turn-view-channel-back = יש להפעיל שוב את „צפייה בערוץ” לכולם לפני שהופכים את הערוץ לציבורי
 core-community-channel-public-every-member = הערוץ ציבורי: כל החברים כבר קוראים אותו
 core-community-channel-is-public-every-member-already = הערוץ ציבורי — כל החברים כבר קוראים אותו
 core-community-not-authorized-manage-channel = אין הרשאה לנהל את הגישה לערוץ הזה

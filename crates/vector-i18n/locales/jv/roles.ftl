@@ -52,6 +52,7 @@ roles-perm-manage-nicknames = Kelola Jeneng Julukan
 
 roles-perm-view-channels = Deleng Kanal
     .desc = Ndeleng kanal lan maca apa sing dikirim ing kana.
+roles-perm-view-channels-locks = Yen dipateni, kanal dadi pribadi: mung peran lan anggota sing diparengake kanal sing bisa maca.
 
 roles-perm-send = Kirim Pesen
     .desc = Ngirim ing kanal.

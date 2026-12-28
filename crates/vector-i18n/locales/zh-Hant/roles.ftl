@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = 管理暱稱
     .desc = 變更身分組比自己低的成員的暱稱。
 roles-perm-view-channels = 查看頻道
     .desc = 可以看到頻道，並閱讀裡面的內容。
+roles-perm-view-channels-locks = 關閉時，頻道會變為私人：只有頻道允許的身分組和成員能讀取。
 roles-perm-send = 傳送訊息
     .desc = 在頻道中傳送訊息。
 roles-perm-threads = 在討論串中發言

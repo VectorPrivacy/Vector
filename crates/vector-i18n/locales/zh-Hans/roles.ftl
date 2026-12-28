@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = 管理昵称
     .desc = 更改层级低于自己的成员的昵称。
 roles-perm-view-channels = 查看频道
     .desc = 查看频道并阅读其中的内容。
+roles-perm-view-channels-locks = 关闭时，频道会变为私密：只有频道允许的角色和成员能读取。
 roles-perm-send = 发送消息
     .desc = 在频道中发言。
 roles-perm-threads = 在子区发言

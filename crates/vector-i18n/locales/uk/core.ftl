@@ -339,6 +339,7 @@ core-community-channel-made-but-not = Канал створено, але не �
 core-community-no-room-order-these = Немає місця, щоб упорядкувати їх
 core-community-making-channel-private-needs = Щоб зробити канал приватним, спільнота має перейти на нові ролі
 core-community-only-edit-private-channel = Редагувати можна лише той приватний канал, який ви можете читати
+core-community-turn-view-channel-back = Знову ввімкніть «Переглядати канал» для всіх, перш ніж робити цей канал публічним
 core-community-channel-public-every-member = Канал публічний: кожен учасник його вже читає
 core-community-channel-is-public-every-member-already = Канал публічний — кожен учасник його вже читає
 core-community-not-authorized-manage-channel = Немає прав керувати доступом до цього каналу

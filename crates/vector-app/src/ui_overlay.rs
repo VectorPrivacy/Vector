@@ -271,6 +271,11 @@ impl VectorApp {
 
     pub(crate) fn overlay_voice_act(&mut self, act: crate::voice::Act, _: &mut Window, cx: &mut Context<Self>) {
         use crate::voice::Act as V;
+        if matches!(act, V::Quality) {
+            self.open_stream_sheet(self.stream_tab(), true);
+            cx.notify();
+            return;
+        }
         // Only what a call needs from over a game: the rest moves things in the main window.
         if !matches!(act, V::Join(..) | V::Leave | V::Mic | V::Deafen | V::Camera(_) | V::Share(_) | V::Pick(_) | V::HideScreen | V::MicAccess) {
             return;
@@ -467,6 +472,9 @@ impl VectorApp {
 
     /// The Voice tab: the call's own stage once in one, else who is talking where.
     pub(crate) fn overlay_voice(&self, o: &Overlay, tier: Tier, on: &OnAct, win_h: f32) -> AnyElement {
+        if let Some(sheet) = self.stream_sheet.as_ref().filter(|s| s.over_game && (self.call.live() || self.voice.session.is_some())) {
+            return self.overlay_stream(sheet, on);
+        }
         if self.call.id.is_some() {
             let height = o.stage.height.as_ref().map_or(0., |h| h.get());
             return measured(&o.stage, self.overlay_call(tier, on, height > 0. && height < SHORT_CALL)).into_any_element();
@@ -1410,6 +1418,31 @@ impl VectorApp {
         Some((call.status().into(), people))
     }
 
+    /// The stream quality sheet, in the Voice tab's place until done with.
+    fn overlay_stream(&self, sheet: &crate::streamquality::Sheet, on: &OnAct) -> AnyElement {
+        let pick: crate::streamquality::OnAct = {
+            let on = on.clone();
+            Rc::new(move |a, w, cx| on(Act::Stream(a), w, cx))
+        };
+        let done = on.clone();
+        div()
+            .id("overlay-stream")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .overflow_y_scroll()
+            .text_color(c(TEXT))
+            .child(div().flex_shrink_0().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(t::call_stream_quality()))
+            .child(crate::streamquality::body(sheet, &self.stream_view(), &pick).flex_shrink_0())
+            .child(div().flex().flex_shrink_0().justify_end().child(
+                crate::kit::dialog_button("overlay-stream-done", t::preview_done(), true)
+                    .on_click(move |_, w, cx| done(Act::Stream(crate::streamquality::Act::Close), w, cx)),
+            ))
+            .into_any_element()
+    }
+
     /// The Voice tab during a direct call: their picture or the two of you, and the call's controls.
     fn overlay_call(&self, tier: Tier, on: &OnAct, short: bool) -> AnyElement {
         use crate::call::{Act as C, Phase};
@@ -1508,6 +1541,25 @@ impl VectorApp {
             controls
                 .child(crate::call::mic_btn(call, &act))
                 .children(crate::callpics::buttons(call, &self.call_seen, &act))
+                .when(call.video_mine.iter().any(|&v| v), |d| {
+                    let act = act.clone();
+                    let k = usize::from(call.video_mine[1]);
+                    let label = call.video_target(k).map_or_else(t::call_stream_quality, |v| crate::streamquality::chip_label(v.height, v.fps));
+                    d.child(
+                        div()
+                            .id("overlay-call-quality")
+                            .px(px(9.))
+                            .py(px(4.))
+                            .rounded_full()
+                            .bg(white_a(0.07))
+                            .hover(|d| d.bg(white_a(0.14)))
+                            .cursor_pointer()
+                            .text_size(px(12.))
+                            .text_color(white_a(0.8))
+                            .on_click(move |_, w, cx| act(C::Quality(k), w, cx))
+                            .child(label),
+                    )
+                })
                 .child(crate::call::hangup_btn(&act))
         };
         let who = div()
@@ -1531,6 +1583,11 @@ impl VectorApp {
     /// The call's controls pressed over a game; what needs the window to answer brings it up.
     pub(crate) fn overlay_call_act(&mut self, act: crate::call::Act, cx: &mut Context<Self>) {
         use crate::call::Act as C;
+        if let C::Quality(k) = act {
+            self.open_stream_sheet(k, true);
+            cx.notify();
+            return;
+        }
         if !matches!(act, C::Accept | C::Reject | C::Hangup | C::Mic | C::Video(..)) {
             return;
         }

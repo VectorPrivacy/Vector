@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Xestionar alcumes
 
 roles-perm-view-channels = Ver canles
     .desc = Ver as canles e ler o que se publica nelas.
+roles-perm-view-channels-locks = Mentres estea desactivado, as canles pasan a ser privadas: só poden lelas os roles e membros que cada canle permita.
 
 roles-perm-send = Enviar mensaxes
     .desc = Escribir nas canles.

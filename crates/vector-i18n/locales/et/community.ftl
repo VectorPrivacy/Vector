@@ -113,6 +113,14 @@ community-unread-messages = Lugemata sõnumid
 
 community-unread-mentions = Lugemata mainimised
 
+community-no-access-title = Ligipääs veel puudub
+community-no-access-text = Sa ei näe siin veel ühtegi kanalit. Need ilmuvad, kui saad neid avava rolli.
+community-keys-wait-title = Sinu kanaleid avatakse
+community-keys-wait-text = Sind on sisse lastud. Kanalid ilmuvad, kui nende võtmed jõuavad sellesse seadmesse.
+community-no-channels-title = Kanaleid veel pole
+community-no-channels-wait = Selles kogukonnas pole kanaleid. Need ilmuvad siia, kui keegi mõne lisab.
+community-no-channels-create = Loo esimene kanal, et inimestel oleks koht, kus rääkida.
+
 community-section-admin = Admin
 
 community-section-members = Liikmed

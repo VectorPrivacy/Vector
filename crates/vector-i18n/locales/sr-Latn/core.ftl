@@ -487,6 +487,7 @@ core-community-no-room-order-these = Nema mesta za ovaj redosled
 core-community-making-channel-private-needs = Da bi kanal mogao da bude privatan, zajednica mora da koristi nove uloge
 
 core-community-only-edit-private-channel = Možeš da menjaš samo privatne kanale koje možeš da čitaš
+core-community-turn-view-channel-back = Ponovo uključi „Pregled kanala“ za sve pre nego što ovaj kanal učiniš javnim
 
 core-community-channel-public-every-member = Kanal je javan: svi članovi ga već čitaju
 

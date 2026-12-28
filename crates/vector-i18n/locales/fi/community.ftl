@@ -91,6 +91,14 @@ community-member-count = { $count ->
 community-unread-messages = Lukemattomia viestejä
 community-unread-mentions = Lukemattomia mainintoja
 
+community-no-access-title = Ei vielä käyttöoikeutta
+community-no-access-text = Et näe täällä vielä yhtään kanavaa. Ne ilmestyvät, kun saat ne avaavan roolin.
+community-keys-wait-title = Kanaviasi avataan
+community-keys-wait-text = Sinut on päästetty sisään. Kanavat ilmestyvät, kun niiden avaimet saapuvat tälle laitteelle.
+community-no-channels-title = Ei vielä kanavia
+community-no-channels-wait = Yhteisössä ei ole kanavia. Ne näkyvät täällä, kun joku lisää sellaisen.
+community-no-channels-create = Luo ensimmäinen kanava, jotta ihmisillä on paikka jutella.
+
 ## Jäsenluettelo. Osioiden otsikot näytetään isoilla kirjaimilla.
 
 community-section-admin = Ylläpitäjä

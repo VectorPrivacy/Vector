@@ -177,11 +177,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Rată de cadre
 
 call-adaptive = Adaptivă
 
-call-fps = { $fps } fps
 
 call-rung-low = Scăzută
 
@@ -246,3 +244,16 @@ call-share-windows = Ferestre
 call-share-something-else = Partajează altceva
 
 call-share-button = Partajează
+
+call-stream-quality = Calitatea transmisiunii
+call-stream-screen = Ecran
+call-stream-camera = Cameră
+call-stream-sharp = Text clar
+call-stream-smooth = Mișcare fluidă
+call-stream-full-size = Dimensiune completă
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Se adaptează conexiunii
+call-stream-watching = Privesc: { $count } · circa { $rate } Mbit/s din încărcarea ta
+call-stream-copies = Fiecare privitor primește propria copie, deci mai mulți privitori consumă mai mult din încărcare.
+call-stream-relay = Trece printr-un releu, așa că rămâne la { $rate } Mbit/s ca vocile să se audă clar.

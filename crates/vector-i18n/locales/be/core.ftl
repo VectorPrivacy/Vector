@@ -508,6 +508,7 @@ core-community-no-room-order-these = Не хапае месца, каб разм
 core-community-making-channel-private-needs = Каб зрабіць канал прыватным, супольнасць павінна перайсці на новыя ролі
 
 core-community-only-edit-private-channel = Змяняць можна толькі той прыватны канал, які вы можаце чытаць
+core-community-turn-view-channel-back = Зноў уключыце «Праглядаць канал» для ўсіх, перш чым рабіць гэты канал публічным
 
 core-community-channel-public-every-member = Канал публічны: яго і так чытаюць усе ўдзельнікі
 
