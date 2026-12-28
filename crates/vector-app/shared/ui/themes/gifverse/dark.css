@@ -1,5 +1,5 @@
 :root {
-  --text-label: #8a8a8a;
+  --text-label: #8f8f8f;
   --badge-bg: var(--accent-color);
   --badge-ink: #030303;
   background-color: #030303;
@@ -171,7 +171,7 @@ select {
     #F7FFAE 0%,
     #AEFFDF 25%,
     #B6AEFF 50%,
-    #1D003F 100%);
+    #FFAECE 100%);
 }
 
 .progress-text {
