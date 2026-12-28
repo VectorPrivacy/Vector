@@ -444,22 +444,30 @@ fn glyph(name: &str, size: f32, color: Hsla) -> gpui::Svg {
 }
 
 pub fn icon(h: &Hub, l: &Listing, size: f32) -> gpui::Div {
-    icon_of(l.icon.clone(), &l.name, size, h.wash.get(&l.id).copied())
+    icon_framed(h, l, size, px(0.), Vec::new(), c(0x151515))
 }
 
-fn icon_of(path: Option<PathBuf>, name: &str, size: f32, wash: Option<Hsla>) -> gpui::Div {
+/// [`icon`] whose tile stands `spread` out in `fill` and casts `shadows`.
+fn icon_framed(h: &Hub, l: &Listing, size: f32, spread: gpui::Pixels, shadows: Vec<gpui::BoxShadow>, fill: Hsla) -> gpui::Div {
+    icon_of(l.icon.clone(), &l.name, size, h.wash.get(&l.id).copied(), gpui::Plate { fill, rim: Some(white_a(0.07)), spread, shadows })
+}
+
+fn icon_of(path: Option<PathBuf>, name: &str, size: f32, wash: Option<Hsla>, plate: gpui::Plate) -> gpui::Div {
     let radius = size * 0.26;
-    let base = div().relative().size(px(size)).flex_shrink_0().rounded(px(radius)).overflow_hidden().bg(c(0x151515));
-    let face = match path {
-        Some(p) => crate::pic::img_face(p, size).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).into_any_element(),
+    let base = div().relative().size(px(size)).flex_shrink_0();
+    match path {
+        Some(p) => base.child(crate::pic::img_face(p, size).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).plate(plate)),
         None => {
             let initial = name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect::<String>()).unwrap_or_else(|| "?".into());
             let tint = wash.unwrap_or_else(|| {
                 let h = name.bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32)) % 360;
                 gpui::hsla(h as f32 / 360., 0.42, 0.32, 1.)
             });
-            div()
+            let under = div().absolute().inset(-plate.spread).rounded(px(radius) + plate.spread).bg(plate.fill).shadow(plate.shadows);
+            let letter = div()
+                .relative()
                 .size_full()
+                .rounded(px(radius))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -468,11 +476,10 @@ fn icon_of(path: Option<PathBuf>, name: &str, size: f32, wash: Option<Hsla>) -> 
                 .line_height(px(size * 0.44))
                 .font_weight(FontWeight::BOLD)
                 .text_color(white_a(0.92))
-                .child(initial)
-                .into_any_element()
+                .child(initial);
+            base.child(under).child(letter).child(div().absolute().inset_0().rounded(px(radius)).border_1().border_color(white_a(0.07)))
         }
-    };
-    base.child(face).child(div().absolute().inset_0().rounded(px(radius)).border_1().border_color(white_a(0.07)))
+    }
 }
 
 fn pill(text: SharedString, tint: u32, line: Hsla) -> gpui::Div {
@@ -796,13 +803,14 @@ fn spot_card(h: &Hub, (l, why): &(&Listing, SharedString), enter: bool, on: &OnA
                 ),
         )
         .when(!narrow, |d| {
-            d.child(div().rounded(px(36.)).shadow(vec![gpui::BoxShadow {
+            let cast = gpui::BoxShadow {
                 color: ca(0, 0, 0, 0.6),
                 offset: gpui::point(px(0.), px(20.)),
                 blur_radius: px(60.),
                 spread_radius: px(0.),
                 inset: false,
-            }]).child(icon(h, l, art)))
+            };
+            d.child(icon_framed(h, l, art, px(0.), vec![cast], c(0x151515)))
         });
     let body = if enter {
         crate::kit::rise(SharedString::from(format!("hub-spot-{id}")), body, 450, (24., 0., 1.), crate::kit::bezier(0.22, 1., 0.36, 1.))
@@ -1503,7 +1511,7 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct, enter
         .when(!slim, |d| d.px(px(32.)))
         .mt(px(-56.))
         .pb(px(if slim { 110. } else { 32. }))
-        .child(div().rounded(px(art * 0.26 + 4.)).border_4().border_color(c(BG)).bg(c(BG)).w(px(art + 8.)).child(icon(h, l, art)))
+        .child(div().p(px(4.)).w(px(art + 8.)).child(icon_framed(h, l, art, px(4.), Vec::new(), c(BG))))
         .child(
             div()
                 .mt(px(10.))

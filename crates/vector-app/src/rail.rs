@@ -126,6 +126,18 @@ fn ghost_logo(path: &Option<PathBuf>, size: f32, radius: f32) -> gpui::Stateful<
     .flex_shrink_0()
 }
 
+/// `shadow_lg`'s pair, for a plate that casts it.
+fn lifted() -> Vec<gpui::BoxShadow> {
+    let drop = |y: f32, blur: f32, spread: f32| gpui::BoxShadow {
+        color: gpui::hsla(0., 0., 0., 0.1),
+        offset: gpui::point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(spread),
+        inset: false,
+    };
+    vec![drop(10., 15., -3.), drop(4., 6., -4.)]
+}
+
 fn ghost_row() -> gpui::Div {
     div()
         .w(px(crate::ui::RAIL_W - 16.))
@@ -151,13 +163,15 @@ impl Render for Ghost {
             Look::FolderRow(name, tint) => ghost_row()
                 .child(svg().path("icons/folder.svg").size(px(26.)).flex_shrink_0().text_color(*tint))
                 .child(div().truncate().child(name.clone())),
-            Look::Tile(path) => div()
-                .size(px(45.))
-                .rounded(px(8.5))
-                .bg(gpui::rgba(0x090909e6))
-                .opacity(0.92)
-                .shadow_lg()
-                .child(ghost_logo(path, 45., 8.5)),
+            Look::Tile(path) => {
+                let tile = div().size(px(45.)).opacity(0.92);
+                let fill: Hsla = gpui::rgba(0x090909e6).into();
+                let logo = ghost_logo(path, 45., 8.5);
+                match path {
+                    Some(_) => tile.child(logo.plate(gpui::Plate { fill, shadows: lifted(), ..Default::default() })),
+                    None => tile.rounded(px(8.5)).bg(fill).shadow_lg().child(logo),
+                }
+            }
             Look::Folder(tint, icons) => div()
                 .relative()
                 .size(px(45.))
@@ -847,7 +861,7 @@ fn tile(store: &Store, com: &Community, open: bool, unread: bool, edge: f32, voi
                 on(Act::RailMenu(Some(id.clone()), None, e.position), w, cx)
             }
         })
-        .child(logo(store, &com.community_id, 45., 8.5).bg(gpui::rgba(0x090909e6)))
+        .child(crate::community::logo_on(store, &com.community_id, 45., 8.5, gpui::rgba(0x090909e6).into()))
         .children(voice.map(voice_badge));
     draggable(el, RailDrag::Item { key: id.clone() }, Look::Tile(store.icon(&id)), zones, RING_GAP / 2., on)
 }
