@@ -89,6 +89,14 @@ community-member-count = { $count ->
 community-unread-messages = پیام‌های نخوانده
 community-unread-mentions = منشن‌های نخوانده
 
+community-no-access-title = هنوز دسترسی ندارید
+community-no-access-text = هنوز هیچ کانالی را اینجا نمی‌بینید. وقتی نقشی بگیرید که آن‌ها را باز کند، ظاهر می‌شوند.
+community-keys-wait-title = در حال باز کردن قفل کانال‌هایتان
+community-keys-wait-text = به شما اجازهٔ ورود داده شده است. کانال‌ها وقتی کلیدشان به این دستگاه برسد ظاهر می‌شوند.
+community-no-channels-title = هنوز کانالی نیست
+community-no-channels-wait = این انجمن کانالی ندارد. وقتی کسی کانالی اضافه کند، اینجا دیده می‌شود.
+community-no-channels-create = نخستین کانال را بسازید تا مردم جایی برای گفت‌وگو داشته باشند.
+
 ## The member list.
 
 community-section-admin = ادمین

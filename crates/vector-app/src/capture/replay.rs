@@ -16,11 +16,15 @@ use vector_core::calls::wire::VideoKind;
 
 #[cfg(target_os = "macos")]
 #[path = "vt_enc.rs"]
-mod vt_enc;
+pub(crate) mod vt_enc;
 
 #[cfg(windows)]
 #[path = "mf_enc.rs"]
 pub mod mf_enc;
+
+#[cfg(all(target_os = "linux", feature = "video"))]
+#[path = "ff_enc.rs"]
+pub(crate) mod ff_enc;
 
 #[cfg(target_os = "macos")]
 #[path = "aac_mac.rs"]
@@ -427,6 +431,8 @@ enum Enc {
     Vt(vt_enc::Encoder),
     #[cfg(windows)]
     Mf { e: mf_enc::Encoder, conv: Conv },
+    #[cfg(all(target_os = "linux", feature = "video"))]
+    Ff { e: ff_enc::Encoder, conv: Conv, failed: bool },
 }
 
 /// BGRA to I420 at the encoder's size, in buffers kept between pictures.
@@ -453,8 +459,8 @@ impl Conv {
 }
 
 impl Enc {
-    fn open(to: (usize, usize), spec: &Spec) -> Option<Enc> {
-        let hard = std::env::var_os("VECTOR_REPLAY_SOFT").is_none();
+    fn open(to: (usize, usize), spec: &Spec, hard: bool) -> Option<Enc> {
+        let hard = hard && std::env::var_os("VECTOR_REPLAY_SOFT").is_none();
         #[cfg(target_os = "macos")]
         if hard && let Some(e) = vt_enc::Encoder::new(to, spec.kbps, spec.fps, GOP_SECS) {
             return Some(Enc::Vt(e));
@@ -462,6 +468,10 @@ impl Enc {
         #[cfg(windows)]
         if hard && let Some(e) = mf_enc::Encoder::new(to, spec.kbps, spec.fps, GOP_SECS) {
             return Some(Enc::Mf { e, conv: Conv::default() });
+        }
+        #[cfg(all(target_os = "linux", feature = "video"))]
+        if hard && let Some(e) = ff_enc::Encoder::new(to, spec.kbps, spec.fps, Some(GOP_SECS)) {
+            return Some(Enc::Ff { e, conv: Conv::default(), failed: false });
         }
         let _ = hard;
         let e = Encoder::new(VideoKind::Screen, to, spec.kbps, spec.fps).ok()?;
@@ -475,6 +485,17 @@ impl Enc {
             Enc::Vt(e) => e.size(),
             #[cfg(windows)]
             Enc::Mf { e, .. } => e.size(),
+            #[cfg(all(target_os = "linux", feature = "video"))]
+            Enc::Ff { e, .. } => e.size(),
+        }
+    }
+
+    /// Whether the hardware gave up: OpenH264 has to take over.
+    fn failed(&self) -> bool {
+        match self {
+            #[cfg(all(target_os = "linux", feature = "video"))]
+            Enc::Ff { failed, .. } => *failed,
+            _ => false,
         }
     }
 
@@ -508,12 +529,26 @@ impl Enc {
                 e.encode(pic, at_us, key, out);
                 Some(bgra)
             }
+            #[cfg(all(target_os = "linux", feature = "video"))]
+            Enc::Ff { e, conv, failed } => {
+                let Some(pic) = conv.i420(&bgra, dims, e.size()) else { return Some(bgra) };
+                *failed = e.push(pic, at_us, key).is_none();
+                while !*failed {
+                    match e.pull() {
+                        Some(Some(f)) => out.push(Frame { data: f.au.into(), at_us: f.ts_us, key: f.key }),
+                        Some(None) => break,
+                        None => *failed = true,
+                    }
+                }
+                Some(bgra)
+            }
         }
     }
 }
 
 fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, spare: Arc<Mutex<Vec<Vec<u8>>>>, mut spec: Spec) {
     let mut enc: Option<Enc> = None;
+    let mut hard = true;
     let mut next_key = 0u64;
     let mut out: Vec<Frame> = Vec::new();
     while let Ok(msg) = rx.recv() {
@@ -539,7 +574,7 @@ fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, spare: Arc<Mutex<Vec<V
         }
         let to = fit(w2, h2, spec.max);
         if enc.as_ref().is_none_or(|e| e.size() != to) {
-            let Some(e) = Enc::open(to, &spec) else { continue };
+            let Some(e) = Enc::open(to, &spec, hard) else { continue };
             enc = Some(e);
             if let Ok(mut r) = ring.lock() {
                 r.clear();
@@ -558,6 +593,13 @@ fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, spare: Arc<Mutex<Vec<V
             && s.len() < 2
         {
             s.push(b);
+        }
+        // Another encoder's pictures can't share a clip with these: the next one starts the ring over.
+        if e.failed() {
+            log::warn!("[replay] the hardware encoder failed; recording in software"); // i18n-exempt: developer log
+            (enc, hard) = (None, false);
+            out.clear();
+            continue;
         }
         if out.is_empty() {
             continue;
@@ -578,37 +620,7 @@ fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, spare: Arc<Mutex<Vec<V
 
 /// Annex-B NAL units of one access unit.
 fn nals(au: &[u8]) -> Vec<&[u8]> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    let mut start = None;
-    while i + 3 <= au.len() {
-        // No start code can begin at any of these three.
-        if au[i + 2] > 1 {
-            i += 3;
-            continue;
-        }
-        let three = au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 1;
-        let four = i + 4 <= au.len() && au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 0 && au[i + 3] == 1;
-        if three || four {
-            if let Some(s) = start {
-                let mut end = i;
-                while end > s && au[end - 1] == 0 {
-                    end -= 1;
-                }
-                out.push(&au[s..end]);
-            }
-            i += if four { 4 } else { 3 };
-            start = Some(i);
-        } else {
-            i += 1;
-        }
-    }
-    if let Some(s) = start
-        && s < au.len()
-    {
-        out.push(&au[s..]);
-    }
-    out
+    crate::headers::annexb(au).collect()
 }
 
 fn bx(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
@@ -911,7 +923,7 @@ mod tests {
     #[test]
     fn the_mac_encodes_in_videotoolbox_with_parameter_sets_on_keys() {
         let spec = Spec { secs: 5, max: (320, 240), fps: 30, kbps: 600 };
-        let mut e = Enc::open((320, 240), &spec).expect("an encoder");
+        let mut e = Enc::open((320, 240), &spec, true).expect("an encoder");
         assert!(matches!(e, Enc::Vt(_)));
         let mut out = Vec::new();
         e.encode(picture(320, 240, 0), (320, 240, 320 * 4), 0, true, &mut out);

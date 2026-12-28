@@ -67,6 +67,8 @@ channel-editor-perm-move = Move Members
 channel-editor-perm-timeout = Timeout Members
     .desc = Time out members beneath them here.
 channel-editor-perm-closed = A private channel opens only to the roles and members you allow.
+channel-editor-perm-hides-only = This only hides the channel. Members can still read a public one: make it private to lock them out.
+channel-editor-perm-locks = The channel becomes private: only the roles and members you allow can read what is said from then on.
 
 ## Overview
 

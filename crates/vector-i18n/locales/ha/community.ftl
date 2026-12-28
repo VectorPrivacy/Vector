@@ -115,6 +115,14 @@ community-unread-messages = Saƙonni da ba a karanta ba
 
 community-unread-mentions = Ambaton da ba a karanta ba
 
+community-no-access-title = Babu izini tukuna
+community-no-access-text = Ba ka iya ganin wata tasha a nan tukuna. Za su bayyana idan an ba ka matsayin da yake buɗe su.
+community-keys-wait-title = Ana buɗe tashoshinka
+community-keys-wait-text = An ba ka damar shiga. Tashoshin za su bayyana idan makullansu sun isa wannan na’ura.
+community-no-channels-title = Babu tashoshi tukuna
+community-no-channels-wait = Wannan al’umma ba ta da tashoshi. Za su bayyana a nan idan wani ya ƙara ɗaya.
+community-no-channels-create = Ƙirƙiri tasha ta farko, don mutane su sami wurin hira.
+
 community-section-admin = Admin
 
 community-section-members = Membobi

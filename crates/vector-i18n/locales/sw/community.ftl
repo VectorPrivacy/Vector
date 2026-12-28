@@ -71,6 +71,14 @@ community-member-count = { $count ->
 community-unread-messages = Jumbe ambazo hazijasomwa
 community-unread-mentions = Mitajo ambayo haijasomwa
 
+community-no-access-title = Bado huna ruhusa
+community-no-access-text = Huwezi kuona chaneli zozote hapa bado. Zitaonekana utakapopewa jukumu linalozifungua.
+community-keys-wait-title = Inafungua chaneli zako
+community-keys-wait-text = Umeruhusiwa kuingia. Chaneli zitaonekana funguo zake zikifika kwenye kifaa hiki.
+community-no-channels-title = Bado hakuna chaneli
+community-no-channels-wait = Jumuiya hii haina chaneli. Zitaonekana hapa mtu akiongeza moja.
+community-no-channels-create = Unda chaneli ya kwanza, ili watu wapate mahali pa kuzungumza.
+
 community-section-admin = Msimamizi
 community-section-members = Wanachama
 community-owner = Mmiliki

@@ -84,7 +84,9 @@ pub async fn join(chat: String, msg_id: String) -> Result<Seat, String> {
         let message = find().await.ok_or_else(|| crate::t::miniapp_gone().to_string())?;
         let inv = message.xdc_invite.clone().ok_or_else(|| crate::t::miniapp_gone().to_string())?;
         let now = vector_core::clock::now_ms();
-        if inv.expires.is_some_and(|e| e * 1000 <= now) || invite::expired(&inv.topic, now) {
+        let over = !invite::standing(message.at, None, now)
+            && !invite::standing(0, invite::last_activity(&inv, &chat, now).await, now);
+        if over || inv.expires.is_some_and(|e| e * 1000 <= now) {
             return Err(crate::t::miniapp_game_expired().to_string());
         }
         let att = message.attachments.first().cloned().ok_or_else(|| crate::t::miniapp_gone().to_string())?;

@@ -192,6 +192,20 @@ pub enum ActiveSigner {
     Keys(Keys),
 }
 
+tokio::task_local! {
+    static UNPROMPTED: ();
+}
+
+/// Do `work`, which nobody asked for and can be done without: a signer app that would have to
+/// prompt for any of it is left alone. A task spawned inside is not covered.
+pub async fn unprompted<F: std::future::Future>(work: F) -> F::Output {
+    UNPROMPTED.scope((), work).await
+}
+
+pub(crate) fn may_prompt() -> bool {
+    UNPROMPTED.try_with(|_| ()).is_err()
+}
+
 macro_rules! dispatch {
     ($self:ident, $method:ident $(, $arg:expr)*) => {
         match $self {

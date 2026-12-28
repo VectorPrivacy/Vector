@@ -1,5 +1,6 @@
 //! Just enough of AV1 and HEVC headers to weigh a picture for the media engine and to read the
-//! colour matrix its stream names, which VideoToolbox guesses from the size when it names none.
+//! colour matrix its stream names, which VideoToolbox guesses from the size when it names none;
+//! and an H.264 stream's size, for the hardware call decoders.
 
 /// MSB-first bit reader.
 struct Bits<'a> {
@@ -41,6 +42,13 @@ impl<'a> Bits<'a> {
             }
         }
         Some(self.f(zeros)? + ((1u32 << zeros) - 1))
+    }
+
+    /// Signed Exp-Golomb: se(v).
+    #[cfg(not(target_family = "wasm"))]
+    fn se(&mut self) -> Option<i32> {
+        let v = self.ue()?;
+        Some(if v & 1 == 1 { (v / 2 + 1) as i32 } else { -((v / 2) as i32) })
     }
 
     fn ns(&mut self, n: u32) -> Option<u32> {
@@ -277,18 +285,100 @@ pub fn hevc_matrix(hvcc: &[u8]) -> Option<Option<u16>> {
     None
 }
 
-fn sps_matrix(nal: &[u8]) -> Option<Option<u16>> {
-    // The RBSP: emulation prevention bytes out, NAL header skipped.
-    let mut rbsp = Vec::with_capacity(nal.len());
+/// A NAL unit's payload with the emulation prevention bytes taken out.
+fn rbsp(nal: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(nal.len());
     let mut zeros = 0;
-    for &x in nal.get(2..)? {
+    for &x in nal {
         if zeros >= 2 && x == 3 {
             zeros = 0;
             continue;
         }
         zeros = if x == 0 { zeros + 1 } else { 0 };
-        rbsp.push(x);
+        out.push(x);
     }
+    out
+}
+
+/// The NAL units of an Annex-B stream, without their start codes.
+#[cfg(not(target_family = "wasm"))]
+pub fn annexb(data: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let starts: Vec<usize> = memchr::memmem::find_iter(data, &[0, 0, 1]).collect();
+    (0..starts.len()).filter_map(move |i| {
+        let end = starts.get(i + 1).copied().unwrap_or(data.len());
+        let nal = &data[starts[i] + 3..end];
+        // The next start code's leading zero, and any padding.
+        let len = nal.iter().rposition(|&b| b != 0)? + 1;
+        Some(&nal[..len])
+    })
+}
+
+/// The picture size an H.264 keyframe's parameter set names, cropping taken off. None for what
+/// calls never carry: fields, and chroma other than 4:2:0.
+#[cfg(not(target_family = "wasm"))]
+pub fn h264_size(au: &[u8]) -> Option<(usize, usize)> {
+    let sps = rbsp(annexb(au).find(|n| n[0] & 0x1F == 7)?.get(1..)?);
+    let b = &mut Bits::new(&sps);
+    let profile = b.f(8)?;
+    b.f(16)?;
+    b.ue()?;
+    if [100, 110, 122, 244, 44, 83, 86, 118, 128].contains(&profile) {
+        if b.ue()? != 1 {
+            return None;
+        }
+        b.ue()?;
+        b.ue()?;
+        b.f(1)?;
+        if b.flag()? {
+            for list in 0..8 {
+                if !b.flag()? {
+                    continue;
+                }
+                let (mut last, mut next) = (8i32, 8i32);
+                for _ in 0..if list < 6 { 16 } else { 64 } {
+                    if next != 0 {
+                        next = (last + b.se()?) & 0xFF;
+                    }
+                    last = if next == 0 { last } else { next };
+                }
+            }
+        }
+    }
+    b.ue()?;
+    match b.ue()? {
+        0 => {
+            b.ue()?;
+        }
+        1 => {
+            b.f(1)?;
+            b.se()?;
+            b.se()?;
+            for _ in 0..b.ue()?.min(255) {
+                b.se()?;
+            }
+        }
+        _ => {}
+    }
+    b.ue()?;
+    b.f(1)?;
+    let (w, h) = (b.ue()?.checked_add(1)?.checked_mul(16)?, b.ue()?.checked_add(1)?.checked_mul(16)?);
+    if !b.flag()? {
+        return None;
+    }
+    b.f(1)?;
+    let mut crop = [0u32; 4];
+    if b.flag()? {
+        for c in &mut crop {
+            *c = b.ue()?.checked_mul(2)?;
+        }
+    }
+    let w = w.checked_sub(crop[0].checked_add(crop[1])?)?;
+    let h = h.checked_sub(crop[2].checked_add(crop[3])?)?;
+    (w > 0 && h > 0).then_some((w as usize, h as usize))
+}
+
+fn sps_matrix(nal: &[u8]) -> Option<Option<u16>> {
+    let rbsp = rbsp(nal.get(2..)?);
     let b = &mut Bits::new(&rbsp);
     b.f(4)?;
     let sub_layers = b.f(3)? as usize;

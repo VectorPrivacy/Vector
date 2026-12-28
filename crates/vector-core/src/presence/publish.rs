@@ -459,7 +459,7 @@ async fn send_public_music(text: Option<String>, track: Option<Activity>, now: u
         }
     }
     let b = b.tag(Tag::custom("client", ["vector"]));
-    if let Err(e) = crate::sign_and_send(&client, b).await {
+    if let Err(e) = crate::signer::unprompted(crate::sign_and_send(&client, b)).await {
         crate::log_debug!("[Presence] public music status failed: {e}");
     }
 }

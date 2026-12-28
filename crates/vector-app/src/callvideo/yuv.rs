@@ -209,24 +209,69 @@ impl I420 {
 
 /// A decoded picture's planes, as the decoder strides them, into straight BGRA.
 pub fn to_bgra(y: &[u8], u: &[u8], v: &[u8], strides: (usize, usize), w: usize, h: usize) -> Vec<u8> {
-    let mut out = vec![0u8; w * h * 4];
     let (ys, cs) = strides;
-    out.par_chunks_mut(w * 4).enumerate().for_each(|(row, line)| {
-        let yl = &y[row * ys..];
-        let ul = &u[(row / 2) * cs..];
-        let vl = &v[(row / 2) * cs..];
-        for x in 0..w {
-            let c = (yl[x] as i32 - 16) * 298;
-            let d = ul[x / 2] as i32 - 128;
-            let e = vl[x / 2] as i32 - 128;
-            let px = &mut line[x * 4..x * 4 + 4];
-            px[0] = ((c + 516 * d + 128) >> 8).clamp(0, 255) as u8;
-            px[1] = ((c - 100 * d - 208 * e + 128) >> 8).clamp(0, 255) as u8;
-            px[2] = ((c + 409 * e + 128) >> 8).clamp(0, 255) as u8;
-            px[3] = 255;
+    let half = w.div_ceil(2);
+    bgra_rows(y, ys, w, h, |row, tint| {
+        for ((t, &u), &v) in tint.iter_mut().zip(&u[row * cs..][..half]).zip(&v[row * cs..][..half]) {
+            *t = tinted(u, v);
         }
-    });
+    })
+}
+
+/// As `to_bgra`, with the chroma interleaved as hardware decoders give it: U first (NV12).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn nv12_to_bgra(y: &[u8], uv: &[u8], strides: (usize, usize), w: usize, h: usize) -> Vec<u8> {
+    interleaved_to_bgra::<0, 1>(y, uv, strides, w, h)
+}
+
+/// As `nv12_to_bgra`, with V first (NV21), which some phones' decoders give.
+#[cfg(any(target_os = "android", test))]
+pub fn nv21_to_bgra(y: &[u8], vu: &[u8], strides: (usize, usize), w: usize, h: usize) -> Vec<u8> {
+    interleaved_to_bgra::<1, 0>(y, vu, strides, w, h)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn interleaved_to_bgra<const U: usize, const V: usize>(y: &[u8], c: &[u8], (ys, cs): (usize, usize), w: usize, h: usize) -> Vec<u8> {
+    let half = w.div_ceil(2);
+    bgra_rows(y, ys, w, h, |row, tint| {
+        for (t, c) in tint.iter_mut().zip(c[row * cs..][..half * 2].chunks_exact(2)) {
+            *t = tinted(c[U], c[V]);
+        }
+    })
+}
+
+/// What a chroma sample adds to blue, green and red (BT.601, limited range, 8 bits of fraction).
+fn tinted(u: u8, v: u8) -> [i32; 3] {
+    let (d, e) = (i32::from(u) - 128, i32::from(v) - 128);
+    [516 * d + 128, -100 * d - 208 * e + 128, 409 * e + 128]
+}
+
+/// Rows in pairs, which share their chroma: `tint` fills a chroma row, then both take it.
+fn bgra_rows(y: &[u8], ys: usize, w: usize, h: usize, tint: impl Fn(usize, &mut [[i32; 3]]) + Sync) -> Vec<u8> {
+    let mut out = vec![0u8; w * h * 4];
+    if out.is_empty() {
+        return out;
+    }
+    out.par_chunks_mut(w * 8).enumerate().with_min_len(8).for_each_init(
+        || vec![[0i32; 3]; w.div_ceil(2)],
+        |tints, (pair, lines)| {
+            tint(pair, tints);
+            for (i, line) in lines.chunks_exact_mut(w * 4).enumerate() {
+                let luma = &y[(pair * 2 + i) * ys..][..w];
+                for ((px, luma), t) in line.chunks_mut(8).zip(luma.chunks(2)).zip(tints.iter()) {
+                    for (px, &l) in px.chunks_exact_mut(4).zip(luma) {
+                        let c = (i32::from(l) - 16) * 298;
+                        px.copy_from_slice(&[clip(c + t[0]), clip(c + t[1]), clip(c + t[2]), 255]);
+                    }
+                }
+            }
+        },
+    );
     out
+}
+
+fn clip(v: i32) -> u8 {
+    (v >> 8).clamp(0, 255) as u8
 }
 
 #[cfg(test)]
@@ -242,6 +287,27 @@ mod tests {
         let bgra = to_bgra(y, u, v, (w, w / 2), w, h);
         let (b, g, r) = (bgra[0] as i32, bgra[1] as i32, bgra[2] as i32);
         assert!((r - 200).abs() <= 3 && (g - 40).abs() <= 3 && (b - 90).abs() <= 3, "{r} {g} {b}");
+    }
+
+    #[test]
+    fn planar_and_interleaved_chroma_give_the_same_picture() {
+        for (w, h) in [(64, 48), (18, 6), (17, 5)] {
+            let (cw, ch) = (w / 2 + w % 2, h / 2 + h % 2);
+            let (ys, cs) = (w + 3, cw + 5);
+            let fill = |n: usize, k: usize| (0..n).map(|i| (i * k % 251) as u8).collect::<Vec<u8>>();
+            let (y, u, v) = (fill(ys * h, 7), fill(cs * ch, 13), fill(cs * ch, 29));
+            let uv: Vec<u8> = u.iter().zip(&v).flat_map(|(&u, &v)| [u, v]).collect();
+            let planar = to_bgra(&y, &u, &v, (ys, cs), w, h);
+            assert_eq!(planar, nv12_to_bgra(&y, &uv, (ys, cs * 2), w, h), "{w}x{h}");
+            let vu: Vec<u8> = uv.chunks_exact(2).flat_map(|c| [c[1], c[0]]).collect();
+            assert_eq!(planar, nv21_to_bgra(&y, &vu, (ys, cs * 2), w, h), "{w}x{h}");
+            for (row, x) in [(0, 0), (h - 1, w - 1), (h / 2, w / 2)] {
+                let (l, u, v) = (y[row * ys + x] as i32, u[row / 2 * cs + x / 2] as i32 - 128, v[row / 2 * cs + x / 2] as i32 - 128);
+                let c = (l - 16) * 298;
+                let want = [c + 516 * u, c - 100 * u - 208 * v, c + 409 * v].map(|n| ((n + 128) >> 8).clamp(0, 255) as u8);
+                assert_eq!(planar[(row * w + x) * 4..][..3], want, "{w}x{h} at {x},{row}");
+            }
+        }
     }
 
     #[test]

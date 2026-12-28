@@ -186,6 +186,7 @@ mod menus;
 mod message;
 mod moderation;
 mod netdialog;
+mod nochannels;
 mod netglyph;
 mod netinfo;
 mod routes;
@@ -268,7 +269,8 @@ mod bigalloc;
 #[cfg(feature = "bench")]
 pub mod bench;
 mod heif;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(not(target_family = "wasm"))]
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 mod headers;
 mod veil;
 #[cfg(target_os = "macos")]

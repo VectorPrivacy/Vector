@@ -113,6 +113,14 @@ community-unread-messages = Ongeleesde boodskappe
 
 community-unread-mentions = Ongeleesde vermeldings
 
+community-no-access-title = Nog geen toegang
+community-no-access-text = Jy kan nog geen kanale hier sien nie. Hulle verskyn wanneer jy ’n rol kry wat hulle oopmaak.
+community-keys-wait-title = Jou kanale word ontsluit
+community-keys-wait-text = Jy is ingelaat. Kanale verskyn sodra hul sleutels hierdie toestel bereik.
+community-no-channels-title = Nog geen kanale nie
+community-no-channels-wait = Hierdie gemeenskap het geen kanale nie. Hulle wys hier wanneer iemand een byvoeg.
+community-no-channels-create = Skep die eerste kanaal, sodat mense êrens kan gesels.
+
 community-section-admin = Admin
 
 community-section-members = Lede
