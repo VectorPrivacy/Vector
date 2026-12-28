@@ -98,7 +98,7 @@ The robot icon's form is not modified, but it may be shown in colours that follo
 
 ### FFmpeg
 
-Vector's macOS and Windows releases statically link FFmpeg, built by [`scripts/build-ffmpeg.sh`](../scripts/build-ffmpeg.sh) with only LGPL components: no `--enable-gpl` and no `--enable-nonfree`. FFmpeg is free software licensed under the [GNU Lesser General Public License, version 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html) or later. Its source is at [ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz](https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz), and the build script above pins it by SHA-256 and records every configure flag, so you can rebuild FFmpeg with your own changes and relink Vector against it from this repository. Builds without the `video` feature (Linux, Android and bare builds) contain no FFmpeg.
+Vector's macOS, Windows and Linux releases statically link FFmpeg, built by [`scripts/build-ffmpeg.sh`](../scripts/build-ffmpeg.sh) with only LGPL components: no `--enable-gpl` and no `--enable-nonfree`. FFmpeg is free software licensed under the [GNU Lesser General Public License, version 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html) or later. Its source is at [ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz](https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz), and the build script above pins it by SHA-256 and records every configure flag, so you can rebuild FFmpeg with your own changes and relink Vector against it from this repository. The Linux build carries [NVIDIA's codec headers](https://github.com/FFmpeg/nv-codec-headers) (MIT) for Nvidia cards; libva and Nvidia's own libraries are loaded from the system, never shipped. Builds without the `video` feature contain no FFmpeg.
 
 ---
 

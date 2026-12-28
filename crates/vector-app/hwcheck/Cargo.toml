@@ -1,0 +1,38 @@
+# What a machine's own H.264 encoder and decoder make of call video (src/main.rs).
+[package]
+name = "hwcheck"
+publish = false
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+vector-core = { path = "../../vector-core", default-features = false, features = ["calls", "h264"] }
+openh264 = "0.9"
+rayon = "1"
+memchr = "2"
+log = "0.4"
+libc = "0.2"
+ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-resampling", "static"], optional = true }
+
+[features]
+# Linux reaches its hardware through FFmpeg: FFMPEG_DIR as for the app's `video-static`.
+video = ["dep:ffmpeg-next"]
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_XboxController", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Media_Control", "Foundation", "Foundation_Collections", "Foundation_Metadata", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Security_Authorization_AppCapabilityAccess", "UI_Composition", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture"] }
+
+[profile.release]
+opt-level = 3
+debug = 0
+strip = true
+panic = "abort"
+[workspace]
+[patch.crates-io]
+# cpufeatures 0.3 with Windows ARM64 detection (vendor/cpufeatures/VECTOR.md).
+cpufeatures = { path = "../../vendor/cpufeatures" }
+# nostr: SecretKey's Drop used non_secure_erase, which the compiler can optimise away; the fork
+# zeroizes with volatile writes. nostr-sdk: its verification cache re-hashes the event ID, and a
+# gift wrap's ID is checked but not its throwaway-key signature (NIP-59; readers verify the seal);
+# one shared cache, each entry bound to the signature it verified.
+nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
