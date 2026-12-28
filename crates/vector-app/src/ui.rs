@@ -10658,6 +10658,8 @@ impl VectorApp {
                 .child(
                     div()
                         .id("chrome-update")
+                        // Over the drag strip: unblocked, the OS takes the press as a window move.
+                        .occlude()
                         .tooltip(kit::cut_tip(cut, label))
                         .min_w_0()
                         .h_full()
@@ -27785,5 +27787,28 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(app.read_with(&cx, |a, _| a.open.clone()).as_deref(), Some(chat.as_str()));
+    }
+
+    // The test window's `start_window_move` panics, so this also fails if the press reaches the strip.
+    #[cfg(not(any(target_os = "android", target_family = "wasm")))]
+    #[gpui::test]
+    fn the_update_banner_takes_its_own_press(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        app.update_in(&mut cx, |a, _, cx| {
+            a.updates.phase = crate::settings::UpdPhase::Available;
+            a.updates.found = Some(("v9.9.9".into(), String::new()));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let width = app.update_in(&mut cx, |_, window, _| window.viewport_size().width);
+        assert!(app.read_with(&cx, |a, _| a.settings.is_none()));
+        cx.simulate_click(gpui::point(width / 2., px(CHROME_H / 2.)), gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert!(app.read_with(&cx, |a, _| a.settings.is_some()));
     }
 }
