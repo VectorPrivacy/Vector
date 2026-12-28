@@ -607,7 +607,7 @@ mod tests {
         let options = vector_core::zip::Options::deflated();
         for name in ["pack 2/", "pack 2/b.png", "pack 2/a.gif", "pack 2/.DS_Store", "__MACOSX/pack 2/._a.gif", "pack 2/readme.txt", "../../escape.png"] {
             if name.ends_with('/') {
-                zip.add_directory(name, options).unwrap();
+                zip.add_directory(name).unwrap();
             } else {
                 zip.start_file(name, options).unwrap();
                 zip.write_all(name.as_bytes()).unwrap();
