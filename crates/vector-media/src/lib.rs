@@ -16,16 +16,13 @@ use tokio::sync::{mpsc, Notify};
 use vector_core::calls::platform::{AudioStart, CallAudio, CallPlatform, LinkConn};
 use vector_core::calls::voice::VoiceMedia;
 use vector_core::calls::rate::{LinkHolds, HOLD_PROBE_EVERY};
-use vector_core::calls::wire::{pack, unpack};
+use vector_core::calls::gate::Pause;
+use vector_core::calls::wire::{pack_voice, unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
 pub use vector_core::calls::{ENGINE_RATE, FRAME};
 
 #[cfg(feature = "video")]
 pub mod video;
 
-/// A frame carries no audio: its sender is muted or silent.
-const FLAG_MUTED: u16 = 1;
-/// A frame of a shared screen's sound, not the voice.
-const FLAG_SHARE: u16 = 2;
 /// How many heard frames may wait for the program before the oldest is dropped: 40 s of one
 /// speaker, or a few seconds of a busy call.
 const HEARD_QUEUE: usize = 2048;
@@ -101,6 +98,8 @@ impl HeardQueue {
 
 struct Peer {
     conn: Connection,
+    /// Set by `receive` once they say they take a sparse stream.
+    sparse: Arc<AtomicBool>,
     rx: tokio::task::JoinHandle<()>,
     audible: Arc<AtomicBool>,
     level: Arc<AtomicU32>,
@@ -264,8 +263,9 @@ impl Engine {
         self.peers.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
-    fn connections(&self) -> Vec<Connection> {
-        self.peers.lock().unwrap_or_else(|e| e.into_inner()).values().map(|p| p.conn.clone()).collect()
+    /// Each peer's connection, and whether it takes a sparse stream.
+    fn connections(&self) -> Vec<(Connection, bool)> {
+        self.peers.lock().unwrap_or_else(|e| e.into_inner()).values().map(|p| (p.conn.clone(), p.sparse.load(Ordering::Relaxed))).collect()
     }
 }
 
@@ -315,7 +315,7 @@ impl Voice {
     }
 }
 
-/// One frame every 20 ms to every peer: audio while there is some queued, a muted frame between.
+/// Audio every 20 ms while there is some queued, muted frames between ([`Pause`]).
 async fn send_loop(engine: std::sync::Weak<Engine>) {
     let mut encoder = match Voice::new() {
         Ok(v) => v,
@@ -328,6 +328,7 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
     let mut tick = tokio::time::interval(Duration::from_millis(vector_core::calls::FRAME_MS as u64));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut seq: u16 = 0;
+    let mut pause = Pause::default();
     let mut frame = vec![0i16; FRAME * 2];
     let mut packet = vec![0u8; 1500];
     // Links with a backlog building: fed only a probe until they drain.
@@ -353,19 +354,20 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
         let datagram = if have {
             engine.level.store(level_of(&frame).to_bits(), Ordering::Relaxed);
             match encoder.encode(&frame, engine.bitrate(), &mut packet) {
-                Ok(len) => pack(seq, ts, 0, &packet[..len]),
-                Err(_) => pack(seq, ts, FLAG_MUTED, &[]),
+                Ok(len) => pack_voice(seq, ts, Some(&packet[..len])),
+                Err(_) => pack_voice(seq, ts, None),
             }
         } else {
             engine.level.store(0, Ordering::Relaxed);
-            pack(seq, ts, FLAG_MUTED, &[])
+            pack_voice(seq, ts, None)
         };
+        let due = pause.due(!have);
         let conns = engine.connections();
         if judged.elapsed() >= Duration::from_secs(1) {
             judged = Instant::now();
             let samples: Vec<(u64, u32, bool)> = conns
                 .iter()
-                .map(|c| {
+                .map(|(c, _)| {
                     let paths = c.paths();
                     let path = paths.iter().find(|p| p.is_selected()).or_else(|| paths.iter().next());
                     (c.stable_id() as u64, path.as_ref().map_or(0, |p| p.rtt().as_millis() as u32), path.is_none_or(|p| p.is_relay()))
@@ -373,10 +375,12 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
                 .collect();
             holds.observe(&samples);
         }
-        let probe = (seq % HOLD_PROBE_EVERY == 0).then(|| pack(seq, ts, FLAG_MUTED, &[]));
-        for conn in conns {
+        let probe = (seq % HOLD_PROBE_EVERY == 0).then(|| pack_voice(seq, ts, None));
+        for (conn, sparse) in conns {
             if !holds.held(conn.stable_id() as u64) {
-                let _ = conn.send_datagram(datagram.clone());
+                if due || !sparse {
+                    let _ = conn.send_datagram(datagram.clone());
+                }
             } else if let Some(p) = &probe {
                 let _ = conn.send_datagram(p.clone());
             }
@@ -386,7 +390,7 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
 }
 
 /// Read one peer's frames, decode them in order, and hand them to the program.
-async fn receive(endpoint: [u8; 32], conn: Connection, engine: std::sync::Weak<Engine>, audible: Arc<AtomicBool>, level: Arc<AtomicU32>) {
+async fn receive(endpoint: [u8; 32], conn: Connection, engine: std::sync::Weak<Engine>, audible: Arc<AtomicBool>, level: Arc<AtomicU32>, sparse: Arc<AtomicBool>) {
     let Ok(mut decoder) = opus::Decoder::new(ENGINE_RATE, opus::Channels::Mono) else { return };
     let mut last: Option<u16> = None;
     let mut pcm = vec![0i16; FRAME * 6];
@@ -395,6 +399,9 @@ async fn receive(endpoint: [u8; 32], conn: Connection, engine: std::sync::Weak<E
         let Some(frame) = unpack(&datagram) else { continue };
         if frame.flags & FLAG_SHARE != 0 {
             continue;
+        }
+        if frame.flags & FLAG_SPARSE_OK != 0 {
+            sparse.store(true, Ordering::Relaxed);
         }
         // A frame older than one already played arrives too late to be heard.
         if let Some(prev) = last {
@@ -438,9 +445,10 @@ struct Shared(Arc<Engine>);
 impl VoiceMedia for Shared {
     fn add_peer(&self, endpoint: [u8; 32], conn: Connection) {
         let (audible, level) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicU32::new(0)));
+        let sparse = Arc::new(AtomicBool::new(false));
         // spawn-detached: reads one connection's datagrams; holds the engine weakly, no account state.
-        let rx = tokio::spawn(receive(endpoint, conn.clone(), Arc::downgrade(&self.0), audible.clone(), level.clone()));
-        if let Some(old) = self.0.peers.lock().unwrap_or_else(|e| e.into_inner()).insert(endpoint, Peer { conn, rx, audible, level }) {
+        let rx = tokio::spawn(receive(endpoint, conn.clone(), Arc::downgrade(&self.0), audible.clone(), level.clone(), sparse.clone()));
+        if let Some(old) = self.0.peers.lock().unwrap_or_else(|e| e.into_inner()).insert(endpoint, Peer { conn, sparse, rx, audible, level }) {
             old.rx.abort();
         }
     }
@@ -693,6 +701,46 @@ mod tests {
         let took = t.elapsed();
         assert!(took >= Duration::from_millis(60) && took < Duration::from_millis(400), "{took:?}");
         Shared(engine.clone()).stop();
+    }
+
+    async fn loopback() -> (iroh::Endpoint, Connection, Connection, iroh::Endpoint) {
+        let bind = || async {
+            let b = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal).alpns(vec![b"test".to_vec()]);
+            b.clear_ip_transports().bind_addr("127.0.0.1:0").unwrap().bind().await.unwrap()
+        };
+        let (a, b) = (bind().await, bind().await);
+        let addr = iroh::EndpointAddr::from_parts(b.id(), b.bound_sockets().into_iter().map(iroh::TransportAddr::Ip));
+        let accept = {
+            let b = b.clone();
+            tokio::spawn(async move { b.accept().await.unwrap().await.unwrap() })
+        };
+        let to_b = a.connect(addr, b"test").await.unwrap();
+        (a, to_b, accept.await.unwrap(), b)
+    }
+
+    async fn frames_in(conn: &Connection, time: Duration) -> usize {
+        let until = tokio::time::Instant::now() + time;
+        let mut n = 0;
+        while let Ok(Ok(_)) = tokio::time::timeout_at(until, conn.read_datagram()).await {
+            n += 1;
+        }
+        n
+    }
+
+    #[tokio::test]
+    async fn a_pause_goes_sparse_only_to_a_peer_that_says_it_can_take_it() {
+        let (_a, to_peer, peer, _b) = loopback().await;
+        let engine = Engine::new();
+        Shared(engine.clone()).add_peer([7; 32], to_peer);
+        // Past the tail, a muted call still sends an older client every frame.
+        frames_in(&peer, Duration::from_millis(2500)).await;
+        let older = frames_in(&peer, Duration::from_secs(1)).await;
+        assert!(older >= 40, "{older} frames a second");
+        peer.send_datagram(pack_voice(0, 0, None)).unwrap();
+        frames_in(&peer, Duration::from_millis(500)).await;
+        let newer = frames_in(&peer, Duration::from_secs(2)).await;
+        assert!((2..=6).contains(&newer), "{newer} frames in two seconds");
+        Shared(engine).stop();
     }
 
     #[tokio::test]

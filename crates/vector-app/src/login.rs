@@ -435,7 +435,7 @@ impl LoginView {
             .as_ref()
             .and_then(|a| p.rows.iter().find(|r| &r.npub == a));
         let label = match me {
-            Some(r) => r.name.clone().unwrap_or_else(|| r.npub.clone()),
+            Some(r) => r.name.clone().unwrap_or_else(|| crate::commsettings::short_npub(&r.npub).into()),
             None => t::login_select_profile().into(),
         };
         let avatar = match me.and_then(|r| r.avatar.clone()) {
@@ -460,6 +460,7 @@ impl LoginView {
         Some(
             div()
                 .id("login-account-picker")
+                .min_w_0()
                 .max_w(px(429.72))
                 .h(px(44.))
                 .flex()
@@ -476,9 +477,7 @@ impl LoginView {
                 })
                 .child(avatar)
                 .child(
-                    kit::spaced(&label, 2.)
-                        .min_w_0()
-                        .truncate()
+                    kit::spaced_cut(&label, 2.)
                         .font_weight(FontWeight::BOLD)
                         .text_size(px(20.))
                         .line_height(px(24.)),
@@ -1945,7 +1944,7 @@ impl Render for LoginView {
             // .lg-stage: centred in the window.
             div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().flex_col().items_center().justify_center().px(px(16.)).py(px(24.)).child(stage),
         )
-        .when(foot_shown, |d| d.child(foot(wide, stacked, toggle_row)).child(bg_toggle(self.bg_hidden, stacked, vw).on_click(cx.listener(|this, _, _, cx| {
+        .when(foot_shown, |d| d.child(foot(wide, stacked, toggle_row, !self.busy)).child(bg_toggle(self.bg_hidden, stacked, vw).on_click(cx.listener(|this, _, _, cx| {
             this.bg_hidden = !this.bg_hidden;
             // A flip mid-fade turns back from where it stands.
             let left = this.bg_flip.map_or(0., |t| (1. - t.elapsed().as_secs_f32() / BG_FADE).max(0.));
@@ -2028,15 +2027,14 @@ fn head(lock_w: f32, lock_h: f32) -> gpui::Div {
     div().absolute().top(px(51.)).left_0().right_0().flex().justify_center().child(img(art).w(px(lock_w)).h(px(lock_h)))
 }
 
-/// `.lg-foot`: the credits and links.
-fn foot(wide: bool, stacked: bool, toggle_row: f32) -> gpui::Div {
+/// `.lg-foot`: the credits and links. Not `live` while unlocking: a last quick tap on a number pad
+/// already closing would land on a link.
+fn foot(wide: bool, stacked: bool, toggle_row: f32, live: bool) -> gpui::Div {
     let link = |id: &'static str, label: SharedString, url: &'static str| {
         div()
             .id(id)
-            .cursor_pointer()
             .text_color(c(PRIMARY))
-            .hover(|s| s.text_color(c(ACCENT)))
-            .on_click(move |_, _, cx| cx.open_url(url))
+            .when(live, |d| d.cursor_pointer().hover(|s| s.text_color(c(ACCENT))).on_click(move |_, _, cx| cx.open_url(url)))
             .child(kit::spaced(label, 0.8))
     };
     let sep = || kit::spaced("|", 0.8);
@@ -2202,7 +2200,7 @@ pub fn booting(since: Instant, setup: Option<&crate::langsetup::LangSetup>, prot
         .children(setup.map(|s| {
             div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().items_center().justify_center().child(crate::langsetup::center(s, window))
         }))
-        .child(foot(wide, stacked, toggle_row))
+        .child(foot(wide, stacked, toggle_row, true))
         .child(bg_toggle(false, stacked, vw))
         .into_any_element()
 }

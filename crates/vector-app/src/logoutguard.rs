@@ -8,7 +8,7 @@ use std::time::Duration;
 use gpui::prelude::*;
 use gpui::{
     Bounds, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent,
-    KeyUpEvent, MouseButton, Pixels, Window, canvas, div, point, px, size,
+    KeyUpEvent, MouseButton, Pixels, TouchPhase, Window, canvas, div, point, px, size,
 };
 use web_time::Instant;
 
@@ -160,8 +160,12 @@ impl Render for HoldView {
         .flex_shrink_0();
 
         let on = self.holding;
+        // A finger reaches the mouse listeners only as a tap, once it lifts.
+        let finger = cx.weak_entity();
         let hold = div()
             .id("logout-hold")
+            .debug_selector(|| "logout-hold".into())
+            .relative()
             .track_focus(&self.focus)
             .flex()
             .items_center()
@@ -176,6 +180,14 @@ impl Render for HoldView {
             .cursor_pointer()
             .child(ring)
             .child(label)
+            .child(kit::touch_claim("logout-hold", move |phase, _, _, cx| {
+                finger.update(cx, |v, cx| match phase {
+                    TouchPhase::Started => v.press(cx),
+                    TouchPhase::Moved => {}
+                    TouchPhase::Ended | TouchPhase::Cancelled => v.release(cx),
+                })
+                .ok();
+            }))
             .on_mouse_down(MouseButton::Left, cx.listener(|v, _, _, cx| v.press(cx)))
             .on_mouse_up(MouseButton::Left, cx.listener(|v, _, _, cx| v.release(cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|v, _, _, cx| v.release(cx)));
@@ -385,4 +397,25 @@ pub fn unsecured_popup() -> kit::Popup {
     popup.confirm = t::logout_unsecured_backup();
     popup.cancel = Some(t::logout_unsecured_continue());
     popup
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn a_finger_holds_the_button_until_it_lifts(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = cx.add_window_view(|window, cx| HoldView::new(false, window, cx));
+        cx.run_until_parked();
+        let at = cx.debug_bounds("logout-hold").expect("the button is drawn").center();
+        let finger = |cx: &mut gpui::VisualTestContext, phase| {
+            cx.simulate_event(gpui::TouchEvent { id: gpui::TouchId(1), phase, position: at, ..Default::default() });
+        };
+        finger(cx, TouchPhase::Started);
+        assert!(view.read_with(cx, |v, _| v.holding));
+        finger(cx, TouchPhase::Moved);
+        assert!(view.read_with(cx, |v, _| v.holding), "a finger is never quite still");
+        finger(cx, TouchPhase::Ended);
+        assert!(!view.read_with(cx, |v, _| v.holding));
+    }
 }

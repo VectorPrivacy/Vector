@@ -14,23 +14,19 @@ use iroh::endpoint::Connection;
 use iroh::{Endpoint, EndpointAddr};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
-use vector_core::calls::gate::SpeechGate;
+use vector_core::calls::gate::{Pause, SpeechGate};
 use vector_core::calls::jitter::{Jitter, Pop, MAX_PLC_RUN};
 use vector_core::calls::platform::{AudioStart, CallAudio, CallPlatform, LinkConn};
 use vector_core::calls::rate::{LinkHolds, RateControl, HOLD_PROBE_EVERY};
 use vector_core::calls::settings;
 use vector_core::calls::stats::MediaStats;
 use vector_core::calls::voice::{Chime, VoiceMedia};
-use vector_core::calls::wire::{pack, unpack};
+use vector_core::calls::wire::{pack_voice, unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
 use vector_core::calls::FRAME_MS;
 use vector_core::rt::JoinHandle;
 use wasm_bindgen::prelude::*;
 use web_time::Instant;
 
-
-/// Datagram flags, as desktop's engine sets them.
-const FLAG_MUTED: u16 = 1;
-const FLAG_SHARE: u16 = 2;
 /// Time the page has to bring its microphone up once the call connects.
 const AUDIO_START_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -112,6 +108,7 @@ struct Engine {
     jitter: Mutex<Jitter>,
     plc_run: AtomicU32,
     rate: Mutex<(RateControl, Instant)>,
+    pause: Mutex<Pause>,
 }
 
 static ENGINE: Mutex<Option<Arc<Engine>>> = Mutex::new(None);
@@ -147,6 +144,7 @@ impl WebAudio {
             jitter: Mutex::new(Jitter::default()),
             plc_run: AtomicU32::new(0),
             rate: Mutex::new((rate, Instant::now())),
+            pause: Mutex::default(),
         });
 
         let (tx, rx) = oneshot::channel();
@@ -174,6 +172,9 @@ impl WebAudio {
                     continue;
                 }
                 rx_engine.stats.received.fetch_add(1, Ordering::Relaxed);
+                if frame.flags & FLAG_SPARSE_OK != 0 {
+                    rx_engine.stats.peer_sparse.store(true, Ordering::Relaxed);
+                }
                 let mut j = rx_engine.jitter.lock().unwrap_or_else(|e| e.into_inner());
                 j.push(frame.seq, frame.ts_ms, frame.flags & FLAG_MUTED != 0, frame.payload, now_ms(), &rx_engine.stats);
             }
@@ -234,10 +235,12 @@ pub fn call_audio_frame(packet: &[u8], ok: bool) {
     let Some(e) = engine() else { return };
     let seq = e.stats.next_seq.load(Ordering::Relaxed) as u16;
     let ts = e.started.elapsed().as_millis() as u32;
-    let datagram = if !ok || e.muted.load(Ordering::Relaxed) { pack(seq, ts, FLAG_MUTED, &[]) } else { pack(seq, ts, 0, packet) };
+    let quiet = !ok || e.muted.load(Ordering::Relaxed);
+    let datagram = pack_voice(seq, ts, (!quiet).then_some(packet));
+    let due = e.pause.lock().unwrap_or_else(|e| e.into_inner()).due(quiet) || !e.stats.peer_sparse.load(Ordering::Relaxed);
     let held = e.rate.lock().unwrap_or_else(|e| e.into_inner()).0.held();
-    if !held || seq % HOLD_PROBE_EVERY == 0 {
-        let datagram = if held { pack(seq, ts, FLAG_MUTED, &[]) } else { datagram };
+    if if held { seq % HOLD_PROBE_EVERY == 0 } else { due } {
+        let datagram = if held { pack_voice(seq, ts, None) } else { datagram };
         match e.conn.send_datagram(datagram) {
             Ok(()) => e.stats.sent.fetch_add(1, Ordering::Relaxed),
             Err(_) => e.stats.send_dropped.fetch_add(1, Ordering::Relaxed),
@@ -363,6 +366,7 @@ struct VoiceEngine {
     duck: Mutex<f32>,
     priority_heard: Mutex<Option<Instant>>,
     gate: Mutex<SpeechGate>,
+    pause: Mutex<Pause>,
     /// Links with a backlog building, fed only a probe, and when they were last judged.
     holds: Mutex<(LinkHolds, Instant)>,
 }
@@ -382,19 +386,23 @@ impl VoiceEngine {
         let ts = self.started.elapsed().as_millis() as u32;
         let speaking = self.gate.lock().unwrap_or_else(|e| e.into_inner()).open(f32::from_bits(self.mic_level.load(Ordering::Relaxed)));
         let quiet = !ok || !speaking || self.muted.load(Ordering::Relaxed) || self.deafened.load(Ordering::Relaxed);
-        let datagram = if quiet { pack(seq, ts, FLAG_MUTED, &[]) } else { pack(seq, ts, 0, packet) };
-        let conns: Vec<Connection> = self.peers.lock().unwrap_or_else(|e| e.into_inner()).values().map(|p| p.conn.clone()).collect();
+        let datagram = pack_voice(seq, ts, (!quiet).then_some(packet));
+        let due = self.pause.lock().unwrap_or_else(|e| e.into_inner()).due(quiet);
+        let peers: Vec<Arc<VoicePeer>> = self.peers.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
         let mut holds = self.holds.lock().unwrap_or_else(|e| e.into_inner());
         if holds.1.elapsed() >= Duration::from_secs(1) {
             holds.1 = Instant::now();
             // A browser has no UDP: every path it holds is a relay.
-            let samples: Vec<(u64, u32, bool)> = conns.iter().map(|c| (c.stable_id() as u64, selected_rtt(c), true)).collect();
+            let samples: Vec<(u64, u32, bool)> = peers.iter().map(|p| (p.conn.stable_id() as u64, selected_rtt(&p.conn), true)).collect();
             holds.0.observe(&samples);
         }
-        let probe = (seq % HOLD_PROBE_EVERY == 0).then(|| pack(seq, ts, FLAG_MUTED, &[]));
-        for conn in conns {
+        let probe = (seq % HOLD_PROBE_EVERY == 0).then(|| pack_voice(seq, ts, None));
+        for peer in peers {
+            let conn = &peer.conn;
             if !holds.0.held(conn.stable_id() as u64) {
-                let _ = conn.send_datagram(datagram.clone());
+                if due || !peer.stats.peer_sparse.load(Ordering::Relaxed) {
+                    let _ = conn.send_datagram(datagram.clone());
+                }
             } else if let Some(p) = &probe {
                 let _ = conn.send_datagram(p.clone());
             }
@@ -422,6 +430,7 @@ impl WebVoice {
             duck: Mutex::new(1.0),
             priority_heard: Mutex::new(None),
             gate: Mutex::new(SpeechGate::default()),
+            pause: Mutex::default(),
             holds: Mutex::new((LinkHolds::default(), Instant::now())),
         });
         let (tx, rx) = oneshot::channel();
@@ -473,6 +482,9 @@ impl VoiceMedia for WebVoice {
                     continue;
                 }
                 reader.stats.received.fetch_add(1, Ordering::Relaxed);
+                if frame.flags & FLAG_SPARSE_OK != 0 {
+                    reader.stats.peer_sparse.store(true, Ordering::Relaxed);
+                }
                 reader.jitter.lock().unwrap_or_else(|e| e.into_inner()).push(frame.seq, frame.ts_ms, frame.flags & FLAG_MUTED != 0, frame.payload, now_ms(), &reader.stats);
             }
         });

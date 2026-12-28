@@ -13,7 +13,9 @@ mod camera;
 #[cfg(target_family = "wasm")]
 pub use camera::screen;
 #[cfg(not(target_family = "wasm"))]
-mod hw;
+pub mod hw;
+#[cfg(all(feature = "devctl", not(target_family = "wasm")))]
+pub mod pattern;
 mod vp8;
 #[cfg(target_family = "wasm")]
 mod webjs;
@@ -297,6 +299,14 @@ impl Video {
     pub fn camera_opener(&self, kind: VideoKind) -> Option<impl FnOnce() -> Result<Capture, String> + Send + 'static> {
         let tx = self.tx.clone()?;
         Some(move || camera::open(kind, tx))
+    }
+
+    #[cfg(all(feature = "devctl", not(target_family = "wasm")))]
+    pub fn open_pattern(&mut self, kind: VideoKind) -> Result<(), String> {
+        let tx = self.tx.clone().ok_or("no video link")?; // i18n-exempt: developer error
+        let cap = pattern::open(kind, tx)?;
+        self.attach(kind, cap);
+        Ok(())
     }
 
     pub fn screen_opener(&self, target: screen::Target) -> Option<impl FnOnce() -> Result<Option<Capture>, String> + Send + 'static> {
