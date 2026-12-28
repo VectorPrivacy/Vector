@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Halda hüüdnimesid
 
 roles-perm-view-channels = Vaata kanaleid
     .desc = Lubab näha kanaleid ja lugeda, mida sinna postitatakse.
+roles-perm-view-channels-locks = Väljalülitatuna muutuvad kanalid privaatseks: neid saavad lugeda ainult rollid ja liikmed, keda kanal lubab.
 
 roles-perm-send = Saada sõnumeid
     .desc = Lubab kanalitesse postitada.

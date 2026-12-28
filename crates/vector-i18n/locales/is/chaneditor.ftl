@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Þagga meðlimi tímabundið
     .desc = Þagga tímabundið meðlimi með lægra hlutverk hér.
 
 channel-editor-perm-closed = Einkarás er aðeins opin þeim hlutverkum og meðlimum sem þú hleypir inn.
+channel-editor-perm-hides-only = Þetta felur bara rásina. Meðlimir geta áfram lesið opinbera rás: gerðu hana að einkarás til að loka þá úti.
+channel-editor-perm-locks = Rásin verður einkarás: aðeins hlutverk og meðlimir sem þú hleypir inn geta lesið það sem er skrifað héðan í frá.
 
 channel-editor-view-chat = Textarás
     .desc = Skilaboðin eru í forgrunni.

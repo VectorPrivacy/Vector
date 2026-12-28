@@ -52,6 +52,7 @@ roles-perm-manage-nicknames = ਉਪਨਾਮਾਂ ਦਾ ਪ੍ਰਬੰਧ
 
 roles-perm-view-channels = ਚੈਨਲ ਦੇਖੋ
     .desc = ਚੈਨਲ ਦੇਖੋ ਅਤੇ ਉਨ੍ਹਾਂ ਵਿਚਲੀਆਂ ਪੋਸਟਾਂ ਪੜ੍ਹੋ।
+roles-perm-view-channels-locks = ਬੰਦ ਹੋਣ 'ਤੇ ਚੈਨਲ ਪ੍ਰਾਈਵੇਟ ਹੋ ਜਾਂਦੇ ਹਨ: ਸਿਰਫ਼ ਚੈਨਲ ਦੀ ਇਜਾਜ਼ਤ ਵਾਲੇ ਰੋਲ ਅਤੇ ਮੈਂਬਰ ਉਨ੍ਹਾਂ ਨੂੰ ਪੜ੍ਹ ਸਕਦੇ ਹਨ।
 
 roles-perm-send = ਮੈਸੇਜ ਭੇਜੋ
     .desc = ਚੈਨਲਾਂ ਵਿੱਚ ਪੋਸਟ ਕਰੋ।

@@ -274,6 +274,7 @@ core-community-channel-made-but-not = Nagawa ang channel, pero hindi lahat ay na
 core-community-no-room-order-these = Walang espasyo para ayusin ang mga ito
 core-community-making-channel-private-needs = Kailangang nasa bagong mga role ang komunidad para gawing private ang channel
 core-community-only-edit-private-channel = Private na channel lang na mababasa mo ang puwede mong i-edit
+core-community-turn-view-channel-back = I-on ulit ang “Tingnan ang Channel” para sa lahat bago gawing pampubliko ang channel na ito
 core-community-channel-public-every-member = Public ang channel: nababasa na ito ng bawat miyembro
 core-community-channel-is-public-every-member-already = Public ang channel — nababasa na ito ng bawat miyembro
 core-community-not-authorized-manage-channel = Wala kang pahintulot na pamahalaan ang access ng channel na ito

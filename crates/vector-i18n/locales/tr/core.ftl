@@ -265,6 +265,7 @@ core-community-channel-made-but-not = Kanal oluşturuldu ama her şey kopyalanam
 core-community-no-room-order-these = Bunları sıralayacak yer kalmadı
 core-community-making-channel-private-needs = Bir kanalı özel yapmak için topluluğun yeni rollere geçmiş olması gerekir
 core-community-only-edit-private-channel = Özel bir kanalı düzenlemek için o kanalı okuyabiliyor olmalısın
+core-community-turn-view-channel-back = Bu kanalı herkese açık yapmadan önce “Kanalı görüntüle” iznini herkes için yeniden aç
 core-community-channel-public-every-member = Kanal herkese açık: tüm üyeler zaten okuyabiliyor
 core-community-channel-is-public-every-member-already = Kanal herkese açık: tüm üyeler zaten okuyabiliyor
 core-community-not-authorized-manage-channel = Bu kanala kimin erişeceğini yönetme iznin yok

@@ -58,6 +58,8 @@ channel-editor-perm-move = Kuhamisha Wanachama
 channel-editor-perm-timeout = Kuwazuia Wanachama kwa Muda
     .desc = Kuwazuia kwa muda wanachama walio chini yao hapa.
 channel-editor-perm-closed = Chaneli ya faragha hufunguka tu kwa majukumu na wanachama unaowaruhusu.
+channel-editor-perm-hides-only = Hii inaficha chaneli tu. Wanachama bado wanaweza kusoma chaneli ya umma: ifanye ya faragha ili kuwazuia.
+channel-editor-perm-locks = Chaneli inakuwa ya faragha: ni majukumu na wanachama unaowaruhusu pekee watakaosoma yatakayoandikwa kuanzia sasa.
 
 channel-editor-view-chat = Maandishi
     .desc = Ya kuandikiana zaidi.

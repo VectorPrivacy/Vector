@@ -42,6 +42,7 @@ roles-perm-manage-nicknames = Hallitse lempinimiä
     .desc = Alempana olevien jäsenten lempinimien muuttaminen.
 roles-perm-view-channels = Näytä kanavat
     .desc = Kanavien näkeminen ja viestien lukeminen.
+roles-perm-view-channels-locks = Kun tämä on pois päältä, kanavista tulee yksityisiä: niitä voivat lukea vain kanavan sallimat roolit ja jäsenet.
 roles-perm-send = Lähetä viestejä
     .desc = Kanaville kirjoittaminen.
 roles-perm-threads = Lähetä ketjuihin

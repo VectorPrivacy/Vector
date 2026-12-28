@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Pezullo anëtarë
     .desc = Pezullo këtu anëtarët me rol më të ulët.
 
 channel-editor-perm-closed = Një kanal privat hapet vetëm për rolet dhe anëtarët që lejon ti.
+channel-editor-perm-hides-only = Kjo vetëm e fsheh kanalin. Anëtarët ende mund ta lexojnë një kanal publik: bëje privat për t’i lënë jashtë.
+channel-editor-perm-locks = Kanali bëhet privat: vetëm rolet dhe anëtarët që lejon ti mund të lexojnë çfarë shkruhet tani e tutje.
 
 channel-editor-view-chat = Tekst
     .desc = Mesazhet në plan të parë.

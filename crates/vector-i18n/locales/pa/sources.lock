@@ -441,8 +441,10 @@ channel-editor-perm-connect	d6ddbecee266f5db
 channel-editor-perm-connect.desc	a892f4cc97293f6f
 channel-editor-perm-deafen	a29b48ef51f41e5b
 channel-editor-perm-deafen.desc	d762559ccc4d38f3
+channel-editor-perm-hides-only	89fe13cb42c35a57
 channel-editor-perm-history	75d7e4f6174f1ade
 channel-editor-perm-history.desc	93fd3734cf9831b2
+channel-editor-perm-locks	c4d69140cd40774d
 channel-editor-perm-manage	1dd84a1afad0f46a
 channel-editor-perm-manage-threads	f8598c2bde4e43ed
 channel-editor-perm-manage-threads.desc	387ff36a098f5c8d
@@ -1074,6 +1076,7 @@ core-community-timed-out-here-until	67b87fbd825ae8c0
 core-community-tombstone-published-but-relays	bdd9a176f1c331d6
 core-community-too-many-invite-links	5c8bf236eac4f12b
 core-community-too-many-roles-carry	e54ef63dc18b889e
+core-community-turn-view-channel-back	0e38d12e6a77d96c
 core-community-we-hold-no-key	36e60b501dcac317
 core-community-you-do-not-outrank-a-member	efc94232a6310b40
 core-crypto-account-changed-before-write	deb7f535b7a1d2e6
@@ -3548,6 +3551,7 @@ roles-perm-video.desc	892a16af6e647c0c
 roles-perm-view-audit-log	227f5b64d94ee9a3
 roles-perm-view-audit-log.desc	1e762bfd415533fc
 roles-perm-view-channels	480d3cd89d394eb0
+roles-perm-view-channels-locks	f4f39ce74eceaa09
 roles-perm-view-channels.desc	8085f66406ea897d
 roles-permissions-lede	fa1d235233ae2f57
 roles-preview-unnamed	50b780f62bfaa325

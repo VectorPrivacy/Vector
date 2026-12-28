@@ -84,6 +84,8 @@ channel-editor-perm-timeout = Tagok felfüggesztése
     .desc = Felfüggesztheti itt a nála alacsonyabb rangú tagokat.
 
 channel-editor-perm-closed = A privát csatornát csak azok a rangok és tagok látják, akiknek engedélyezed.
+channel-editor-perm-hides-only = Ez csak elrejti a csatornát. A tagok a nyilvános csatornát továbbra is olvashatják: tedd priváttá, hogy kizárd őket.
+channel-editor-perm-locks = A csatorna priváttá válik: az ezután írtakat csak azok a rangok és tagok olvashatják, akiknek engedélyezed.
 
 channel-editor-view-chat = Szöveg
     .desc = Először az üzenetek látszanak.

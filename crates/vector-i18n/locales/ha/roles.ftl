@@ -52,6 +52,7 @@ roles-perm-manage-nicknames = Sarrafa Sunayen Laƙabi
 
 roles-perm-view-channels = Duba Tashoshi
     .desc = Ganin tashoshi da karanta abin da aka rubuta a cikinsu.
+roles-perm-view-channels-locks = Idan a kashe yake, tashoshi suna zama na sirri: matsayi da membobin da tasha ta yarda kaɗai ne ke iya karanta su.
 
 roles-perm-send = Aika Saƙonni
     .desc = Yin rubutu a tashoshi.

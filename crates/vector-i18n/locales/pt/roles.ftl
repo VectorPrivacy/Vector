@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = Gerir alcunhas
     .desc = Alterar as alcunhas de membros abaixo do seu cargo.
 roles-perm-view-channels = Ver canais
     .desc = Ver canais e ler o que é publicado neles.
+roles-perm-view-channels-locks = Enquanto estiver desativado, os canais passam a ser privados: só os cargos e membros que o canal permitir os podem ler.
 roles-perm-send = Enviar mensagens
     .desc = Publicar em canais.
 roles-perm-threads = Enviar em tópicos

@@ -461,6 +461,7 @@ core-community-no-room-order-these = Δεν γίνεται αυτή η σειρ�
 core-community-making-channel-private-needs = Για να γίνει ιδιωτικό ένα κανάλι, πρέπει πρώτα η κοινότητα να ενεργοποιήσει τους νέους ρόλους
 
 core-community-only-edit-private-channel = Μπορείς να επεξεργαστείς ένα ιδιωτικό κανάλι μόνο αν έχεις πρόσβαση σε αυτό
+core-community-turn-view-channel-back = Ενεργοποίησε ξανά την «Προβολή καναλιού» για όλους πριν κάνεις αυτό το κανάλι δημόσιο
 
 core-community-channel-public-every-member = Το κανάλι είναι δημόσιο: το διαβάζουν ήδη όλα τα μέλη
 

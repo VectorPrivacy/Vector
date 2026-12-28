@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Rhoi saib i aelodau
     .desc = Rhoi saib i aelodau â rôl is yma.
 
 channel-editor-perm-closed = Dim ond y rolau a’r aelodau rydych chi’n eu dewis sy’n gallu agor sianel breifat.
+channel-editor-perm-hides-only = Dim ond cuddio’r sianel mae hyn. Gall aelodau ddarllen sianel gyhoeddus o hyd: gwnewch hi’n breifat i’w cadw allan.
+channel-editor-perm-locks = Daw’r sianel yn breifat: dim ond y rolau a’r aelodau rydych chi’n eu dewis all ddarllen yr hyn a ddywedir o hyn ymlaen.
 
 channel-editor-view-chat = Testun
     .desc = Negeseuon yn gyntaf.

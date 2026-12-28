@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Portempe silentigi membrojn
     .desc = Portempe silentigi ĉi tie membrojn kun malpli alta rolo.
 
 channel-editor-perm-closed = Privata kanalo estas malfermita nur al la roloj kaj membroj, al kiuj vi permesas.
+channel-editor-perm-hides-only = Ĉi tio nur kaŝas la kanalon. Membroj ankoraŭ povas legi publikan kanalon: faru ĝin privata por ekskludi ilin.
+channel-editor-perm-locks = La kanalo fariĝas privata: tion, kio estos dirita de nun, povas legi nur la roloj kaj membroj, al kiuj vi permesas.
 
 channel-editor-view-chat = Teksto
     .desc = Unue mesaĝoj.

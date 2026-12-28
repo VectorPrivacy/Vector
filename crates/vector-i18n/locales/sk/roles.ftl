@@ -34,6 +34,7 @@ roles-perm-manage-nicknames = Spravovať prezývky
     .desc = Meniť prezývky členov pod vlastnou rolou.
 roles-perm-view-channels = Zobraziť kanály
     .desc = Vidieť kanály a čítať, čo sa v nich píše.
+roles-perm-view-channels-locks = Kým je to vypnuté, kanály sú súkromné: čítať ich môžu len roly a členovia, ktorým to kanál povolí.
 roles-perm-send = Posielať správy
     .desc = Písať do kanálov.
 roles-perm-threads = Písať vo vláknach

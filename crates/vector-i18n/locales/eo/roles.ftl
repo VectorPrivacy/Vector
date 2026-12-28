@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Administri kromnomojn
 
 roles-perm-view-channels = Vidi kanalojn
     .desc = Vidi kanalojn kaj legi iliajn mesaĝojn.
+roles-perm-view-channels-locks = Dum ĝi estas malŝaltita, kanaloj fariĝas privataj: nur la roloj kaj membroj, al kiuj kanalo permesas, povas legi ĝin.
 
 roles-perm-send = Sendi mesaĝojn
     .desc = Skribi en kanaloj.

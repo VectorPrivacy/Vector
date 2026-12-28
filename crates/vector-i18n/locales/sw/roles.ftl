@@ -37,6 +37,7 @@ roles-perm-manage-nicknames = Kusimamia Majina ya Utani
     .desc = Kubadilisha majina ya utani ya wanachama walio chini yao.
 roles-perm-view-channels = Kuona Chaneli
     .desc = Kuona chaneli na kusoma yaliyomo.
+roles-perm-view-channels-locks = Ikiwa imezimwa, chaneli zinakuwa za faragha: ni majukumu na wanachama ambao chaneli inawaruhusu pekee wanaoweza kuzisoma.
 roles-perm-send = Kutuma Jumbe
     .desc = Kuandika kwenye chaneli.
 roles-perm-threads = Kutuma Kwenye Nyuzi

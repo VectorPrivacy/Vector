@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Administrer kallenamn
 
 roles-perm-view-channels = Sjå kanalar
     .desc = Sjå kanalar og lese det som blir skrive der.
+roles-perm-view-channels-locks = Når dette er av, blir kanalar private: berre rollene og medlemene ein kanal slepper inn, kan lese han.
 
 roles-perm-send = Send meldingar
     .desc = Skrive i kanalar.

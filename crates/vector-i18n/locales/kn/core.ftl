@@ -266,6 +266,7 @@ core-community-channel-made-but-not = ಚಾನೆಲ್ ರಚನೆಯಾಗ�
 core-community-no-room-order-these = ಇವುಗಳನ್ನು ಕ್ರಮಗೊಳಿಸಲು ಸ್ಥಳವಿಲ್ಲ
 core-community-making-channel-private-needs = ಚಾನೆಲ್ ಖಾಸಗಿ ಮಾಡಲು ಸಮುದಾಯ ಹೊಸ ಪಾತ್ರಗಳಲ್ಲಿರಬೇಕು
 core-community-only-edit-private-channel = ನೀವು ಓದಬಲ್ಲ ಖಾಸಗಿ ಚಾನೆಲ್ ಅನ್ನು ಮಾತ್ರ ಸಂಪಾದಿಸಬಹುದು
+core-community-turn-view-channel-back = ಈ ಚಾನೆಲ್ ಅನ್ನು ಸಾರ್ವಜನಿಕ ಮಾಡುವ ಮೊದಲು ಎಲ್ಲರಿಗೂ “ಚಾನೆಲ್ ನೋಡಿ” ಮತ್ತೆ ಆನ್ ಮಾಡಿ
 core-community-channel-public-every-member = ಚಾನೆಲ್ ಸಾರ್ವಜನಿಕವಾಗಿದೆ: ಪ್ರತಿ ಸದಸ್ಯರೂ ಈಗಾಗಲೇ ಓದುತ್ತಾರೆ
 core-community-channel-is-public-every-member-already = ಚಾನೆಲ್ ಸಾರ್ವಜನಿಕವಾಗಿದೆ — ಪ್ರತಿ ಸದಸ್ಯರೂ ಈಗಾಗಲೇ ಓದುತ್ತಾರೆ
 core-community-not-authorized-manage-channel = ಈ ಚಾನೆಲ್‌ನ ಪ್ರವೇಶ ನಿರ್ವಹಿಸಲು ಅಧಿಕಾರವಿಲ್ಲ

@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = Bijnamen beheren
     .desc = De bijnaam wijzigen van leden met een lagere rol.
 roles-perm-view-channels = Kanalen bekijken
     .desc = Kanalen zien en lezen wat er wordt geplaatst.
+roles-perm-view-channels-locks = Zolang dit uit staat, worden kanalen privé: alleen de rollen en leden die een kanaal toestaat, kunnen het lezen.
 roles-perm-send = Berichten versturen
     .desc = Berichten plaatsen in kanalen.
 roles-perm-threads = Versturen in threads

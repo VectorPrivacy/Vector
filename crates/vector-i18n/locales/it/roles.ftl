@@ -37,6 +37,7 @@ roles-perm-manage-nicknames = Gestisci soprannomi
     .desc = Cambia i soprannomi dei membri di grado inferiore.
 roles-perm-view-channels = Vedi canali
     .desc = Vede i canali e legge ciò che vi viene scritto.
+roles-perm-view-channels-locks = Finché è disattivato, i canali diventano privati: possono leggerli solo i ruoli e i membri autorizzati dal canale.
 roles-perm-send = Invia messaggi
     .desc = Scrive nei canali.
 roles-perm-threads = Scrivi nei thread

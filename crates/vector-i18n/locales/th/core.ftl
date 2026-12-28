@@ -251,6 +251,7 @@ core-community-channel-made-but-not = สร้างช่องแล้ว �
 core-community-no-room-order-these = ไม่มีที่ว่างสำหรับจัดลำดับสิ่งเหล่านี้
 core-community-making-channel-private-needs = การทำให้ช่องเป็นส่วนตัวต้องให้คอมมูนิตี้ใช้บทบาทระบบใหม่
 core-community-only-edit-private-channel = คุณแก้ไขได้เฉพาะช่องส่วนตัวที่คุณอ่านได้
+core-community-turn-view-channel-back = เปิด “ดูช่อง” ให้ทุกคนอีกครั้งก่อนทำให้ช่องนี้เป็นสาธารณะ
 core-community-channel-public-every-member = ช่องนี้เป็นสาธารณะ: สมาชิกทุกคนอ่านได้อยู่แล้ว
 core-community-channel-is-public-every-member-already = ช่องนี้เป็นสาธารณะ — สมาชิกทุกคนอ่านได้อยู่แล้ว
 core-community-not-authorized-manage-channel = ไม่มีสิทธิ์จัดการการเข้าถึงช่องนี้

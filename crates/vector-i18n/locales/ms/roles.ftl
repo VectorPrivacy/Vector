@@ -39,6 +39,7 @@ roles-perm-manage-nicknames = Urus Nama Panggilan
     .desc = Tukar nama panggilan ahli di bawah mereka.
 roles-perm-view-channels = Lihat Saluran
     .desc = Lihat saluran dan baca apa yang disiarkan di dalamnya.
+roles-perm-view-channels-locks = Semasa dimatikan, saluran menjadi persendirian: hanya peranan dan ahli yang dibenarkan oleh saluran boleh membacanya.
 roles-perm-send = Hantar Mesej
     .desc = Siarkan dalam saluran.
 roles-perm-threads = Hantar dalam Utas

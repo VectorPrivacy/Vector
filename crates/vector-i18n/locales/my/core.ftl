@@ -438,6 +438,7 @@ core-community-no-room-order-these = ဤအရာများကို စီရ
 core-community-making-channel-private-needs = ချန်နယ်ကို သီးသန့်လုပ်ရန် အသိုင်းအဝိုင်းသည် အခန်းကဏ္ဍအသစ်များပေါ်တွင် ရှိရမည်
 
 core-community-only-edit-private-channel = သင်ဖတ်နိုင်သော သီးသန့်ချန်နယ်ကိုသာ တည်းဖြတ်နိုင်သည်
+core-community-turn-view-channel-back = ဤချန်နယ်ကို အများသုံးမပြုမီ လူတိုင်းအတွက် “ချန်နယ် ကြည့်ရန်” ကို ပြန်ဖွင့်ပါ
 
 core-community-channel-public-every-member = ချန်နယ်သည် အများမြင်ဖြစ်သည်- အဖွဲ့ဝင်တိုင်း ဖတ်နိုင်ပြီးဖြစ်သည်
 

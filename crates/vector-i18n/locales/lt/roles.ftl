@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Tvarkyti slapyvardžius
 
 roles-perm-view-channels = Matyti kanalus
     .desc = Matyti kanalus ir skaityti, kas juose rašoma.
+roles-perm-view-channels-locks = Kol išjungta, kanalai tampa privatūs: juos gali skaityti tik rolės ir nariai, kuriems leidžia kanalas.
 
 roles-perm-send = Siųsti žinutes
     .desc = Rašyti kanaluose.

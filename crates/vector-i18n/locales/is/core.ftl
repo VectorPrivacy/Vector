@@ -464,6 +464,7 @@ core-community-no-room-order-these = Ekki er pláss til að raða þessu
 core-community-making-channel-private-needs = Samfélagið þarf að nota nýju hlutverkin til að hægt sé að breyta rás í einkarás
 
 core-community-only-edit-private-channel = Þú getur aðeins breytt einkarás sem þú hefur aðgang að
+core-community-turn-view-channel-back = Kveiktu aftur á „Skoða rás“ fyrir alla áður en þú gerir þessa rás opinbera
 
 core-community-channel-public-every-member = Rásin er opin: allir meðlimir geta þegar lesið hana
 

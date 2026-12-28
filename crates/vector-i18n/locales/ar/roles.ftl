@@ -37,6 +37,7 @@ roles-perm-manage-nicknames = إدارة الأسماء المستعارة
     .desc = تغيير الأسماء المستعارة للأعضاء الأدنى منهم.
 roles-perm-view-channels = عرض القنوات
     .desc = رؤية القنوات وقراءة ما يُنشر فيها.
+roles-perm-view-channels-locks = عند إيقافه تصبح القنوات خاصة: لا يقرؤها إلا الأدوار والأعضاء الذين تسمح لهم القناة.
 roles-perm-send = إرسال الرسائل
     .desc = النشر في القنوات.
 roles-perm-threads = الإرسال في السلاسل

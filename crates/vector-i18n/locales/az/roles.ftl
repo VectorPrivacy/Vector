@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Ləqəbləri idarə etmək
 
 roles-perm-view-channels = Kanallara baxmaq
     .desc = Kanalları görmək və orada yazılanları oxumaq.
+roles-perm-view-channels-locks = Söndürülü olduqda kanallar gizli olur: onları yalnız kanalın icazə verdiyi rollar və üzvlər oxuya bilər.
 
 roles-perm-send = Mesaj göndərmək
     .desc = Kanallarda yazmaq.

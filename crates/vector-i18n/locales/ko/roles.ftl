@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = 닉네임 관리
     .desc = 자기보다 역할이 낮은 멤버의 닉네임을 바꿀 수 있어요.
 roles-perm-view-channels = 채널 보기
     .desc = 채널과 채널에 올라온 글을 볼 수 있어요.
+roles-perm-view-channels-locks = 꺼져 있으면 채널이 비공개가 돼요. 채널에서 허용한 역할과 멤버만 읽을 수 있어요.
 roles-perm-send = 메시지 보내기
     .desc = 채널에 글을 올릴 수 있어요.
 roles-perm-threads = 스레드에서 메시지 보내기

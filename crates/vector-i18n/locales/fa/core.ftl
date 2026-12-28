@@ -259,6 +259,7 @@ core-community-channel-made-but-not = کانال ساخته شد، ولی همه
 core-community-no-room-order-these = جایی برای چیدن این‌ها نیست
 core-community-making-channel-private-needs = برای خصوصی کردن کانال، انجمن باید روی نقش‌های جدید باشد
 core-community-only-edit-private-channel = فقط کانال خصوصی‌ای را می‌توانید ویرایش کنید که خودتان می‌خوانید
+core-community-turn-view-channel-back = پیش از عمومی کردن این کانال، «دیدن کانال» را دوباره برای همه روشن کنید
 core-community-channel-public-every-member = کانال عمومی است: همه اعضا می‌خوانندش
 core-community-channel-is-public-every-member-already = کانال عمومی است: همه اعضا می‌خوانندش
 core-community-not-authorized-manage-channel = اجازه تغییر دسترسی این کانال را ندارید

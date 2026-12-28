@@ -312,6 +312,7 @@ core-community-channel-made-but-not = Le salon a été créé, mais tout n’a p
 core-community-no-room-order-these = Pas de place pour les ordonner
 core-community-making-channel-private-needs = Pour rendre un salon privé, la communauté doit utiliser les nouveaux rôles
 core-community-only-edit-private-channel = Vous ne pouvez modifier que les salons privés auxquels vous avez accès
+core-community-turn-view-channel-back = Réactivez « Voir le salon » pour tout le monde avant de rendre ce salon public
 core-community-channel-public-every-member = Le salon est public : chaque membre le lit déjà
 core-community-channel-is-public-every-member-already = Le salon est public : chaque membre le lit déjà
 core-community-not-authorized-manage-channel = Vous n’avez pas la permission de gérer l’accès à ce salon

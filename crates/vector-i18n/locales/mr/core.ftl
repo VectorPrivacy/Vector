@@ -274,6 +274,7 @@ core-community-channel-made-but-not = चॅनल तयार झाले, �
 core-community-no-room-order-these = यांचा क्रम लावण्यासाठी जागा नाही
 core-community-making-channel-private-needs = चॅनल खाजगी करण्यासाठी कम्युनिटीत नवीन रोल सुरू असायला हवेत
 core-community-only-edit-private-channel = तुम्हाला वाचता येणारे खाजगी चॅनलच तुम्ही एडिट करू शकता
+core-community-turn-view-channel-back = हे चॅनल सार्वजनिक करण्याआधी सर्वांसाठी “चॅनल पाहा” पुन्हा सुरू करा
 core-community-channel-public-every-member = हे चॅनल सार्वजनिक आहे: प्रत्येक सदस्य ते आधीपासूनच वाचू शकतो
 core-community-channel-is-public-every-member-already = हे चॅनल सार्वजनिक आहे. प्रत्येक सदस्य ते आधीपासूनच वाचू शकतो
 core-community-not-authorized-manage-channel = हे चॅनल कोण पाहू शकते ते बदलण्याची तुम्हाला परवानगी नाही

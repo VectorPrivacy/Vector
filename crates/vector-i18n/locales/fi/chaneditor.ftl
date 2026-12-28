@@ -66,6 +66,8 @@ channel-editor-perm-move = Siirrä jäseniä
 channel-editor-perm-timeout = Anna jäsenille jäähy
     .desc = Jäähyn antaminen alempana oleville jäsenille täällä.
 channel-editor-perm-closed = Yksityinen kanava avautuu vain niille rooleille ja jäsenille, jotka sallit.
+channel-editor-perm-hides-only = Tämä vain piilottaa kanavan. Jäsenet voivat yhä lukea julkista kanavaa: tee siitä yksityinen, jos haluat sulkea heidät ulos.
+channel-editor-perm-locks = Kanavasta tulee yksityinen: tästä lähtien kirjoitettua voivat lukea vain ne roolit ja jäsenet, jotka sallit.
 
 ## Yleiskatsaus
 

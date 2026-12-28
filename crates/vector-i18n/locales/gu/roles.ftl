@@ -35,6 +35,7 @@ roles-perm-manage-nicknames = ઉપનામનું સંચાલન
     .desc = પોતાનાથી નીચેના સભ્યોનાં ઉપનામ બદલો.
 roles-perm-view-channels = ચૅનલ જોવી
     .desc = ચૅનલ જુઓ અને તેમાં લખાયેલું વાંચો.
+roles-perm-view-channels-locks = બંધ હોય ત્યારે ચૅનલો ખાનગી બને છે: ફક્ત ચૅનલ છૂટ આપે તે રોલ અને સભ્યો જ તે વાંચી શકે છે.
 roles-perm-send = મેસેજ મોકલવા
     .desc = ચૅનલમાં મેસેજ મોકલો.
 roles-perm-threads = થ્રેડમાં મોકલવું

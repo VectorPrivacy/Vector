@@ -487,6 +487,7 @@ core-community-no-room-order-these = Nav vietas, lai tos sakārtotu
 core-community-making-channel-private-needs = Lai kanālu padarītu privātu, kopienai jāpāriet uz jaunajām lomām
 
 core-community-only-edit-private-channel = Rediģēt var tikai tādu privāto kanālu, kuru vari lasīt
+core-community-turn-view-channel-back = Pirms padari šo kanālu publisku, atkal ieslēdz visiem “Skatīt kanālu”
 
 core-community-channel-public-every-member = Kanāls ir publisks: to jau var lasīt visi dalībnieki
 

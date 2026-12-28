@@ -464,6 +464,7 @@ core-community-no-room-order-these = Нема место за вакво под�
 core-community-making-channel-private-needs = За да направиш приватен канал, заедницата мора да ги користи новите улоги
 
 core-community-only-edit-private-channel = Можеш да уредуваш само приватни канали што можеш да ги читаш
+core-community-turn-view-channel-back = Повторно вклучи „Гледање на каналот“ за сите пред да го направиш овој канал јавен
 
 core-community-channel-public-every-member = Каналот е јавен: веќе го читаат сите членови
 

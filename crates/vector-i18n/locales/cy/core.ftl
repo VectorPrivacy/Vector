@@ -470,6 +470,7 @@ core-community-no-room-order-these = Does dim lle i osod y rhain mewn trefn
 core-community-making-channel-private-needs = Rhaid i’r Gymuned newid i’r rolau newydd cyn gwneud sianel yn breifat
 
 core-community-only-edit-private-channel = Dim ond sianel breifat rydych chi’n gallu ei darllen y gallwch chi ei golygu
+core-community-turn-view-channel-back = Trowch “Gweld y sianel” ymlaen eto i bawb cyn gwneud y sianel hon yn gyhoeddus
 
 core-community-channel-public-every-member = Mae’r sianel yn gyhoeddus: mae pob aelod yn gallu ei darllen yn barod
 
