@@ -126,6 +126,20 @@ pub struct VoiceState {
     pub camera: bool,
     /// We may send a camera or a screen in this Channel.
     pub can_video: bool,
+    /// What each picture of ours is set to send, camera then screen.
+    pub video_targets: [Option<VideoTarget>; 2],
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+pub struct VideoTarget {
+    /// 0 keeps the source's own height.
+    pub height: u32,
+    pub fps: u32,
+    /// What each viewer is sent.
+    pub kbps: u32,
+    pub viewers: u32,
+    /// A relay holds the user's choice back.
+    pub limited: bool,
 }
 
 struct Link {
@@ -613,6 +627,14 @@ fn send_video(v: Arc<Voice>, kind: crate::calls::wire::VideoKind, on: bool) -> R
     Ok(())
 }
 
+/// A new choice of how much to send, for every call this process is in.
+pub fn apply_video_choice(choice: crate::calls::settings::VideoChoice) {
+    for v in calls() {
+        video::set_choice(&v, choice);
+        changed(&v);
+    }
+}
+
 /// Which of a member's pictures we show in our call; neither stops them coming.
 pub fn watch(member: &PublicKey, want: crate::calls::wire::Tracks) -> Result<(), String> {
     let v = live().ok_or("Not in a call")?;
@@ -917,6 +939,15 @@ fn state(v: &Voice) -> VoiceState {
     let level_of = |ep: Option<[u8; 32]>| levels.iter().find(|(e, _)| *e == ep).map_or(0.0, |(_, l)| *l);
     // Read before the links are held: the video side takes its locks one at a time too.
     let (sending, viewers) = (v.video.sending(), v.video.viewers());
+    let video_targets = [crate::calls::wire::VideoKind::Camera, crate::calls::wire::VideoKind::Screen].map(|kind| {
+        v.video.target(kind).map(|(r, limited)| VideoTarget {
+            height: r.height,
+            fps: r.fps,
+            kbps: r.kbps,
+            viewers: video::targets(v, kind).len() as u32,
+            limited,
+        })
+    });
     let mut links = v.links.lock().unwrap_or_else(|e| e.into_inner());
     let now = now_ms();
     let mut peers: Vec<VoicePeer> = presence::present(&v.channel_hex, now)
@@ -968,6 +999,7 @@ fn state(v: &Voice) -> VoiceState {
         viewers,
         camera: sending.camera,
         can_video: v.can_video.load(Ordering::SeqCst),
+        video_targets,
     }
 }
 

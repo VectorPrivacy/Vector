@@ -126,6 +126,35 @@ pub fn load() -> AudioSettings {
     current()
 }
 
+/// How much to send of our screen and camera, as last chosen, for every call.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VideoChoice {
+    /// The most to send, as a rung of the ladder; None leaves it to the connection.
+    #[serde(default)]
+    pub screen: Option<u8>,
+    #[serde(default)]
+    pub camera: Option<u8>,
+    /// Spend a screen's bits on frames rather than detail.
+    #[serde(default)]
+    pub motion: bool,
+}
+
+const VIDEO_KEY: &str = "calls_video";
+
+pub fn video_choice() -> VideoChoice {
+    crate::db::get_sql_setting(VIDEO_KEY.to_string())
+        .ok()
+        .flatten()
+        .and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default()
+}
+
+/// Remember the choice; a call already running takes it through [`super::set_video_choice`].
+pub fn remember_video(c: VideoChoice) -> Result<(), String> {
+    let json = serde_json::to_string(&c).map_err(|e| e.to_string())?;
+    crate::db::set_sql_setting(VIDEO_KEY.to_string(), json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
