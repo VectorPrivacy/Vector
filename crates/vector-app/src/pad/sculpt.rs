@@ -1,5 +1,7 @@
 //! The drawn controller as a solid: every part a distance field, meshed into a scene for the 3D
-//! engine. Units are half its width or so; x runs right, y up its face, z out of it.
+//! engine. A unit is about 5 cm; x runs right, y up its face, z out of it.
+
+use std::sync::LazyLock;
 
 use glam::{Vec2, Vec3, vec2, vec3};
 use rayon::prelude::*;
@@ -13,7 +15,7 @@ type Field = Box<dyn Fn(Vec3) -> f32 + Send + Sync>;
 #[repr(usize)]
 pub enum Piece {
     Body,
-    /// A pad's rubber sleeves, a handheld's trackpads.
+    /// A pad's glossy panel between the bumpers, a handheld's trackpads.
     Trim,
     Rings,
     StickLeft,
@@ -52,14 +54,13 @@ pub struct Layout {
 pub const OFFSET: Layout = Layout {
     handheld: false,
     size: 1.,
-    sticks: [vec2(-0.72, 0.24), vec2(0.36, -0.20)],
-    cross: vec2(-0.36, -0.20),
-    face: vec2(0.72, 0.25),
-    small: vec2(0.19, 0.24),
-    guide: vec2(0., 0.45),
+    sticks: [vec2(-0.742, 0.115), vec2(0.379, -0.345)],
+    cross: vec2(-0.379, -0.345),
+    face: vec2(0.742, 0.095),
+    small: vec2(0.208, 0.112),
+    guide: vec2(0., 0.445),
 };
-pub const LEVEL: Layout =
-    Layout { sticks: [vec2(-0.38, -0.20), vec2(0.38, -0.20)], cross: vec2(-0.74, 0.25), small: vec2(0.40, 0.46), guide: vec2(0., -0.06), ..OFFSET };
+pub const LEVEL: Layout = Layout { sticks: [vec2(-0.379, -0.345), vec2(0.379, -0.345)], cross: vec2(-0.742, 0.115), ..OFFSET };
 pub const HANDHELD: Layout = Layout {
     handheld: true,
     size: 0.66,
@@ -70,11 +71,20 @@ pub const HANDHELD: Layout = Layout {
     guide: vec2(0., 0.),
 };
 
-const SPREAD: f32 = 0.180;
-const CAP: f32 = 0.102;
-/// A stick's well.
-const WELL: f32 = 0.250;
-const GUIDE: f32 = 0.118;
+/// Sizes that differ between a pad and a handheld, which draws its own at `Layout::size`.
+#[derive(Clone, Copy)]
+struct Sizes {
+    /// From the middle of the face buttons to each.
+    spread: f32,
+    cap: f32,
+    /// A stick's well.
+    well: f32,
+    dish: f32,
+}
+
+const PAD: Sizes = Sizes { spread: 0.199, cap: 0.087, well: 0.200, dish: 0.214 };
+const HAND: Sizes = Sizes { spread: 0.180, cap: 0.102, well: 0.250, dish: 0.235 };
+const GUIDE: f32 = 0.104;
 
 fn smin(a: f32, b: f32, k: f32) -> f32 {
     let h = (k - (a - b).abs()).max(0.) / k;
@@ -105,22 +115,137 @@ fn segment(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     (pa - ba * (pa.dot(ba) / ba.length_squared()).clamp(0., 1.)).length()
 }
 
-/// Two balls and the straight sides that touch both.
-fn cone(p: Vec3, a: Vec3, b: Vec3, ra: f32, rb: f32) -> f32 {
-    let axis = b - a;
-    let h = axis.length();
-    let along = (p - a).dot(axis / h);
-    let q = vec2((p - a - axis / h * along).length(), along);
-    let slope = (ra - rb) / h;
-    let rise = (1. - slope * slope).sqrt();
-    let k = q.dot(vec2(-slope, rise));
-    if k < 0. {
-        q.length() - ra
-    } else if k > rise * h {
-        (q - vec2(0., h)).length() - rb
-    } else {
-        q.dot(vec2(rise, slope)) - ra
+/// Distances to a drawn line, kept on a grid and read back smoothly.
+struct Traced {
+    lo: Vec2,
+    n: [usize; 2],
+    d: Vec<f32>,
+}
+
+impl Traced {
+    const CELL: f32 = 0.035;
+
+    /// The shape inside `half` and its mirror image, a curve run through the points.
+    fn new(half: &[Vec2]) -> Self {
+        let ring: Vec<Vec2> = half.iter().copied().chain(half.iter().rev().filter(|p| p.x > 0.).map(|p| vec2(-p.x, p.y))).collect();
+        let n = ring.len();
+        let mut line = Vec::with_capacity(n * 8);
+        for i in 0..n {
+            let [a, b, c, d] = [n - 1, 0, 1, 2].map(|k| ring[(i + k) % n]);
+            for t in (0..8).map(|t| t as f32 / 8.) {
+                line.push(0.5 * (2. * b + (c - a) * t + (2. * a - 5. * b + 4. * c - d) * t * t + (3. * b - a - 3. * c + d) * t * t * t));
+            }
+        }
+        let lo = vec2(-0.2, -2.0);
+        let n = [((2.2 - lo.x) / Self::CELL) as usize, ((1.4 - lo.y) / Self::CELL) as usize];
+        let d = (0..n[0] * n[1])
+            .map(|i| {
+                let p = lo + vec2((i % n[0]) as f32, (i / n[0]) as f32) * Self::CELL;
+                let (mut near, mut inside) = (f32::MAX, false);
+                for k in 0..line.len() {
+                    let (a, b) = (line[k], line[(k + 1) % line.len()]);
+                    near = near.min(segment(p, a, b));
+                    if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                        inside = !inside;
+                    }
+                }
+                if inside { -near } else { near }
+            })
+            .collect();
+        Self { lo, n, d }
     }
+
+    fn at(&self, p: Vec2) -> f32 {
+        let q = (vec2(p.x.abs(), p.y) - self.lo) / Self::CELL;
+        let q = q.clamp(Vec2::ONE, vec2(self.n[0] as f32 - 3.01, self.n[1] as f32 - 3.01));
+        let (i, f) = (q.floor(), q.fract());
+        let weigh = |t: f32| {
+            let (a, b) = (1. - t, t * t);
+            [a * a * a / 6., (3. * b * t - 6. * b + 4.) / 6., (3. * t + 3. * b - 3. * b * t + 1.) / 6., b * t / 6.]
+        };
+        let (wx, wy) = (weigh(f.x), weigh(f.y));
+        let mut sum = 0.;
+        for (j, wy) in wy.iter().enumerate() {
+            let row = (i.y as usize + j - 1) * self.n[0] + i.x as usize - 1;
+            sum += wy * wx.iter().zip(&self.d[row..]).map(|(w, d)| w * d).sum::<f32>();
+        }
+        sum
+    }
+}
+
+/// A pad's outline as if its grips had no gap between them.
+static OUTER: LazyLock<Traced> = LazyLock::new(|| {
+    Traced::new(&[
+        vec2(0., 0.660),
+        vec2(0.20, 0.660),
+        vec2(0.38, 0.663),
+        vec2(0.47, 0.700),
+        vec2(0.58, 0.728),
+        vec2(0.71, 0.712),
+        vec2(0.86, 0.635),
+        vec2(0.99, 0.530),
+        vec2(1.09, 0.380),
+        vec2(1.16, 0.180),
+        vec2(1.255, -0.080),
+        vec2(1.355, -0.360),
+        vec2(1.44, -0.640),
+        vec2(1.478, -0.880),
+        vec2(1.455, -1.085),
+        vec2(1.365, -1.235),
+        vec2(1.215, -1.300),
+        vec2(1.02, -1.305),
+        vec2(0.75, -1.305),
+        vec2(0.35, -1.305),
+        vec2(0., -1.305),
+    ])
+});
+
+/// That gap, turned inside out.
+static GAP: LazyLock<Traced> = LazyLock::new(|| {
+    Traced::new(&[
+        vec2(0., 1.9),
+        vec2(1., 1.9),
+        vec2(2.1, 1.9),
+        vec2(2.1, 0.),
+        vec2(2.1, -1.9),
+        vec2(1.80, -1.86),
+        vec2(1.45, -1.55),
+        vec2(1.12, -1.245),
+        vec2(0.86, -1.005),
+        vec2(0.70, -0.845),
+        vec2(0.60, -0.765),
+        vec2(0.47, -0.735),
+        vec2(0.25, -0.728),
+        vec2(0., -0.728),
+    ])
+});
+
+/// Where a pad's matte shell stops, from its middle out: under the panel, then along the bumper.
+const EDGE: [Vec2; 10] = [
+    vec2(-0.5, 0.292),
+    vec2(0.275, 0.292),
+    vec2(0.475, 0.500),
+    vec2(0.545, 0.562),
+    vec2(0.620, 0.575),
+    vec2(0.750, 0.552),
+    vec2(0.870, 0.495),
+    vec2(0.980, 0.415),
+    vec2(1.090, 0.290),
+    vec2(1.60, -0.30),
+];
+
+/// Above that edge, how far; below it negative.
+fn past_edge(p: Vec2) -> f32 {
+    let p = vec2(p.x.abs(), p.y);
+    let near = EDGE.windows(2).map(|w| segment(p, w[0], w[1])).fold(f32::MAX, f32::min);
+    let i = EDGE.windows(2).position(|w| p.x < w[1].x).unwrap_or(EDGE.len() - 2);
+    let (a, b) = (EDGE[i], EDGE[i + 1]);
+    if p.y > a.y + (b.y - a.y) * (p.x - a.x) / (b.x - a.x) { near } else { -near }
+}
+
+/// Past the slit between the panel and a bumper.
+fn past_slit(p: Vec2) -> f32 {
+    (p.x.abs() - 0.452 + (p.y - 0.5) * 0.32) * 0.95
 }
 
 /// The solid everything else is cut into or set on. Both halves mirror each other.
@@ -131,29 +256,33 @@ struct Shell {
 
 impl Shell {
     fn outline(self, p: Vec2) -> f32 {
-        let p = vec2(p.x.abs(), p.y);
-        if self.handheld {
-            return round_rect(p, vec2(1.62, 0.66), 0.36);
-        }
-        let core = segment(p, vec2(-0.5, 0.04), vec2(0.45, 0.04)) - 0.70;
-        smin(core, (p - vec2(0.66, 0.20)).length() - 0.51, 0.16)
+        if self.handheld { round_rect(vec2(p.x.abs(), p.y), vec2(1.62, 0.66), 0.36) } else { OUTER.at(p) }
     }
 
     /// Before anything is cut into it.
     fn hull(self, p: Vec3) -> f32 {
-        let (round, deep) = if self.handheld { (0.20, 0.15) } else { (0.46, 0.28) };
-        let k = round / deep;
-        let d = self.outline(p.truncate());
-        let slab = (vec2((d + round).max(0.), p.z * k).length() - round) / k;
+        // Rounded over at its edge, `round` wide and `deep` high.
+        let slab = |d: f32, z: f32, round: f32, deep: f32| {
+            let k = round / deep;
+            (vec2((d + round).max(0.), z * k).length() - round) / k.max(1.)
+        };
         if self.handheld {
-            return slab;
+            return slab(self.outline(p.truncate()), p.z, 0.20, 0.15);
         }
-        // Each grip is as wide as a hand needs but shallower, and swings back on its way down.
-        let t = smoothstep(0.10, -1.05, p.y);
-        let flat = 1.62 - 0.52 * t;
-        let q = vec3(p.x.abs(), p.y, (p.z + 0.20 * t * t) * flat);
-        let grip = cone(q, vec3(0.74, 0.00, 0.), vec3(1.25, -1.00, 0.), 0.52, 0.27) / flat;
-        smin(slab, grip, 0.20)
+        let at = p.truncate();
+        // The grips swing back on their way down, and the face falls away to the sides and top.
+        let down = (-0.10 - p.y).max(0.);
+        let back = 0.07 * p.x * p.x + 0.46 * down * down / (0.45 + down) + 0.12 * (p.y - 0.30).max(0.).powi(2);
+        let z = p.z + back;
+        let grip = smoothstep(-0.45, -1.15, p.y);
+        // Fuller behind than in front, most of all where a hand closes round it.
+        let deep = if z > 0. { 0.27 - 0.02 * grip } else { 0.30 + 0.14 * smoothstep(-0.20, -0.90, p.y) };
+        // Broad down the sides, crisper along the top, where the panel stays flat to its edge.
+        let round = 0.34 - 0.08 * grip - 0.20 * smoothstep(0.10, 0.50, p.y);
+        let outer = slab(OUTER.at(at), z, round, deep);
+        let inner = slab(GAP.at(at), z, 0.13 + 0.10 * grip, deep);
+        // The two halves of the shell meet in a fine step round its side.
+        (smax(outer, inner, 0.10) + 0.013 * smoothstep(-0.035, -0.060, z)) * 0.85
     }
 
     /// The front face's height at a point.
@@ -165,22 +294,10 @@ impl Shell {
         z
     }
 
-    /// The band a bumper takes along the shoulder.
+    /// The band a handheld's bumper takes along the shoulder.
     fn bumper(self, p: Vec3) -> f32 {
-        let x = p.x.abs();
-        let d = self.outline(p.truncate());
-        let (wide, inner, low) = if self.handheld { (0.085, 0.98, 0.42) } else { (0.145 - 0.08 * smoothstep(0.6, 1.15, x), 0.34, 0.26) };
-        let band = smax(smax(-(d + wide), inner - x, 0.06), low - p.y, 0.05);
+        let band = smax(smax(-(self.outline(p.truncate()) + 0.085), 0.98 - p.x.abs(), 0.06), 0.42 - p.y, 0.05);
         band.max((p.z + 0.04).abs() - 0.2)
-    }
-
-    /// The part of a grip that rubber covers.
-    fn sleeve(self, p: Vec3) -> f32 {
-        if self.handheld {
-            return 1.;
-        }
-        let q = (vec2(p.x.abs(), p.y) - vec2(0.05, 0.36)) / vec2(1.10, 1.10);
-        smax((1. - q.length()) * 0.9, p.y + 0.02, 0.12)
     }
 }
 
@@ -219,29 +336,30 @@ fn control(piece: Piece, pivot: Vec3, size: f32, (lo, hi): (Vec3, Vec3), cell: f
 }
 
 const SHELL: usize = 0;
-const RUBBER: usize = 1;
-const GLOSS: usize = 2;
-const CAPS: usize = 3;
-const METAL: usize = 4;
-const LETTERS: usize = 5;
+const GLOSS: usize = 1;
+const CAPS: usize = 2;
+const METAL: usize = 3;
+const LETTERS: usize = 4;
 const MARK: usize = LETTERS + 4;
+const SIGNS: usize = MARK + 1;
+const LACQUER: usize = SIGNS + 2;
 
 /// Each button's place around the cluster: south, east, west, north.
 fn around(i: usize) -> Vec2 {
-    [vec2(0., -1.), vec2(1., 0.), vec2(-1., 0.), vec2(0., 1.)][i] * SPREAD
+    [vec2(0., -1.), vec2(1., 0.), vec2(-1., 0.), vec2(0., 1.)][i]
 }
 
 const SCREEN: Vec2 = vec2(0.80, 0.51);
 /// A trackpad's place under each stick, on a handheld.
 const TRACK: Vec2 = vec2(1.09, -0.26);
 
-fn parts(l: Layout) -> Vec<Part> {
-    let shell = Shell { handheld: l.handheld };
-    let k = l.size;
+fn handheld_parts(l: Layout) -> Vec<Part> {
+    let shell = Shell { handheld: true };
+    let (k, m) = (l.size, HAND);
     let sticks = l.sticks.map(|at| at.extend(shell.face(at)));
     let cross = l.cross.extend(shell.face(l.cross));
     let caps: [Vec3; 4] = std::array::from_fn(|i| {
-        let at = l.face + around(i) * k;
+        let at = l.face + around(i) * m.spread * k;
         at.extend(shell.face(at))
     });
     let small = [vec2(-l.small.x, l.small.y), l.small].map(|at| at.extend(shell.face(at)));
@@ -255,25 +373,21 @@ fn parts(l: Layout) -> Vec<Part> {
             return d;
         }
         d = cut(d, (shell.bumper(p) - 0.020).max(-0.07 - d), 0.024);
-        d = cut(d, shell.sleeve(p) - 0.010, 0.018);
         for at in sticks {
-            d = cut(d, well(p, at.truncate(), WELL * k, at.z - 0.17 * k), 0.05 * k);
+            d = cut(d, well(p, at.truncate(), m.well * k, at.z - 0.17 * k), 0.05 * k);
         }
-        d = cut(d, well(p, cross.truncate(), 0.235 * k, cross.z - 0.045 * k), 0.05 * k);
+        d = cut(d, well(p, cross.truncate(), m.dish * k, cross.z - 0.045 * k), 0.05 * k);
         for at in caps {
-            d = cut(d, well(p, at.truncate(), (CAP + 0.019) * k, at.z - 0.06 * k), 0.024 * k);
+            d = cut(d, well(p, at.truncate(), (m.cap + 0.019) * k, at.z - 0.06 * k), 0.024 * k);
         }
         for at in small {
             d = cut(d, (pill((p - at) / k) * k - 0.014).max(at.z - 0.05 - p.z), 0.012);
-        }
-        if !l.handheld {
-            return cut(d, well(p, l.guide, GUIDE + 0.009, guide.z - 0.05), 0.014);
         }
         d = cut(d, round_rect(p.truncate(), SCREEN + 0.012, 0.05).max(guide.z - 0.04 - p.z), 0.012);
         let track = vec2(p.x.abs(), p.y) - TRACK;
         cut(d, round_rect(track, Vec2::splat(0.187), 0.045).max(guide.z - 0.03 - p.z), 0.012)
     };
-    let (lo, hi) = if l.handheld { (vec3(-1.68, -0.72, -0.2), vec3(1.68, 0.72, 0.2)) } else { (vec3(-1.62, -1.36, -0.75), vec3(1.62, 0.78, 0.42)) };
+    let (lo, hi) = (vec3(-1.68, -0.72, -0.2), vec3(1.68, 0.72, 0.2));
     let mut out = vec![
         Part { piece: Piece::Body, pivot: Vec3::ZERO, lo, hi, cell: 0.012, material: SHELL, span: 1., field: Box::new(body) },
         Part {
@@ -287,50 +401,33 @@ fn parts(l: Layout) -> Vec<Part> {
             field: Box::new(move |p| {
                 let skin = shell.hull(p);
                 let ring = |at: Vec2, r: f32, w: f32| vec2((p.truncate() - at).length() - r, skin + 0.006).length() - w;
-                let sticks = l.sticks.iter().map(|&at| ring(at, WELL * k, 0.013 * k)).fold(1., f32::min);
-                if l.handheld { sticks } else { sticks.min(ring(l.guide, GUIDE + 0.007, 0.009)) }.max(-p.z)
+                l.sticks.iter().map(|&at| ring(at, m.well * k, 0.013 * k)).fold(1., f32::min).max(-p.z)
             }),
         },
     ];
-    if l.handheld {
-        out.push(Part {
-            piece: Piece::Trim,
-            pivot: Vec3::ZERO,
-            lo: vec3(-1.3, -0.48, 0.05),
-            hi: vec3(1.3, -0.05, 0.2),
-            cell: 0.009,
-            material: CAPS,
-            span: 1.,
-            field: Box::new(move |p| {
-                let track = vec2(p.x.abs(), p.y) - TRACK;
-                smax(round_rect(track, Vec2::splat(0.175), 0.04), (p.z - guide.z + 0.03).abs() - 0.024, 0.012)
-            }),
-        });
-        out.push(Part {
-            piece: Piece::Guide,
-            pivot: guide,
-            lo: vec3(-0.85, -0.56, 0.05),
-            hi: vec3(0.85, 0.56, 0.2),
-            cell: 0.012,
-            material: MARK,
-            span: 0.34,
-            field: Box::new(move |p| smax(round_rect(p.truncate(), SCREEN, 0.04), (p.z - guide.z + 0.03).abs() - 0.026, 0.014)),
-        });
-    } else {
-        out.push(Part {
-            piece: Piece::Trim,
-            pivot: Vec3::ZERO,
-            lo: vec3(-1.62, -1.36, -0.78),
-            hi: vec3(1.62, 0.34, 0.42),
-            cell: 0.018,
-            material: RUBBER,
-            span: 0.021,
-            field: Box::new(move |p| smax(shell.hull(p) - 0.003, shell.sleeve(p), 0.022)),
-        });
-        out.push(control(Piece::Guide, guide, 1., both(vec3(-0.14, -0.14, -0.06), vec3(0.14, 0.14, 0.05)), 0.007, (MARK, GUIDE), |q| {
-            smax((q.truncate().length() - GUIDE).max(-0.05 - q.z), (q - vec3(0., 0., -0.5)).length() - 0.512, 0.012)
-        }));
-    }
+    out.push(Part {
+        piece: Piece::Trim,
+        pivot: Vec3::ZERO,
+        lo: vec3(-1.3, -0.48, 0.05),
+        hi: vec3(1.3, -0.05, 0.2),
+        cell: 0.009,
+        material: CAPS,
+        span: 1.,
+        field: Box::new(move |p| {
+            let track = vec2(p.x.abs(), p.y) - TRACK;
+            smax(round_rect(track, Vec2::splat(0.175), 0.04), (p.z - guide.z + 0.03).abs() - 0.024, 0.012)
+        }),
+    });
+    out.push(Part {
+        piece: Piece::Guide,
+        pivot: guide,
+        lo: vec3(-0.85, -0.56, 0.05),
+        hi: vec3(0.85, 0.56, 0.2),
+        cell: 0.012,
+        material: MARK,
+        span: 0.34,
+        field: Box::new(move |p| smax(round_rect(p.truncate(), SCREEN, 0.04), (p.z - guide.z + 0.03).abs() - 0.026, 0.014)),
+    });
     for (piece, at) in [(Piece::StickLeft, sticks[0]), (Piece::StickRight, sticks[1])] {
         out.push(control(piece, at - Vec3::Z * 0.16 * k, k, both(vec3(-0.27, -0.27, -0.1), vec3(0.27, 0.27, 0.42)), 0.009, (CAPS, 0.25), |q| {
             let r = q.truncate().length();
@@ -350,8 +447,8 @@ fn parts(l: Layout) -> Vec<Part> {
         smin(bars, (q - vec3(0., 0., 0.012)).length() - 0.02, 0.02)
     }));
     for (i, piece) in [Piece::South, Piece::East, Piece::West, Piece::North].into_iter().enumerate() {
-        out.push(control(piece, caps[i], k, both(vec3(-0.12, -0.12, -0.07), vec3(0.12, 0.12, 0.08)), 0.006, (LETTERS + i, CAP), |q| {
-            let side = (q.truncate().length() - CAP).max(-0.06 - q.z);
+        out.push(control(piece, caps[i], k, both(vec3(-0.12, -0.12, -0.07), vec3(0.12, 0.12, 0.08)), 0.006, (LETTERS + i, m.cap), move |q| {
+            let side = (q.truncate().length() - m.cap).max(-0.06 - q.z);
             smax(side, (q - vec3(0., 0., -0.39)).length() - 0.45, 0.03)
         }));
     }
@@ -360,7 +457,7 @@ fn parts(l: Layout) -> Vec<Part> {
         let (a, b) = (span(0.34, 0.2, -0.3), span(1.68, 0.8, 0.3));
         out.push(Part {
             piece,
-            pivot: vec3(side * if l.handheld { 1.3 } else { 0.8 }, 0.5, 0.),
+            pivot: vec3(side * 1.3, 0.5, 0.),
             lo: a.min(b),
             hi: a.max(b),
             cell: 0.009,
@@ -369,7 +466,7 @@ fn parts(l: Layout) -> Vec<Part> {
             field: Box::new(move |p| if p.x * side < 0. { 1. } else { smax(shell.hull(p) - 0.008, shell.bumper(p), 0.03) }),
         });
     }
-    let (inner, outer, back) = if l.handheld { (1.04, 1.40, -0.16) } else { (0.44, 1.06, -0.24) };
+    let (inner, outer, back) = (1.04, 1.40, -0.16);
     for (piece, side) in [(Piece::TriggerLeft, -1f32), (Piece::TriggerRight, 1.)] {
         let (a, b) = (vec3((inner - 0.05) * side, 0.2, back - 0.42), vec3((outer + 0.12) * side, 1.05, back + 0.24));
         out.push(Part {
@@ -395,6 +492,153 @@ fn parts(l: Layout) -> Vec<Part> {
             smax(pill(q), (q.z + 0.015).abs() - 0.032, 0.02)
         }));
     }
+    out
+}
+
+/// A pad in the shape most of them share: one matte shell, with the panel, bumpers and triggers
+/// that wrap its top in black gloss.
+fn pad_parts(l: Layout) -> Vec<Part> {
+    let shell = Shell { handheld: false };
+    let m = PAD;
+    let stand = |at: Vec2| at.extend(shell.face(at));
+    let sticks = l.sticks.map(stand);
+    let cross = stand(l.cross);
+    let caps: [Vec3; 4] = std::array::from_fn(|i| stand(l.face + around(i) * m.spread));
+    let small = [vec2(-l.small.x, l.small.y), l.small].map(stand);
+    let guide = stand(l.guide) - Vec3::Z * 0.014;
+
+    // The shell swells into a collar around each stick.
+    let skin = move |p: Vec3| {
+        sticks.iter().fold(shell.hull(p), |d, at| {
+            let q = p - *at;
+            smin(d, vec2(q.truncate().length() - 0.222, q.z).length() - 0.036, 0.10)
+        })
+    };
+    let body = move |p: Vec3| {
+        let mut d = skin(p);
+        if d.abs() > 0.3 {
+            return d;
+        }
+        if p.y > 0.1 {
+            d = cut(d, (-past_edge(p.truncate())).max(-0.08 - d).max(-0.30 - p.z), 0.032);
+        }
+        for at in sticks {
+            d = cut(d, well(p, at.truncate(), m.well, at.z - 0.19), 0.026);
+        }
+        d = cut(d, well(p, cross.truncate(), m.dish, cross.z - 0.034), 0.035);
+        for at in caps {
+            d = cut(d, well(p, at.truncate(), m.cap + 0.012, at.z - 0.06), 0.014);
+        }
+        for at in small {
+            d = cut(d, well(p, at.truncate(), 0.069, at.z - 0.05), 0.012);
+        }
+        d
+    };
+    let whole = |piece, material, cell, lo, hi, field: Field| Part { piece, pivot: Vec3::ZERO, lo, hi, cell, material, span: 1., field };
+    let mut out = vec![
+        whole(Piece::Body, SHELL, 0.0105, vec3(-1.53, -1.38, -1.15), vec3(1.53, 0.78, 0.40), Box::new(body)),
+        whole(
+            Piece::Trim,
+            LACQUER,
+            0.010,
+            vec3(-0.56, 0.24, -0.30),
+            vec3(0.56, 0.74, 0.35),
+            Box::new(move |p| {
+                let d = shell.hull(p) + 0.014;
+                let at = p.truncate();
+                let d = smax(d, (0.012 - past_edge(at)).max(past_slit(at) + 0.007).max(-0.26 - p.z).max(-0.14 - d), 0.016);
+                cut(d, well(p, l.guide, GUIDE + 0.008, guide.z - 0.05), 0.012)
+            }),
+        ),
+        whole(
+            Piece::Rings,
+            METAL,
+            0.006,
+            vec3(-0.14, 0.30, 0.),
+            vec3(0.14, 0.60, 0.35),
+            Box::new(move |p| vec2((p.truncate() - l.guide).length() - GUIDE - 0.006, shell.hull(p) + 0.013).length() - 0.0075),
+        ),
+        control(Piece::Guide, guide, 1., (vec3(-0.13, -0.13, -0.06), vec3(0.13, 0.13, 0.05)), 0.006, (MARK, GUIDE * 0.78), |q| {
+            smax((q.truncate().length() - GUIDE).max(-0.05 - q.z), (q - vec3(0., 0., -0.55)).length() - 0.562, 0.012)
+        }),
+        control(Piece::Cross, cross, 1., (vec3(-0.21, -0.21, -0.08), vec3(0.21, 0.21, 0.10)), 0.007, (GLOSS, 0.22), |q| {
+            let bars = round_box(q, vec3(0.064, 0.190, 0.080), 0.026).min(round_box(q, vec3(0.190, 0.064, 0.080), 0.026));
+            smax(bars, 0.56 - (q - vec3(0., 0., 0.588)).length(), 0.020)
+        }),
+    ];
+    for (piece, at) in [(Piece::StickLeft, sticks[0]), (Piece::StickRight, sticks[1])] {
+        let pivot = at - Vec3::Z * 0.16;
+        out.push(control(piece, pivot, 1., (vec3(-0.16, -0.16, 0.27), vec3(0.16, 0.16, 0.42)), 0.0065, (CAPS, 0.25), |q| {
+            let r = q.truncate().length();
+            let turn = q.y.atan2(q.x) * 40.;
+            let knurl = 0.0032 * ((turn + q.z * 300.).cos() + (turn - q.z * 300.).cos()) * smoothstep(0.034, 0.022, (q.z - 0.345).abs());
+            let edge = vec2((r - 0.138 + 0.026 - knurl).max(0.), ((q.z - 0.345).abs() - 0.040 + 0.026).max(0.)).length() - 0.026;
+            let cap = smax(edge, 0.60 - (q - vec3(0., 0., 0.971)).length(), 0.010);
+            // The thumb's own ring, a shallow step.
+            smin(cap, vec2(r - 0.104, q.z - 0.376).length() - 0.006, 0.010)
+        }));
+        out.push(control(piece, pivot, 1., (vec3(-0.19, -0.19, -0.05), vec3(0.19, 0.19, 0.34)), 0.009, (LACQUER, 0.25), |q| {
+            let r = q.truncate().length();
+            let dome = smax((q + vec3(0., 0., 0.005)).length() - 0.178, -0.03 - q.z, 0.02);
+            smin(dome, (r - 0.078).max((q.z - 0.2).abs() - 0.13), 0.06)
+        }));
+    }
+    for (i, piece) in [Piece::South, Piece::East, Piece::West, Piece::North].into_iter().enumerate() {
+        out.push(control(piece, caps[i], 1., (vec3(-0.1, -0.1, -0.07), vec3(0.1, 0.1, 0.08)), 0.0055, (LETTERS + i, m.cap * 1.32), move |q| {
+            let side = (q.truncate().length() - m.cap).max(-0.06 - q.z);
+            smax(side, (q - vec3(0., 0., -0.19)).length() - 0.236, 0.022)
+        }));
+    }
+    for (i, piece) in [Piece::View, Piece::Menu].into_iter().enumerate() {
+        out.push(control(piece, small[i], 1., (vec3(-0.07, -0.07, -0.06), vec3(0.07, 0.07, 0.05)), 0.0045, (SIGNS + i, 0.058), |q| {
+            smax((q.truncate().length() - 0.058).max(-0.05 - q.z), (q - vec3(0., 0., -0.14)).length() - 0.162, 0.014)
+        }));
+    }
+    let half = |side: f32, lo: Vec3, hi: Vec3| if side < 0. { (vec3(-hi.x, lo.y, lo.z), vec3(-lo.x, hi.y, hi.z)) } else { (lo, hi) };
+    for (piece, side) in [(Piece::BumperLeft, -1f32), (Piece::BumperRight, 1.)] {
+        let (lo, hi) = half(side, vec3(0.36, 0.0, -0.34), vec3(1.30, 0.80, 0.35));
+        let mut part = whole(
+            piece,
+            LACQUER,
+            0.009,
+            lo,
+            hi,
+            Box::new(move |p| {
+                let d = shell.hull(p) - 0.004;
+                let at = p.truncate();
+                smax(d, (0.012 - past_edge(at)).max(0.007 - past_slit(at)).max(-0.28 - p.z).max(-0.16 - d), 0.022)
+            }),
+        );
+        part.pivot = vec3(side * 0.8, 0.5, 0.);
+        out.push(part);
+    }
+    for (piece, side) in [(Piece::TriggerLeft, -1f32), (Piece::TriggerRight, 1.)] {
+        let (lo, hi) = half(side, vec3(0.42, 0.15, -1.0), vec3(1.25, 0.95, -0.10));
+        let mut part = whole(
+            piece,
+            LACQUER,
+            0.012,
+            lo,
+            hi,
+            Box::new(move |p| {
+                let x = p.x * side;
+                // It dips behind the bumper, then hooks up at its end.
+                let far = (-0.30 - p.z).max(0.);
+                let lip = -0.035 - 0.55 * far * (0.28 - far).max(0.) + 1.5 * (far - 0.16).max(0.).powi(2);
+                let o = OUTER.at(p.truncate());
+                let plan = smax(o - lip, smax(0.50 - x, x - 1.06, 0.10), 0.10);
+                let plan = smax(plan, lip - 0.26 - o, 0.10);
+                smax(plan, smax(-0.72 - p.z, p.z + 0.16, 0.05), 0.09) * 0.85
+            }),
+        );
+        part.pivot = vec3(side * 0.78, 0.50, -0.20);
+        out.push(part);
+    }
+    out
+}
+
+fn parts(l: Layout) -> Vec<Part> {
+    let mut out = if l.handheld { handheld_parts(l) } else { pad_parts(l) };
     out.sort_by_key(|p| p.piece as usize);
     out
 }
@@ -535,16 +779,24 @@ fn strokes(name: &str) -> Vec<Vec<Vec2>> {
         "○" => vec![arc(Vec2::ZERO, vec2(0.46, 0.46), 0., 360.)],
         "□" => vec![vec![vec2(-0.40, -0.40), vec2(0.40, -0.40), vec2(0.40, 0.40), vec2(-0.40, 0.40), vec2(-0.40, -0.40)]],
         "△" => vec![vec![vec2(-0.46, -0.34), vec2(0.46, -0.34), vec2(0., 0.46), vec2(-0.46, -0.34)]],
+        VIEW_SIGN => vec![
+            vec![vec2(-0.10, 0.02), vec2(-0.42, 0.02), vec2(-0.42, 0.42), vec2(0.10, 0.42), vec2(0.10, 0.20)],
+            vec![vec2(-0.10, 0.20), vec2(0.42, 0.20), vec2(0.42, -0.34), vec2(-0.10, -0.34), vec2(-0.10, 0.20)],
+        ],
+        MENU_SIGN => [-0.30, 0., 0.30].map(|y| vec![vec2(-0.40, y), vec2(0.40, y)]).to_vec(),
         _ => Vec::new(),
     }
 }
 
+const VIEW_SIGN: &str = "⧉";
+const MENU_SIGN: &str = "≡";
+
 const TEXELS: u32 = 128;
 
-/// The cap's colour with its letter, and where the cap glows when pressed.
-fn lettered(name: &str) -> [Image; 2] {
+/// The cap's colour with its letter in `ink`, and where the cap glows when pressed.
+fn lettered(name: &str, cap: u8, ink: [u8; 3]) -> [Image; 2] {
     let lines = strokes(name);
-    let ink: Vec<f32> = (0..TEXELS * TEXELS)
+    let drawn: Vec<f32> = (0..TEXELS * TEXELS)
         .map(|i| {
             let p = vec2((i % TEXELS) as f32 + 0.5, (i / TEXELS) as f32 + 0.5) / TEXELS as f32 * 2. - 1.;
             let p = vec2(p.x, -p.y);
@@ -552,40 +804,35 @@ fn lettered(name: &str) -> [Image; 2] {
             (0.5 - (d - 0.085) * TEXELS as f32 / 2.).clamp(0., 1.)
         })
         .collect();
-    let paint = |f: &dyn Fn(f32) -> u8| Image { w: TEXELS, h: TEXELS, rgba: ink.iter().flat_map(|&a| [f(a), f(a), f(a), 255]).collect() };
-    [paint(&|a| (34. + 200. * a) as u8), paint(&|a| (255. * (1. - a)) as u8)]
-}
-
-/// One tile of the grips' texture, raised dots as heights.
-fn dimples() -> Image {
-    let n = 32;
-    let dot = |x: u32, y: u32| {
-        let p = (vec2(x as f32, y as f32) + 0.5) / n as f32;
-        let near = [vec2(0.5, 0.5), vec2(0., 0.), vec2(1., 0.), vec2(0., 1.), vec2(1., 1.)].into_iter().map(|c| p.distance(c)).fold(1., f32::min);
-        (255. * smoothstep(0.30, 0.14, near)) as u8
-    };
-    Image { w: n, h: n, rgba: (0..n * n).flat_map(|i| [dot(i % n, i / n); 4]).collect() }
+    let paint = |f: &dyn Fn(f32, usize) -> f32| Image { w: TEXELS, h: TEXELS, rgba: drawn.iter().flat_map(|&a| [f(a, 0) as u8, f(a, 1) as u8, f(a, 2) as u8, 255]).collect() };
+    let cap = cap as f32;
+    [paint(&|a, i| cap + (ink[i] as f32 - cap) * a), paint(&|a, _| 255. * (1. - a))]
 }
 
 /// Builds the controller: `names` are what its face buttons say, south, east, west and north, and
-/// `mark` the picture its middle button glows with.
-pub fn build(layout: Layout, names: [&str; 4], mark: Image) -> Scene {
+/// in which colour, and `mark` the picture its middle button glows with.
+pub fn build(layout: Layout, names: [(&str, [u8; 3]); 4], mark: Image) -> Scene {
     let parts = parts(layout);
     let all: Vec<&Part> = parts.iter().collect();
     let grey = |v: f32, rough: f32| Material { base: [v, v, v * 1.06, 1.], metallic: 0., roughness: rough, baked_ao: true, vertex_colors: false, ..Material::default() };
-    let mut images = vec![dimples()];
-    let dots = Some(TexRef { image: 0, wrap: [Wrap::Repeat; 2], nearest: false });
-    let mut materials = vec![grey(0.050, 0.46), Material { normal_tex: dots, bump: Some(1.2), ..grey(0.014, 0.7) }, grey(0.016, 0.26), grey(0.015, 0.58), Material { metallic: 1., ..grey(0.30, 0.28) }];
+    let mut images = Vec::new();
     let mut picture = |i: Image| {
         images.push(i);
         Some(TexRef { image: images.len() - 1, wrap: [Wrap::Clamp; 2], nearest: false })
     };
-    for name in names {
-        let [base, glow] = lettered(name);
-        materials.push(Material { base_tex: picture(base), emissive_tex: picture(glow), base: [1.; 4], ..grey(1., 0.24) });
-    }
+    let shell = if layout.handheld { grey(0.050, 0.46) } else { grey(0.040, 0.42) };
+    let mut materials = vec![shell, grey(0.016, 0.26), grey(0.015, 0.58), Material { metallic: 1., ..grey(0.30, 0.28) }];
+    let (cap, rough) = if layout.handheld { (34, 0.24) } else { (16, 0.10) };
+    let mut worded = |name: &str, ink| {
+        let [base, glow] = lettered(name, cap, ink);
+        Material { base_tex: picture(base), emissive_tex: picture(glow), base: [1.; 4], ..grey(1., rough) }
+    };
+    materials.extend(names.map(|(name, ink)| worded(name, ink)));
+    let signs = [VIEW_SIGN, MENU_SIGN].map(|sign| worded(sign, [205; 3]));
     materials.push(Material { emissive_tex: picture(mark), ..grey(0.010, 0.16) });
-    let meshes: Vec<Mesh> = parts
+    materials.extend(signs);
+    materials.push(grey(0.008, 0.13));
+    let prims: Vec<Prim> = parts
         .par_iter()
         .map(|part| {
             let (pos, nrm, idx) = net(&part.field, part.lo, part.hi, part.cell);
@@ -594,7 +841,7 @@ pub fn build(layout: Layout, names: [&str; 4], mark: Image) -> Scene {
                 let q = (*p - part.pivot) / part.span;
                 [q.x * 0.5 + 0.5, 0.5 - q.y * 0.5]
             });
-            let prim = Prim {
+            Prim {
                 uv: uv.collect(),
                 pos: pos.iter().map(|p| (*p - part.pivot).to_array()).collect(),
                 nrm: nrm.iter().map(|n| n.to_array()).collect(),
@@ -602,11 +849,20 @@ pub fn build(layout: Layout, names: [&str; 4], mark: Image) -> Scene {
                 idx,
                 material: Some(part.material),
                 ..Prim::default()
-            };
-            Mesh { prims: vec![prim], weights: Vec::new() }
+            }
         })
         .collect();
-    let nodes = parts.iter().enumerate().map(|(i, p)| Node { t: p.pivot, mesh: Some(i), ..Node::default() }).collect();
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut meshes: Vec<Mesh> = Vec::new();
+    for (part, prim) in parts.iter().zip(prims) {
+        // Parts of one piece lie next to each other and move as one.
+        if part.piece as usize == nodes.len() {
+            nodes.push(Node { t: part.pivot, mesh: Some(meshes.len()), ..Node::default() });
+            meshes.push(Mesh { prims: vec![prim], weights: Vec::new() });
+        } else if let Some(mesh) = meshes.last_mut() {
+            mesh.prims.push(prim);
+        }
+    }
     Scene { nodes, meshes, materials, images, ..Scene::default() }
 }
 
@@ -617,10 +873,9 @@ mod tests {
     #[test]
     fn every_layout_has_each_piece_whole_and_facing_out() {
         for layout in [OFFSET, LEVEL, HANDHELD] {
-            let scene = build(layout, ["A", "B", "X", "Y"], Image { w: 1, h: 1, rgba: vec![255; 4] });
+            let scene = build(layout, ["A", "B", "X", "Y"].map(|n| (n, [234; 3])), Image { w: 1, h: 1, rgba: vec![255; 4] });
             assert_eq!(scene.nodes.len(), PIECES);
-            for (i, mesh) in scene.meshes.iter().enumerate() {
-                let prim = &mesh.prims[0];
+            for (i, prim) in scene.meshes.iter().enumerate().flat_map(|(i, m)| m.prims.iter().map(move |p| (i, p))) {
                 assert!(prim.idx.len() > 300, "piece {i} is empty");
                 let agree = prim.idx.chunks_exact(3).filter(|t| {
                     let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(prim.pos[t[k] as usize]));

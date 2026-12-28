@@ -32,8 +32,6 @@ const LT: u16 = 1 << 14;
 const RT: u16 = 1 << 15;
 const CROSS: u16 = UP | DOWN | LEFT | RIGHT;
 
-/// Leaning back enough that the triggers show over the bumpers.
-const PITCH: f32 = 0.36;
 
 const LEFT_SIDE: [u16; 4] = [LT, LB, L3, UP];
 const RIGHT_SIDE: [u16; 7] = [RT, RB, Y, X, B, A, R3];
@@ -59,8 +57,8 @@ fn piece_of(bit: u16) -> Piece {
 /// How far each control turns the controller to be seen: about its height, then its width.
 fn turn_to(bit: u16) -> Vec2 {
     match bit {
-        LT => vec2(0.30, 0.30),
-        RT => vec2(-0.30, 0.30),
+        LT => vec2(0.30, 0.34),
+        RT => vec2(-0.30, 0.34),
         LB => vec2(0.26, 0.22),
         RB => vec2(-0.26, 0.22),
         L3 => vec2(0.20, -0.06),
@@ -94,6 +92,17 @@ fn printed(bit: u16, kind: Kind) -> Option<&'static str> {
         (RT, _) => Some("RT"), // i18n-exempt: as printed
         (LB | RB | VIEW | START, _) => Some(button_name(bit, kind)),
         _ => None,
+    }
+}
+
+/// The colour a button's letter is printed in.
+fn ink_of(bit: u16, kind: Kind) -> [u8; 3] {
+    match (kind, bit) {
+        (Kind::Xbox, A) => [122, 196, 62],
+        (Kind::Xbox, B) => [226, 74, 58],
+        (Kind::Xbox, X) => [52, 168, 226],
+        (Kind::Xbox, Y) => [240, 206, 52],
+        _ => [234; 3],
     }
 }
 
@@ -160,6 +169,11 @@ fn spread(mut rows: Vec<f32>, gap: f32, top: f32, bottom: f32) -> Vec<f32> {
         }
     }
     rows
+}
+
+/// A trigger's turn when pressed `v` of the way.
+fn squeezed(v: f32) -> Quat {
+    Quat::from_rotation_x(-0.30 * v)
 }
 
 struct Drag {
@@ -253,7 +267,7 @@ impl Stage {
         self.lean[0] = Spring { x: if cx.reduce_motion() { 0. } else { -1.1 }, v: 0. };
         let (wake, mut woken) = futures::channel::mpsc::unbounded();
         let layout = self.layout;
-        let names = [A, B, X, Y].map(|b| button_name(b, kind));
+        let names = [A, B, X, Y].map(|b| (button_name(b, kind), ink_of(b, kind)));
         self.made = Some(Made::new(move || sculpt::build(layout, names, mark()), wake));
         cx.spawn(async move |this, cx| {
             while woken.next().await.is_some() {
@@ -342,12 +356,17 @@ impl Stage {
     }
 
     fn pivot(&self) -> Quat {
-        Quat::from_euler(EulerRot::XYZ, PITCH + self.lean[1].x, self.lean[0].x, 0.)
+        Quat::from_euler(EulerRot::XYZ, self.rest() + self.lean[1].x, self.lean[0].x, 0.)
+    }
+
+    /// How far it leans at rest: enough for the triggers to show over the bumpers.
+    fn rest(&self) -> f32 {
+        if self.layout.handheld { 0.36 } else { 0.28 }
     }
 
     /// Where it is seen from. A handheld is less tall, so it stands nearer the callouts above it.
     fn eye(&self) -> Vec3 {
-        if self.layout.handheld { vec3(0., -0.3, 6.1) } else { vec3(0., 0., 4.85) }
+        if self.layout.handheld { vec3(0., -0.3, 6.1) } else { vec3(0., 0., 5.15) }
     }
 
     fn staged(&self) -> Staged {
@@ -369,7 +388,7 @@ impl Stage {
         }
         for piece in [Piece::TriggerLeft, Piece::TriggerRight] {
             let v = self.push[piece as usize];
-            pose[piece as usize].r = Quat::from_rotation_x(-0.30 * v);
+            pose[piece as usize].r = squeezed(v);
             pose[piece as usize].t.y -= 0.03 * v;
         }
         for (piece, [x, y], most) in [(Piece::StickLeft, self.sticks[0], 0.36), (Piece::StickRight, self.sticks[1], 0.36), (Piece::Cross, self.cross, 0.12)] {
@@ -440,21 +459,27 @@ impl Stage {
     fn anchor(&self, bit: u16) -> Vec3 {
         let k = self.layout.size;
         let off = match bit {
-            LT => vec3(-0.18, 0.18, 0.12),
-            RT => vec3(0.18, 0.18, 0.12),
-            LB => vec3(-0.06, 0.06, 0.14),
-            RB => vec3(0.06, 0.06, 0.14),
+            LT if self.layout.handheld => vec3(-0.18, 0.18, 0.12),
+            RT if self.layout.handheld => vec3(0.18, 0.18, 0.12),
+            LT => vec3(0.05, 0.19, -0.40),
+            RT => vec3(-0.05, 0.19, -0.40),
+            LB if self.layout.handheld => vec3(-0.06, 0.06, 0.14),
+            RB if self.layout.handheld => vec3(0.06, 0.06, 0.14),
+            LB => vec3(-0.12, 0.06, 0.14),
+            RB => vec3(0.12, 0.06, 0.14),
             // A handheld's sticks have the other controls beside them, so their lines come from below.
             L3 if self.layout.handheld => vec3(-0.17, -0.18, 0.17) * k,
             R3 if self.layout.handheld => vec3(0.17, -0.18, 0.17) * k,
-            L3 => vec3(-0.245, 0., 0.17) * k,
-            R3 => vec3(0.235, -0.07, 0.17) * k,
+            L3 => vec3(-0.205, 0., 0.16),
+            R3 => vec3(0.185, -0.09, 0.16),
             UP => vec3(-0.19, 0., 0.05) * k,
             A | B => vec3(0.085, -0.03, 0.05) * k,
             X => vec3(0.07, 0.05, 0.05) * k,
             Y => vec3(0.085, 0.03, 0.05) * k,
-            _ => vec3(0., 0.02, 0.02) * k,
+            _ if self.layout.handheld => vec3(0., 0.02, 0.02) * k,
+            _ => vec3(0., 0.058, 0.02),
         };
+        let off = if matches!(bit, LT | RT) { squeezed(self.push[piece_of(bit) as usize]) * off } else { off };
         self.places[piece_of(bit) as usize] + off
     }
 
@@ -462,9 +487,9 @@ impl Stage {
     fn at(&self, p: Vec2) -> u16 {
         let near = |bit: &u16| self.project(self.places[piece_of(*bit) as usize]).distance(p);
         let reach = |bit: u16| match bit {
-            L3 | R3 | UP => 26. * self.layout.size,
+            L3 | R3 | UP => 24. * self.layout.size,
             LT | RT | LB | RB => 24.,
-            _ => 15. * self.layout.size.max(0.8),
+            _ => 13. * self.layout.size.max(0.9),
         };
         [A, B, X, Y, VIEW, START, UP, L3, R3, LB, RB, LT, RT].into_iter().find(|b| near(b) < reach(*b)).unwrap_or(0)
     }
@@ -493,8 +518,8 @@ impl Stage {
                 calls.push(Callout { mask: bit, text, side, at: vec2(left, y), wide: COLUMN, lines: vec![path] });
             }
         }
-        // Sticks below the middle leave the space between the grips to a pair's callout.
-        let up = self.layout.handheld || self.layout.guide.y < 0.;
+        // A pad leaves the space between its grips to a pair's callout.
+        let up = self.layout.handheld;
         for (bit, side) in [(VIEW, Side::Left), (START, Side::Right)] {
             let Some(text) = what(bit, binds) else { continue };
             let end = self.project(self.anchor(bit));
@@ -506,7 +531,7 @@ impl Stage {
         }
         // Two held together share one line from between them.
         for (i, (action, mask)) in binds.pairs().enumerate() {
-            let ends: Vec<Vec3> = (0..16).map(|b| 1u16 << b).filter(|b| mask & b != 0).map(|b| self.anchor(b)).collect();
+            let ends: Vec<Vec3> = (0..16).map(|b| 1u16 << b).filter(|b| mask & b != 0).map(|b| self.anchor(b) - if !up && matches!(b, VIEW | START) { Vec3::Y * 0.116 } else { Vec3::ZERO }).collect();
             let [a, b] = ends[..] else { continue };
             // Above there is room for one; the rows below list the rest.
             if up && i > 0 {
@@ -529,7 +554,7 @@ impl Stage {
 
     /// A control's height on the stage at rest, which its callout keeps while the rest turns.
     fn home(&self, bit: u16) -> f32 {
-        let q = Quat::from_rotation_x(PITCH) * (self.anchor(bit) - self.center);
+        let q = Quat::from_rotation_x(self.rest()) * (self.anchor(bit) - self.center);
         let lift = match bit {
             X => 0.13,
             Y => 0.10,
