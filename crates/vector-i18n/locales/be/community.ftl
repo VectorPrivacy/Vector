@@ -115,6 +115,14 @@ community-unread-messages = Непрачытаныя паведамленні
 
 community-unread-mentions = Непрачытаныя згадкі
 
+community-no-access-title = Пакуль няма доступу
+community-no-access-text = Вы яшчэ не бачыце тут ніводнага канала. Яны з’явяцца, калі вам дадуць ролю, якая іх адкрывае.
+community-keys-wait-title = Адмыкаем вашы каналы
+community-keys-wait-text = Вас упусцілі. Каналы з’явяцца, калі іх ключы дойдуць да гэтай прылады.
+community-no-channels-title = Каналаў пакуль няма
+community-no-channels-wait = У гэтай супольнасці няма каналаў. Яны з’явяцца тут, калі хтосьці іх дадасць.
+community-no-channels-create = Стварыце першы канал, каб людзям было дзе пагаварыць.
+
 community-section-admin = Адміністратар
 
 community-section-members = Удзельнікі

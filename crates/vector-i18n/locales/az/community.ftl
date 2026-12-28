@@ -113,6 +113,14 @@ community-unread-messages = Oxunmamış mesajlar
 
 community-unread-mentions = Sizi qeyd edən mesajlar
 
+community-no-access-title = Hələ giriş yoxdur
+community-no-access-text = Burada hələ heç bir kanal görə bilmirsiniz. Onları açan rol sizə veriləndə görünəcəklər.
+community-keys-wait-title = Kanallarınız açılır
+community-keys-wait-text = Sizə icazə verildi. Açarları bu cihaza çatanda kanallar görünəcək.
+community-no-channels-title = Hələ kanal yoxdur
+community-no-channels-wait = Bu icmada heç bir kanal yoxdur. Kimsə əlavə edəndə burada görünəcək.
+community-no-channels-create = İnsanların söhbət edə bilməsi üçün ilk kanalı yaradın.
+
 community-section-admin = Admin
 
 community-section-members = Üzvlər

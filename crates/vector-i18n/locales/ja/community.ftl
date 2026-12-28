@@ -68,6 +68,14 @@ community-member-count = メンバー{ $count }人
 community-unread-messages = 未読メッセージ
 community-unread-mentions = 未読のメンション
 
+community-no-access-title = まだアクセスできません
+community-no-access-text = ここで表示できるチャンネルはまだありません。閲覧できるロールが付与されると表示されます。
+community-keys-wait-title = チャンネルを解除しています
+community-keys-wait-text = 参加が許可されました。鍵がこの端末に届くと、チャンネルが表示されます。
+community-no-channels-title = チャンネルはまだありません
+community-no-channels-wait = このコミュニティにはチャンネルがありません。誰かが追加するとここに表示されます。
+community-no-channels-create = 最初のチャンネルを作って、みんなが話せる場所を用意しましょう。
+
 community-section-admin = 管理者
 community-section-members = メンバー
 community-owner = オーナー

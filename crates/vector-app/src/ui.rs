@@ -432,6 +432,8 @@ pub struct VectorApp {
     moderation: Option<crate::moderation::Moderation>,
     /// Each community's last raid check: `(detected, suspects)`.
     raid: HashMap<String, (bool, usize)>,
+    /// The open Community just gained its first channel: open where it lands.
+    landing_due: bool,
     /// The expanded Nostr post, and a reference it waits on.
     embed_modal: Option<crate::embeds::Modal>,
     embed_wanted: Option<(String, Option<String>)>,
@@ -1508,6 +1510,7 @@ impl VectorApp {
             overview_icon: None,
             moderation: None,
             raid: HashMap::new(),
+            landing_due: false,
             embed_modal: None,
             embed_wanted: None,
             invite_details: None,
@@ -9349,6 +9352,9 @@ fn animation_idle(active: bool) {
 
 impl Render for VectorApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.landing_due) {
+            self.open_landing_later(window, cx);
+        }
         crate::presence::set_pinned(
             self.open
                 .iter()
@@ -10214,7 +10220,14 @@ impl VectorApp {
                                 );
                                 div().flex_1().min_w_0().h_full().flex().relative().child(el).child(veil).into_any_element()
                             }
-                            (None, None) => empty_pane(self.viktor.clone(), self.booted, self.on_community_act(cx)).into_any_element(),
+                            (None, None) => match self.community.as_ref().and_then(|v| store.community(&v.id)).and_then(|com| Some((com.no_channels()?, com.community_id.clone()))) {
+                                Some((why, id)) => {
+                                    let manage = self.community_caps(&id).contains("manage_channels");
+                                    let panel = crate::nochannels::view(why, manage, &on_community);
+                                    div().flex_1().min_w_0().h_full().child(crate::kit::stage("community-bare", 0., panel)).into_any_element()
+                                }
+                                None => empty_pane(self.viktor.clone(), self.booted, self.on_community_act(cx)).into_any_element(),
+                            },
                         })
                     })
                     .children(
@@ -16157,6 +16170,27 @@ impl VectorApp {
         }
     }
 
+    /// Opens the Community's landing channel, unless something else has the pane. A phone
+    /// stays on the list, where the channels have just appeared.
+    fn open_landing_later(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let app = cx.entity().downgrade();
+        window.defer(cx, move |window, cx| {
+            app.update(cx, |app, cx| {
+                if app.is_slim || app.open.is_some() || !app.bare() {
+                    return;
+                }
+                let landing = {
+                    let store = app.store.borrow();
+                    app.community.as_ref().and_then(|v| store.community(&v.id)).and_then(|c| c.landing()).filter(|c| c.visible()).map(|c| c.channel_id.clone())
+                };
+                if let Some(channel) = landing {
+                    app.open_channel(channel, window, cx);
+                }
+            })
+            .ok();
+        });
+    }
+
     /// The open community's member panel, read again.
     fn reload_roster(&mut self, id: String, cx: &mut Context<Self>) {
         let rx = backend::run(backend::community::roster(id.clone()));
@@ -16478,6 +16512,11 @@ impl VectorApp {
             Act::CategoryMenu(category, at) => {
                 if let Some(id) = self.community.as_ref().map(|v| v.id.clone()) {
                     self.category_menu(id, category, at, cx);
+                }
+            }
+            Act::NewChannel => {
+                if let Some(id) = self.community.as_ref().map(|v| v.id.clone()) {
+                    self.open_create_channel(id, None, false, window, cx);
                 }
             }
             Act::ChannelsMenu(at) => {
@@ -21989,6 +22028,11 @@ impl VectorApp {
                 .collect();
             this.update(cx, |this, cx| {
                 // A refresh that read back what is shown redraws nothing.
+                let bare = |app: &Self| {
+                    let store = app.store.borrow();
+                    app.community.as_ref().and_then(|v| store.community(&v.id)).is_some_and(|c| c.no_channels().is_some())
+                };
+                let was_bare = bare(this);
                 let changed = {
                     let mut store = this.store.borrow_mut();
                     let mut changed = *store.communities != list || store.hidden_banners != hidden;
@@ -22000,6 +22044,7 @@ impl VectorApp {
                     }
                     changed
                 };
+                this.landing_due |= was_bare && !bare(this);
                 this.resolve_art(None, cx);
                 this.prefetch_banners(cx);
                 this.prefetch_rosters(cx);

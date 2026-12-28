@@ -313,6 +313,17 @@ impl Channel {
     }
 }
 
+/// Why a Community's channel list has nothing in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoChannels {
+    /// It has none.
+    NoneMade,
+    /// Every one is closed to this account.
+    NoAccess,
+    /// This account may see one, whose key hasn't arrived.
+    AwaitingKeys,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Category {
@@ -334,6 +345,19 @@ impl Community {
 
     pub fn channel(&self, id: &str) -> Option<&Channel> {
         self.channels.iter().find(|c| c.channel_id == id)
+    }
+
+    pub fn no_channels(&self) -> Option<NoChannels> {
+        const VIEW_CHANNEL: u64 = 1 << 13;
+        if self.listed_channels().next().is_some() {
+            return None;
+        }
+        let granted = |c: &Channel| c.my_permissions.as_deref().and_then(|p| p.parse::<u64>().ok()).is_some_and(|p| p & VIEW_CHANNEL != 0);
+        Some(match self.channels.as_slice() {
+            [] => NoChannels::NoneMade,
+            all if all.iter().any(|c| c.private && !c.readable && granted(c)) => NoChannels::AwaitingKeys,
+            _ => NoChannels::NoAccess,
+        })
     }
 
     /// The channel a Community opens on: its primary, else its first readable text channel.

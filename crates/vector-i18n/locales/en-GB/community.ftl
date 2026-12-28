@@ -100,6 +100,16 @@ community-member-count = { $count ->
 ## out of view (or inside a folded category) that way. Tapping it scrolls to the next one.
 
 community-unread-messages = Unread messages
+
+## Shown where the channels would be, when a community has none for you
+
+community-no-access-title = No access yet
+community-no-access-text = You can't see any channels here yet. They'll appear when you're given a role that opens them.
+community-keys-wait-title = Unlocking your channels
+community-keys-wait-text = You've been let in. Channels appear once their keys reach this device.
+community-no-channels-title = No channels yet
+community-no-channels-wait = This community doesn't have any channels. They'll show up here when someone adds one.
+community-no-channels-create = Make the first channel, so people have somewhere to talk.
 # Shown instead when one of those channels mentions you.
 community-unread-mentions = Unread mentions
 

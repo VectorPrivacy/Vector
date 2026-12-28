@@ -89,6 +89,14 @@ community-member-count = { $count ->
 community-unread-messages = Mga hindi pa nababasang mensahe
 community-unread-mentions = Mga hindi pa nababasang mention
 
+community-no-access-title = Wala pang access
+community-no-access-text = Wala ka pang makikitang channel dito. Lilitaw ang mga ito kapag binigyan ka ng role na nagbubukas sa kanila.
+community-keys-wait-title = Ina-unlock ang mga channel mo
+community-keys-wait-text = Pinapasok ka na. Lilitaw ang mga channel kapag nakarating na ang mga key nila sa device na ito.
+community-no-channels-title = Wala pang channel
+community-no-channels-wait = Walang channel ang komunidad na ito. Lalabas dito kapag may nagdagdag.
+community-no-channels-create = Gawin ang unang channel para may mapag-usapan ang mga tao.
+
 ## The member list
 
 community-section-admin = Admin

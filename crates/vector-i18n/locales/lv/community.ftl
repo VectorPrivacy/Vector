@@ -114,6 +114,14 @@ community-unread-messages = Nelasītas ziņas
 
 community-unread-mentions = Nelasīti pieminējumi
 
+community-no-access-title = Piekļuves vēl nav
+community-no-access-text = Jūs šeit vēl neredzat nevienu kanālu. Tie parādīsies, kad saņemsiet lomu, kas tos atver.
+community-keys-wait-title = Atslēdzam jūsu kanālus
+community-keys-wait-text = Jūs ielaida. Kanāli parādīsies, kad to atslēgas sasniegs šo ierīci.
+community-no-channels-title = Kanālu vēl nav
+community-no-channels-wait = Šajā kopienā nav kanālu. Tie parādīsies šeit, kad kāds pievienos.
+community-no-channels-create = Izveidojiet pirmo kanālu, lai cilvēkiem būtu kur sarunāties.
+
 community-section-admin = Administratori
 
 community-section-members = Dalībnieki

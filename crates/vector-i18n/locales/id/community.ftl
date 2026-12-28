@@ -86,6 +86,14 @@ community-member-count = { $count } anggota
 community-unread-messages = Pesan belum dibaca
 community-unread-mentions = Sebutan belum dibaca
 
+community-no-access-title = Belum ada akses
+community-no-access-text = Kamu belum bisa melihat kanal apa pun di sini. Kanal akan muncul saat kamu diberi peran yang membukanya.
+community-keys-wait-title = Membuka kanalmu
+community-keys-wait-text = Kamu sudah diizinkan masuk. Kanal muncul setelah kuncinya sampai di perangkat ini.
+community-no-channels-title = Belum ada kanal
+community-no-channels-wait = Komunitas ini tidak punya kanal. Kanal akan muncul di sini saat ada yang menambahkannya.
+community-no-channels-create = Buat kanal pertama, supaya orang punya tempat ngobrol.
+
 ## The member list
 
 community-section-admin = Admin
