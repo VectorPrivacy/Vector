@@ -79,8 +79,8 @@ fn no_manifest_panics_the_reader() {
 fn zip_of(r: &mut Rng) -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
     {
-        let mut z = zip::ZipWriter::new(&mut out);
-        let opts = zip::write::SimpleFileOptions::default();
+        let mut z = vector_core::zip::ZipWriter::new(&mut out);
+        let opts = vector_core::zip::Options::deflated();
         for name in ["index.html", "manifest.toml", "icon.png", "Index.HTML", "../x", "a/b.js", "icon.webp"] {
             if r.below(3) == 0 {
                 continue;

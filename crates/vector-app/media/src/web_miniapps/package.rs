@@ -33,7 +33,7 @@ pub struct Package {
     pub uses_state: bool,
 }
 
-type Archive<'a> = zip::ZipArchive<Cursor<&'a [u8]>>;
+type Archive<'a> = vector_core::zip::ZipArchive<Cursor<&'a [u8]>>;
 
 /// An entry's stored name, matched case-insensitively when there's no exact one.
 fn resolve<'a>(archive: &'a Archive<'_>, target: &str) -> Option<String> {
@@ -80,7 +80,7 @@ pub fn parse(bytes: &[u8], fallback_name: &str) -> Result<Package, String> {
         return Err(format!("File too large ({} MB)", bytes.len() / (1024 * 1024)));
     }
     let file_hash = vector_core::simd::hex::bytes_to_hex_string(&vector_core::crypto::sha256::digest(bytes));
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("Invalid mini app: {e}"))?;
+    let mut archive = vector_core::zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("Invalid mini app: {e}"))?;
 
     let manifest = match read_entry(&mut archive, "manifest.toml", 1024 * 1024) {
         Some(raw) => {

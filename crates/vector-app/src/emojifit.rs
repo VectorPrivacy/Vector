@@ -332,7 +332,7 @@ impl Source {
         match &self.data {
             Data::File(path) => read(&mut std::fs::File::open(path).map_err(|_| Refused::Unreadable)?),
             Data::Zipped(zip, at) => {
-                let mut zip = zip::ZipArchive::new(Cursor::new(zip.as_slice())).map_err(|_| Refused::Unreadable)?;
+                let mut zip = vector_core::zip::ZipArchive::new(Cursor::new(zip.as_slice())).map_err(|_| Refused::Unreadable)?;
                 read(&mut zip.by_index(*at).map_err(|_| Refused::Unreadable)?)
             }
         }
@@ -393,7 +393,7 @@ impl Gathered {
             self.bad_zips += 1;
             return;
         };
-        let Ok(mut zip) = zip::ZipArchive::new(Cursor::new(bytes.as_slice())) else {
+        let Ok(mut zip) = vector_core::zip::ZipArchive::new(Cursor::new(bytes.as_slice())) else {
             self.bad_zips += 1;
             return;
         };
@@ -404,7 +404,7 @@ impl Gathered {
         let mut found = Vec::new();
         let mut unpacked = 0u64;
         for at in 0..zip.len() {
-            let Ok(entry) = zip.by_index_raw(at) else { continue };
+            let Some(entry) = zip.entry(at) else { continue };
             let parts: Vec<&str> = entry.name().split(['/', '\\']).filter(|p| !p.is_empty()).collect();
             let Some(name) = parts.last() else { continue };
             if entry.is_dir() || parts.iter().any(|p| junk(p)) {
@@ -603,8 +603,8 @@ mod tests {
         use std::io::Write;
         let dir = scratch("zip");
         let path = dir.join("pack 2.zip");
-        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
-        let options = zip::write::SimpleFileOptions::default();
+        let mut zip = vector_core::zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = vector_core::zip::Options::deflated();
         for name in ["pack 2/", "pack 2/b.png", "pack 2/a.gif", "pack 2/.DS_Store", "__MACOSX/pack 2/._a.gif", "pack 2/readme.txt", "../../escape.png"] {
             if name.ends_with('/') {
                 zip.add_directory(name, options).unwrap();

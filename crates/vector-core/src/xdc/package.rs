@@ -4,6 +4,8 @@ use std::io::{Cursor, Read};
 
 use serde::Deserialize;
 
+use crate::zip;
+
 /// More than any real manifest; bounds what one read inflates.
 const MANIFEST_CAP: u64 = 64 * 1024;
 
@@ -69,7 +71,7 @@ mod tests {
         let mut out = Cursor::new(Vec::new());
         {
             let mut z = zip::ZipWriter::new(&mut out);
-            let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let opts = zip::Options::deflated();
             for (name, body) in files {
                 z.start_file(*name, opts).unwrap();
                 z.write_all(body).unwrap();

@@ -187,8 +187,8 @@ fn package_app() -> vector_sdk::Result<std::path::PathBuf> {
     ];
     std::fs::create_dir_all(DATA_DIR)?;
     let path = std::path::Path::new(DATA_DIR).join("oracle.xdc");
-    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path)?);
-    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let mut zip = vector_core::zip::ZipWriter::new(std::fs::File::create(&path)?);
+    let opts = vector_core::zip::Options::deflated();
     for (name, bytes) in files {
         zip.start_file(name, opts).map_err(|e| vector_sdk::Error::Other(e.to_string()))?;
         zip.write_all(bytes)?;

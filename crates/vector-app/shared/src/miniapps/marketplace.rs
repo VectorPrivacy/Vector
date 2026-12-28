@@ -843,7 +843,7 @@ pub async fn publish_to_marketplace<T: vector_core::signer::VectorSigner + Clone
 /// Extract icon from .xdc file bytes
 fn extract_icon_from_xdc(xdc_bytes: &[u8]) -> Option<Vec<u8>> {
     use std::io::{Cursor, Read};
-    use zip::ZipArchive;
+    use vector_core::zip::ZipArchive;
     
     let cursor = Cursor::new(xdc_bytes);
     let mut archive = ZipArchive::new(cursor).ok()?;

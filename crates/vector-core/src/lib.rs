@@ -30,6 +30,8 @@ mod macros;
 
 // === Foundation ===
 pub mod rt;
+#[cfg(feature = "zip")]
+pub mod zip;
 pub mod files;
 #[cfg(target_arch = "wasm32")]
 pub mod webfiles;

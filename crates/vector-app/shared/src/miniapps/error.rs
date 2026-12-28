@@ -5,7 +5,7 @@
 pub enum Error {
     Tauri(tauri::Error),
     Io(std::io::Error),
-    Zip(zip::result::ZipError),
+    Zip(vector_core::zip::Error),
     MiniAppNotFound(String),
     InstanceNotFoundByLabel(String),
     InvalidPackage(String),
@@ -54,8 +54,8 @@ impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Self { Error::Io(e) }
 }
 
-impl From<zip::result::ZipError> for Error {
-    fn from(e: zip::result::ZipError) -> Self { Error::Zip(e) }
+impl From<vector_core::zip::Error> for Error {
+    fn from(e: vector_core::zip::Error) -> Self { Error::Zip(e) }
 }
 
 impl From<anyhow::Error> for Error {

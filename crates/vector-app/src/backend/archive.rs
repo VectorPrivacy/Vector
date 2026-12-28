@@ -207,8 +207,7 @@ pub fn zip_paths(
     cancel: &AtomicBool,
     percent: &Arc<AtomicU64>,
 ) -> Result<Zipped, String> {
-    use zip::CompressionMethod;
-    use zip::write::SimpleFileOptions;
+    use vector_core::zip::{Options, ZipWriter};
 
     let (name, items, total) = collect(paths)?;
     // Zipped from picks held in memory, the zip is held there too.
@@ -228,11 +227,9 @@ pub fn zip_paths(
                 .map_err(|e| crate::t::preview_zip_create_failed(e.to_string()).to_string())?;
             Box::new(BufWriter::new(file))
         };
-        let mut zw = zip::ZipWriter::new(out);
+        let mut zw = ZipWriter::new(out);
         // Level 2: zlib-rs's level 1 is deflate_quick (up to ~20% larger); 2 still beats C zlib's 1.
-        let options = SimpleFileOptions::default()
-            .compression_method(CompressionMethod::Deflated)
-            .compression_level(Some(2));
+        let options = Options::deflated().level(2);
         let (mut entries, mut files, mut dirs, mut written) = (Vec::new(), 0u32, 0u32, 0u64);
         const CHUNK: usize = 512 * 1024;
         for item in &items {
@@ -240,7 +237,7 @@ pub fn zip_paths(
             if item.is_dir {
                 dirs += 1;
                 let dir = format!("{rel}/");
-                zw.add_directory(&dir, options)
+                zw.add_directory(&dir)
                     .map_err(|e| crate::t::preview_zip_add_dir_failed(e.to_string()).to_string())?;
                 if entries.len() < LISTED {
                     entries.push(Entry {
@@ -264,7 +261,7 @@ pub fn zip_paths(
                 }
             }
             files += 1;
-            zw.start_file(&rel, options.large_file(item.size >= u32::MAX as u64))
+            zw.start_file(&rel, options.large(item.size >= u32::MAX as u64))
                 .map_err(|e| crate::t::preview_zip_start_file_failed(e.to_string()).to_string())?;
             if item.size > 0 {
                 let data = match held {

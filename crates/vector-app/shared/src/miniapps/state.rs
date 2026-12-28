@@ -187,7 +187,7 @@ fn normalize_entry_path(path: &str) -> Option<String> {
 /// mis-cased app just work than fail). Exact match wins; otherwise an ASCII case-insensitive scan.
 /// Returns the ACTUAL stored name to pass to `by_name`.
 fn resolve_entry_ci<R: std::io::Read + std::io::Seek>(
-    archive: &zip::ZipArchive<R>,
+    archive: &vector_core::zip::ZipArchive<R>,
     target: &str,
 ) -> Option<String> {
     if archive.file_names().any(|n| n == target) {
@@ -293,7 +293,7 @@ impl MiniAppPackage {
     /// it whole. The listing icon goes to `icon_out` rather than into the record.
     fn read_package(path: &std::path::Path, icon_out: Option<&std::path::Path>) -> Result<PackageMeta, Error> {
         let file = std::io::BufReader::new(SharedFile::open(path)?);
-        let mut archive = zip::ZipArchive::new(file)?;
+        let mut archive = vector_core::zip::ZipArchive::new(file)?;
         let manifest = match resolve_entry_ci(&archive, "manifest.toml")
             .and_then(|n| archive.by_name(&n).ok())
         {
@@ -333,12 +333,12 @@ impl MiniAppPackage {
             .map(|m| m.icon)
             .unwrap_or_default();
         let archive = std::io::BufReader::new(SharedFile::open(&self.path).ok()?);
-        let bytes = Self::icon_from(&mut zip::ZipArchive::new(archive).ok()?, &manifest_icon)?;
+        let bytes = Self::icon_from(&mut vector_core::zip::ZipArchive::new(archive).ok()?, &manifest_icon)?;
         write_icon(&file, &listing_icon(&bytes)?).then_some(file)
     }
 
     /// The manifest's icon, else the first of the common icon names.
-    fn icon_from<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R>, manifest_icon: &str) -> Option<Vec<u8>> {
+    fn icon_from<R: Read + std::io::Seek>(archive: &mut vector_core::zip::ZipArchive<R>, manifest_icon: &str) -> Option<Vec<u8>> {
         let mut read = |name: &str| {
             let name = resolve_entry_ci(archive, &normalize_entry_path(name)?)?;
             let mut file = archive.by_name(&name).ok()?;
@@ -351,7 +351,7 @@ impl MiniAppPackage {
     }
 
     /// Whether any HTML or JS entry mentions `joinRealtimeChannel`, and whether any `sendUpdate`.
-    fn archive_multiplayer<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R>) -> (bool, bool) {
+    fn archive_multiplayer<R: Read + std::io::Seek>(archive: &mut vector_core::zip::ZipArchive<R>) -> (bool, bool) {
         const NEEDLES: [&[u8]; 2] = [b"joinRealtimeChannel", b"sendUpdate"];
         let mut found = 0u32;
         for i in 0..archive.len() {
@@ -396,7 +396,7 @@ impl MiniAppPackage {
                 "File too large ({} MB)", bytes.len() / (1024 * 1024)
             )));
         }
-        let archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
+        let archive = vector_core::zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
         if resolve_entry_ci(&archive, "index.html").is_none() {
             return Err(Error::InvalidPackage("Missing index.html".to_string()));
         }
@@ -407,7 +407,7 @@ impl MiniAppPackage {
         use std::io::Cursor;
         
         let cursor = Cursor::new(bytes);
-        let mut archive = zip::ZipArchive::new(cursor)?;
+        let mut archive = vector_core::zip::ZipArchive::new(cursor)?;
         
         // Try to read manifest.toml (case-insensitive lookup — lenient for a mis-cased entry).
         let manifest = match resolve_entry_ci(&archive, "manifest.toml")
@@ -483,7 +483,7 @@ impl std::io::Seek for SharedFile {
 /// that directory and the handle but not the cursor, so parallel asset loads don't wait on a lock.
 #[derive(Clone)]
 pub struct PackageArchive {
-    zip: zip::ZipArchive<SharedFile>,
+    zip: vector_core::zip::ZipArchive<SharedFile>,
     folded: Arc<std::sync::OnceLock<HashMap<Box<str>, usize>>>,
 }
 
@@ -495,7 +495,7 @@ impl std::fmt::Debug for PackageArchive {
 
 impl PackageArchive {
     pub fn open(path: &std::path::Path) -> Result<Self, Error> {
-        let zip = zip::ZipArchive::new(SharedFile::open(path)?)?;
+        let zip = vector_core::zip::ZipArchive::new(SharedFile::open(path)?)?;
         Ok(Self { zip, folded: Default::default() })
     }
 
@@ -816,9 +816,9 @@ mod package_meta_tests {
 
     fn xdc(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = std::io::Cursor::new(Vec::new());
-        let mut zip = zip::ZipWriter::new(&mut out);
+        let mut zip = vector_core::zip::ZipWriter::new(&mut out);
         for (name, data) in files {
-            zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.start_file(*name, vector_core::zip::Options::deflated()).unwrap();
             zip.write_all(data).unwrap();
         }
         zip.finish().unwrap();
