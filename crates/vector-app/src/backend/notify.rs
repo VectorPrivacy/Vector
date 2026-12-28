@@ -482,7 +482,7 @@ pub async fn community(chat_id: &str, msg: &Message) {
     } else {
         VectorCore.post_silenced(&community_id, chat_id, sender_npub)
     };
-    if silenced {
+    if silenced || VectorCore.channel_hidden(&community_id, chat_id) {
         return;
     }
     let everyone = msg.calls_everyone()

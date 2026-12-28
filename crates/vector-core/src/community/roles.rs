@@ -363,6 +363,12 @@ impl CommunityRoles {
         self.everyone_in(channel_hex).is_none_or(|p| p & Permissions::READ_MESSAGE_HISTORY != 0)
     }
 
+    /// Whether `@everyone`, resolved the same way, may not view a Channel: one that has to be
+    /// Private, since a Public Channel's key is every member's. A legacy Roster hides nothing.
+    pub fn everyone_hidden(&self, channel_hex: &str) -> bool {
+        self.everyone_in(channel_hex).is_some_and(|p| p & Permissions::VIEW_CHANNEL == 0)
+    }
+
     /// `@everyone`'s bits in a Channel with only its own overwrite applied (its Category's when
     /// synced), `None` on a legacy Roster.
     fn everyone_in(&self, channel_hex: &str) -> Option<u64> {
