@@ -306,6 +306,7 @@ macro_rules! fill {
 }
 
 /// A vector of 64-bit words, each mixed apart from the others.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128")))]
 trait Lane: Copy {
     /// `x + y + 2 * lo32(x) * lo32(y)`.
     unsafe fn blamka(x: Self, y: Self) -> Self;
@@ -317,6 +318,7 @@ trait Lane: Copy {
 
 /// BLAKE2b's G with BlaMka's addition, over `K` independent sets at once so the processor has
 /// more than one chain to run.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128")))]
 #[inline(always)]
 unsafe fn g<L: Lane, const K: usize>(a: &mut [L; K], b: &mut [L; K], c: &mut [L; K], d: &mut [L; K]) {
     // SAFETY: the caller's target features cover `L`.
