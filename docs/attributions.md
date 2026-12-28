@@ -132,7 +132,6 @@ Desktop and Android download Whisper models on request; they aren't part of the 
 | NeuQuant colour quantisation | Anthony Dekker's NeuQuant (1994), via [color_quant](https://github.com/image-rs/color_quant) © 2014 The Piston Developers | [MIT](https://github.com/image-rs/color_quant/blob/master/LICENSE) | `crates/vector-app/shared/src/simd/neuquant.rs` |
 | SIMD hex encoding | [faster-hex](https://github.com/nervosnetwork/faster-hex) | [MIT](https://github.com/nervosnetwork/faster-hex/blob/master/LICENSE) | `crates/vector-core/src/simd/hex.rs` |
 | Android NDK bindings, modified | [rust-mobile/ndk](https://github.com/rust-mobile/ndk) 0.9.0 | [MIT or Apache 2.0](https://github.com/rust-mobile/ndk/blob/master/LICENSE-MIT) | `crates/vendor/ndk` |
-| `saturating-time`, patched | [crates.io](https://crates.io/crates/saturating-time) | MIT or Apache 2.0 | `crates/vendor/saturating-time` |
 
 The URL tracker-parameter list in `crates/vector-app/src/untrack.rs` was curated with reference to [AdGuard's TrackParamFilter](https://github.com/AdguardTeam/AdguardFilters), [ClearURLs](https://github.com/ClearURLs/Rules) and [Brave's clean-urls list](https://github.com/brave/adblock-lists).
 
