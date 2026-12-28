@@ -1,0 +1,11 @@
+Vector 0.6 Beta, Preview 22.
+- Community owners: hiding a channel from everyone now makes it private
+- Signer app logins are far sturdier
+- Faster PIN unlock
+- Recording and upload indicators
+- 120 Hz screens; first GIF no longer freezes
+- Calls use hardware video when available
+- Controller support
+- Stream quality choices for calls
+- Easier-to-read themes
+- Mark All as Read covers Communities
