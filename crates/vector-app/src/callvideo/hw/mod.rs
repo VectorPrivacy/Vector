@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 
-use vector_core::calls::h264::{self, HardwareEncoders, Means};
+use vector_core::calls::h264::{self, Means};
 
 use super::yuv;
 
@@ -22,7 +22,7 @@ use mac as platform;
 
 #[cfg(not(any(target_os = "android", target_os = "macos")))]
 mod platform {
-    pub const ENCODERS: Option<super::HardwareEncoders> = None;
+    pub const ENCODERS: Option<vector_core::calls::h264::HardwareEncoders> = None;
 
     pub fn decoder(_: (usize, usize)) -> Option<Box<dyn super::Decoder>> {
         None
