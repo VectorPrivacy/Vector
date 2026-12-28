@@ -568,6 +568,8 @@ pub const THEMES: [Theme; 7] = [
 
 pub struct Settings {
     pub cat: &'static str,
+    /// The chat box itself, under the composer's settings, to try them in.
+    pub composer_demo: gpui::AnyView,
     pub search: Entity<TextInput>,
     pub scroll: ScrollHandle,
     pub offers: Offers,
@@ -1856,8 +1858,11 @@ fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
             last = t.group;
         }
         col = col.child(row(s, t.key, on, true));
-        if t.key == "send_on_enter" && s.look.theme == "vector" {
-            col = col.child(composer_row(s, on));
+        if t.key == "send_on_enter" {
+            if s.look.theme == "vector" {
+                col = col.child(composer_row(s, on));
+            }
+            col = col.child(div().mt(px(8.)).mb(px(14.)).child(s.composer_demo.clone()));
         }
     }
     col = col.child(text_size_block(s, on));

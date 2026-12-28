@@ -3513,6 +3513,12 @@ impl TextInput {
         self
     }
 
+    /// Lifts the right-click menu out of a parent that clips, as a scrolling page does.
+    pub fn menu_on_top(mut self) -> Self {
+        self.lift_menu = true;
+        self
+    }
+
     pub fn with_look(mut self, look: Look) -> Self {
         self.look = look;
         self
