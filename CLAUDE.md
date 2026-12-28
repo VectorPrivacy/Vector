@@ -298,7 +298,7 @@ Files are encrypted (NIP-96/Blossom), uploaded to media servers, and referenced 
 
 ## Dependencies
 
-Key crates: `gpui` (vendored fork), `nostr-sdk` 0.45, `tokio`, `rusqlite` 0.37, `iroh` 1.0, `iroh-gossip` 0.101, `aes-gcm`, `argon2`, `image` 0.25
+Key crates: `gpui` (vendored fork), `nostr-sdk` 0.45, `tokio`, `rusqlite` 0.41, `iroh` 1.0, `iroh-gossip` 0.101, `aes-gcm`, `argon2`, `image` 0.25
 
 `[patch.crates-io]` in `crates/Cargo.toml` and `crates/vector-app/Cargo.toml` pins forks:
 - `nostr` — `SecretKey`'s Drop used `non_secure_erase`, which the compiler can optimise away; the fork zeroizes with volatile writes
