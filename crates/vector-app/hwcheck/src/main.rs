@@ -1,12 +1,12 @@
-//! Call video through a machine's own codecs, or OpenH264 with `soft`: what comes out, how good,
-//! how late and at what cost, with no app needed.
+//! Call video through a machine's own codecs, then through OpenH264: what comes out, how good, how
+//! late and at what cost, with no app needed. `hard` or `soft` runs only the one.
 //!
 //!     cp ../../Cargo.lock .
 //!     cargo run --release                                        (Windows; the Mac has its own timing test, in hw/mac.rs)
 //!     FFMPEG_DIR=... cargo run --release --features video        (Linux)
 //!     cargo build --release --target aarch64-linux-android       (a phone, through adb:)
 //!     adb push target/aarch64-linux-android/release/hwcheck $NDK/.../libc++_shared.so /data/local/tmp/
-//!     adb shell 'cd /data/local/tmp && LD_LIBRARY_PATH=. ./hwcheck; LD_LIBRARY_PATH=. ./hwcheck soft'
+//!     adb shell 'cd /data/local/tmp && LD_LIBRARY_PATH=. ./hwcheck'
 //!
 //! `VECTOR_HW_VIDEO=any` takes Android's software codecs too, which is all an emulator has.
 
@@ -372,10 +372,11 @@ fn decode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
 }
 
 fn main() {
+    let Some(mode) = std::env::args().nth(1) else { return both() };
     static LOG: Log = Log;
     log::set_logger(&LOG).unwrap();
     log::set_max_level(log::LevelFilter::Info);
-    let hard = std::env::args().nth(1).as_deref() != Some("soft");
+    let hard = mode != "soft";
     println!("== {}", if hard { "hardware first" } else { "OpenH264" });
     binder();
     if hard {
@@ -386,5 +387,18 @@ fn main() {
     }
     for (size, kbps) in [((640, 360), 800), ((360, 640), 800), ((1280, 720), 2000), ((1920, 1080), 4000)] {
         decode(size, kbps, 120, hard);
+    }
+}
+
+/// The hardware, then OpenH264 beside it, each in a process of its own.
+fn both() {
+    let me = std::env::current_exe().unwrap();
+    for mode in ["hard", "soft"] {
+        let _ = std::process::Command::new(&me).arg(mode).status();
+    }
+    // Opened with a double click, its window goes as soon as it ends.
+    if cfg!(windows) {
+        println!("Done. Copy the text above, then press Enter to close.");
+        let _ = std::io::stdin().read_line(&mut String::new());
     }
 }
