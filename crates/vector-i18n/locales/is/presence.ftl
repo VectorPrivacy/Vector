@@ -52,8 +52,12 @@ presence-join = Taka þátt
 
 presence-join-full = Fullt
 
-settings-section-presence = Staða og virkni
-    .keys = staða á netinu í burtu upptekinn ónáðið ekki ósýnileg virkni spila hlusta tónlist leikur punktur online status
+settings-section-presence = Staða
+    .keys = staða á netinu í burtu upptekinn ónáðið ekki ósýnileg virkni spila hlusta tónlist leikur punktur presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-section-activity = Virknivísar
+    .keys = skrifar innsláttarvísir taka upp raddskilaboð senda skrá upphleðsla framvinda orð staða typing indicator recording voice message sending file upload progress words status
+settings-activity-show = Sýna þegar ég
+settings-activity-private-note = Óvirkt í samfélögum á meðan aðeins tengiliðir sjá stöðuna þína.
 
 settings-toggle-presence-private = Einkahamur
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Sýna samfélögum þegar ég er á
 settings-toggle-presence-dmcall-contacts = Sýna tengiliðum þegar ég er í einkasímtali
 
 settings-toggle-presence-dmcall-communities = Sýna samfélögum þegar ég er í einkasímtali
+settings-toggle-presence-typing-contacts = Sýna tengiliðum þegar ég skrifa
+settings-toggle-presence-typing-communities = Sýna samfélögum þegar ég skrifa
+settings-toggle-presence-recording-contacts = Sýna tengiliðum þegar ég tek upp raddskilaboð
+settings-toggle-presence-recording-communities = Sýna samfélögum þegar ég tek upp raddskilaboð
+settings-toggle-presence-sending-contacts = Sýna tengiliðum þegar ég sendi skrá
+settings-toggle-presence-sending-communities = Sýna samfélögum þegar ég sendi skrá
 
 settings-toggle-presence-music-public = Deila tónlist opinberlega á Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Leikir og smáöpp
 settings-presence-voice-hint = Aðeins meðlimir rásarinnar sjá heitið
 
 settings-presence-dmcall-hint = Það sést aldrei við hvern þú talar
+settings-presence-typing = Skrifa
+settings-presence-typing-hint = Aðeins í spjallinu sem þú skrifar í
+settings-presence-recording = Tek upp
+settings-presence-recording-hint = Raddskilaboð og hve löng þau eru orðin
+settings-presence-sending = Sendi skrár
+settings-presence-sending-hint = Gróf framvinda, aldrei heiti skrárinnar
+settings-typing-words = Þegar ég skrifa, sýna
+settings-typing-words-own = Þín eigin orð
+settings-typing-words-locked = Fylgir hvaða Vector-merki sem er
+settings-help-typing-words = Orð við innslátt
+    .text = Skiptu „skrifar“ út fyrir eitthvað með meiri karakter, eins og „<b>veltir vöngum</b>“ eða „<b>blaðrar</b>“.<br><br>Hvaða Vector-merki sem er opnar tilbúnu orðin. Með 3. stigi geturðu skrifað þín eigin, allt að 16 stafi.
 
 settings-presence-dot-note = Þau sjá alltaf stöðupunktinn þinn.
 

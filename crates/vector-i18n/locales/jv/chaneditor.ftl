@@ -18,6 +18,8 @@ channel-editor-section-private = Privasi
 
 channel-editor-section-timer = Timer Ngrusak Dhewe
     .keys = ngrusak dhewe timer ilang kadaluwarsa sauntara busak
+channel-editor-section-forum = Forum
+    .keys = forum tag kiriman urutan kunci ora aktif utas tags posts sort order lock inactivity threads
 
 channel-editor-section-sync = Sinkron Kategori
     .keys = sinkron kategori warisan sync category inherit
@@ -54,6 +56,8 @@ channel-editor-perm-history = Maca Riwayat Pesen
 
 channel-editor-perm-manage = Kelola Pesen
     .desc = Ndhelikake pesen anggota sing pangkate ing ngisor kene.
+channel-editor-perm-manage-threads = Kelola Utas
+    .desc = Ngunci kiriman, nyunting judhul lan tag kiriman sapa wae.
 
 channel-editor-perm-connect = Nyambung
     .desc = Melu telpon kanal.
@@ -86,6 +90,8 @@ channel-editor-view-chat = Teks
 
 channel-editor-view-voice = Swara
     .desc = Mbukak telpone, obrolane ana ing jejere.
+channel-editor-view-forum = Forum
+    .desc = Kiriman nganggo judhul, saben siji duwe komentar dhewe.
 
 channel-editor-category-name = Jeneng Kategori
 

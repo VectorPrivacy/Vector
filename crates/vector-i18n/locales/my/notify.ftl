@@ -5,6 +5,9 @@ notify-new-message = မက်ဆေ့ချ်အသစ်
 notify-someone = တစ်စုံတစ်ဦး
 
 notify-you-have-a-new-message = မက်ဆေ့ချ်အသစ် ရောက်နေသည်
+notify-reply-failed = မပို့ရသေး- { $text }
+notify-reply-locked = မပို့ရသေးပါ။ စာပြန်ရန် Vector ကို ဖွင့်ပါ- { $text }
+notify-reply-slow = ပို့နေဆဲ- { $text }
 
 notify-web-offer-text = Vector နောက်ကွယ်တွင် ရှိနေစဉ် မက်ဆေ့ချ်ရောက်လာပါက အသိပေးနိုင်သည်။<br><br>နောက်မှ ဆက်တင်တွင် ပြောင်းနိုင်သည်။
 

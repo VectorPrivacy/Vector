@@ -57,6 +57,7 @@ embed-content-warning-reason = Gargaɗin abun ciki: { $reason }
 embed-show = Nuna
 
 embed-video-failed = Ba a iya saukar da bidiyon ba. Taɓa don sake gwadawa.
+embed-video-proxy-port = Proxy na kafofin watsa labarai ba zai iya ɗaukowa daga tashar { $port } ba.
 
 embed-replying-to = Amsa ga
 

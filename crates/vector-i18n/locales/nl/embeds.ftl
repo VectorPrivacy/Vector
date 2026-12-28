@@ -43,6 +43,7 @@ embed-content-warning = Waarschuwing over de inhoud
 embed-content-warning-reason = Waarschuwing over de inhoud: { $reason }
 embed-show = Tonen
 embed-video-failed = Video downloaden mislukt. Tik om het opnieuw te proberen.
+embed-video-proxy-port = De mediaproxy kan niets ophalen van poort { $port }.
 embed-replying-to = Antwoord op
 embed-reply-post = een post
 embed-reply-comment = een reactie

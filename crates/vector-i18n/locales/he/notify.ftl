@@ -1,6 +1,9 @@
 notify-new-message = הודעה חדשה
 notify-someone = מישהו
 notify-you-have-a-new-message = יש לך הודעה חדשה
+notify-reply-failed = לא נשלח: { $text }
+notify-reply-locked = לא נשלח. יש לפתוח את Vector כדי להשיב: { $text }
+notify-reply-slow = עדיין בשליחה: { $text }
 notify-settings = הגדרות התראות
 notify-unavailable = הגדרות ההתראות לא זמינות
 notify-level-all = כל ההודעות

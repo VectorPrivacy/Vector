@@ -146,3 +146,17 @@ keys-key-space = Razmaknica
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Kontroler
+keys-pad-hint = Klikni na prečicu, pa pritisni jedno dugme ili dva zajedno.
+keys-pad-press = Pritisni dugmad…
+keys-pad-click = Klik
+keys-pad-move = Pomjeri pokazivač
+keys-pad-scroll = Skrolanje
+keys-pad-arrows = Tipke sa strelicama
+keys-pad-menu = Više opcija
+keys-pad-back = Nazad
+keys-pad-keyboard = Tastatura na ekranu
+keys-pad-slow = Sporije
+keys-pad-fast = Brže
+keys-pad-unbound = Nije postavljeno
+keys-pad-reset = Resetuj kontroler

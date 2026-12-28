@@ -81,6 +81,9 @@ login-encrypting = Se criptează cheile...
 login-strengthening = Se consolidează criptarea…
 
 login-strengthening-at = Se consolidează criptarea… { $percent }%
+login-upgrading = Se actualizează mesajele…
+login-upgrading-at = Se actualizează mesajele… { $percent }%
+login-upgrading-note = Se întâmplă o singură dată după o actualizare. Pe dispozitivele mai lente poate dura câteva minute, așa că ține Vector deschis.
 login-protecting = Se protejează datele tale pe acest dispozitiv…
 login-protecting-at = Se protejează datele tale pe acest dispozitiv… { $percent }%
 login-protect-failed = Datele tale nu au putut fi protejate
@@ -201,6 +204,8 @@ login-signer-open-text = Semnatarul tău ți-a cerut să deschizi această pagin
 login-signer-offline = Semnatarul la distanță este offline. Verifică aplicația de semnare.
 
 login-signer-online = Semnatarul la distanță este din nou online.
+login-signer-unpaired = Semnatarul tău nu mai recunoaște Vector. Reautorizează-l în Setări → Securitate.
+login-signer-permissions = Semnatarul tău trebuie să mai permită câteva lucruri. Reautorizează-l în Setări → Securitate.
 
 login-invalid-nsec = nsec nevalid
 

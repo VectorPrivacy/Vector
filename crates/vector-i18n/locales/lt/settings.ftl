@@ -30,7 +30,7 @@ settings-section-blocked = Blokuojami naudotojai
     .keys = blokuojami užblokuoti naudotojai blokuoti atblokuoti
 
 settings-section-display = Išvaizda
-    .keys = tema spalva spalvos vector satoshi chatstr cosmic violetinė neon xmr rodymas išvaizda paveikslėlių tipai fonas tapetas rašymo laukas šypsenėlės pasiūlymai laikas atskaita automatinis taisymas klaidos siųsti enter klavišas slankusis grotuvas pagrindinis meniu naršymas prisegti šoninė juosta skirtukai sistemos dėklas meniu juosta paleidimas įjungus kompiuterį automatiškai sumažinti uždaryti piktograma vienspalvė spalvota
+    .keys = tema spalva spalvos šviesi tamsi pilka juoda įrenginys sinchronizavimas rašymo laukas akcentas vector satoshi chatstr cosmic violetinė neon xmr rodymas išvaizda paveikslėlių tipai fonas tapetas rašymo laukas šypsenėlės pasiūlymai laikas atskaita automatinis taisymas klaidos siųsti enter klavišas slankusis grotuvas pagrindinis meniu naršymas prisegti šoninė juosta skirtukai sistemos dėklas meniu juosta paleidimas įjungus kompiuterį automatiškai sumažinti uždaryti piktograma vienspalvė spalvota
 
 settings-section-language = Kalba
     .keys = kalba kalbos vertimas versti lokalizacija anglų lietuvių language atsisiųsti
@@ -98,13 +98,30 @@ settings-group-chat-list = Pokalbių sąrašas
 
 settings-group-auto-lock = Automatinis užrakinimas
 
-settings-group-appearance = Išvaizda
 
 settings-group-tray = Sistemos dėklas
 
 settings-group-startup = Paleidimas
 
 settings-theme = Tema
+settings-theme-default = Numatytoji tema
+settings-theme-custom = Tinkinta tema
+settings-theme-custom-note = Pakeičia numatytąją ir įrenginio temą
+settings-theme-device = Naudoti įrenginio temą
+settings-theme-sync = Sinchronizuoti temą visuose įrenginiuose
+settings-theme-light = Šviesi
+settings-theme-grey = Pilka
+settings-theme-slate = Skalūno
+settings-theme-charcoal = Anglies
+settings-theme-black = Juoda
+settings-theme-pitch = Visiškai juoda
+settings-composer-colour = Rašymo lauko spalva
+settings-composer-colour-green = Vector žalia
+settings-composer-colour-strong = Ryški
+settings-composer-colour-medium = Vidutinė
+settings-composer-colour-soft = Švelni
+settings-composer-colour-faint = Blanki
+settings-composer-colour-none = Nėra
 
 settings-toggle-ws-nav = Pagrindinis meniu
 
@@ -475,6 +492,14 @@ settings-signer-offline = Pasirašymas neprisijungus
 settings-signer-offline-note = Tapatybės raktas lieka pasirašymo programoje. Šiame įrenginyje Vector nieko nesaugo.
 
 settings-signer-reauthorized = Pasirašymo programai vėl suteiktas leidimas.
+settings-signer-unpaired = Tavo pasirašymo programa nebeatpažįsta Vector. Suteik leidimą iš naujo, kad galėtum toliau pasirašyti ir skaityti žinutes.
+settings-signer-permissions = Pasirašymo programa leido ne viską, ko reikia Vector, todėl kai kurios žinutės gali laukti patvirtinimo. Kartą suteik leidimą iš naujo ir tai susitvarkys.
+settings-signer-waiting = { $count ->
+    [one] { $count } žinutė laukia tavo pasirašymo programos.
+    [few] { $count } žinutės laukia tavo pasirašymo programos.
+    [many] { $count } žinutės laukia tavo pasirašymo programos.
+   *[other] { $count } žinučių laukia tavo pasirašymo programos.
+}
 
 settings-signer-not-offline = Ši paskyra nenaudoja pasirašymo neprisijungus.
 
@@ -567,6 +592,9 @@ settings-update-allow-installs = Leisk diegti programėles iš Vector ir bakstel
 settings-update-confirm-install = Patvirtink diegimą, kad užbaigtum
 
 settings-new-badge = Nauja
+settings-update-flatpak-missing = Tavo Flatpak šaltiniuose naujos versijos dar nėra. Bandyk vėliau arba, jei Vector įdiegei iš failo, įdiek jį iš naujo iš vectorapp.io.
+settings-update-flatpak-permissions = Šiam naujinimui reikia naujų leidimų. Įdiek jį per programų parduotuvę arba paleisk flatpak update.
+settings-update-flatpak-denied = Sistema neleido atnaujinti
 
 settings-update-check-failed = Nepavyko patikrinti, ar yra naujinimų
 
@@ -722,6 +750,10 @@ settings-sound-too-large-text = Pranešimo garsas turi būti mažesnis nei 1 MB.
 settings-sound-too-long = Garso įrašas per ilgas
 
 settings-sound-too-long-text = Pranešimo garsas gali trukti ne ilgiau kaip 10 sekundžių.
+settings-sound-failed = Garsas nepasiekiamas
+settings-sound-unreadable = Vector nepavyko perskaityti šio garso failo. Išbandyk MP3, WAV arba OGG Vorbis įrašą.
+settings-sound-no-picker = Šioje sistemoje Vector nepavyko atidaryti failų pasirinkimo lango.
+settings-sound-no-output = Vector nepavyko paleisti garso per tavo garso išvestį.
 
 settings-link-copied = Nustatymo nuoroda nukopijuota
 
@@ -830,4 +862,9 @@ settings-overlay-miniapp = Miniprogramėlė
 
 settings-overlay-program = Programa
 
-settings-overlay-none = Čia matysi žaidimus, kuriuos žaidi, ir į biblioteką įtrauktas programas.
+settings-overlay-none = Čia matysi žaidimus, kuriuos žaidi, ir pridėtas programas.
+settings-overlay-sandbox-title = Flatpak reikia tavo leidimo žaidimams
+settings-overlay-sandbox-x11 = Kad Vector galėtų rodytis virš žaidimo, jam reikia prieigos prie X11. Ji taip pat leidžia Vector matyti kitus X11 langus ir tai, kas juose rašoma.
+settings-overlay-sandbox-steam = Kad žinotų, kurį Steam žaidimą žaidi, Vector turi skaityti Steam aplankus, kuriuose yra ir tavo paskyrų vardai.
+settings-overlay-sandbox-how = Paleisk šią komandą arba įjunk tuos pačius jungiklius programoje Flatseal, tada paleisk Vector iš naujo:
+settings-overlay-sandbox-copy = Kopijuoti komandą

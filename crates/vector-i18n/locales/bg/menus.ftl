@@ -1,0 +1,37 @@
+### bg: machine-drafted, awaiting review by native speakers.
+
+menus-file = Файл
+menus-edit = Редактиране
+menus-view = Изглед
+menus-go = Отиди
+menus-call = Обаждане
+menus-window = Прозорец
+menus-help = Помощ
+menus-about = За Vector
+menus-settings = Настройки…
+menus-services = Услуги
+menus-hide = Скрий Vector
+menus-hide-others = Скрий другите
+menus-show-all = Покажи всички
+menus-quit = Изход от Vector
+menus-close = Затвори прозореца
+menus-undo = Отмени
+menus-redo = Повтори
+menus-cut = Изрежи
+menus-copy = Копирай
+menus-paste = Постави
+menus-select-all = Избери всичко
+menus-full-screen = Цял екран
+menus-minimise = Минимизирай
+menus-zoom = Мащаб
+menus-all-to-front = Всичко отпред
+menus-docs = Документация на Vector
+menus-website = Уебсайт на Vector
+menus-licences = Лицензи с отворен код
+licences-intro = Vector е изграден върху софтуер с отворен код. Благодарим на всички, които го създават.
+licences-search = Търси компоненти
+licences-main = Основни компоненти
+licences-others = Всичко останало
+licences-none = Няма съвпадащи компоненти.
+licences-website = Уебсайт
+licences-about = Версия { $version } · { $licence }

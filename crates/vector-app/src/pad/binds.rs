@@ -174,8 +174,24 @@ pub fn button_name(bit: u16, kind: Kind) -> &'static str {
     }
 }
 
+/// The colour a button's letter is printed in, on controllers that colour theirs.
+pub fn button_ink(bit: u16, kind: Kind) -> Option<[u8; 3]> {
+    match (kind, bit) {
+        (Kind::Xbox, A) => Some([122, 196, 62]),
+        (Kind::Xbox, B) => Some([226, 74, 58]),
+        (Kind::Xbox, X) => Some([52, 168, 226]),
+        (Kind::Xbox, Y) => Some([240, 206, 52]),
+        _ => None,
+    }
+}
+
+/// The buttons in `mask`, in the order they are named.
+pub fn bits(mask: u16) -> impl Iterator<Item = u16> {
+    (0..16).map(|i| 1u16 << i).filter(move |b| mask & b != 0)
+}
+
 pub fn mask_name(mask: u16, kind: Kind) -> String {
-    (0..16).map(|i| 1u16 << i).filter(|b| mask & b != 0).map(|b| button_name(b, kind)).collect::<Vec<_>>().join(" + ")
+    bits(mask).map(|b| button_name(b, kind)).collect::<Vec<_>>().join(" + ")
 }
 
 #[cfg(test)]

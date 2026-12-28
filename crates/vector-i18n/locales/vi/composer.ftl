@@ -11,6 +11,7 @@ composer-staged-remove = Gỡ { $name }
 
 composer-attach-file = Tệp
 composer-attach-folder = Thư mục
+composer-attach-folder-failed = Không đọc được thư mục đó
 composer-attach-commands = Lệnh
 composer-attach-miniapps = Mini App
 

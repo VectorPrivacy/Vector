@@ -1,0 +1,3 @@
+### ml: machine-drafted, awaiting review by native speakers.
+
+vision-setting-up = Vector Vision സജ്ജമാക്കുന്നു... { $percent }%

@@ -48,11 +48,12 @@ fn heading(cat: &'static str, a: &Anchor, on: &OnAct) -> AnyElement {
         .into_any_element()
 }
 
-fn danger_head(s: &Settings) -> AnyElement {
-    let gif = if matches!(s.look.theme.as_str(), "vector" | "cyberpunk") {
-        "icons/aggro-glitch.gif"
-    } else {
+fn danger_head() -> AnyElement {
+    // Aggroboi wears the theme's danger colour: red only where the theme keeps the default red.
+    let gif = if crate::theme::hex(crate::theme::DANGER) == 0xfc595c {
         "icons/aggro-glitch-red.gif"
+    } else {
+        "icons/aggro-glitch.gif"
     };
     div()
         .pt(px(10.))
@@ -101,7 +102,7 @@ fn body(cat: &Category, shown: &[bool], s: &Settings, on: &OnAct) -> AnyElement 
     let many = cat.anchors.len() > 1;
     let mut page = div().relative().pt(px(2.)).px(px(16.)).pb(px(12.)).flex().flex_col().child(probe);
     if cat.danger {
-        page = page.child(danger_head(s));
+        page = page.child(danger_head());
     }
     let mut first = true;
     for (a, &on_) in cat.anchors.iter().zip(shown) {

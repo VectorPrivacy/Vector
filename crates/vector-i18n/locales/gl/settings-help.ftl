@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Reproducir emojis animados
 
 settings-help-game-overlay = Superposición nos xogos
     .text = A superposición de Vector ábrese por riba dos teus xogos co seu propio atallo, para conversas, chamadas, convites e capturas. Desactívaa aquí para todos os xogos, ou abaixo un por un. O que o teu estado di que estás a xogar configúrase en Privacidade.
+settings-help-theme-default = Tema predeterminado
+    .text = O aspecto propio de Vector, desde <b>claro</b> ata <b>negro puro</b>, que aforra enerxía nas pantallas OLED.<br><br>Ao escoller un, deixan de aplicarse o tema do dispositivo e calquera tema personalizado.
+settings-help-theme-custom = Tema personalizado
+    .text = Un aspecto temático propio. Mentres haxa un escollido, <b>substitúe o tema predeterminado e o do dispositivo</b>.<br><br>Escolle <b>Vector</b> para volver.
+settings-help-theme-device = Usar o tema do dispositivo
+    .text = Se está activado, Vector segue o <b>modo claro ou escuro</b> do dispositivo. O modo escuro usa o último tema escuro que escolliches.
+settings-help-theme-sync = Sincronizar o tema en todos os dispositivos
+    .text = Se está activado, <b>todos os dispositivos da túa conta teñen o mesmo tema</b>, segundo o último cambio feito. Se o desactivas, cada dispositivo conserva o seu.<br><br>Este axuste vai cifrado, así que só o podes ler ti.
+settings-help-composer-colour = Cor da caixa de mensaxes
+    .text = A cor que rodea a <b>caixa de mensaxes e os campos seleccionados</b> no tema Vector.<br><br>O <b>Verde Vector</b> é o orixinal.

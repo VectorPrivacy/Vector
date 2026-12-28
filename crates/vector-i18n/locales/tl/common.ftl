@@ -7,6 +7,7 @@ dialog-close = Isara
 dialog-open = Buksan
 dialog-rename = Palitan ang pangalan
 dialog-save = I-save
+dialog-shift-skip = Tip: pindutin nang matagal ang Shift habang nagki-click para laktawan ang kumpirmasyong ito.
 
 window-minimize = I-minimize
 window-restore = I-restore
@@ -78,4 +79,7 @@ community-unnamed = Komunidad
 picker-filter-images = Mga Larawan
 picker-filter-image = Larawan
 picker-filter-audio = Mga Audio File
+picker-filter-program = Mga program
 picker-filter-files = Mga File
+select-search = Maghanap
+select-no-match = Walang nahanap

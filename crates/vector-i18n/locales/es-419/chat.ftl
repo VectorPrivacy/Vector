@@ -16,8 +16,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> está escribiendo
     [2] <b>{ $first }</b> y <b>{ $second }</b> están escribiendo
     [3] <b>{ $first }</b>, <b>{ $second }</b> y <b>{ $third }</b> están escribiendo
-   *[other] Varias personas están escribiendo
+   *[other] { $count } personas están escribiendo
 }
+doing-recording = <b>{ $name }</b> está grabando un mensaje de voz
+doing-recording-short = <b>{ $name }</b> está grabando
+doing-sending-file = <b>{ $name }</b> está enviando un archivo
+doing-sending-image = <b>{ $name }</b> está enviando una imagen
+doing-sending-video = <b>{ $name }</b> está enviando un video
+doing-sending-audio = <b>{ $name }</b> está enviando un archivo de audio
+doing-sending-voice = <b>{ $name }</b> está enviando un mensaje de voz
+doing-and-others = { $said }; { $count ->
+    [one] { $count } persona más está escribiendo
+   *[other] { $count } personas más están escribiendo
+}
+doing-as-yapping = <b>{ $name }</b> está cotorreando
+doing-as-scribing = <b>{ $name }</b> está garabateando
+doing-as-pondering = <b>{ $name }</b> está cavilando
+doing-as-waffling = <b>{ $name }</b> está divagando
+doing-as-spilling-tea = <b>{ $name }</b> trae chisme
+doing-as-ranting = <b>{ $name }</b> está echando pestes
+doing-as-cooking = <b>{ $name }</b> está cocinando
+doing-as-scheming = <b>{ $name }</b> está tracontrol algo
+doing-as-strongly-debating = <b>{ $name }</b> discute a muerte
+doing-as-daydreaming = <b>{ $name }</b> está en las nubes
+doing-as-overthinking = <b>{ $name }</b> le da mil vueltas
+doing-as-typing-with-paws = <b>{ $name }</b> teclea con patitas
+doing-words-typing = escribiendo
+doing-words-yapping = cotorreando
+doing-words-scribing = garabateando
+doing-words-pondering = cavilando
+doing-words-waffling = divagando
+doing-words-spilling-tea = con chisme
+doing-words-ranting = echando pestes
+doing-words-cooking = cocinando
+doing-words-scheming = tracontrol algo
+doing-words-strongly-debating = discutiendo a muerte
+doing-words-daydreaming = en las nubes
+doing-words-overthinking = dándole mil vueltas
+doing-words-typing-with-paws = tecleando con patitas
+doing-own-hint = planeando venganza
+doing-preview-recording = Grabando un mensaje de voz...
+doing-preview-file = Enviando un archivo...
+doing-preview-image = Enviando una imagen...
+doing-preview-video = Enviando un video...
+doing-preview-audio = Enviando un archivo de audio...
+doing-preview-voice = Enviando un mensaje de voz...
 
 hidden-blocked = Mensaje bloqueado
 hidden-unauthorized = Autor no autorizado

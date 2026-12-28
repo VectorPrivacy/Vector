@@ -14,11 +14,53 @@ typing-group = { $count ->
 }
 
 typing-strip = { $count ->
-    [1] <b>{ $first }</b> ရိုက်နေသည်
-    [2] <b>{ $first }</b> နှင့် <b>{ $second }</b> ရိုက်နေသည်
-    [3] <b>{ $first }</b>၊ <b>{ $second }</b> နှင့် <b>{ $third }</b> ရိုက်နေသည်
-   *[other] လူအများ ရိုက်နေသည်
+    [1] <b>{ $first }</b> စာရိုက်နေသည်
+    [2] <b>{ $first }</b> နှင့် <b>{ $second }</b> စာရိုက်နေကြသည်
+    [3] <b>{ $first }</b>၊ <b>{ $second }</b> နှင့် <b>{ $third }</b> စာရိုက်နေကြသည်
+   *[other] လူ { $count } ဦး စာရိုက်နေကြသည်
 }
+doing-recording = <b>{ $name }</b> အသံမက်ဆေ့ချ် သွင်းနေသည်
+doing-recording-short = <b>{ $name }</b> အသံသွင်းနေသည်
+doing-sending-file = <b>{ $name }</b> ဖိုင် ပို့နေသည်
+doing-sending-image = <b>{ $name }</b> ပုံ ပို့နေသည်
+doing-sending-video = <b>{ $name }</b> ဗီဒီယို ပို့နေသည်
+doing-sending-audio = <b>{ $name }</b> အသံဖိုင် ပို့နေသည်
+doing-sending-voice = <b>{ $name }</b> အသံမက်ဆေ့ချ် ပို့နေသည်
+doing-and-others = { $said }၊ { $count ->
+   *[other] နောက်ထပ် { $count } ဦး စာရိုက်နေသည်
+}
+doing-as-yapping = <b>{ $name }</b> ဖောနေသည်
+doing-as-scribing = <b>{ $name }</b> ကမ္ပည်းထိုးနေသည်
+doing-as-pondering = <b>{ $name }</b> တွေးတောနေသည်
+doing-as-waffling = <b>{ $name }</b> ဝေ့လည်နေသည်
+doing-as-spilling-tea = <b>{ $name }</b> အတင်းတုပ်နေသည်
+doing-as-ranting = <b>{ $name }</b> ပေါက်ကွဲနေသည်
+doing-as-cooking = <b>{ $name }</b> ချက်ပြုတ်နေသည်
+doing-as-scheming = <b>{ $name }</b> အကွက်ဆင်နေသည်
+doing-as-strongly-debating = <b>{ $name }</b> အပြင်းငြင်းနေသည်
+doing-as-daydreaming = <b>{ $name }</b> စိတ်ကူးယဉ်နေသည်
+doing-as-overthinking = <b>{ $name }</b> အတွေးလွန်နေသည်
+doing-as-typing-with-paws = <b>{ $name }</b> လက်သည်းနဲ့ရိုက်နေသည်
+doing-words-typing = စာရိုက်နေသည်
+doing-words-yapping = ဖောနေသည်
+doing-words-scribing = ကမ္ပည်းထိုးနေသည်
+doing-words-pondering = တွေးတောနေသည်
+doing-words-waffling = ဝေ့လည်နေသည်
+doing-words-spilling-tea = အတင်းတုပ်နေသည်
+doing-words-ranting = ပေါက်ကွဲနေသည်
+doing-words-cooking = ချက်ပြုတ်နေသည်
+doing-words-scheming = အကွက်ဆင်နေသည်
+doing-words-strongly-debating = အပြင်းငြင်းနေသည်
+doing-words-daydreaming = စိတ်ကူးယဉ်နေသည်
+doing-words-overthinking = အတွေးလွန်နေသည်
+doing-words-typing-with-paws = လက်သည်းနဲ့ရိုက်နေသည်
+doing-own-hint = လက်စားချေရန် ကြံနေသည်
+doing-preview-recording = အသံမက်ဆေ့ချ် သွင်းနေသည်...
+doing-preview-file = ဖိုင် ပို့နေသည်...
+doing-preview-image = ပုံ ပို့နေသည်...
+doing-preview-video = ဗီဒီယို ပို့နေသည်...
+doing-preview-audio = အသံဖိုင် ပို့နေသည်...
+doing-preview-voice = အသံမက်ဆေ့ချ် ပို့နေသည်...
 
 hidden-blocked = ပိတ်ပင်ထားသော မက်ဆေ့ချ်
 
@@ -55,6 +97,14 @@ system-wallpaper-removed = { $count ->
 system-pins-modified = { $count ->
     [1] <b>{ $name }</b> က ပင်များကို ပြင်ခဲ့သည်
    *[other] <b>{ $name }</b> က ပင်များကို { $count } ကြိမ် ပြင်ခဲ့သည်
+}
+system-hide-title = { $count ->
+    [1] ဤစနစ်မက်ဆေ့ချ်ကို ဖျောက်မလား။
+   *[other] ဤစနစ်မက်ဆေ့ချ် { $count } ခုကို ဖျောက်မလား။
+}
+system-hide-text = { $count ->
+    [1] ဤစနစ်မက်ဆေ့ချ်ကို အသိုင်းအဝိုင်းရှိ လူတိုင်းအတွက် အပြီးတိုင် ဖျောက်မည်။ ပြန်ပြင်၍ မရပါ။
+   *[other] ဤစနစ်မက်ဆေ့ချ်များကို အသိုင်းအဝိုင်းရှိ လူတိုင်းအတွက် အပြီးတိုင် ဖျောက်မည်။ ပြန်ပြင်၍ မရပါ။
 }
 
 system-timer-set = <b>{ $name }</b> က ကိုယ်တိုင်ပျက်စီးချိန်ကို { $duration } ဟု သတ်မှတ်ခဲ့သည်
@@ -118,6 +168,8 @@ unblock-user-text = { $name } ၏ ပိတ်ပင်မှုကို ဖြ
 request-accept-failed = လက်ခံ၍ မရပါ
 
 wallpaper-remove-failed = နောက်ခံပုံကို မဖယ်ရပါ
+self-destruct-share-failed = ကိုယ်တိုင်ပျက်စီးချိန် မပြောင်းလဲပါ
+self-destruct-unshared = { $name } ၏ နောက်ဆုံးမက်ဆေ့ချ်ကို ပျောက်ကွယ်ရန် မသတ်မှတ်ထားပါ။ ၎င်း၏အက်ပ်က အချိန်သတ်မှတ်ချက်ကို မမျှဝေနိုင်သေးတာ ဖြစ်နိုင်သည်။
 
 wallpaper-processing = ပုံကို ဖြေရှင်းနေသည်...
 

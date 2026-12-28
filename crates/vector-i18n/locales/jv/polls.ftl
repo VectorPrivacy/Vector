@@ -35,6 +35,13 @@ poll-post = Kirim Polling
 poll-posting = Ngirim...
 
 poll-needs-two = Polling butuh pitakon lan paling ora rong wangsulan.
+poll-add-to-post = Tambah Polling
+poll-change = Ganti polling
+poll-remove = Busak polling
+poll-title-asks = Judhul kirimanmu dadi pitakone.
+poll-post-needs-two = Polling butuh paling ora rong wangsulan.
+poll-post-note = 📊 Kiriman iki ana pollinge. Bukak nganggo Vector versi paling anyar kanggo milih.
+poll-title-fixed = Judhul polling ora bisa diganti.
 
 poll-label = Polling
 

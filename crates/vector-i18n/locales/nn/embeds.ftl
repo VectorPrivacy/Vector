@@ -57,6 +57,7 @@ embed-content-warning-reason = Innhaldsåtvaring: { $reason }
 embed-show = Vis
 
 embed-video-failed = Klarte ikkje å laste ned videoen. Trykk for å prøve igjen.
+embed-video-proxy-port = Medieproxyen kan ikkje hente frå port { $port }.
 
 embed-replying-to = Svar på
 

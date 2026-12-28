@@ -36,6 +36,13 @@ poll-post = Publicar enquisa
 poll-posting = Publicando…
 
 poll-needs-two = A enquisa precisa unha pregunta e polo menos dúas respostas.
+poll-add-to-post = Engadir enquisa
+poll-change = Cambiar a enquisa
+poll-remove = Quitar a enquisa
+poll-title-asks = O título da publicación é a pregunta.
+poll-post-needs-two = Unha enquisa precisa polo menos dúas respostas.
+poll-post-note = 📊 Esta publicación ten unha enquisa. Ábrea na última versión de Vector para votar.
+poll-title-fixed = O título dunha enquisa non se pode cambiar.
 
 poll-label = Enquisa
 

@@ -18,6 +18,8 @@ channel-editor-section-private = ကိုယ်ရေးလုံခြုံ�
 
 channel-editor-section-timer = ကိုယ်တိုင်ပျက်စီးချိန်
     .keys = ကိုယ်တိုင်ပျက်စီး အချိန်တိုင်း ပျောက် သက်တမ်းကုန် ခေတ္တ ဖျက်
+channel-editor-section-forum = ဖိုရမ်
+    .keys = forum tags posts sort order lock inactivity threads ဖိုရမ် တဂ် ပို့စ် အစီအစဉ် လော့ခ်
 
 channel-editor-section-sync = အမျိုးအစား စင့်ခ်
     .keys = စင့်ခ် အမျိုးအစား အမွေဆက်ခံ sync category
@@ -54,6 +56,8 @@ channel-editor-perm-history = မက်ဆေ့ချ်မှတ်တမ်�
 
 channel-editor-perm-manage = မက်ဆေ့ချ် စီမံရန်
     .desc = ၎င်းတို့အောက်ရှိ အဖွဲ့ဝင်များ၏ မက်ဆေ့ချ်များကို ဤနေရာတွင် ဖျောက်နိုင်သည်။
+channel-editor-perm-manage-threads = Thread များ စီမံရန်
+    .desc = ပို့စ်များကို လော့ခ်ချနိုင်ပြီး မည်သည့်ပို့စ်၏ ခေါင်းစဉ်နှင့် တဂ်များကိုမဆို ပြင်နိုင်သည်။
 
 channel-editor-perm-connect = ချိတ်ဆက်ရန်
     .desc = ချန်နယ်၏ ခေါ်ဆိုမှုသို့ ဝင်နိုင်သည်။
@@ -86,6 +90,8 @@ channel-editor-view-chat = စာသား
 
 channel-editor-view-voice = အသံ
     .desc = ၎င်း၏ခေါ်ဆိုမှုကို ဖွင့်ပြီး ချတ်ကို ဘေးတွင်ထားသည်။
+channel-editor-view-forum = ဖိုရမ်
+    .desc = ခေါင်းစဉ်ပါ ပို့စ်များ၊ တစ်ခုစီတွင် မှတ်ချက်များ ကိုယ်စီရှိသည်။
 
 channel-editor-category-name = အမျိုးအစား အမည်
 

@@ -284,12 +284,19 @@ store-add-program = Proqram əlavə et
 store-programs-empty = Hələ proqram yoxdur
 
 store-add-program-hint = Oyunun üzərində paneli işlətmək üçün onun .exe faylını seçin
+store-add-program-hint-mac = Oyunun üzərində paneli işlətmək üçün onun tətbiqini seçin
+store-add-program-hint-linux = Oyunun üzərində paneli işlətmək üçün onun proqramını, AppImage və ya .exe faylını seçin
 
 store-program-remove = Kitabxanadan sil
 
 store-program-not-exe = Vector bu proqramın üzərində panel göstərə bilmir
 
 store-program-failed = Proqramı başlatmaq mümkün olmadı
+store-program-missing = { $name } artıq orada deyil. Onu Kitabxanadan silib yenidən əlavə edin
+store-program-not-executable = { $name } faylını işə salmağa icazə yoxdur. Fayl xassələrində və ya chmod +x ilə onu icra edilə bilən edin və yenidən cəhd edin
+store-program-needs-wine = Windows proqramlarını burada başlatmaq üçün Wine quraşdırın
+store-program-closed = { $name } açılan kimi bağlandı
+store-program-closed-appimage = { $name } açılan kimi bağlandı. Bəzi AppImage fayllarına FUSE (libfuse2) quraşdırılması lazımdır
 
 store-overlay-shown = Oyundaxili panel aktivdir. Bu oyunda söndürmək üçün klikləyin
 

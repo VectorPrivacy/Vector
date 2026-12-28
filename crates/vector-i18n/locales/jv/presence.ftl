@@ -35,6 +35,8 @@ presence-in-voice = Ing swara { $channel }
 presence-in-a-voice = Ing kanal swara
 
 presence-view-game = Deleng Game
+presence-view-on-steam = Deleng
+presence-join-on-steam = Melu ing Steam
 
 presence-show-track = Tuduhake Lagu
 
@@ -48,8 +50,12 @@ presence-join = Melu
 
 presence-join-full = Kebak
 
-settings-section-presence = Status lan Kegiatan
-    .keys = kehadiran online lunga sibuk aja ganggu ora katon kegiatan dolanan ngrungokake musik game titik status
+settings-section-presence = Status
+    .keys = kehadiran online lunga sibuk aja ganggu ora katon kegiatan dolanan ngrungokake musik game titik status presence away busy do not disturb invisible activity
+settings-section-activity = Indikator Kegiatan
+    .keys = indikator ngetik rekaman pesen swara ngirim berkas progres unggah tembung status typing indicator recording voice message sending file upload progress words
+settings-activity-show = Tuduhake nalika aku
+settings-activity-private-note = Mati ing Komunitas nalika mung Kontak sing bisa ndeleng statusmu.
 
 settings-toggle-presence-private = Mode pribadi
 
@@ -68,6 +74,12 @@ settings-toggle-presence-voice-communities = Tuduhake Komunitas nalika aku ana i
 settings-toggle-presence-dmcall-contacts = Tuduhake Kontak nalika aku telpon DM
 
 settings-toggle-presence-dmcall-communities = Tuduhake Komunitas nalika aku telpon DM
+settings-toggle-presence-typing-contacts = Tuduhake Kontak nalika aku ngetik
+settings-toggle-presence-typing-communities = Tuduhake Komunitas nalika aku ngetik
+settings-toggle-presence-recording-contacts = Tuduhake Kontak nalika aku ngrekam pesen swara
+settings-toggle-presence-recording-communities = Tuduhake Komunitas nalika aku ngrekam pesen swara
+settings-toggle-presence-sending-contacts = Tuduhake Kontak nalika aku ngirim berkas
+settings-toggle-presence-sending-communities = Tuduhake Komunitas nalika aku ngirim berkas
 
 settings-toggle-presence-music-public = Bagekake musik kanggo umum ing Nostr
 
@@ -100,6 +112,17 @@ settings-presence-playing-hint = Game lan Mini Apps
 settings-presence-voice-hint = Jeneng kanal mung kanggo anggotane
 
 settings-presence-dmcall-hint = Ora tau ngomong karo sapa
+settings-presence-typing = Ngetik
+settings-presence-typing-hint = Mung ing obrolan sing lagi kok tulisi
+settings-presence-recording = Ngrekam
+settings-presence-recording-hint = Pesen swara, lan wis pira suwene
+settings-presence-sending = Ngirim berkas
+settings-presence-sending-hint = Progres kira-kira, jeneng berkas ora tau dituduhake
+settings-typing-words = Nalika aku ngetik, tuduhake
+settings-typing-words-own = Tembungmu dhewe
+settings-typing-words-locked = Kalebu karo lencana Vector apa wae
+settings-help-typing-words = Tembung ngetik
+    .text = Ganti "lagi ngetik" karo sing luwih greget, kaya "<b>lagi semedi</b>" utawa "<b>lagi ngoceh</b>".<br><br>Lencana Vector apa wae mbukak tembung siap pakai. Tingkat 3 bisa nulis dhewe, paling akeh 16 karakter.
 
 settings-presence-dot-note = Titik statusmu tansah katon dening dheweke.
 

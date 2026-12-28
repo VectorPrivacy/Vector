@@ -127,6 +127,7 @@ core-call-no-incoming-call-accept = လက်ခံရန် ဝင်လာသ�
 core-call-no-call = ခေါ်ဆိုမှု မရှိပါ
 
 core-call-they-cannot-receive-video = သူတို့သည် ဗီဒီယို လက်ခံ၍ မရပါ
+core-call-their-vector-cannot-play = ၎င်း၏ Vector က သင့်ဗီဒီယိုကို မဖွင့်နိုင်ပါ။ ပိုသစ်သော ဗားရှင်းက ဖွင့်နိုင်သည်။
 
 core-call-screen-recording-off-vector = စနစ်ဆက်တင်များတွင် Vector အတွက် စခရင်ရိုက်ကူးမှုကို ပိတ်ထားသည်
 
@@ -467,6 +468,7 @@ core-community-copy-invite-list-read = သင့်ဖိတ်ခေါ်စ�
 core-community-channel-pins-sealed-under = ဤချန်နယ်၏ ပင်များကို သင်မကိုင်ထားသော ကီးဖြင့် ပိတ်ထားသည်၊ ပင်တွဲလျှင် ၎င်းတို့ ပျက်သွားမည်
 
 core-community-channel-already-holds-pins = ဤချန်နယ်တွင် ပင် { $max } ခု ရှိပြီးဖြစ်သည်၊ တစ်ခုကို ဦးစွာ ပင်ဖြုတ်ပါ
+core-dm-already-holds-pins = ဤချတ်တွင် ပင် { $max } ခု ရှိပြီးဖြစ်သည်။ အရင်ဆုံး တစ်ခုကို ပင်ဖြုတ်ပါ။
 
 core-community-message-not-found-device = ဤစက်၏ မှတ်တမ်းတွင် မက်ဆေ့ချ် မတွေ့ပါ
 
@@ -513,6 +515,7 @@ core-community-rescue-requires-split-community = ကယ်တင်ရန် ခ
 core-community-dissolved-accepts-no-new = ဤအသိုင်းအဝိုင်းကို ဖျက်သိမ်းပြီးပြီ — စီမံမှုလုပ်ဆောင်ချက်အသစ် လက်မခံတော့ပါ
 
 core-community-hide-message-channel = ဤချန်နယ်တွင် ထိုမက်ဆေ့ချ်ကို ဝှက်၍ မရပါ
+core-community-hide-system-channel = ဤချန်နယ်တွင် စနစ်မက်ဆေ့ချ်များကို ဖျောက်၍ မရပါ
 
 core-community-only-owner-dissolve-community = ပိုင်ရှင်သာ အသိုင်းအဝိုင်းကို ဖျက်သိမ်းနိုင်သည်
 
@@ -1280,3 +1283,10 @@ core-miniapp-invalid-manifest = မန်နီဖက်စ် မမှန်�
 core-search-prepare-failed = ရှာဖွေမှုမေးခွန်းကို ပြင်ဆင်ခြင်း မအောင်မြင်ပါ- { $error }
 
 core-search-query-failed = ရှာဖွေမှုမေးခွန်းကို လုပ်ဆောင်ခြင်း မအောင်မြင်ပါ- { $error }
+core-signer-not-answering = သင့်လက်မှတ်ထိုးသူ မတုံ့ပြန်ပါ။ ၎င်းကို ဖွင့်ထားပြီး အွန်လိုင်းဖြစ်နေကြောင်း စစ်ပါ။
+core-signer-undecided = သင့်လက်မှတ်ထိုးသူထံမှ အချိန်မီ အဖြေမရပါ။ ထိုနေရာတွင် တောင်းဆိုချက်ကို အတည်ပြုပြီး ထပ်စမ်းပါ။
+core-signer-relays-unreachable = သင့်လက်မှတ်ထိုးသူ၏ ရီလေးတစ်ခုမှ မချိတ်ဆက်နိုင်ပါ။ သင့်ချိတ်ဆက်မှုကို စစ်ပါ။
+core-signer-declined = သင့်လက်မှတ်ထိုးသူက ဤအရာကို ငြင်းပယ်လိုက်သည်။
+core-signer-dismissed = အဖြေမပေးမီ သင့်လက်မှတ်ထိုးသူ ပိတ်သွားသည်။
+core-signer-needs-foreground = သင့်လက်မှတ်ထိုးသူက သင့်အတည်ပြုချက် လိုသည်။ Vector ကို ဖွင့်ပြီး ထပ်စမ်းပါ။
+core-signer-missing = သင့်လက်မှတ်ထိုးအက်ပ် ထည့်သွင်းထားခြင်း မရှိတော့ပါ။ ပြန်ထည့်သွင်းပြီး ထပ်စမ်းပါ။

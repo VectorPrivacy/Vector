@@ -1,0 +1,37 @@
+### ml: machine-drafted, awaiting review by native speakers.
+
+menus-file = ഫയൽ
+menus-edit = എഡിറ്റ്
+menus-view = കാഴ്ച
+menus-go = പോകുക
+menus-call = കോൾ
+menus-window = വിൻഡോ
+menus-help = സഹായം
+menus-about = Vector-നെക്കുറിച്ച്
+menus-settings = ക്രമീകരണങ്ങൾ…
+menus-services = സേവനങ്ങൾ
+menus-hide = Vector മറയ്‌ക്കുക
+menus-hide-others = മറ്റുള്ളവ മറയ്‌ക്കുക
+menus-show-all = എല്ലാം കാണിക്കുക
+menus-quit = Vector-ൽനിന്ന് പുറത്തുകടക്കുക
+menus-close = വിൻഡോ അടയ്‌ക്കുക
+menus-undo = പഴയപടിയാക്കുക
+menus-redo = വീണ്ടും ചെയ്യുക
+menus-cut = മുറിക്കുക
+menus-copy = പകർത്തുക
+menus-paste = ഒട്ടിക്കുക
+menus-select-all = എല്ലാം തിരഞ്ഞെടുക്കുക
+menus-full-screen = പൂർണ്ണ സ്ക്രീൻ ടോഗിൾ ചെയ്യുക
+menus-minimise = ചെറുതാക്കുക
+menus-zoom = സൂം
+menus-all-to-front = എല്ലാം മുന്നിലേക്ക് കൊണ്ടുവരുക
+menus-docs = Vector ഡോക്യുമെന്റേഷൻ
+menus-website = Vector വെബ്‌സൈറ്റ്
+menus-licences = ഓപ്പൺ സോഴ്‌സ് ലൈസൻസുകൾ
+licences-intro = ഓപ്പൺ സോഴ്‌സ് സോഫ്റ്റ്‌വെയറിലാണ് Vector നിർമ്മിച്ചിരിക്കുന്നത്. അത് ഒരുക്കുന്ന എല്ലാവർക്കും നന്ദി.
+licences-search = ഘടകങ്ങൾ തിരയുക
+licences-main = പ്രധാന ഘടകങ്ങൾ
+licences-others = മറ്റെല്ലാം
+licences-none = ചേരുന്ന ഘടകങ്ങളില്ല.
+licences-website = വെബ്‌സൈറ്റ്
+licences-about = പതിപ്പ് { $version } · { $licence }

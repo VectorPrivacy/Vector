@@ -16,8 +16,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> schreibt
     [2] <b>{ $first }</b> und <b>{ $second }</b> schreiben
     [3] <b>{ $first }</b>, <b>{ $second }</b> und <b>{ $third }</b> schreiben
-   *[other] Mehrere schreiben
+   *[other] { $count } Personen schreiben
 }
+doing-recording = <b>{ $name }</b> nimmt eine Sprachnachricht auf
+doing-recording-short = <b>{ $name }</b> nimmt auf
+doing-sending-file = <b>{ $name }</b> sendet eine Datei
+doing-sending-image = <b>{ $name }</b> sendet ein Bild
+doing-sending-video = <b>{ $name }</b> sendet ein Video
+doing-sending-audio = <b>{ $name }</b> sendet eine Audiodatei
+doing-sending-voice = <b>{ $name }</b> sendet eine Sprachnachricht
+doing-and-others = { $said }, { $count ->
+    [one] { $count } weitere Person schreibt
+   *[other] { $count } weitere schreiben
+}
+doing-as-yapping = <b>{ $name }</b> quasselt
+doing-as-scribing = <b>{ $name }</b> kritzelt
+doing-as-pondering = <b>{ $name }</b> grübelt
+doing-as-waffling = <b>{ $name }</b> schwafelt
+doing-as-spilling-tea = <b>{ $name }</b> packt aus
+doing-as-ranting = <b>{ $name }</b> motzt
+doing-as-cooking = <b>{ $name }</b> kocht was aus
+doing-as-scheming = <b>{ $name }</b> heckt was aus
+doing-as-strongly-debating = <b>{ $name }</b> streitet wild
+doing-as-daydreaming = <b>{ $name }</b> träumt
+doing-as-overthinking = <b>{ $name }</b> zerdenkt alles
+doing-as-typing-with-paws = <b>{ $name }</b> tippt mit Pfoten
+doing-words-typing = schreibt
+doing-words-yapping = quasselt
+doing-words-scribing = kritzelt
+doing-words-pondering = grübelt
+doing-words-waffling = schwafelt
+doing-words-spilling-tea = packt aus
+doing-words-ranting = motzt
+doing-words-cooking = kocht was aus
+doing-words-scheming = heckt was aus
+doing-words-strongly-debating = streitet wild
+doing-words-daydreaming = träumt
+doing-words-overthinking = zerdenkt alles
+doing-words-typing-with-paws = tippt mit Pfoten
+doing-own-hint = plant Rache
+doing-preview-recording = Nimmt eine Sprachnachricht auf…
+doing-preview-file = Sendet eine Datei…
+doing-preview-image = Sendet ein Bild…
+doing-preview-video = Sendet ein Video…
+doing-preview-audio = Sendet eine Audiodatei…
+doing-preview-voice = Sendet eine Sprachnachricht…
 
 hidden-blocked = Blockierte Nachricht
 hidden-unauthorized = Unbefugt gesendet

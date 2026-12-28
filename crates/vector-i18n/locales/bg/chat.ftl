@@ -14,8 +14,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> пише
     [2] <b>{ $first }</b> и <b>{ $second }</b> пишат
     [3] <b>{ $first }</b>, <b>{ $second }</b> и <b>{ $third }</b> пишат
-   *[other] Няколко души пишат
+   *[other] { $count } души пишат
 }
+doing-recording = <b>{ $name }</b> записва гласово съобщение
+doing-recording-short = <b>{ $name }</b> записва
+doing-sending-file = <b>{ $name }</b> изпраща файл
+doing-sending-image = <b>{ $name }</b> изпраща снимка
+doing-sending-video = <b>{ $name }</b> изпраща видео
+doing-sending-audio = <b>{ $name }</b> изпраща аудиофайл
+doing-sending-voice = <b>{ $name }</b> изпраща гласово съобщение
+doing-and-others = { $said }, { $count ->
+    [one] още { $count } пише
+   *[other] още { $count } пишат
+}
+doing-as-yapping = <b>{ $name }</b> дрънка
+doing-as-scribing = <b>{ $name }</b> драска
+doing-as-pondering = <b>{ $name }</b> умува
+doing-as-waffling = <b>{ $name }</b> плещи
+doing-as-spilling-tea = <b>{ $name }</b> разнася клюки
+doing-as-ranting = <b>{ $name }</b> се жалва
+doing-as-cooking = <b>{ $name }</b> готви нещо
+doing-as-scheming = <b>{ $name }</b> крои планове
+doing-as-strongly-debating = <b>{ $name }</b> спори яко
+doing-as-daydreaming = <b>{ $name }</b> мечтае
+doing-as-overthinking = <b>{ $name }</b> премисля всичко
+doing-as-typing-with-paws = <b>{ $name }</b> пише с лапи
+doing-words-typing = пише
+doing-words-yapping = дрънка
+doing-words-scribing = драска
+doing-words-pondering = умува
+doing-words-waffling = плещи
+doing-words-spilling-tea = разнася клюки
+doing-words-ranting = се жалва
+doing-words-cooking = готви нещо
+doing-words-scheming = крои планове
+doing-words-strongly-debating = спори яко
+doing-words-daydreaming = мечтае
+doing-words-overthinking = премисля всичко
+doing-words-typing-with-paws = пише с лапи
+doing-own-hint = крои отмъщение
+doing-preview-recording = Записва гласово съобщение...
+doing-preview-file = Изпраща файл...
+doing-preview-image = Изпраща снимка...
+doing-preview-video = Изпраща видео...
+doing-preview-audio = Изпраща аудиофайл...
+doing-preview-voice = Изпраща гласово съобщение...
 
 hidden-blocked = Блокирано съобщение
 hidden-unauthorized = Неоправомощен автор
@@ -42,6 +85,14 @@ system-wallpaper-removed = { $count ->
 system-pins-modified = { $count ->
     [one] <b>{ $name }</b> промени закачените
    *[other] <b>{ $name }</b> промени закачените { $count } пъти
+}
+system-hide-title = { $count ->
+    [one] Да скрия ли това системно съобщение?
+   *[other] Да скрия ли тези { $count } системни съобщения?
+}
+system-hide-text = { $count ->
+    [one] Системното съобщение ще бъде скрито завинаги за всички в общността. Действието не може да се отмени.
+   *[other] Системните съобщения ще бъдат скрити завинаги за всички в общността. Действието не може да се отмени.
 }
 system-timer-set = <b>{ $name }</b> зададе таймера за самоунищожение на { $duration }
 system-timer-off = <b>{ $name }</b> изключи таймера за самоунищожение
@@ -82,6 +133,8 @@ unblock-user-title = Отблокиране на потребител
 unblock-user-text = Сигурен ли си, че искаш да отблокираш { $name }?
 request-accept-failed = Неуспешно приемане
 wallpaper-remove-failed = Тапетът не е премахнат
+self-destruct-share-failed = Таймерът за самоунищожение не е променен
+self-destruct-unshared = Най-новото съобщение от { $name } не е настроено да изчезне. Приложението отсреща може още да не споделя таймера.
 wallpaper-processing = Обработка на изображението...
 wallpaper-bad-image = Това изображение не може да се използва
 wallpaper-edit-mode = Режимът на редактиране е включен.

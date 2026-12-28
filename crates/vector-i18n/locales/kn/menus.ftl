@@ -1,0 +1,37 @@
+### kn: machine-drafted, awaiting review by native speakers.
+
+menus-file = ಫೈಲ್
+menus-edit = ಎಡಿಟ್
+menus-view = ನೋಟ
+menus-go = ಹೋಗಿ
+menus-call = ಕರೆ
+menus-window = ವಿಂಡೋ
+menus-help = ಸಹಾಯ
+menus-about = Vector ಬಗ್ಗೆ
+menus-settings = ಸೆಟ್ಟಿಂಗ್‌ಗಳು…
+menus-services = ಸೇವೆಗಳು
+menus-hide = Vector ಮರೆಮಾಡಿ
+menus-hide-others = ಉಳಿದವುಗಳನ್ನು ಮರೆಮಾಡಿ
+menus-show-all = ಎಲ್ಲವನ್ನೂ ತೋರಿಸಿ
+menus-quit = Vector ನಿಂದ ನಿರ್ಗಮಿಸಿ
+menus-close = ವಿಂಡೋ ಮುಚ್ಚಿ
+menus-undo = ರದ್ದುಮಾಡಿ
+menus-redo = ಮತ್ತೆಮಾಡಿ
+menus-cut = ಕತ್ತರಿಸಿ
+menus-copy = ನಕಲಿಸಿ
+menus-paste = ಅಂಟಿಸಿ
+menus-select-all = ಎಲ್ಲಾ ಆಯ್ಕೆಮಾಡಿ
+menus-full-screen = ಪೂರ್ಣ ಸ್ಕ್ರೀನ್ ಟಾಗಲ್ ಮಾಡಿ
+menus-minimise = ಕಿರಿದುಗೊಳಿಸಿ
+menus-zoom = ಝೂಮ್
+menus-all-to-front = ಎಲ್ಲವನ್ನೂ ಮುಂದೆ ತನ್ನಿ
+menus-docs = Vector ದಸ್ತಾವೇಜು
+menus-website = Vector ವೆಬ್‌ಸೈಟ್
+menus-licences = ಓಪನ್ ಸೋರ್ಸ್ ಪರವಾನಗಿಗಳು
+licences-intro = Vector ಓಪನ್ ಸೋರ್ಸ್ ಸಾಫ್ಟ್‌ವೇರ್ ಮೇಲೆ ನಿರ್ಮಾಣವಾಗಿದೆ. ಅದನ್ನು ರೂಪಿಸುವ ಎಲ್ಲರಿಗೂ ಧನ್ಯವಾದಗಳು.
+licences-search = ಘಟಕಗಳನ್ನು ಹುಡುಕಿ
+licences-main = ಮುಖ್ಯ ಘಟಕಗಳು
+licences-others = ಉಳಿದೆಲ್ಲವೂ
+licences-none = ಯಾವ ಘಟಕವೂ ಹೊಂದುವುದಿಲ್ಲ.
+licences-website = ವೆಬ್‌ಸೈಟ್
+licences-about = ಆವೃತ್ತಿ { $version } · { $licence }

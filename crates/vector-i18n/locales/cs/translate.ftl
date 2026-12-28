@@ -45,6 +45,7 @@ translate-download-failed = Stažení se nepodařilo: { $error }
 translate-retry = Zkusit znovu
 
 translate-unsaved = Překlad není na tomto zařízení dostupný
+translate-low-memory = Pro Nejvyšší kvalitu teď není dost volné paměti
 
 translate-mismatch = Stažený soubor nebyl ten očekávaný
 
@@ -53,6 +54,8 @@ settings-translate-intro = Zprávy se překládají v tomto zařízení: nic, co
 settings-translate-into = Překládat zprávy do
 
 settings-translate-engine = Engine
+settings-translate-engine-fast = Rychlý
+settings-translate-engine-fast-detail = Lehký a svižný, asi { $size } na jazyk. Hodí se pro rychlé a úsporné překlady.
 
 
 
@@ -71,6 +74,9 @@ settings-translate-add = Přidat jazyk
 settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Vyber jazyk
+settings-translate-engine-high-quality = Vysoká kvalita
+settings-translate-engine-high-quality-detail = Přesnější překlady ve 102 jazycích, ale pomalejší. Jedno stažení o velikosti { $size }.
+settings-translate-hy-web = Přesnější překlady ve 102 jazycích. Pořiď si Vector pro Windows, macOS, Linux nebo Android a můžeš je používat.
 
 
 
@@ -83,3 +89,5 @@ settings-translate-hy-get = Stáhnout · { $size }
 settings-translate-hy-downloading = Stahuji… { $percent } %
 
 settings-translate-hy-measuring = Zjišťuji rychlost tohoto zařízení…
+settings-translate-hy-best = Nejvyšší kvalita
+settings-translate-hy-best-detail = Nejlepší přesnost pro plně univerzální komunikaci ve 102 jazycích. Jedno stažení o velikosti { $size }.

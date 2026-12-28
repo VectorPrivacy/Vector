@@ -17,8 +17,52 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> пишува
     [2] <b>{ $first }</b> и <b>{ $second }</b> пишуваат
     [3] <b>{ $first }</b>, <b>{ $second }</b> и <b>{ $third }</b> пишуваат
-   *[other] Повеќемина пишуваат
+    [one] { $count } лице пишува
+   *[other] { $count } луѓе пишуваат
 }
+doing-recording = <b>{ $name }</b> снима гласовна порака
+doing-recording-short = <b>{ $name }</b> снима
+doing-sending-file = <b>{ $name }</b> испраќа датотека
+doing-sending-image = <b>{ $name }</b> испраќа слика
+doing-sending-video = <b>{ $name }</b> испраќа видео
+doing-sending-audio = <b>{ $name }</b> испраќа аудиодатотека
+doing-sending-voice = <b>{ $name }</b> испраќа гласовна порака
+doing-and-others = { $said }, { $count ->
+    [one] уште { $count } лице пишува
+   *[other] уште { $count } луѓе пишуваат
+}
+doing-as-yapping = <b>{ $name }</b> дрдори
+doing-as-scribing = <b>{ $name }</b> чкрта со перо
+doing-as-pondering = <b>{ $name }</b> мудрува
+doing-as-waffling = <b>{ $name }</b> меле празно
+doing-as-spilling-tea = <b>{ $name }</b> шири трач
+doing-as-ranting = <b>{ $name }</b> се пени
+doing-as-cooking = <b>{ $name }</b> нешто готви
+doing-as-scheming = <b>{ $name }</b> кова заговор
+doing-as-strongly-debating = <b>{ $name }</b> жестоко дебатира
+doing-as-daydreaming = <b>{ $name }</b> сонува будно
+doing-as-overthinking = <b>{ $name }</b> преанализира
+doing-as-typing-with-paws = <b>{ $name }</b> пишува со шепи
+doing-words-typing = пишува
+doing-words-yapping = дрдори
+doing-words-scribing = чкрта со перо
+doing-words-pondering = мудрува
+doing-words-waffling = меле празно
+doing-words-spilling-tea = шири трач
+doing-words-ranting = се пени
+doing-words-cooking = нешто готви
+doing-words-scheming = кова заговор
+doing-words-strongly-debating = жестоко дебатира
+doing-words-daydreaming = сонува будно
+doing-words-overthinking = преанализира
+doing-words-typing-with-paws = пишува со шепи
+doing-own-hint = планира одмазда
+doing-preview-recording = Снима гласовна порака...
+doing-preview-file = Испраќа датотека...
+doing-preview-image = Испраќа слика...
+doing-preview-video = Испраќа видео...
+doing-preview-audio = Испраќа аудиодатотека...
+doing-preview-voice = Испраќа гласовна порака...
 
 hidden-blocked = Блокирана порака
 

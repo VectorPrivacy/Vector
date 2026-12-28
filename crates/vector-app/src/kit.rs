@@ -4,6 +4,8 @@
 use gpui::{AnimationExt, AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::composer::{Cancel, Down, Send, Tab, TabBack, TextInput, Up};
+use gpui::Focusable as _;
 use crate::lang::LangFonts as _;
 use crate::theme::*;
 
@@ -553,10 +555,34 @@ struct SelectKeys {
     shown: std::cell::Cell<usize>,
     /// What has been typed: filters a long list, jumps in a short one.
     query: std::rc::Rc<std::cell::RefCell<(String, web_time::Instant)>>,
+    /// A long list's search field.
+    search: Option<gpui::Entity<TextInput>>,
+    /// The query the highlight last followed.
+    followed: String,
 }
 
 /// Lists longer than this get a search row.
 const SEARCH_OVER: usize = 12;
+
+fn search_field(font: f32, query: std::rc::Rc<std::cell::RefCell<(String, web_time::Instant)>>, cx: &mut App) -> gpui::Entity<TextInput> {
+    let input = cx.new(|cx| {
+        let look = crate::composer::Look {
+            size: px(font),
+            line_height: px((font * 1.3).round()),
+            color: c(0xffffff).into(),
+            placeholder: c(0x6b6b6b).into(),
+            ..Default::default()
+        };
+        // Held: a finger on a row mustn't drop the keyboard and move the list from under it.
+        TextInput::localised(crate::t::select_search, cx).with_look(look).held().lifted()
+    });
+    cx.subscribe(&input, move |input, _: &crate::composer::InputChanged, cx| {
+        query.borrow_mut().0 = input.read(cx).text().to_lowercase();
+        cx.refresh_windows();
+    })
+    .detach();
+    input
+}
 
 /// A short list's type-ahead forgets what was typed after this long.
 const TYPE_AHEAD: std::time::Duration = std::time::Duration::from_millis(1000);
@@ -807,10 +833,24 @@ pub fn select_look(
                     hi: std::rc::Rc::new(std::cell::Cell::new(at)),
                     shown: std::cell::Cell::new(usize::MAX),
                     query: fresh_query(),
+                    search: None,
+                    followed: String::new(),
                 });
             }
         }
-        o.as_ref().map(|k| (k.focus.clone(), k.hi.clone(), k.query.clone()))
+        if let Some(k) = o.as_mut() {
+            // A new query moves the highlight to a row it shows.
+            let q = k.query.borrow().0.clone();
+            if choices.len() > SEARCH_OVER && q != k.followed {
+                let from = if q.len() < k.followed.len() { 0 } else { k.hi.get() };
+                let n = choices.len();
+                let found = (from.min(n)..n).chain(0..from.min(n)).find(|&i| live[i].1 && label_matches(choices[i].label, &q));
+                k.hi.set(found.unwrap_or(usize::MAX - 1));
+                k.shown.set(usize::MAX);
+                k.followed = q;
+            }
+        }
+        o.as_ref().map(|k| (k.focus.clone(), k.hi.clone(), k.query.clone(), k.search.clone()))
     })).flatten();
     if !open {
         OPEN_SELECT.with(|o| {
@@ -830,6 +870,7 @@ pub fn select_look(
     let toggle = on_toggle.clone();
     let opening = !open;
     let key_id = id.clone();
+    let searchable = choices.len() > SEARCH_OVER;
     let button = div()
         .id(id.clone())
         .role(gpui::Role::ComboBox)
@@ -855,13 +896,21 @@ pub fn select_look(
             // The open list takes focus, so its keys reach it before anything behind.
             if opening {
                 let focus = cx.focus_handle();
-                w.focus(&focus, cx);
+                let query = fresh_query();
+                let search = searchable.then(|| search_field(font, query.clone(), cx));
+                // A phone's keyboard waits for a tap on the field.
+                match &search {
+                    Some(s) if !crate::touchsel::touch() => w.focus(&s.focus_handle(cx), cx),
+                    _ => w.focus(&focus, cx),
+                }
                 OPEN_SELECT.with(|o| *o.borrow_mut() = Some(SelectKeys {
                     id: key_id.clone(),
                     focus: Some(focus),
                     hi: std::rc::Rc::new(std::cell::Cell::new(usize::MAX)),
                     shown: std::cell::Cell::new(usize::MAX),
-                    query: fresh_query(),
+                    query,
+                    search,
+                    followed: String::new(),
                 }));
             }
         })
@@ -914,8 +963,8 @@ pub fn select_look(
         let above = f32::from(place.button.top()) - ceiling - 24.;
         let up = place.button.size.height > px(0.) && below < natural.min(SELECT_CAP) && above > below;
         let room = (if up { above } else { below }).min(SELECT_CAP).max(96.);
-        let searchable = choices.len() > SEARCH_OVER;
-        let query = keys.as_ref().map(|(_, _, q)| q.clone());
+        let query = keys.as_ref().map(|(_, _, q, _)| q.clone());
+        let search = keys.as_ref().and_then(|k| k.3.clone());
         let typed: String = query.as_ref().map(|q| q.borrow().0.clone()).unwrap_or_default();
         // A long list narrows to what was typed; a short one keeps every row.
         let shown_rows: std::rc::Rc<[bool]> = choices.iter().map(|c| !searchable || label_matches(c.label, &typed)).collect();
@@ -944,7 +993,7 @@ pub fn select_look(
                 let close = on_toggle.clone();
                 close_on_outside(d.occlude(), move |w, cx| close(w, cx))
             });
-        let hi = keys.as_ref().map(|(_, hi, _)| hi.get()).unwrap_or(usize::MAX);
+        let hi = keys.as_ref().map(|(_, hi, _, _)| hi.get()).unwrap_or(usize::MAX);
         OPEN_SELECT.with(|o| {
             if let Some(k) = o.borrow().as_ref().filter(|k| k.id == id && k.shown.get() != hi && hi != usize::MAX) {
                 k.shown.set(hi);
@@ -952,43 +1001,94 @@ pub fn select_look(
                 place.scroll.scroll_to_item(at);
             }
         });
-        if let Some((Some(focus), hi, query)) = keys {
+        if let Some((Some(focus), hi, query, field)) = keys {
             let (pick, toggle, live) = (on_pick.clone(), on_toggle.clone(), live.clone());
             let labels: std::rc::Rc<[&'static str]> = choices.iter().map(|c| c.label).collect();
+            let vis_live = live.clone();
+            let vis_labels = labels.clone();
+            let vis_query = query.clone();
+            let vis_hi = hi.clone();
+            let step = std::rc::Rc::new(move |dir: isize| {
+                let q = vis_query.borrow().0.clone();
+                let n = vis_live.len() as isize;
+                let mut at = vis_hi.get() as isize;
+                for _ in 0..n {
+                    at = (at + dir).rem_euclid(n);
+                    if vis_live[at as usize].1 && (!searchable || label_matches(vis_labels[at as usize], &q)) {
+                        vis_hi.set(at as usize);
+                        return;
+                    }
+                }
+            });
+            if let Some(field) = field.clone() {
+                // Captured ahead of the field, which keeps the rest of its editing keys.
+                let done = |w: &mut Window, cx: &mut App| {
+                    cx.stop_propagation();
+                    w.refresh();
+                };
+                let (up, down) = (step.clone(), step.clone());
+                let (pick, live, at) = (pick.clone(), live.clone(), hi.clone());
+                let (close, typed) = (toggle.clone(), query.clone());
+                let (tab, back) = (toggle.clone(), toggle.clone());
+                outer = outer
+                    .capture_action(move |_: &Up, w, cx| {
+                        up(-1);
+                        done(w, cx)
+                    })
+                    .capture_action(move |_: &Down, w, cx| {
+                        down(1);
+                        done(w, cx)
+                    })
+                    .capture_action(move |_: &Send, w, cx| {
+                        if let Some(&(v, true)) = live.get(at.get()) {
+                            pick(v, w, cx);
+                        }
+                        done(w, cx)
+                    })
+                    .capture_action(move |_: &Cancel, w, cx| {
+                        if typed.borrow().0.is_empty() {
+                            close(w, cx);
+                        } else {
+                            typed.borrow_mut().0.clear();
+                            field.update(cx, |f, cx| f.set_text("", cx));
+                        }
+                        done(w, cx)
+                    })
+                    .capture_action(move |_: &Tab, w, cx| {
+                        tab(w, cx);
+                        done(w, cx)
+                    })
+                    .capture_action(move |_: &TabBack, w, cx| {
+                        back(w, cx);
+                        done(w, cx)
+                    });
+            }
             // i18n-exempt: key context
             outer = outer.track_focus(&focus).key_context("Select").on_key_down(move |e, w, cx| {
+                // The field takes its own typing.
+                if field.as_ref().is_some_and(|f| f.focus_handle(cx).is_focused(w)) {
+                    return;
+                }
                 let key = e.keystroke.key.as_str();
                 let m = e.keystroke.modifiers;
                 let text = e.keystroke.key_char.as_deref().filter(|t| !m.control && !m.platform && !m.alt && t.chars().all(|ch| !ch.is_control()));
                 let typing = text.is_some() && (key != "space" || !query.borrow().0.is_empty());
-                let visible = |q: &str| -> Vec<bool> { labels.iter().map(|l| !searchable || label_matches(l, q)).collect() };
-                let step = |dir: isize| {
-                    let n = live.len() as isize;
-                    let vis = visible(&query.borrow().0);
-                    let mut at = hi.get() as isize;
-                    for _ in 0..n {
-                        at = (at + dir).rem_euclid(n);
-                        if live[at as usize].1 && vis[at as usize] {
-                            hi.set(at as usize);
-                            return;
-                        }
-                    }
-                };
                 let retarget = |q: &str, from: usize| {
-                    let vis = visible(q);
-                    let ok = |i: usize| live[i].1 && vis[i];
-                    let want = |i: usize| if searchable { true } else { labels[i].to_lowercase().starts_with(q) };
-                    if let Some(i) = (from..live.len()).chain(0..from).find(|&i| ok(i) && want(i)) {
+                    let want = |i: usize| live[i].1 && labels[i].to_lowercase().starts_with(q);
+                    if let Some(i) = (from..live.len()).chain(0..from).find(|&i| want(i)) {
                         hi.set(i);
-                    } else if searchable {
-                        hi.set(usize::MAX - 1);
                     }
                 };
-                if typing {
+                if typing && let Some(f) = field.clone() {
+                    // Typed while the list has focus (a row was clicked): it goes to the field.
+                    let t = text.unwrap_or_default().to_string();
+                    w.focus(&f.focus_handle(cx), cx);
+                    f.update(cx, |f, cx| f.type_text(&t, w, cx));
+                } else if typing {
                     let t = text.unwrap_or_default().to_lowercase();
                     {
                         let mut q = query.borrow_mut();
-                        if !searchable && q.1.elapsed() > TYPE_AHEAD {
+                        if q.1.elapsed() > TYPE_AHEAD {
                             q.0.clear();
                         }
                         q.0.push_str(&t);
@@ -996,7 +1096,7 @@ pub fn select_look(
                     }
                     let q = query.borrow().0.clone();
                     // Another press of one letter walks the rows that start with it.
-                    let from = if !searchable && q.chars().count() > 1 && q.chars().all(|ch| q.starts_with(ch)) { hi.get().saturating_add(1) } else { 0 };
+                    let from = if q.chars().count() > 1 && q.chars().all(|ch| q.starts_with(ch)) { hi.get().saturating_add(1) } else { 0 };
                     let q = if from > 0 { q.chars().take(1).collect() } else { q };
                     retarget(&q, if from > 0 { from % live.len().max(1) } else { 0 });
                     OPEN_SELECT.with(|o| {
@@ -1006,21 +1106,7 @@ pub fn select_look(
                     });
                 } else {
                     match key {
-                        "escape" if !query.borrow().0.is_empty() && searchable => {
-                            query.borrow_mut().0.clear();
-                            retarget("", hi.get().min(live.len().saturating_sub(1)));
-                        }
                         "escape" | "tab" => toggle(w, cx),
-                        "backspace" if searchable => {
-                            query.borrow_mut().0.pop();
-                            let q = query.borrow().0.clone();
-                            retarget(&q, 0);
-                            OPEN_SELECT.with(|o| {
-                                if let Some(k) = o.borrow().as_ref() {
-                                    k.shown.set(usize::MAX);
-                                }
-                            });
-                        }
                         "down" => step(1),
                         "up" => step(-1),
                         "enter" | "space" => {
@@ -1037,7 +1123,6 @@ pub fn select_look(
         }
         if searchable {
             // The search row sits on the menu's own surface: no box, only a faint rule below.
-            let placeholder = typed.is_empty();
             outer = outer.child(
                 div()
                     .flex()
@@ -1050,14 +1135,11 @@ pub fn select_look(
                     .border_color(white_a(0.06))
                     .text_size(px(font))
                     .child(gpui::svg().path("icons/search.svg").size(px(14.)).flex_shrink_0().text_color(c(0x6b6b6b)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(c(if placeholder { 0x6b6b6b } else { 0xffffff }))
-                            .child(if placeholder { crate::t::select_search() } else { SharedString::from(typed.clone()) }),
-                    ),
+                    .child(div().flex_1().min_w_0().map(|d| match search {
+                        Some(field) => d.child(field),
+                        // Closing: the field has gone with the keys.
+                        None => d.truncate().text_color(c(0x6b6b6b)).child(crate::t::select_search()),
+                    })),
             );
         }
         let mut list = div()
@@ -2943,6 +3025,67 @@ impl gpui::Element for TrueColors {
 
 #[cfg(test)]
 mod tests {
+    struct LongSelect {
+        open: bool,
+        picked: &'static str,
+    }
+
+    const LONG: &[&str] = &["ant", "bee", "cat", "cow", "dog", "eel", "elk", "fox", "gnu", "hen", "owl", "pig", "rat", "yak"];
+
+    impl gpui::Render for LongSelect {
+        fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            use gpui::prelude::*;
+            let choices: Vec<super::Choice> = LONG.iter().map(|&v| super::Choice { value: v, label: v }).collect();
+            let (toggle, pick) = (cx.weak_entity(), cx.weak_entity());
+            gpui::div().size_full().child(super::select(
+                "long",
+                200.,
+                &choices,
+                self.picked,
+                self.open,
+                move |_, cx| {
+                    toggle.update(cx, |v, cx| {
+                        v.open = !v.open;
+                        cx.notify();
+                    })
+                    .ok();
+                },
+                move |value, _, cx| {
+                    pick.update(cx, |v, cx| {
+                        (v.picked, v.open) = (value, false);
+                        cx.notify();
+                    })
+                    .ok();
+                },
+            ))
+        }
+    }
+
+    /// A long list's search is a real field: it takes the focus, filters, and leaves Escape and
+    /// Enter to the list.
+    #[gpui::test]
+    fn a_long_select_types_into_its_field(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::composer::bind_keys);
+        let (view, cx) = cx.add_window_view(|_, _| LongSelect { open: false, picked: "ant" });
+        cx.simulate_click(gpui::point(gpui::px(100.), gpui::px(18.)), Default::default());
+        cx.run_until_parked();
+        cx.simulate_input("e");
+        cx.simulate_input("l");
+        cx.simulate_keystrokes("down enter");
+        assert_eq!(view.read_with(cx, |v, _| (v.picked, v.open)), ("elk", false));
+
+        cx.run_until_parked();
+        cx.simulate_click(gpui::point(gpui::px(100.), gpui::px(18.)), Default::default());
+        cx.run_until_parked();
+        cx.simulate_input("zz");
+        // Nothing matches, so Enter picks nothing; Escape clears, then closes.
+        cx.simulate_keystrokes("enter escape");
+        assert!(view.read_with(cx, |v, _| v.open));
+        cx.simulate_input("ya");
+        cx.simulate_keystrokes("backspace enter");
+        assert_eq!(view.read_with(cx, |v, _| (v.picked, v.open)), ("yak", false));
+    }
+
     /// Frames are asked for only while something moves: not when it is first shown.
     #[test]
     fn an_ease_asks_for_frames_only_while_it_moves() {

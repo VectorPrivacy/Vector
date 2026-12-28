@@ -27,6 +27,8 @@ packs-name-placeholder = Název balíčku
 packs-save = Uložit balíček
 
 packs-upload = Nahrát emoji
+packs-upload-drop = nebo sem přetáhni soubory, složku nebo zip
+packs-upload-many = vyber jich víc, nebo zip
 
 packs-upload-full = Dosaženo maxima { $max }
 
@@ -192,3 +194,52 @@ packs-file-empty = Soubor je prázdný.
 packs-no-media-servers = Nejsou nastavené žádné servery Blossom.
 
 packs-needs-emoji = Balíček potřebuje alespoň jedno emoji.
+packs-import-title = Import emoji
+packs-import-reading = Načítají se tvoje obrázky…
+packs-import-count = Vybráno: { $count }, volných míst: { $room }
+packs-import-fill = Vyplnit čtverec
+packs-import-keep = Zachovat výřez
+packs-import-upload = { $count ->
+    [one] Nahrát { $count } emoji
+   *[other] Nahrát { $count } emoji
+}
+packs-import-over = { $over ->
+    [one] Do balíčku se nevejde { $over } emoji.
+    [few] Do balíčku se nevejdou { $over } emoji.
+    [many] Do balíčku se nevejde { $over } emoji.
+   *[other] Do balíčku se nevejde { $over } emoji.
+}
+packs-import-trim = Vynechat přebytečná
+packs-import-skipped = { $count ->
+    [one] Přeskočen { $count } soubor, který není obrázek.
+    [few] Přeskočeny { $count } soubory, které nejsou obrázky.
+    [many] Přeskočeno { $count } souboru, který není obrázek.
+   *[other] Přeskočeno { $count } souborů, které nejsou obrázky.
+}
+packs-import-cut = Vzalo se jen prvních { $max } obrázků.
+packs-import-bad-zip = Některý zip se nepodařilo otevřít, nebo je příliš velký.
+packs-import-empty = Žádné obrázky se tam nenašly.
+packs-import-hint = Vyber emoji a můžeš ho přejmenovat nebo oříznout.
+packs-import-crop = Oříznout
+packs-import-uncrop = Vrátit oříznutí
+packs-import-remove = Odebrat
+packs-import-renamed = Tento název byl obsazený, takže se přidalo číslo.
+packs-import-wide = Tento obrázek je hodně široký nebo vysoký, takže může vypadat malý.
+packs-import-duplicate = Dvě emoji nemůžou mít stejný název.
+packs-import-unreadable = Tento obrázek se nepodařilo přečíst.
+packs-import-too-large = Tento obrázek je na zpracování příliš velký.
+packs-import-too-long = Tato animace má příliš mnoho snímků.
+packs-import-too-big = I po zmenšení má přes 256 KB. Zkus ho oříznout.
+packs-import-left-out = { $count ->
+    [one] { $count } obrázek nejde použít a vynechá se.
+    [few] { $count } obrázky nejdou použít a vynechají se.
+    [many] { $count } obrázku nejde použít a vynechá se.
+   *[other] { $count } obrázků nejde použít a vynechá se.
+}
+packs-retry = { $count ->
+    [one] Zkusit znovu { $count } nahrání
+    [few] Zkusit znovu { $count } nahrání
+    [many] Zkusit znovu { $count } nahrání
+   *[other] Zkusit znovu { $count } nahrání
+}
+packs-upload-partial = Nenahrála se některá emoji ({ $failed } z { $total }). Ostatní jsou uložená tady: zkus to znovu a balíček dokonči.

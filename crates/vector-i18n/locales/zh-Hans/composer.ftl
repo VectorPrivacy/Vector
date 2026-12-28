@@ -9,6 +9,7 @@ composer-staged-edit = 编辑 { $name }
 composer-staged-remove = 移除 { $name }
 composer-attach-file = 文件
 composer-attach-folder = 文件夹
+composer-attach-folder-failed = 无法读取该文件夹
 composer-attach-commands = 命令
 composer-attach-miniapps = 小程序
 composer-no-words = 录音里没有听到说话声

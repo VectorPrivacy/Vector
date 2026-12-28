@@ -55,6 +55,7 @@ android-biometric-unlock = Buka Kunci Vector
 ## Mini Apps
 
 android-miniapp-exit = Tutup Apl Mini
+android-miniapp-overlay = Buka tindihan
 android-miniapp-resume = Kembali ke Apl Mini
 android-miniapp-crashed = Apl Mini berhenti secara tiba-tiba
 android-player-crashed = Pemain berhenti secara tiba-tiba

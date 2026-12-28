@@ -103,6 +103,10 @@ overlay-got-it = Supratau
 overlay-close = Uždaryti
 
 overlay-quit = Išeiti
+game-bar-paused = Pristabdyta
+game-bar-played = Pristabdyta · žaista { $minutes } min.
+game-bar-played-hours = Pristabdyta · žaista { $hours } val. { $minutes } min.
+game-bar-resume = Tęsti
 
 overlay-edit-layout = Keisti išdėstymą
 

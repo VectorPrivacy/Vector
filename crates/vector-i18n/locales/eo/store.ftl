@@ -284,12 +284,19 @@ store-add-program = Aldoni programon
 store-programs-empty = Ankoraŭ neniuj programoj
 
 store-add-program-hint = Elektu la .exe-dosieron de ludo por uzi la ludotavolon super ĝi
+store-add-program-hint-mac = Elektu la aplikaĵon de ludo por uzi la ludotavolon super ĝi
+store-add-program-hint-linux = Elektu la programon, AppImage aŭ .exe-dosieron de ludo por uzi la ludotavolon super ĝi
 
 store-program-remove = Forigi el la biblioteko
 
 store-program-not-exe = La ludotavolo ne funkcias super tiu programo
 
 store-program-failed = Ne eblis lanĉi tiun programon
+store-program-missing = La dosiero { $name } ne plu estas tie. Forigu ĝin el la biblioteko kaj aldonu ĝin denove
+store-program-not-executable = La dosiero { $name } ne rajtas ruliĝi. Igu ĝin rulebla en la ecoj de la dosiero, aŭ per chmod +x, kaj provu denove
+store-program-needs-wine = Instalu Wine por lanĉi programojn por Windows ĉi tie
+store-program-closed = { $name } fermiĝis tuj post la lanĉo
+store-program-closed-appimage = { $name } fermiĝis tuj post la lanĉo. Iuj AppImage-programoj bezonas FUSE (libfuse2)
 
 store-overlay-shown = La ludotavolo estas ŝaltita por ĉi tiu ludo. Klaku por malŝalti ĝin
 

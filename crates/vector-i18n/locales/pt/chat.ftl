@@ -20,8 +20,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> está a escrever
     [2] <b>{ $first }</b> e <b>{ $second }</b> estão a escrever
     [3] <b>{ $first }</b>, <b>{ $second }</b> e <b>{ $third }</b> estão a escrever
-   *[other] Várias pessoas estão a escrever
+   *[other] { $count } pessoas estão a escrever
 }
+doing-recording = <b>{ $name }</b> está a gravar uma mensagem de voz
+doing-recording-short = <b>{ $name }</b> está a gravar
+doing-sending-file = <b>{ $name }</b> está a enviar um ficheiro
+doing-sending-image = <b>{ $name }</b> está a enviar uma imagem
+doing-sending-video = <b>{ $name }</b> está a enviar um vídeo
+doing-sending-audio = <b>{ $name }</b> está a enviar um ficheiro de áudio
+doing-sending-voice = <b>{ $name }</b> está a enviar uma mensagem de voz
+doing-and-others = { $said }; { $count ->
+    [one] mais { $count } pessoa a escrever
+   *[other] mais { $count } pessoas a escrever
+}
+doing-as-yapping = <b>{ $name }</b> está a dar à língua
+doing-as-scribing = <b>{ $name }</b> está a rabiscar
+doing-as-pondering = <b>{ $name }</b> está a matutar
+doing-as-waffling = <b>{ $name }</b> enche chouriços
+doing-as-spilling-tea = <b>{ $name }</b> está na cusquice
+doing-as-ranting = <b>{ $name }</b> está a resmungar
+doing-as-cooking = <b>{ $name }</b> está a cozinhar
+doing-as-scheming = <b>{ $name }</b> está a tramar algo
+doing-as-strongly-debating = <b>{ $name }</b> debate a fundo
+doing-as-daydreaming = <b>{ $name }</b> está nas nuvens
+doing-as-overthinking = <b>{ $name }</b> dá mil voltas
+doing-as-typing-with-paws = <b>{ $name }</b> tecla com patas
+doing-words-typing = a escrever
+doing-words-yapping = a dar à língua
+doing-words-scribing = a rabiscar
+doing-words-pondering = a matutar
+doing-words-waffling = a encher chouriços
+doing-words-spilling-tea = na cusquice
+doing-words-ranting = a resmungar
+doing-words-cooking = a cozinhar
+doing-words-scheming = a tramar algo
+doing-words-strongly-debating = a debater a fundo
+doing-words-daydreaming = nas nuvens
+doing-words-overthinking = a dar mil voltas
+doing-words-typing-with-paws = a teclar com patas
+doing-own-hint = a planear vingança
+doing-preview-recording = A gravar uma mensagem de voz...
+doing-preview-file = A enviar um ficheiro...
+doing-preview-image = A enviar uma imagem...
+doing-preview-video = A enviar um vídeo...
+doing-preview-audio = A enviar um ficheiro de áudio...
+doing-preview-voice = A enviar uma mensagem de voz...
 
 ## Messages shown collapsed, on the button that reveals them
 

@@ -7,6 +7,7 @@ dialog-close = ปิด
 dialog-open = เปิด
 dialog-rename = เปลี่ยนชื่อ
 dialog-save = บันทึก
+dialog-shift-skip = เคล็ดลับ: กด Shift ค้างไว้ขณะคลิกเพื่อข้ามการยืนยันนี้
 
 window-minimize = ย่อ
 window-restore = คืนค่า
@@ -73,4 +74,7 @@ community-unnamed = คอมมูนิตี้
 picker-filter-images = รูปภาพ
 picker-filter-image = รูปภาพ
 picker-filter-audio = ไฟล์เสียง
+picker-filter-program = โปรแกรม
 picker-filter-files = ไฟล์
+select-search = ค้นหา
+select-no-match = ไม่พบผลลัพธ์

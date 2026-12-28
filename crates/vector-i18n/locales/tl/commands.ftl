@@ -14,6 +14,10 @@ command-face = Magdagdag ng { $face } sa mensahe mo
 command-coinflip = Mag-flip ng barya: ulo o buntot
 command-coinflip-heads = 🪙 Coin flip: **Ulo**
 command-coinflip-tails = 🪙 Coin flip: **Buntot**
+command-translate = I-translate ang mensahe mo, tapos i-edit bago ipadala
+command-translate-language = Wika o code nito, gaya ng “ja” o “German”
+command-translate-text = Ano ang isasalin
+command-translate-unknown = /translate: hindi maisasalin ng Vector sa “{ $language }”
 
 command-arg-too-long = Masyadong mahaba ang "{ $name }" (hanggang 1024 character)
 command-arg-whole-number = Dapat buong numero ang "{ $name }"

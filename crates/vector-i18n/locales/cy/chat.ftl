@@ -17,8 +17,52 @@ typing-strip = { $count ->
     [1] Mae <b>{ $first }</b> yn teipio
     [2] Mae <b>{ $first }</b> & <b>{ $second }</b> yn teipio
     [3] Mae <b>{ $first }</b>, <b>{ $second }</b> & <b>{ $third }</b> yn teipio
-   *[other] Mae sawl un yn teipio
+    [many] Mae { $count } pherson yn teipio
+   *[other] Mae { $count } person yn teipio
 }
+doing-recording = Mae <b>{ $name }</b> yn recordio neges lais
+doing-recording-short = Mae <b>{ $name }</b> yn recordio
+doing-sending-file = Mae <b>{ $name }</b> yn anfon ffeil
+doing-sending-image = Mae <b>{ $name }</b> yn anfon llun
+doing-sending-video = Mae <b>{ $name }</b> yn anfon fideo
+doing-sending-audio = Mae <b>{ $name }</b> yn anfon ffeil sain
+doing-sending-voice = Mae <b>{ $name }</b> yn anfon neges lais
+doing-and-others = { $said }; { $count ->
+    [one] mae { $count } arall yn teipio hefyd
+   *[other] mae { $count } arall yn teipio hefyd
+}
+doing-as-yapping = Mae <b>{ $name }</b> yn clebran
+doing-as-scribing = Mae <b>{ $name }</b> yn sgriblo
+doing-as-pondering = Mae <b>{ $name }</b> yn pendroni
+doing-as-waffling = Mae <b>{ $name }</b> yn malu awyr
+doing-as-spilling-tea = Mae <b>{ $name }</b> yn hel clecs
+doing-as-ranting = Mae <b>{ $name }</b> yn rhefru
+doing-as-cooking = Mae <b>{ $name }</b> yn coginio
+doing-as-scheming = Mae <b>{ $name }</b> yn cynllwynio
+doing-as-strongly-debating = Mae <b>{ $name }</b> yn dadlau’n frwd
+doing-as-daydreaming = Mae <b>{ $name }</b> yn pensynnu
+doing-as-overthinking = Mae <b>{ $name }</b> yn gor-feddwl
+doing-as-typing-with-paws = Mae <b>{ $name }</b> yn teipio â phawennau
+doing-words-typing = yn teipio
+doing-words-yapping = yn clebran
+doing-words-scribing = yn sgriblo
+doing-words-pondering = yn pendroni
+doing-words-waffling = yn malu awyr
+doing-words-spilling-tea = yn hel clecs
+doing-words-ranting = yn rhefru
+doing-words-cooking = yn coginio
+doing-words-scheming = yn cynllwynio
+doing-words-strongly-debating = yn dadlau’n frwd
+doing-words-daydreaming = yn pensynnu
+doing-words-overthinking = yn gor-feddwl
+doing-words-typing-with-paws = yn teipio â phawennau
+doing-own-hint = yn cynllunio dial
+doing-preview-recording = Wrthi’n recordio neges lais…
+doing-preview-file = Wrthi’n anfon ffeil…
+doing-preview-image = Wrthi’n anfon llun…
+doing-preview-video = Wrthi’n anfon fideo…
+doing-preview-audio = Wrthi’n anfon ffeil sain…
+doing-preview-voice = Wrthi’n anfon neges lais…
 
 hidden-blocked = Neges wedi’i blocio
 

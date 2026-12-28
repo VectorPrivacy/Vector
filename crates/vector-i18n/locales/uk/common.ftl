@@ -7,6 +7,7 @@ dialog-close = Закрити
 dialog-open = Відкрити
 dialog-rename = Перейменувати
 dialog-save = Зберегти
+dialog-shift-skip = Порада: утримуйте Shift під час натискання, щоб пропустити це підтвердження.
 
 window-minimize = Згорнути
 window-restore = Відновити
@@ -88,4 +89,7 @@ community-unnamed = Спільнота
 picker-filter-images = Зображення
 picker-filter-image = Зображення
 picker-filter-audio = Аудіофайли
+picker-filter-program = Програми
 picker-filter-files = Файли
+select-search = Пошук
+select-no-match = Нічого не знайдено

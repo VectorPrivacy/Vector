@@ -16,8 +16,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> ടൈപ്പ് ചെയ്യുന്നു
     [2] <b>{ $first }</b>, <b>{ $second }</b> എന്നിവർ ടൈപ്പ് ചെയ്യുന്നു
     [3] <b>{ $first }</b>, <b>{ $second }</b>, <b>{ $third }</b> എന്നിവർ ടൈപ്പ് ചെയ്യുന്നു
-   *[other] പലരും ടൈപ്പ് ചെയ്യുന്നു
+   *[other] { $count } പേർ ടൈപ്പ് ചെയ്യുന്നു
 }
+doing-recording = <b>{ $name }</b> ഒരു വോയ്‌സ് സന്ദേശം റെക്കോർഡ് ചെയ്യുന്നു
+doing-recording-short = <b>{ $name }</b> റെക്കോർഡ് ചെയ്യുന്നു
+doing-sending-file = <b>{ $name }</b> ഒരു ഫയൽ അയയ്‌ക്കുന്നു
+doing-sending-image = <b>{ $name }</b> ഒരു ചിത്രം അയയ്‌ക്കുന്നു
+doing-sending-video = <b>{ $name }</b> ഒരു വീഡിയോ അയയ്‌ക്കുന്നു
+doing-sending-audio = <b>{ $name }</b> ഒരു ഓഡിയോ ഫയൽ അയയ്‌ക്കുന്നു
+doing-sending-voice = <b>{ $name }</b> ഒരു വോയ്‌സ് സന്ദേശം അയയ്‌ക്കുന്നു
+doing-and-others = { $said }, { $count ->
+    [one] മറ്റ് { $count } ആൾ ടൈപ്പ് ചെയ്യുന്നു
+   *[other] മറ്റ് { $count } പേർ ടൈപ്പ് ചെയ്യുന്നു
+}
+doing-as-yapping = <b>{ $name }</b> ചളി അടിക്കുന്നു
+doing-as-scribing = <b>{ $name }</b> കുത്തിക്കുറിക്കുന്നു
+doing-as-pondering = <b>{ $name }</b> ഗാഢചിന്തയിൽ
+doing-as-waffling = <b>{ $name }</b> കഥ പറയുന്നു
+doing-as-spilling-tea = <b>{ $name }</b> പരദൂഷണത്തിൽ
+doing-as-ranting = <b>{ $name }</b> കത്തിക്കയറുന്നു
+doing-as-cooking = <b>{ $name }</b> മസാല ചേർക്കുന്നു
+doing-as-scheming = <b>{ $name }</b> പ്ലാനിടുന്നു
+doing-as-strongly-debating = <b>{ $name }</b> വാദത്തിൽ
+doing-as-daydreaming = <b>{ $name }</b> ദിവാസ്വപ്നത്തിൽ
+doing-as-overthinking = <b>{ $name }</b> ചിന്തിച്ചു കൂട്ടുന്നു
+doing-as-typing-with-paws = <b>{ $name }</b> പൂച്ചക്കൈ ടൈപ്പിംഗ്
+doing-words-typing = ടൈപ്പിംഗ്
+doing-words-yapping = ചളി
+doing-words-scribing = കുത്തിക്കുറിക്കൽ
+doing-words-pondering = ഗാഢചിന്ത
+doing-words-waffling = കഥാപ്രസംഗം
+doing-words-spilling-tea = പരദൂഷണം
+doing-words-ranting = കത്തിക്കയറൽ
+doing-words-cooking = മസാല ചേർക്കൽ
+doing-words-scheming = പ്ലാനിടൽ
+doing-words-strongly-debating = പൊരിഞ്ഞ വാദം
+doing-words-daydreaming = ദിവാസ്വപ്നം
+doing-words-overthinking = ചിന്തിച്ചു കൂട്ടൽ
+doing-words-typing-with-paws = പൂച്ചക്കൈ ടൈപ്പിംഗ്
+doing-own-hint = പ്രതികാരം പ്ലാനിടുന്നു
+doing-preview-recording = വോയ്‌സ് സന്ദേശം റെക്കോർഡ് ചെയ്യുന്നു...
+doing-preview-file = ഫയൽ അയയ്‌ക്കുന്നു...
+doing-preview-image = ചിത്രം അയയ്‌ക്കുന്നു...
+doing-preview-video = വീഡിയോ അയയ്‌ക്കുന്നു...
+doing-preview-audio = ഓഡിയോ ഫയൽ അയയ്‌ക്കുന്നു...
+doing-preview-voice = വോയ്‌സ് സന്ദേശം അയയ്‌ക്കുന്നു...
 
 hidden-blocked = ബ്ലോക്ക് ചെയ്‌ത സന്ദേശം
 hidden-unauthorized = അനുമതിയില്ലാത്ത പോസ്റ്റർ
@@ -44,6 +87,14 @@ system-wallpaper-removed = { $count ->
 system-pins-modified = { $count ->
     [one] <b>{ $name }</b> പിന്നുകൾ മാറ്റി
    *[other] <b>{ $name }</b> { $count } തവണ പിന്നുകൾ മാറ്റി
+}
+system-hide-title = { $count ->
+    [one] ഈ സിസ്റ്റം സന്ദേശം മറയ്‌ക്കണോ?
+   *[other] ഈ { $count } സിസ്റ്റം സന്ദേശങ്ങൾ മറയ്‌ക്കണോ?
+}
+system-hide-text = { $count ->
+    [one] ഈ സിസ്റ്റം സന്ദേശം കമ്മ്യൂണിറ്റിയിലെ എല്ലാവർക്കും സ്ഥിരമായി മറയ്‌ക്കുക. ഇത് പഴയപടിയാക്കാനാകില്ല.
+   *[other] ഈ സിസ്റ്റം സന്ദേശങ്ങൾ കമ്മ്യൂണിറ്റിയിലെ എല്ലാവർക്കും സ്ഥിരമായി മറയ്‌ക്കുക. ഇത് പഴയപടിയാക്കാനാകില്ല.
 }
 system-timer-set = <b>{ $name }</b> സ്വയം-നശീകരണ ടൈമർ സജ്ജമാക്കി: { $duration }
 system-timer-off = <b>{ $name }</b> സ്വയം-നശീകരണ ടൈമർ ഓഫാക്കി
@@ -84,6 +135,8 @@ unblock-user-title = ഉപയോക്താവിനെ അൺബ്ലോക�
 unblock-user-text = { $name } എന്നയാളെ അൺബ്ലോക്ക് ചെയ്യണമെന്ന് ഉറപ്പാണോ?
 request-accept-failed = സ്വീകരിക്കാനായില്ല
 wallpaper-remove-failed = വാൾപേപ്പർ നീക്കിയില്ല
+self-destruct-share-failed = സ്വയം-നശീകരണ ടൈമർ മാറിയില്ല
+self-destruct-unshared = { $name } അയച്ച ഏറ്റവും പുതിയ സന്ദേശത്തിന് അപ്രത്യക്ഷമാകാൻ സമയം വെച്ചിട്ടില്ല. അവരുടെ ആപ്പ് ഇതുവരെ ടൈമർ പങ്കിടുന്നില്ലായിരിക്കാം.
 wallpaper-processing = ചിത്രം പ്രോസസ് ചെയ്യുന്നു...
 wallpaper-bad-image = ആ ചിത്രം ഉപയോഗിക്കാനായില്ല
 wallpaper-edit-mode = എഡിറ്റ് മോഡ് ഓണാണ്.

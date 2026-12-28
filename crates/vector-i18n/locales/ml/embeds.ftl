@@ -33,6 +33,7 @@ embed-content-warning = ഉള്ളടക്ക മുന്നറിയിപ�
 embed-content-warning-reason = ഉള്ളടക്ക മുന്നറിയിപ്പ്: { $reason }
 embed-show = കാണിക്കുക
 embed-video-failed = വീഡിയോ ഡൗൺലോഡ് ചെയ്യാനായില്ല. വീണ്ടും ശ്രമിക്കാൻ ടാപ്പ് ചെയ്യുക.
+embed-video-proxy-port = മീഡിയ പ്രോക്സിക്ക് പോർട്ട് { $port } വഴി എടുക്കാനാകില്ല.
 embed-replying-to = മറുപടി നൽകുന്നത്:
 embed-reply-post = ഒരു പോസ്റ്റ്
 embed-reply-comment = ഒരു കമന്റ്

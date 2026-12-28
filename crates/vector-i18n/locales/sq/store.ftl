@@ -284,12 +284,19 @@ store-add-program = Shto program
 store-programs-empty = Ende asnjë program
 
 store-add-program-hint = Zgjidh skedarin .exe të një loje për ta përdorur panelin mbi të
+store-add-program-hint-mac = Zgjidh aplikacionin e një loje për ta përdorur panelin mbi të
+store-add-program-hint-linux = Zgjidh programin, AppImage ose .exe të një loje për ta përdorur panelin mbi të
 
 store-program-remove = Hiq nga Biblioteka
 
 store-program-not-exe = Vector nuk mund ta hapë panelin mbi këtë program
 
 store-program-failed = Programi nuk u nis dot
+store-program-missing = { $name } nuk është më atje. Hiqe nga Biblioteka dhe shtoje përsëri
+store-program-not-executable = { $name } nuk lejohet të ekzekutohet. Bëje të ekzekutueshëm te vetitë e skedarit, ose me chmod +x, dhe provo përsëri
+store-program-needs-wine = Instalo Wine për të nisur këtu programe Windows
+store-program-closed = { $name } u mbyll sapo u nis
+store-program-closed-appimage = { $name } u mbyll sapo u nis. Disa AppImage kërkojnë të jetë instaluar FUSE (libfuse2)
 
 store-overlay-shown = Paneli në lojë është aktiv. Kliko për ta çaktivizuar për këtë lojë
 

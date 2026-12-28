@@ -12,6 +12,14 @@ picker-edit-pack = แก้ไขแพ็ก
 picker-gifs-no-trending = ไม่พบ GIF ยอดนิยม
 picker-gifs-none = ไม่พบ GIF สำหรับ "{ $query }"
 picker-gifs-failed = โหลด GIF ไม่สำเร็จ
+picker-gifs-favourites = รายการโปรด
+picker-gifs-favourites-count = { $count ->
+   *[other] { $count } GIF
+}
+picker-gifs-back = กลับ
+gif-favourite = เพิ่ม GIF ในรายการโปรด
+gif-unfavourite = นำ GIF ออกจากรายการโปรด
+gif-favourites-full = GIF โปรดของคุณเต็มแล้ว
 picker-gifs-search-failed = ค้นหาไม่สำเร็จ
 picker-kaomoji-none = ไม่พบคาโอโมจิสำหรับ “{ $query }”
 picker-pack-revoked-1 = ผู้สร้างได้ถอนแพ็กนี้ออกแล้ว
@@ -22,3 +30,4 @@ picker-pack-missing-2 = แพ็กนี้ดูเหมือนจะห�
 picker-pack-missing-3 = ไม่พบแพ็กนี้อีกต่อไป
 picker-pack-dead-note = ข้อความเก่ายังคงแสดงอีโมจิของแพ็กนี้
 picker-pack-remove = ลบแพ็ก
+picker-copy-url = คัดลอก URL

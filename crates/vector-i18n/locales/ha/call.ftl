@@ -87,6 +87,7 @@ call-quality-good = Mai kyau
 call-quality-fair = Matsakaici
 
 call-quality-poor = Mara kyau
+call-weak-connection = Haɗin yana tafiya a hankali ko yana rasa fakiti
 
 call-your-voice = Muryarka
 
@@ -199,6 +200,8 @@ call-window-change = Canza…
 call-sound = Sauti
 
 call-sound-sharing = Ana rabawa
+call-share-window-audio = Raba sautin taga
+call-share-system-audio = Raba sautin tsarin
 
 call-sound-not-shared = Ba a raba ba
 
@@ -211,6 +214,8 @@ call-their-camera = Kyamararsu
 call-their-screen = Allonsu
 
 call-share-unavailable = Raba allo ba ya samuwa a wannan tsarin
+call-share-needs-portal = Raba allo a wannan desktop yana buƙatar PipeWire da xdg-desktop-portal
+call-share-desktop-asks = Desktop ɗinka zai tambaya wane allo ko taga za a raba.
 
 call-share-entire-screen = Dukan allo
 

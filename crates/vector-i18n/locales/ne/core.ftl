@@ -1311,3 +1311,10 @@ core-miniapp-invalid-manifest = म्यानिफेस्ट मिले�
 core-search-prepare-failed = खोज तयार गर्न सकिएन: { $error }
 
 core-search-query-failed = खोज्न सकिएन: { $error }
+core-signer-not-answering = तपाईंको साइनरले जवाफ दिइरहेको छैन। त्यो खुला र अनलाइन छ कि जाँच्नुहोस्।
+core-signer-undecided = तपाईंको साइनरले समयमै जवाफ पाएन। त्यहाँ अनुरोध स्वीकृत गरेर फेरि प्रयास गर्नुहोस्।
+core-signer-relays-unreachable = तपाईंको साइनरको कुनै पनि रिलेमा पुग्न सकिएन। आफ्नो कनेक्सन जाँच्नुहोस्।
+core-signer-declined = तपाईंको साइनरले यो अस्वीकार गर्‍यो।
+core-signer-dismissed = जवाफ दिनुअघि नै तपाईंको साइनर बन्द भयो।
+core-signer-needs-foreground = तपाईंको साइनरलाई तपाईंको स्वीकृति चाहिन्छ। Vector खोलेर फेरि प्रयास गर्नुहोस्।
+core-signer-missing = तपाईंको साइनर एप अब इन्स्टल छैन। फेरि इन्स्टल गरेर प्रयास गर्नुहोस्।

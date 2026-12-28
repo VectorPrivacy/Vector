@@ -43,6 +43,7 @@ embed-content-warning = Деликатный контент
 embed-content-warning-reason = Деликатный контент: { $reason }
 embed-show = Показать
 embed-video-failed = Видео не скачалось. Нажмите, чтобы попробовать ещё раз.
+embed-video-proxy-port = Медиапрокси не может загружать данные с порта { $port }.
 embed-replying-to = В ответ на
 embed-reply-post = пост
 embed-reply-comment = комментарий

@@ -19,6 +19,7 @@ composer-staged-remove = Tynnu { $name }
 composer-attach-file = Ffeil
 
 composer-attach-folder = Ffolder
+composer-attach-folder-failed = Methu darllen y ffolder honno
 
 composer-attach-commands = Gorchmynion
 

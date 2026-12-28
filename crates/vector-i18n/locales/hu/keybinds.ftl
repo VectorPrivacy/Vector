@@ -135,3 +135,17 @@ keys-key-space = Szóköz
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Kontroller
+keys-pad-hint = Kattints egy gyorsbillentyűre, majd nyomj meg egy gombot, vagy kettőt egyszerre.
+keys-pad-press = Nyomj meg gombokat…
+keys-pad-click = Kattintás
+keys-pad-move = Mutató mozgatása
+keys-pad-scroll = Görgetés
+keys-pad-arrows = Nyílbillentyűk
+keys-pad-menu = További lehetőségek
+keys-pad-back = Vissza
+keys-pad-keyboard = Képernyő-billentyűzet
+keys-pad-slow = Lassabb
+keys-pad-fast = Gyorsabb
+keys-pad-unbound = Nincs beállítva
+keys-pad-reset = Kontroller alaphelyzetbe

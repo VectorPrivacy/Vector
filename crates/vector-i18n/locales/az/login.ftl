@@ -81,6 +81,9 @@ login-encrypting = Açarlarınız şifrələnir…
 login-strengthening = Şifrələmə gücləndirilir…
 
 login-strengthening-at = Şifrələmə gücləndirilir… { $percent }%
+login-upgrading = Mesajlarınız yenilənir…
+login-upgrading-at = Mesajlarınız yenilənir… { $percent }%
+login-upgrading-note = Bu, yeniləmədən sonra cəmi bir dəfə baş verir. Zəif cihazlarda bir neçə dəqiqə çəkə bilər, ona görə Vector-u açıq saxlayın.
 
 login-protecting = Bu cihazdakı məlumatlarınız qorunur…
 
@@ -211,6 +214,8 @@ login-signer-open-text = İmzalayıcınız bu səhifəni açmağınızı istəyi
 login-signer-offline = Uzaq imzalayıcı oflayndır. İmzalayıcı tətbiqinizi yoxlayın.
 
 login-signer-online = Uzaq imzalayıcı yenidən onlayndır.
+login-signer-unpaired = İmzalayıcınız artıq Vector-u tanımır. Ayarlardakı Təhlükəsizlik bölməsində ona yenidən icazə verin.
+login-signer-permissions = İmzalayıcınız daha bir neçə şeyə icazə verməlidir. Ayarlardakı Təhlükəsizlik bölməsində ona yenidən icazə verin.
 
 login-invalid-nsec = nsec yanlışdır
 

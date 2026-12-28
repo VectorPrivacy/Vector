@@ -19,6 +19,7 @@ composer-staged-remove = Ukloni { $name }
 composer-attach-file = Fajl
 
 composer-attach-folder = Folder
+composer-attach-folder-failed = Ta fascikla nije mogla da se pročita
 
 composer-attach-commands = Komande
 

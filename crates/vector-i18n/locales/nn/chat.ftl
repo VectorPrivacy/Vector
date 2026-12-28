@@ -17,8 +17,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> skriv
     [2] <b>{ $first }</b> og <b>{ $second }</b> skriv
     [3] <b>{ $first }</b>, <b>{ $second }</b> og <b>{ $third }</b> skriv
-   *[other] Fleire skriv
+   *[other] { $count } personar skriv
 }
+doing-recording = <b>{ $name }</b> tek opp ei talemelding
+doing-recording-short = <b>{ $name }</b> tek opp
+doing-sending-file = <b>{ $name }</b> sender ei fil
+doing-sending-image = <b>{ $name }</b> sender eit bilete
+doing-sending-video = <b>{ $name }</b> sender ein video
+doing-sending-audio = <b>{ $name }</b> sender ei lydfil
+doing-sending-voice = <b>{ $name }</b> sender ei talemelding
+doing-and-others = { $said }, { $count ->
+    [one] { $count } annan skriv
+   *[other] { $count } andre skriv
+}
+doing-as-yapping = <b>{ $name }</b> skravlar
+doing-as-scribing = <b>{ $name }</b> rablar ned
+doing-as-pondering = <b>{ $name }</b> grublar
+doing-as-waffling = <b>{ $name }</b> vaser
+doing-as-spilling-tea = <b>{ $name }</b> sladrar
+doing-as-ranting = <b>{ $name }</b> rasar
+doing-as-cooking = <b>{ $name }</b> kokar i hop noko
+doing-as-scheming = <b>{ $name }</b> legg planar
+doing-as-strongly-debating = <b>{ $name }</b> kranglar vilt
+doing-as-daydreaming = <b>{ $name }</b> dagdrøymer
+doing-as-overthinking = <b>{ $name }</b> overtenkjer
+doing-as-typing-with-paws = <b>{ $name }</b> tastar med potene
+doing-words-typing = skriv
+doing-words-yapping = skravlar
+doing-words-scribing = rablar ned
+doing-words-pondering = grublar
+doing-words-waffling = vaser
+doing-words-spilling-tea = sladrar
+doing-words-ranting = rasar
+doing-words-cooking = kokar i hop noko
+doing-words-scheming = legg planar
+doing-words-strongly-debating = kranglar vilt
+doing-words-daydreaming = dagdrøymer
+doing-words-overthinking = overtenkjer
+doing-words-typing-with-paws = tastar med potene
+doing-own-hint = pønskar på hemn
+doing-preview-recording = Tek opp ei talemelding...
+doing-preview-file = Sender ei fil...
+doing-preview-image = Sender eit bilete...
+doing-preview-video = Sender ein video...
+doing-preview-audio = Sender ei lydfil...
+doing-preview-voice = Sender ei talemelding...
 
 hidden-blocked = Blokkert melding
 

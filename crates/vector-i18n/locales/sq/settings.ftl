@@ -30,7 +30,7 @@ settings-section-blocked = Përdoruesit e bllokuar
     .keys = përdorues të bllokuar blloko zhblloko block
 
 settings-section-display = Ekrani
-    .keys = temë tema ngjyrë vector satoshi chatstr cosmic vjollcë purple neon xmr ekran lloj imazhi sfond wallpaper fushë shkrimi emotikon sugjerime kohë numërim mbrapsht korrigjim automatik dërgo enter luajtës lundrues meny kryesore navigim fiksime shirit anësor skeda tray zona e njoftimeve nisje hyrje autostart minimizo mbyll sfond ikonë njëngjyrëshe me ngjyra
+    .keys = temë tema ngjyrë e çelët e errët gri e zezë pajisje sinkronizim fushë shkrimi theks vector satoshi chatstr cosmic vjollcë purple neon xmr ekran lloj imazhi sfond wallpaper emotikon sugjerime kohë numërim mbrapsht korrigjim automatik dërgo enter luajtës lundrues meny kryesore navigim fiksime shirit anësor skeda tray zona e njoftimeve nisje hyrje autostart minimizo mbyll sfond ikonë njëngjyrëshe me ngjyra theme colour color light dark grey black device sync composer accent
 
 settings-section-language = Gjuha
     .keys = gjuhë gjuha gjuhët përkthim përkthe shqip anglisht shkarko language
@@ -98,13 +98,30 @@ settings-group-chat-list = Lista e bisedave
 
 settings-group-auto-lock = Kyçja automatike
 
-settings-group-appearance = Pamja
 
 settings-group-tray = Zona e njoftimeve
 
 settings-group-startup = Nisja
 
 settings-theme = Tema
+settings-theme-default = Tema e parazgjedhur
+settings-theme-custom = Temë e personalizuar
+settings-theme-custom-note = Mbizotëron mbi temën e parazgjedhur dhe atë të pajisjes
+settings-theme-device = Përdor temën e pajisjes
+settings-theme-sync = Sinkronizo temën në të gjitha pajisjet
+settings-theme-light = E çelët
+settings-theme-grey = Gri
+settings-theme-slate = Gri në blu
+settings-theme-charcoal = Gri e errët
+settings-theme-black = E zezë
+settings-theme-pitch = E zezë e plotë
+settings-composer-colour = Ngjyra e fushës së shkrimit
+settings-composer-colour-green = E gjelbra Vector
+settings-composer-colour-strong = E fortë
+settings-composer-colour-medium = Mesatare
+settings-composer-colour-soft = E butë
+settings-composer-colour-faint = E zbehtë
+settings-composer-colour-none = Asnjë
 
 settings-toggle-ws-nav = Menyja kryesore
 
@@ -475,6 +492,12 @@ settings-signer-offline = Nënshkruesi pa internet
 settings-signer-offline-note = Çelësi i identitetit tënd mbetet në aplikacionin nënshkrues. Vector nuk mban asgjë në këtë pajisje.
 
 settings-signer-reauthorized = Nënshkruesi u autorizua sërish.
+settings-signer-unpaired = Nënshkruesi yt nuk e njeh më Vector. Autorizoje përsëri që të vazhdosh të nënshkruash dhe të lexosh mesazhe.
+settings-signer-permissions = Nënshkruesi yt nuk ka lejuar gjithçka që i duhet Vector, ndaj disa mesazhe mund të presin miratim. Autorizoje përsëri një herë që ta rregullosh.
+settings-signer-waiting = { $count ->
+    [one] { $count } mesazh po pret nënshkruesin tënd.
+   *[other] { $count } mesazhe po presin nënshkruesin tënd.
+}
 
 settings-signer-not-offline = Kjo llogari nuk përdor nënshkrues pa internet.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Lejo instalimet nga Vector, pastaj prek sërish
 settings-update-confirm-install = Konfirmo instalimin për ta përfunduar
 
 settings-new-badge = E re
+settings-update-flatpak-missing = Burimet e tua Flatpak ende nuk e kanë versionin e ri. Provo përsëri më vonë, ose riinstaloje Vector nga vectorapp.io nëse e ke instaluar nga një skedar.
+settings-update-flatpak-permissions = Ky përditësim kërkon leje të reja. Instaloje nga aplikacioni i programeve, ose ekzekuto flatpak update.
+settings-update-flatpak-denied = Sistemi nuk e lejoi përditësimin
 
 settings-update-check-failed = Kërkimi i përditësimeve dështoi
 
@@ -720,6 +746,10 @@ settings-sound-too-large-text = Tingujt e njoftimeve duhet të jenë nën 1 MB. 
 settings-sound-too-long = Audioja është tepër e gjatë
 
 settings-sound-too-long-text = Tingujt e njoftimeve duhet të zgjasin jo më shumë se 10 sekonda.
+settings-sound-failed = Tingulli nuk disponohet
+settings-sound-unreadable = Vector nuk e lexoi dot atë skedar audio. Provo një klip MP3, WAV ose OGG Vorbis.
+settings-sound-no-picker = Vector nuk hapi dot zgjedhësin e skedarëve në këtë sistem.
+settings-sound-no-output = Vector nuk luajti dot tinguj në daljen tënde audio.
 
 settings-link-copied = Lidhja e cilësimit u kopjua
 
@@ -828,4 +858,9 @@ settings-overlay-miniapp = Miniaplikacion
 
 settings-overlay-program = Program
 
-settings-overlay-none = Këtu shfaqen lojërat që luan dhe programet që shton te Biblioteka.
+settings-overlay-none = Lojërat që luan dhe programet që shton shfaqen këtu.
+settings-overlay-sandbox-title = Flatpak ka nevojë për lejen tënde për lojërat
+settings-overlay-sandbox-x11 = Që të shfaqet mbi një lojë, Vector ka nevojë për qasje në X11. Kjo i lejon Vector të shohë edhe dritaret e tjera X11 dhe çfarë shkruhet në to.
+settings-overlay-sandbox-steam = Që të dijë cilën lojë Steam po luan, Vector duhet të lexojë dosjet e Steam, ku ndodhen edhe emrat e llogarive të tua.
+settings-overlay-sandbox-how = Ekzekuto këtë komandë, ose aktivizo të njëjtët çelësa te Flatseal, pastaj rinis Vector:
+settings-overlay-sandbox-copy = Kopjo komandën

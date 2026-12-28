@@ -6,3 +6,6 @@ settings-help-minimize-to-tray = Minimize to Tray
 
 settings-help-auto-lock-hidden = Lock When Hidden
     .text = Also locks a few seconds after Vector goes out of sight: minimized, fully covered, on another desktop, or when the screen sleeps. On a phone, when you leave the app.
+
+settings-help-composer-colour = Composer Color
+    .text = The color around the <b>message box and focused fields</b> on the Vector theme.<br><br><b>Vector Green</b> is the original.

@@ -33,6 +33,8 @@ miniapp-web-ip-host = Mini Apps potřebují Vector otevřený přes název hosti
 miniapp-web-isolated = { $name } potřebuje Chrome, Edge nebo jiný prohlížeč na bázi Chromium na počítači, nebo aplikaci Vector
 
 miniapp-web-exit = Ukončit Mini App
+miniapp-web-overlay = Otevřít overlay
+miniapp-web-reply = Klepnutím odpovíš
 
 miniapp-web-old-browser = Tvůj prohlížeč potřebuje aktualizaci
 
@@ -97,6 +99,11 @@ miniapp-game-invite = Pozvat
 miniapp-game-not-now = Teď ne
 
 miniapp-game-invite-failed = Pozvánku se nepodařilo odeslat
+miniapp-steam-invite-dm = Pozvat <b>{ $name }</b> do hry { $app }?
+miniapp-steam-invite-channel = Pozvat <b>#{ $channel }</b> do hry { $app }?
+miniapp-steam-invite-sub = Pošle tvůj profil na Steamu.
+miniapp-steam-message = Přidej se ke mně ve hře { $app } na Steamu: { $link }
+miniapp-steam-show-join = Připojení přes Steam v mém stavu
 
 miniapp-game-card-title = Zahrát { $app }
 
@@ -119,3 +126,4 @@ miniapp-public-failed = Hru se nepodařilo zveřejnit
 miniapp-ask-to-join = Můžu se připojit k tvé hře { $app }? 🎮
 
 miniapp-asked-to-join = { $name } dostal(a) žádost o pozvání
+miniapp-join-downloading = Stahuje se { $app }…

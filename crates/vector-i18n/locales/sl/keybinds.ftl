@@ -146,3 +146,17 @@ keys-key-space = Preslednica
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Igralni plošček
+keys-pad-hint = Klikni bližnjico, nato pritisni en gumb ali dva hkrati.
+keys-pad-press = Pritisni gumbe …
+keys-pad-click = Klik
+keys-pad-move = Premikanje kazalca
+keys-pad-scroll = Drsenje
+keys-pad-arrows = Smerne tipke
+keys-pad-menu = Več možnosti
+keys-pad-back = Nazaj
+keys-pad-keyboard = Zaslonska tipkovnica
+keys-pad-slow = Počasneje
+keys-pad-fast = Hitreje
+keys-pad-unbound = Ni nastavljeno
+keys-pad-reset = Ponastavi igralni plošček

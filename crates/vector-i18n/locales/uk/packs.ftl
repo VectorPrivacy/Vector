@@ -17,6 +17,8 @@ packs-full-hint = Спершу вилучіть набір.
 packs-name-placeholder = Назва набору
 packs-save = Зберегти набір
 packs-upload = Вивантажити емодзі
+packs-upload-drop = або перетягніть файли, теку чи zip
+packs-upload-many = виберіть кілька файлів або zip
 packs-upload-full = Досягнуто максимуму: { $max }
 packs-icon-gone = Цієї піктограми набору більше немає (можливо, її видалено).
 packs-emoji-gone = Цього емодзі більше немає (можливо, його видалено).
@@ -100,3 +102,54 @@ packs-file-too-large = Розмір файлу { $size } КБ, максимум 
 packs-file-empty = Файл порожній.
 packs-no-media-servers = Сервери Blossom не налаштовано.
 packs-needs-emoji = У наборі має бути щонайменше одне емодзі.
+packs-import-title = Імпорт емодзі
+packs-import-reading = Читання ваших картинок…
+packs-import-count = Вибрано: { $count }, вільних місць: { $room }
+packs-import-fill = Заповнити квадрат
+packs-import-keep = Зберегти кадрування
+packs-import-upload = { $count ->
+    [one] Вивантажити { $count } емодзі
+    [few] Вивантажити { $count } емодзі
+    [many] Вивантажити { $count } емодзі
+   *[other] Вивантажити { $count } емодзі
+}
+packs-import-over = { $over ->
+    [one] { $over } емодзі не вміщається в цей набір.
+    [few] { $over } емодзі не вміщаються в цей набір.
+    [many] { $over } емодзі не вміщаються в цей набір.
+   *[other] { $over } емодзі не вміщаються в цей набір.
+}
+packs-import-trim = Не брати зайві
+packs-import-skipped = { $count ->
+    [one] Пропущено { $count } файл, що не є картинкою.
+    [few] Пропущено { $count } файли, що не є картинками.
+    [many] Пропущено { $count } файлів, що не є картинками.
+   *[other] Пропущено { $count } файлу, що не є картинками.
+}
+packs-import-cut = Взято лише перші картинки: { $max }.
+packs-import-bad-zip = Zip не вдалося відкрити, або він завеликий.
+packs-import-empty = Картинок там не знайдено.
+packs-import-hint = Виберіть емодзі, щоб перейменувати чи обрізати.
+packs-import-crop = Обрізати
+packs-import-uncrop = Скасувати обрізання
+packs-import-remove = Вилучити
+packs-import-renamed = Ця назва зайнята, тому додано номер.
+packs-import-wide = Ця картинка дуже широка чи висока, тож може виглядати дрібною.
+packs-import-duplicate = Два емодзі не можуть мати однакову назву.
+packs-import-unreadable = Не вдалося прочитати цю картинку.
+packs-import-too-large = Ця картинка завелика, щоб її взяти.
+packs-import-too-long = У цій анімації забагато кадрів.
+packs-import-too-big = Навіть після стиснення понад 256 КБ. Спробуйте обрізати.
+packs-import-left-out = { $count ->
+    [one] { $count } картинку не можна використати, її буде пропущено.
+    [few] { $count } картинки не можна використати, їх буде пропущено.
+    [many] { $count } картинок не можна використати, їх буде пропущено.
+   *[other] { $count } картинки не можна використати, їх буде пропущено.
+}
+packs-retry = { $count ->
+    [one] Повторити { $count } вивантаження
+    [few] Повторити { $count } вивантаження
+    [many] Повторити { $count } вивантажень
+   *[other] Повторити { $count } вивантаження
+}
+packs-upload-partial = Не вивантажилися емодзі: { $failed } з { $total }. Решту збережено тут: повторіть, щоб завершити набір.

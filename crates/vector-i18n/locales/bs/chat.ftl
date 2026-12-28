@@ -17,8 +17,54 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> piše
     [2] <b>{ $first }</b> i <b>{ $second }</b> pišu
     [3] <b>{ $first }</b>, <b>{ $second }</b> i <b>{ $third }</b> pišu
-   *[other] Više osoba piše
+    [one] { $count } osoba piše
+    [few] { $count } osobe pišu
+   *[other] { $count } osoba piše
 }
+doing-recording = <b>{ $name }</b> snima glasovnu poruku
+doing-recording-short = <b>{ $name }</b> snima
+doing-sending-file = <b>{ $name }</b> šalje fajl
+doing-sending-image = <b>{ $name }</b> šalje sliku
+doing-sending-video = <b>{ $name }</b> šalje video
+doing-sending-audio = <b>{ $name }</b> šalje audio fajl
+doing-sending-voice = <b>{ $name }</b> šalje glasovnu poruku
+doing-and-others = { $said }, { $count ->
+    [one] još { $count } osoba piše
+    [few] još { $count } osobe pišu
+   *[other] još { $count } osoba piše
+}
+doing-as-yapping = <b>{ $name }</b> blebeće
+doing-as-scribing = <b>{ $name }</b> škraba perom
+doing-as-pondering = <b>{ $name }</b> mudruje
+doing-as-waffling = <b>{ $name }</b> melje bez veze
+doing-as-spilling-tea = <b>{ $name }</b> prosipa trač
+doing-as-ranting = <b>{ $name }</b> se žesti
+doing-as-cooking = <b>{ $name }</b> nešto kuha
+doing-as-scheming = <b>{ $name }</b> kuje zavjeru
+doing-as-strongly-debating = <b>{ $name }</b> žestoko raspravlja
+doing-as-daydreaming = <b>{ $name }</b> sanjari
+doing-as-overthinking = <b>{ $name }</b> previše mozga
+doing-as-typing-with-paws = <b>{ $name }</b> tipka šapama
+doing-words-typing = piše
+doing-words-yapping = blebeće
+doing-words-scribing = škraba perom
+doing-words-pondering = mudruje
+doing-words-waffling = melje bez veze
+doing-words-spilling-tea = prosipa trač
+doing-words-ranting = se žesti
+doing-words-cooking = nešto kuha
+doing-words-scheming = kuje zavjeru
+doing-words-strongly-debating = žestoko raspravlja
+doing-words-daydreaming = sanjari
+doing-words-overthinking = previše mozga
+doing-words-typing-with-paws = tipka šapama
+doing-own-hint = sprema osvetu
+doing-preview-recording = Snima glasovnu poruku...
+doing-preview-file = Šalje fajl...
+doing-preview-image = Šalje sliku...
+doing-preview-video = Šalje video...
+doing-preview-audio = Šalje audio fajl...
+doing-preview-voice = Šalje glasovnu poruku...
 
 hidden-blocked = Poruka blokirane osobe
 

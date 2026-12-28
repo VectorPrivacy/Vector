@@ -290,12 +290,19 @@ store-add-program = Dodaj program
 store-programs-empty = Ni še programov
 
 store-add-program-hint = Izberi datoteko .exe igre in uporabljaj prekrivni prikaz nad njo
+store-add-program-hint-mac = Izberi aplikacijo igre in uporabljaj prekrivni prikaz nad njo
+store-add-program-hint-linux = Izberi program igre, AppImage ali .exe in uporabljaj prekrivni prikaz nad njim
 
 store-program-remove = Odstrani iz knjižnice
 
 store-program-not-exe = To ni program, nad katerim bi Vector lahko deloval
 
 store-program-failed = Tega programa ni bilo mogoče zagnati
+store-program-missing = Datoteke { $name } ni več tam. Odstrani program iz knjižnice in ga dodaj znova
+store-program-not-executable = Datoteke { $name } ni dovoljeno zagnati. V lastnostih datoteke ali z ukazom chmod +x ji dovoli izvajanje in poskusi znova
+store-program-needs-wine = Za zagon programov za Windows namesti Wine
+store-program-closed = Program { $name } se je zaprl takoj po zagonu
+store-program-closed-appimage = Program { $name } se je zaprl takoj po zagonu. Nekatere datoteke AppImage potrebujejo nameščen FUSE (libfuse2)
 
 store-overlay-shown = Prekrivni prikaz v igri je vklopljen. Klikni, če ga želiš za to igro izklopiti
 

@@ -12,8 +12,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> ટાઇપ કરે છે
     [2] <b>{ $first }</b> અને <b>{ $second }</b> ટાઇપ કરે છે
     [3] <b>{ $first }</b>, <b>{ $second }</b> અને <b>{ $third }</b> ટાઇપ કરે છે
-   *[other] ઘણા લોકો ટાઇપ કરે છે
+   *[other] { $count } લોકો ટાઇપ કરે છે
 }
+doing-recording = <b>{ $name }</b> વૉઇસ મેસેજ રેકોર્ડ કરે છે
+doing-recording-short = <b>{ $name }</b> રેકોર્ડ કરે છે
+doing-sending-file = <b>{ $name }</b> ફાઇલ મોકલે છે
+doing-sending-image = <b>{ $name }</b> ફોટો મોકલે છે
+doing-sending-video = <b>{ $name }</b> વીડિયો મોકલે છે
+doing-sending-audio = <b>{ $name }</b> ઑડિયો ફાઇલ મોકલે છે
+doing-sending-voice = <b>{ $name }</b> વૉઇસ મેસેજ મોકલે છે
+doing-and-others = { $said }, { $count ->
+    [one] બીજી { $count } વ્યક્તિ ટાઇપ કરે છે
+   *[other] બીજા { $count } લોકો ટાઇપ કરે છે
+}
+doing-as-yapping = <b>{ $name }</b> બડબડ કરે છે
+doing-as-scribing = <b>{ $name }</b> કલમ ઘસે છે
+doing-as-pondering = <b>{ $name }</b> વિચારમાં ડૂબ્યા
+doing-as-waffling = <b>{ $name }</b> વાતોનાં વડાં કરે
+doing-as-spilling-tea = <b>{ $name }</b> ગૉસિપ પીરસે છે
+doing-as-ranting = <b>{ $name }</b> બળાપો કાઢે છે
+doing-as-cooking = <b>{ $name }</b> કંઈક રાંધે છે
+doing-as-scheming = <b>{ $name }</b> પેંતરા ઘડે છે
+doing-as-strongly-debating = <b>{ $name }</b> જોરદાર દલીલમાં
+doing-as-daydreaming = <b>{ $name }</b> હવાઈ કિલ્લા બાંધે
+doing-as-overthinking = <b>{ $name }</b> બહુ વિચારે છે
+doing-as-typing-with-paws = <b>{ $name }</b> પંજાથી લખે છે
+doing-words-typing = ટાઇપિંગ
+doing-words-yapping = બડબડ
+doing-words-scribing = કલમ ઘસાય
+doing-words-pondering = ઊંડો વિચાર
+doing-words-waffling = વાતોનાં વડાં
+doing-words-spilling-tea = ગૉસિપ
+doing-words-ranting = બળાપો
+doing-words-cooking = કંઈક રંધાય છે
+doing-words-scheming = પેંતરાબાજી
+doing-words-strongly-debating = જોરદાર દલીલ
+doing-words-daydreaming = હવાઈ કિલ્લા
+doing-words-overthinking = વધુ પડતો વિચાર
+doing-words-typing-with-paws = પંજાથી ટાઇપિંગ
+doing-own-hint = બદલાનો પ્લાન
+doing-preview-recording = વૉઇસ મેસેજ રેકોર્ડ થાય છે...
+doing-preview-file = ફાઇલ મોકલાય છે...
+doing-preview-image = ફોટો મોકલાય છે...
+doing-preview-video = વીડિયો મોકલાય છે...
+doing-preview-audio = ઑડિયો ફાઇલ મોકલાય છે...
+doing-preview-voice = વૉઇસ મેસેજ મોકલાય છે...
 hidden-blocked = બ્લૉક કરેલો મેસેજ
 hidden-unauthorized = પરવાનગી વગર પોસ્ટ
 hidden-no-send = મોકલવાની છૂટ નથી ત્યાં પોસ્ટ કર્યું

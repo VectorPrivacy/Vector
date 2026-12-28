@@ -28,6 +28,7 @@ embed-content-warning = 閲覧注意
 embed-content-warning-reason = 閲覧注意：{ $reason }
 embed-show = 表示
 embed-video-failed = 動画をダウンロードできませんでした。タップしてもう一度試せます。
+embed-video-proxy-port = メディアプロキシはポート{ $port }から取得できません。
 embed-replying-to = 返信先：
 embed-reply-post = 投稿
 embed-reply-comment = コメント

@@ -36,6 +36,13 @@ poll-post = Postita küsitlus
 poll-posting = Postitamine...
 
 poll-needs-two = Küsitluses peab olema küsimus ja vähemalt kaks vastust.
+poll-add-to-post = Lisa küsitlus
+poll-change = Muuda küsitlust
+poll-remove = Eemalda küsitlus
+poll-title-asks = Küsimus on sinu postituse pealkiri.
+poll-post-needs-two = Küsitluses peab olema vähemalt kaks vastust.
+poll-post-note = 📊 Sellel postitusel on küsitlus. Hääletamiseks ava see Vectori uusimas versioonis.
+poll-title-fixed = Küsitluse pealkirja ei saa muuta.
 
 poll-label = Küsitlus
 

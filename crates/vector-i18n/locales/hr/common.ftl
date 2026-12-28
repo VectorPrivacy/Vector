@@ -9,6 +9,7 @@ dialog-close = Zatvori
 dialog-open = Otvori
 dialog-rename = Preimenuj
 dialog-save = Spremi
+dialog-shift-skip = Savjet: drži Shift dok klikaš da preskočiš ovu potvrdu.
 
 ## Naslovna traka prozora
 
@@ -111,7 +112,10 @@ community-unnamed = Zajednica
 picker-filter-images = Slike
 picker-filter-image = Slika
 picker-filter-audio = Audiodatoteke
+picker-filter-program = Programi
 picker-filter-files = Datoteke
+select-search = Pretraži
+select-no-match = Nema rezultata
 
 ## Vector Web: skriveni gumb, prvi na stranici, koji pronalazi čitač zaslona.
 

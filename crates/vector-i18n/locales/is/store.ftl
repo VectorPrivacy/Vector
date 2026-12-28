@@ -287,12 +287,19 @@ store-add-program = Bæta við forriti
 store-programs-empty = Engin forrit enn
 
 store-add-program-hint = Veldu .exe-skrá leiksins til að geta notað yfirlagið í honum
+store-add-program-hint-mac = Veldu forrit leiksins til að geta notað yfirlagið í honum
+store-add-program-hint-linux = Veldu forrit leiksins, AppImage- eða .exe-skrá, til að geta notað yfirlagið í honum
 
 store-program-remove = Fjarlægja úr safni
 
 store-program-not-exe = Vector getur ekki lagst yfir þetta forrit
 
 store-program-failed = Ekki tókst að ræsa forritið
+store-program-missing = { $name } er ekki lengur á sínum stað. Fjarlægðu forritið úr safninu og bættu því aftur við
+store-program-not-executable = Ekki má keyra { $name }. Gerðu skrána keyranlega í eiginleikum hennar eða með chmod +x og reyndu aftur
+store-program-needs-wine = Settu upp Wine til að ræsa Windows-forrit hér
+store-program-closed = { $name } lokaðist um leið og það ræstist
+store-program-closed-appimage = { $name } lokaðist um leið og það ræstist. Sum AppImage-forrit þurfa að FUSE (libfuse2) sé uppsett
 
 store-overlay-shown = Yfirlagið er virkt í þessum leik. Smelltu til að slökkva á því
 

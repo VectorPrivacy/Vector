@@ -13,6 +13,8 @@ packs-full-hint = ลบแพ็กก่อน
 packs-name-placeholder = ชื่อแพ็ก
 packs-save = บันทึกแพ็ก
 packs-upload = อัปโหลดอีโมจิ
+packs-upload-drop = หรือลากไฟล์ โฟลเดอร์ หรือ zip มาวาง
+packs-upload-many = เลือกหลายไฟล์ หรือ zip
 packs-upload-full = ครบ { $max } แล้ว
 packs-icon-gone = ไอคอนของแพ็กนี้ไม่มีให้ใช้แล้ว (อาจถูกลบไปแล้ว)
 packs-emoji-gone = อีโมจินี้ไม่มีให้ใช้แล้ว (อาจถูกลบไปแล้ว)
@@ -93,3 +95,39 @@ packs-file-too-large = ไฟล์ขนาด { $size } KB เกินขี�
 packs-file-empty = ไฟล์ว่างเปล่า
 packs-no-media-servers = ยังไม่ได้ตั้งค่าเซิร์ฟเวอร์ Blossom
 packs-needs-emoji = แพ็กต้องมีอีโมจิอย่างน้อยหนึ่งตัว
+packs-import-title = นำเข้าอีโมจิ
+packs-import-reading = กำลังอ่านรูปภาพของคุณ…
+packs-import-count = เลือกแล้ว { $count } เหลือที่ว่าง { $room }
+packs-import-fill = เติมเต็มกรอบ
+packs-import-keep = คงกรอบภาพ
+packs-import-upload = { $count ->
+   *[other] อัปโหลดอีโมจิ { $count } รายการ
+}
+packs-import-over = { $over ->
+   *[other] อีโมจิเกินที่แพ็กนี้รับได้ { $over } รายการ
+}
+packs-import-trim = ตัดส่วนที่เกินออก
+packs-import-skipped = { $count ->
+   *[other] ข้ามไฟล์ที่ไม่ใช่รูปภาพ { $count } ไฟล์
+}
+packs-import-cut = รับเฉพาะรูปภาพ { $max } รูปแรก
+packs-import-bad-zip = เปิด zip ไม่ได้ หรือใหญ่เกินไป
+packs-import-empty = ไม่พบรูปภาพในนั้น
+packs-import-hint = เลือกอีโมจิเพื่อเปลี่ยนชื่อหรือครอบตัด
+packs-import-crop = ครอบตัด
+packs-import-uncrop = เลิกครอบตัด
+packs-import-remove = เอาออก
+packs-import-renamed = ชื่อนั้นถูกใช้แล้ว จึงเติมตัวเลขให้
+packs-import-wide = รูปนี้กว้างหรือสูงมาก จึงอาจดูเล็ก
+packs-import-duplicate = อีโมจิสองรายการใช้ชื่อเดียวกันไม่ได้
+packs-import-unreadable = อ่านรูปภาพนี้ไม่ได้
+packs-import-too-large = รูปภาพนี้ใหญ่เกินกว่าจะรับได้
+packs-import-too-long = ภาพเคลื่อนไหวนี้มีเฟรมมากเกินไป
+packs-import-too-big = ย่อแล้วยังเกิน 256 KB ลองครอบตัดดู
+packs-import-left-out = { $count ->
+   *[other] มีรูปภาพ { $count } รูปที่ใช้ไม่ได้ และจะไม่ถูกรวมไว้
+}
+packs-retry = { $count ->
+   *[other] ลองอัปโหลด { $count } รายการอีกครั้ง
+}
+packs-upload-partial = อัปโหลดอีโมจิไม่สำเร็จ { $failed } จาก { $total } รายการ ที่เหลือบันทึกไว้แล้ว: ลองใหม่เพื่อให้แพ็กครบ

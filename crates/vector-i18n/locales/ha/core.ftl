@@ -131,6 +131,7 @@ core-call-no-incoming-call-accept = Babu kira mai shigowa da za a karɓa
 core-call-no-call = Babu kira
 
 core-call-they-cannot-receive-video = Ba za su iya karɓar bidiyo ba
+core-call-their-vector-cannot-play = Vector ɗinsu ba zai iya kunna bidiyonka ba. Sabon sigar zai iya.
 
 core-call-screen-recording-off-vector = An kashe rikodin allo ga Vector a System Settings
 
@@ -490,6 +491,7 @@ core-community-copy-invite-list-read = Ba a iya karanta kwafin jerin gayyatarka 
 core-community-channel-pins-sealed-under = Maƙallan wannan tasha an rufe su da maɓallin da ba ka da shi; maƙalawa zai share su
 
 core-community-channel-already-holds-pins = Wannan tasha tana ɗauke da maƙallai { $max } tuni; cire ɗaya tukuna
+core-dm-already-holds-pins = Wannan hirar tana da maƙalallun saƙonni { $max } tuni. Cire ɗaya tukuna.
 
 core-community-message-not-found-device = Ba a sami saƙon a tarihin wannan na'ura ba
 
@@ -536,6 +538,7 @@ core-community-rescue-requires-split-community = Ceto yana buƙatar al'umma da a
 core-community-dissolved-accepts-no-new = An rushe wannan al'umma — ba ta karɓar sababbin ayyukan sa ido
 
 core-community-hide-message-channel = Ba za ka iya ɓoye wannan saƙo a wannan tasha ba
+core-community-hide-system-channel = Ba za ka iya ɓoye saƙonnin tsarin a wannan tasha ba
 
 core-community-only-owner-dissolve-community = Mamallaki kaɗai zai iya rushe al'umma
 
@@ -1306,3 +1309,10 @@ core-miniapp-invalid-manifest = Manifest mara inganci: { $error }
 core-search-prepare-failed = An kasa shirya tambayar bincike: { $error }
 
 core-search-query-failed = An kasa gudanar da tambayar bincike: { $error }
+core-signer-not-answering = Mai sa hannunka ba ya amsawa. Tabbatar yana buɗe kuma yana kan layi.
+core-signer-undecided = Mai sa hannunka bai samu amsa a kan lokaci ba. Amince da buƙatar a can, sannan ka sake gwadawa.
+core-signer-relays-unreachable = Ba a iya isa ga ko ɗaya daga relays na mai sa hannunka ba. Duba haɗinka.
+core-signer-declined = Mai sa hannunka ya ƙi wannan.
+core-signer-dismissed = An rufe mai sa hannunka kafin ya ba da amsa.
+core-signer-needs-foreground = Mai sa hannunka yana buƙatar amincewarka. Buɗe Vector ka sake gwadawa.
+core-signer-missing = An cire manhajar mai sa hannunka. Sake shigar da ita, sannan ka sake gwadawa.

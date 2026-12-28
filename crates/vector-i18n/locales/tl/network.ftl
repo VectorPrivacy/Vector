@@ -14,6 +14,8 @@ outside-browser-text = Naglo-load ito sa labas ng { $network }.<br><br>{ $url }
 outside-browser-text-unknown = Naglo-load ito sa labas ng ginagamit na network.<br><br>{ $url }
 outside-browser-open = Buksan
 outside-browser-copy = Kopyahin ang Link
+link-request-title = Buksan ang link na ito?
+link-request-warning = Hindi mo pa tinatanggap ang taong ito. Buksan lang kung pinagkakatiwalaan mo siya.
 network-relays-unreachable = { $count ->
     [one] Hindi maabot ang relay mo, maaaring kulang ang mga bagong mensahe
    *[other] Hindi maabot ang alinman sa { $count } relay mo, maaaring kulang ang mga bagong mensahe

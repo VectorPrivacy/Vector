@@ -33,6 +33,7 @@ embed-content-warning = 콘텐츠 경고
 embed-content-warning-reason = 콘텐츠 경고: { $reason }
 embed-show = 보기
 embed-video-failed = 동영상을 다운로드하지 못했어요. 탭해서 다시 시도해 주세요.
+embed-video-proxy-port = 미디어 프록시는 { $port }번 포트에서 가져올 수 없어요.
 embed-replying-to = 답글 대상:
 embed-reply-post = 게시물
 embed-reply-comment = 댓글

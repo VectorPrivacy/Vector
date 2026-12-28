@@ -37,6 +37,10 @@ language-pack-mismatch = ဒေါင်းလုဒ်သည် ဘာသာစ
 language-pack-unsaved = ဘာသာစကားကို ဤစက်တွင် မသိမ်းနိုင်ပါ
 
 language-not-listed = ဒေါင်းလုဒ်လုပ်ရန် မအဆင်သင့်သေးပါ
+language-change = ပြောင်းရန်
+language-search = ဘာသာစကား ရှာရန်
+language-search-none = ကိုက်ညီသော ဘာသာစကား မရှိပါ
+language-fonts-missing = ထည့်သွင်းထားသော ဖောင့်တစ်ခုမှ ဤအက္ခရာကို မပံ့ပိုးသဖြင့် အကွက်များအဖြစ် ပေါ်နိုင်သည်။ { $package } ကို ထည့်သွင်းပြီး Vector ကို ပြန်စပါ။
 
 language-offer = Vector ကို <b>{ $name }</b> ဖြင့် သုံးနိုင်ပါပြီ။ ပြောင်းမလား။
 

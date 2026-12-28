@@ -14,6 +14,8 @@ outside-browser-text = Ładuje się poza { $network }.<br><br>{ $url }
 outside-browser-text-unknown = Ładuje się poza używaną siecią.<br><br>{ $url }
 outside-browser-open = Otwórz
 outside-browser-copy = Kopiuj link
+link-request-title = Otworzyć ten link?
+link-request-warning = Ta osoba nie została przez ciebie zaakceptowana. Otwórz link tylko, jeśli jej ufasz.
 network-relays-unreachable = { $count ->
     [one] Nie udało się połączyć z twoim przekaźnikiem, nowych wiadomości może brakować
     [few] Nie udało się połączyć z żadnym z twoich { $count } przekaźników, nowych wiadomości może brakować

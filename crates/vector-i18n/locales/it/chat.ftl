@@ -21,8 +21,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> sta scrivendo
     [2] <b>{ $first }</b> e <b>{ $second }</b> stanno scrivendo
     [3] <b>{ $first }</b>, <b>{ $second }</b> e <b>{ $third }</b> stanno scrivendo
-   *[other] Più persone stanno scrivendo
+   *[other] { $count } persone stanno scrivendo
 }
+doing-recording = <b>{ $name }</b> sta registrando un messaggio vocale
+doing-recording-short = <b>{ $name }</b> sta registrando
+doing-sending-file = <b>{ $name }</b> sta inviando un file
+doing-sending-image = <b>{ $name }</b> sta inviando un'immagine
+doing-sending-video = <b>{ $name }</b> sta inviando un video
+doing-sending-audio = <b>{ $name }</b> sta inviando un file audio
+doing-sending-voice = <b>{ $name }</b> sta inviando un messaggio vocale
+doing-and-others = { $said }, { $count ->
+    [one] { $count } altra persona sta scrivendo
+   *[other] altre { $count } persone stanno scrivendo
+}
+doing-as-yapping = <b>{ $name }</b> blatera
+doing-as-scribing = <b>{ $name }</b> verga righe
+doing-as-pondering = <b>{ $name }</b> rimugina
+doing-as-waffling = <b>{ $name }</b> ciancia
+doing-as-spilling-tea = <b>{ $name }</b> spiffera tutto
+doing-as-ranting = <b>{ $name }</b> si sfoga
+doing-as-cooking = <b>{ $name }</b> sta cucinando
+doing-as-scheming = <b>{ $name }</b> trama
+doing-as-strongly-debating = <b>{ $name }</b> si accalora
+doing-as-daydreaming = <b>{ $name }</b> fantastica
+doing-as-overthinking = <b>{ $name }</b> si fa paranoie
+doing-as-typing-with-paws = <b>{ $name }</b> zampetta sui tasti
+doing-words-typing = scrive
+doing-words-yapping = blatera
+doing-words-scribing = verga righe
+doing-words-pondering = rimugina
+doing-words-waffling = ciancia
+doing-words-spilling-tea = spiffera tutto
+doing-words-ranting = si sfoga
+doing-words-cooking = sta cucinando
+doing-words-scheming = trama
+doing-words-strongly-debating = si accalora
+doing-words-daydreaming = fantastica
+doing-words-overthinking = si fa paranoie
+doing-words-typing-with-paws = zampetta sui tasti
+doing-own-hint = medita vendetta
+doing-preview-recording = Registrazione di un messaggio vocale...
+doing-preview-file = Invio di un file...
+doing-preview-image = Invio di un'immagine...
+doing-preview-video = Invio di un video...
+doing-preview-audio = Invio di un file audio...
+doing-preview-voice = Invio di un messaggio vocale...
 
 ## Messaggi compressi
 

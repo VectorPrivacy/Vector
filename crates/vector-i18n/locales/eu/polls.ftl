@@ -36,6 +36,13 @@ poll-post = Argitaratu inkesta
 poll-posting = Argitaratzen…
 
 poll-needs-two = Inkestak galdera bat eta gutxienez bi erantzun behar ditu.
+poll-add-to-post = Gehitu inkesta
+poll-change = Aldatu inkesta
+poll-remove = Kendu inkesta
+poll-title-asks = Argitalpenaren izenburua da galdera.
+poll-post-needs-two = Inkestak gutxienez bi erantzun behar ditu.
+poll-post-note = 📊 Argitalpen honek inkesta bat du. Ireki Vector-en azken bertsioan bozkatzeko.
+poll-title-fixed = Inkesta baten izenburua ezin da aldatu.
 
 poll-label = Inkesta
 

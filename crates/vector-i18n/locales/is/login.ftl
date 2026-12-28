@@ -81,6 +81,9 @@ login-encrypting = Dulkóða lyklana…
 login-strengthening = Styrki dulkóðunina…
 
 login-strengthening-at = Styrki dulkóðunina… { $percent }%
+login-upgrading = Uppfæri skilaboðin þín…
+login-upgrading-at = Uppfæri skilaboðin þín… { $percent }%
+login-upgrading-note = Þetta gerist bara einu sinni eftir uppfærslu. Það getur tekið nokkrar mínútur í hægari tækjum, svo hafðu Vector opið á meðan.
 
 login-protecting = Ver gögnin þín á þessu tæki…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Undirritunarforritið vill að þú opnir þessa síðu
 login-signer-offline = Ekkert samband við undirritunarforritið. Athugaðu hvort það er í gangi.
 
 login-signer-online = Samband við undirritunarforritið er komið aftur á.
+login-signer-unpaired = Undirritunarforritið þekkir Vector ekki lengur. Heimilaðu það aftur í Stillingar → Öryggi.
+login-signer-permissions = Undirritunarforritið þarf að leyfa fáein atriði í viðbót. Heimilaðu það aftur í Stillingar → Öryggi.
 
 login-invalid-nsec = Ógildur nsec-lykill
 

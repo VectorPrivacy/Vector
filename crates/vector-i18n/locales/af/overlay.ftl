@@ -103,6 +103,10 @@ overlay-got-it = Reg so
 overlay-close = Maak toe
 
 overlay-quit = Verlaat
+game-bar-paused = Onderbreek
+game-bar-played = Onderbreek · { $minutes } min. gespeel
+game-bar-played-hours = Onderbreek · { $hours } u. { $minutes } min. gespeel
+game-bar-resume = Gaan voort
 
 overlay-edit-layout = Wysig uitleg
 

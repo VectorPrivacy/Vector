@@ -103,6 +103,10 @@ overlay-got-it = Razumem
 overlay-close = Zapri
 
 overlay-quit = Zapri igro
+game-bar-paused = Na premoru
+game-bar-played = Na premoru · igrano { $minutes } min
+game-bar-played-hours = Na premoru · igrano { $hours } h { $minutes } min
+game-bar-resume = Nadaljuj
 
 overlay-edit-layout = Uredi postavitev
 

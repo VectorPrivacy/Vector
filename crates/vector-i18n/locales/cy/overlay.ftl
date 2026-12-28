@@ -103,6 +103,10 @@ overlay-got-it = Iawn
 overlay-close = Cau
 
 overlay-quit = Gadael
+game-bar-paused = Wedi oedi
+game-bar-played = Wedi oedi · { $minutes } mun. o chwarae
+game-bar-played-hours = Wedi oedi · { $hours } awr { $minutes } mun. o chwarae
+game-bar-resume = Parhau
 
 overlay-edit-layout = Golygu’r cynllun
 

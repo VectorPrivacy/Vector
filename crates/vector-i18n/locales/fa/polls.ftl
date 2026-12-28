@@ -21,6 +21,13 @@ poll-visible-note = اعضا می‌بینند چه کسی به چه چیزی ر
 poll-post = فرستادن نظرسنجی
 poll-posting = در حال فرستادن...
 poll-needs-two = نظرسنجی یک سؤال و حداقل دو گزینه می‌خواهد.
+poll-add-to-post = افزودن نظرسنجی
+poll-change = تغییر نظرسنجی
+poll-remove = حذف نظرسنجی
+poll-title-asks = عنوان پستتان همان سؤال است.
+poll-post-needs-two = نظرسنجی حداقل دو گزینه می‌خواهد.
+poll-post-note = 📊 این پست نظرسنجی دارد. برای رأی دادن آن را در آخرین نسخه Vector باز کنید.
+poll-title-fixed = عنوان نظرسنجی را نمی‌شود تغییر داد.
 
 poll-label = نظرسنجی
 poll-label-multiple = نظرسنجی · چندگزینه‌ای

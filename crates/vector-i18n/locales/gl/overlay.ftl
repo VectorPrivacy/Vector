@@ -103,6 +103,10 @@ overlay-got-it = Entendido
 overlay-close = Pechar
 
 overlay-quit = Saír
+game-bar-paused = En pausa
+game-bar-played = En pausa · { $minutes } min de xogo
+game-bar-played-hours = En pausa · { $hours } h { $minutes } min de xogo
+game-bar-resume = Continuar
 
 overlay-edit-layout = Editar deseño
 

@@ -17,8 +17,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> ਟਾਈਪ ਕਰ ਰਹੇ ਹਨ
     [2] <b>{ $first }</b> ਅਤੇ <b>{ $second }</b> ਟਾਈਪ ਕਰ ਰਹੇ ਹਨ
     [3] <b>{ $first }</b>, <b>{ $second }</b> ਅਤੇ <b>{ $third }</b> ਟਾਈਪ ਕਰ ਰਹੇ ਹਨ
-   *[other] ਕਈ ਜਣੇ ਟਾਈਪ ਕਰ ਰਹੇ ਹਨ
+   *[other] { $count } ਜਣੇ ਟਾਈਪ ਕਰ ਰਹੇ ਹਨ
 }
+doing-recording = <b>{ $name }</b> ਵੌਇਸ ਮੈਸੇਜ ਰਿਕਾਰਡ ਕਰ ਰਹੇ ਹਨ
+doing-recording-short = <b>{ $name }</b> ਰਿਕਾਰਡ ਕਰ ਰਹੇ ਹਨ
+doing-sending-file = <b>{ $name }</b> ਫ਼ਾਈਲ ਭੇਜ ਰਹੇ ਹਨ
+doing-sending-image = <b>{ $name }</b> ਤਸਵੀਰ ਭੇਜ ਰਹੇ ਹਨ
+doing-sending-video = <b>{ $name }</b> ਵੀਡੀਓ ਭੇਜ ਰਹੇ ਹਨ
+doing-sending-audio = <b>{ $name }</b> ਆਡੀਓ ਫ਼ਾਈਲ ਭੇਜ ਰਹੇ ਹਨ
+doing-sending-voice = <b>{ $name }</b> ਵੌਇਸ ਮੈਸੇਜ ਭੇਜ ਰਹੇ ਹਨ
+doing-and-others = { $said }, { $count ->
+    [one] { $count } ਹੋਰ ਜਣਾ ਟਾਈਪ ਕਰ ਰਿਹਾ ਹੈ
+   *[other] { $count } ਹੋਰ ਜਣੇ ਟਾਈਪ ਕਰ ਰਹੇ ਹਨ
+}
+doing-as-yapping = <b>{ $name }</b> ਗੱਪਾਂ ਮਾਰ ਰਹੇ ਹਨ
+doing-as-scribing = <b>{ $name }</b> ਕਲਮ ਘਸਾ ਰਹੇ ਹਨ
+doing-as-pondering = <b>{ $name }</b> ਸੋਚੀਂ ਡੁੱਬੇ ਹਨ
+doing-as-waffling = <b>{ $name }</b> ਗੱਲਾਂ ਘੁਮਾ ਰਹੇ ਹਨ
+doing-as-spilling-tea = <b>{ $name }</b> ਚੁਗਲੀਆਂ ਲਾ ਰਹੇ ਹਨ
+doing-as-ranting = <b>{ $name }</b> ਭੜਾਸ ਕੱਢ ਰਹੇ ਹਨ
+doing-as-cooking = <b>{ $name }</b> ਕੁਝ ਪਕਾ ਰਹੇ ਹਨ
+doing-as-scheming = <b>{ $name }</b> ਜੁਗਤ ਘੜ ਰਹੇ ਹਨ
+doing-as-strongly-debating = <b>{ $name }</b> ਬਹਿਸ 'ਚ ਡਟੇ ਹਨ
+doing-as-daydreaming = <b>{ $name }</b> ਖ਼ਿਆਲੀਂ ਗੁਆਚੇ ਹਨ
+doing-as-overthinking = <b>{ $name }</b> ਜ਼ਿਆਦਾ ਸੋਚ ਰਹੇ ਹਨ
+doing-as-typing-with-paws = <b>{ $name }</b> ਪੰਜੇ ਚਲਾ ਰਹੇ ਹਨ
+doing-words-typing = ਟਾਈਪਿੰਗ
+doing-words-yapping = ਗੱਪਾਂ
+doing-words-scribing = ਕਲਮ ਘਸਾਈ
+doing-words-pondering = ਡੂੰਘੀ ਸੋਚ
+doing-words-waffling = ਗੱਲਾਂ ਦਾ ਕੜਾਹ
+doing-words-spilling-tea = ਚੁਗਲੀਆਂ
+doing-words-ranting = ਭੜਾਸ
+doing-words-cooking = ਕੁਝ ਪੱਕ ਰਿਹਾ ਹੈ
+doing-words-scheming = ਜੁਗਤਬਾਜ਼ੀ
+doing-words-strongly-debating = ਤਿੱਖੀ ਬਹਿਸ
+doing-words-daydreaming = ਖ਼ਿਆਲੀ ਪੁਲਾਅ
+doing-words-overthinking = ਜ਼ਿਆਦਾ ਸੋਚ
+doing-words-typing-with-paws = ਪੰਜਿਆਂ ਨਾਲ ਟਾਈਪਿੰਗ
+doing-own-hint = ਬਦਲੇ ਦੀ ਸਕੀਮ
+doing-preview-recording = ਵੌਇਸ ਮੈਸੇਜ ਰਿਕਾਰਡ ਹੋ ਰਿਹਾ ਹੈ...
+doing-preview-file = ਫ਼ਾਈਲ ਭੇਜੀ ਜਾ ਰਹੀ ਹੈ...
+doing-preview-image = ਤਸਵੀਰ ਭੇਜੀ ਜਾ ਰਹੀ ਹੈ...
+doing-preview-video = ਵੀਡੀਓ ਭੇਜੀ ਜਾ ਰਹੀ ਹੈ...
+doing-preview-audio = ਆਡੀਓ ਫ਼ਾਈਲ ਭੇਜੀ ਜਾ ਰਹੀ ਹੈ...
+doing-preview-voice = ਵੌਇਸ ਮੈਸੇਜ ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ...
 
 hidden-blocked = ਬਲੌਕ ਕੀਤੇ ਯੂਜ਼ਰ ਦਾ ਮੈਸੇਜ
 

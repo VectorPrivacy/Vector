@@ -19,6 +19,7 @@ composer-staged-remove = Прыбраць { $name }
 composer-attach-file = Файл
 
 composer-attach-folder = Папка
+composer-attach-folder-failed = Не ўдалося прачытаць гэтую папку
 
 composer-attach-commands = Каманды
 

@@ -146,3 +146,17 @@ keys-key-space = Прабел
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Геймпад
+keys-pad-hint = Націсніце на спалучэнне, потым адну кнопку або дзве разам.
+keys-pad-press = Націсніце кнопкі…
+keys-pad-click = Пстрычка
+keys-pad-move = Перамяшчаць паказальнік
+keys-pad-scroll = Пракрутка
+keys-pad-arrows = Клавішы са стрэлкамі
+keys-pad-menu = Іншыя дзеянні
+keys-pad-back = Назад
+keys-pad-keyboard = Экранная клавіятура
+keys-pad-slow = Павольней
+keys-pad-fast = Хутчэй
+keys-pad-unbound = Не зададзена
+keys-pad-reset = Скінуць налады геймпада

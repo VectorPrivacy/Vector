@@ -19,8 +19,50 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> đang nhập
     [2] <b>{ $first }</b> và <b>{ $second }</b> đang nhập
     [3] <b>{ $first }</b>, <b>{ $second }</b> và <b>{ $third }</b> đang nhập
-   *[other] Nhiều người đang nhập
+   *[other] { $count } người đang nhập
 }
+doing-recording = <b>{ $name }</b> đang ghi âm tin nhắn thoại
+doing-recording-short = <b>{ $name }</b> đang ghi âm
+doing-sending-file = <b>{ $name }</b> đang gửi tệp
+doing-sending-image = <b>{ $name }</b> đang gửi ảnh
+doing-sending-video = <b>{ $name }</b> đang gửi video
+doing-sending-audio = <b>{ $name }</b> đang gửi tệp âm thanh
+doing-sending-voice = <b>{ $name }</b> đang gửi tin nhắn thoại
+doing-and-others = { $said }, { $count ->
+   *[other] thêm { $count } người đang nhập
+}
+doing-as-yapping = <b>{ $name }</b> đang lải nhải
+doing-as-scribing = <b>{ $name }</b> đang viết sớ
+doing-as-pondering = <b>{ $name }</b> đang trầm ngâm
+doing-as-waffling = <b>{ $name }</b> đang lan man
+doing-as-spilling-tea = <b>{ $name }</b> đang hóng drama
+doing-as-ranting = <b>{ $name }</b> đang xả giận
+doing-as-cooking = <b>{ $name }</b> đang xào nấu
+doing-as-scheming = <b>{ $name }</b> đang bày mưu
+doing-as-strongly-debating = <b>{ $name }</b> đang cãi hăng
+doing-as-daydreaming = <b>{ $name }</b> đang mơ mộng
+doing-as-overthinking = <b>{ $name }</b> đang nghĩ quá
+doing-as-typing-with-paws = <b>{ $name }</b> gõ bằng chân mèo
+doing-words-typing = đang nhập
+doing-words-yapping = đang lải nhải
+doing-words-scribing = đang viết sớ
+doing-words-pondering = đang trầm ngâm
+doing-words-waffling = đang lan man
+doing-words-spilling-tea = đang hóng drama
+doing-words-ranting = đang xả giận
+doing-words-cooking = đang xào nấu
+doing-words-scheming = đang bày mưu
+doing-words-strongly-debating = đang cãi hăng
+doing-words-daydreaming = đang mơ mộng
+doing-words-overthinking = đang nghĩ quá
+doing-words-typing-with-paws = gõ bằng chân mèo
+doing-own-hint = đang tính chuyện trả thù
+doing-preview-recording = Đang ghi âm tin nhắn thoại...
+doing-preview-file = Đang gửi tệp...
+doing-preview-image = Đang gửi ảnh...
+doing-preview-video = Đang gửi video...
+doing-preview-audio = Đang gửi tệp âm thanh...
+doing-preview-voice = Đang gửi tin nhắn thoại...
 
 ## Messages shown collapsed
 

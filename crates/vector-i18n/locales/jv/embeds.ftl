@@ -57,6 +57,7 @@ embed-content-warning-reason = Pènget isi: { $reason }
 embed-show = Tuduhake
 
 embed-video-failed = Ora bisa ngundhuh video. Tutul kanggo nyoba maneh.
+embed-video-proxy-port = Proxy media ora bisa njupuk saka port { $port }.
 
 embed-replying-to = Mangsuli
 

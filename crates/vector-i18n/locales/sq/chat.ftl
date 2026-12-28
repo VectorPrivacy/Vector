@@ -17,8 +17,52 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> po shkruan
     [2] <b>{ $first }</b> dhe <b>{ $second }</b> po shkruajnë
     [3] <b>{ $first }</b>, <b>{ $second }</b> dhe <b>{ $third }</b> po shkruajnë
-   *[other] Disa veta po shkruajnë
+    [one] { $count } person po shkruan
+   *[other] { $count } veta po shkruajnë
 }
+doing-recording = <b>{ $name }</b> po regjistron një mesazh zanor
+doing-recording-short = <b>{ $name }</b> po regjistron
+doing-sending-file = <b>{ $name }</b> po dërgon një skedar
+doing-sending-image = <b>{ $name }</b> po dërgon një foto
+doing-sending-video = <b>{ $name }</b> po dërgon një video
+doing-sending-audio = <b>{ $name }</b> po dërgon një skedar audio
+doing-sending-voice = <b>{ $name }</b> po dërgon një mesazh zanor
+doing-and-others = { $said }, { $count ->
+    [one] edhe { $count } tjetër po shkruan
+   *[other] edhe { $count } të tjerë po shkruajnë
+}
+doing-as-yapping = <b>{ $name }</b> po llomotit
+doing-as-scribing = <b>{ $name }</b> po shkarravit
+doing-as-pondering = <b>{ $name }</b> po mediton
+doing-as-waffling = <b>{ $name }</b> po dërdëllit
+doing-as-spilling-tea = <b>{ $name }</b> po nxjerr thashethema
+doing-as-ranting = <b>{ $name }</b> po shfryn
+doing-as-cooking = <b>{ $name }</b> po gatuan diçka
+doing-as-scheming = <b>{ $name }</b> po kurdis diçka
+doing-as-strongly-debating = <b>{ $name }</b> po debaton fort
+doing-as-daydreaming = <b>{ $name }</b> po ëndërron
+doing-as-overthinking = <b>{ $name }</b> po e vret mendjen
+doing-as-typing-with-paws = <b>{ $name }</b> po shkruan me putra
+doing-words-typing = po shkruan
+doing-words-yapping = po llomotit
+doing-words-scribing = po shkarravit
+doing-words-pondering = po mediton
+doing-words-waffling = po dërdëllit
+doing-words-spilling-tea = po nxjerr thashethema
+doing-words-ranting = po shfryn
+doing-words-cooking = po gatuan diçka
+doing-words-scheming = po kurdis diçka
+doing-words-strongly-debating = po debaton fort
+doing-words-daydreaming = po ëndërron
+doing-words-overthinking = po e vret mendjen
+doing-words-typing-with-paws = po shkruan me putra
+doing-own-hint = po thur hakmarrje
+doing-preview-recording = Po regjistron një mesazh zanor...
+doing-preview-file = Po dërgon një skedar...
+doing-preview-image = Po dërgon një foto...
+doing-preview-video = Po dërgon një video...
+doing-preview-audio = Po dërgon një skedar audio...
+doing-preview-voice = Po dërgon një mesazh zanor...
 
 hidden-blocked = Mesazh i bllokuar
 

@@ -14,8 +14,13 @@ keys-show-sheet = Покажи помощната таблица
 keys-replace = Замени
 
 keys-conflict = { $chord } вече е на „{ $action }“. Ако я замениш, това действие остава без комбинация.
+keys-taken = Работната ти среда използва { $chord } за „{ $action }“. Избери друга комбинация.
+keys-taken-app = Друго приложение вече използва { $chord }. Избери друга комбинация.
+keys-unavailable = Работната ти среда не дава на Vector { $chord } над игри под Wayland. Избери друга комбинация.
+keys-taken-title = Комбинацията за овърлея не е достъпна
 
 keys-refused-plain = Комбинацията се нуждае от задържан модификатор, като Ctrl, Alt или Shift, за да не пречи при писане. Esc и функционалните клавиши работят и сами.
+keys-refused-plain-game = Комбинацията за овърлея трябва да включва задържан клавиш модификатор, например Ctrl, Alt или Shift, за да не пречи на играта. Функционалните клавиши работят и сами.
 
 keys-refused-reserved = { $chord } е запазена за редактиране на текст в полето за съобщения.
 
@@ -26,6 +31,10 @@ keys-group-navigation = Навигация
 keys-group-messages = Чат
 keys-group-voice = Глас и обаждания
 keys-group-app = Приложение
+keys-group-game = Овърлей в игрите
+keys-game-summon = Отваряне или затваряне на овърлея
+keys-game-clip = Запазване на клип от последните мигове
+keys-game-shot = Екранна снимка на играта
 
 keys-quick-switcher = Бърз превключвател
 keys-search-chat = Търсене в този чат
@@ -71,3 +80,17 @@ keys-key-tab = Tab
 keys-key-space = Интервал
 keys-key-home = Home
 keys-key-end = End
+keys-pad-title = Контролер
+keys-pad-hint = Кликни върху комбинация, после натисни един бутон или два едновременно.
+keys-pad-press = Натисни бутони…
+keys-pad-click = Клик
+keys-pad-move = Движение на показалеца
+keys-pad-scroll = Превъртане
+keys-pad-arrows = Клавиши със стрелки
+keys-pad-menu = Още опции
+keys-pad-back = Назад
+keys-pad-keyboard = Екранна клавиатура
+keys-pad-slow = По-бавно
+keys-pad-fast = По-бързо
+keys-pad-unbound = Не е зададено
+keys-pad-reset = Нулирай контролера

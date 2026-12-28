@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Luaj emojit e animuara
 
 settings-help-game-overlay = Paneli në lojë
     .text = Paneli i Vector hapet mbi lojërat me shkurtoren e vet, për bisedat, telefonatat, ftesat dhe regjistrimet. Këtu e fik për të gjitha lojërat, ose më poshtë për secilën veç e veç. Çfarë tregon statusi yt se po luan caktohet te Privatësia.
+settings-help-theme-default = Tema e parazgjedhur
+    .text = Pamja e vetë Vector, nga e <b>çelëta</b> te e <b>zeza e plotë</b>, që kursen bateri në ekranet OLED.<br><br>Kur zgjedh njërën, lihen mënjanë tema e pajisjes dhe çdo temë e personalizuar.
+settings-help-theme-custom = Temë e personalizuar
+    .text = Një temë me pamje të vetën. Sa kohë është e zgjedhur, ajo <b>mbizotëron mbi temën e parazgjedhur dhe atë të pajisjes</b>.<br><br>Zgjidh <b>Vector</b> për t’u kthyer.
+settings-help-theme-device = Përdor temën e pajisjes
+    .text = Kur aktivizohet, Vector ndjek <b>modalitetin e çelët ose të errët</b> të pajisjes. Në modalitetin e errët përdoret tema e fundit e errët që ke zgjedhur.
+settings-help-theme-sync = Sinkronizo temën në të gjitha pajisjet
+    .text = Kur aktivizohet, <b>çdo pajisje e llogarisë tënde ka të njëjtën temë</b>, sipas ndryshimit të fundit. Kur e çaktivizon, secila pajisje e mban të vetën.<br><br>Cilësimi është i koduar, ndaj vetëm ti mund ta lexosh.
+settings-help-composer-colour = Ngjyra e fushës së shkrimit
+    .text = Ngjyra rreth <b>fushës së mesazhit dhe fushave të zgjedhura</b> në temën Vector.<br><br><b>E gjelbra Vector</b> është origjinalja.

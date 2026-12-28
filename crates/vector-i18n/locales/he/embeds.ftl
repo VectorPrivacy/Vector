@@ -27,6 +27,7 @@ embed-content-warning = אזהרת תוכן
 embed-content-warning-reason = אזהרת תוכן: { $reason }
 embed-show = הצגה
 embed-video-failed = לא ניתן היה להוריד את הווידאו. הקשה לניסיון חוזר.
+embed-video-proxy-port = פרוקסי המדיה לא יכול להביא תוכן מיציאה { $port }.
 embed-replying-to = בתשובה אל
 embed-reply-post = פוסט
 embed-reply-comment = תגובה

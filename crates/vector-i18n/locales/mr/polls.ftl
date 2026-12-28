@@ -21,6 +21,13 @@ poll-visible-note = कोणी कशाला मत दिले ते स�
 poll-post = पोल पोस्ट करा
 poll-posting = पोस्ट होत आहे...
 poll-needs-two = पोलसाठी एक प्रश्न आणि किमान दोन उत्तरे हवीत.
+poll-add-to-post = पोल जोडा
+poll-change = पोल बदला
+poll-remove = पोल काढा
+poll-title-asks = तुमच्या पोस्टचे शीर्षक हाच प्रश्न आहे.
+poll-post-needs-two = पोलमध्ये किमान दोन उत्तरे हवीत.
+poll-post-note = 📊 या पोस्टमध्ये पोल आहे. मत देण्यासाठी ती Vector च्या नवीन व्हर्जनमध्ये उघडा.
+poll-title-fixed = पोलचे शीर्षक बदलता येत नाही.
 
 poll-label = पोल
 poll-label-multiple = पोल · अनेक उत्तरे निवडता येतात

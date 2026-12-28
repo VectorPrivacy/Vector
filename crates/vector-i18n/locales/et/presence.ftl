@@ -52,8 +52,12 @@ presence-join = Liitu
 
 presence-join-full = Täis
 
-settings-section-presence = Olek ja tegevus
+settings-section-presence = Olek
     .keys = olek võrgus eemal hõivatud mitte segada nähtamatu tegevus mängimine kuulamine muusika mäng staatus täpp online presence status
+settings-section-activity = Tegevusnäidikud
+    .keys = kirjutamise näidik salvestamine häälsõnum faili saatmine üleslaadimise edenemine sõnad olek typing
+settings-activity-show = Näita minu tegevust
+settings-activity-private-note = Kogukondades on see välja lülitatud, kuni sinu olekut näevad ainult kontaktid.
 
 settings-toggle-presence-private = Privaatne režiim
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Näita kogukondadele, kui olen hä�
 settings-toggle-presence-dmcall-contacts = Näita kontaktidele, kui olen privaatkõnes
 
 settings-toggle-presence-dmcall-communities = Näita kogukondadele, kui olen privaatkõnes
+settings-toggle-presence-typing-contacts = Näita kontaktidele, kui kirjutan
+settings-toggle-presence-typing-communities = Näita kogukondadele, kui kirjutan
+settings-toggle-presence-recording-contacts = Näita kontaktidele, kui salvestan häälsõnumit
+settings-toggle-presence-recording-communities = Näita kogukondadele, kui salvestan häälsõnumit
+settings-toggle-presence-sending-contacts = Näita kontaktidele, kui saadan faili
+settings-toggle-presence-sending-communities = Näita kogukondadele, kui saadan faili
 
 settings-toggle-presence-music-public = Jaga muusikat Nostris avalikult
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Mängud ja minirakendused
 settings-presence-voice-hint = Kanali nime näevad ainult selle liikmed
 
 settings-presence-dmcall-hint = Ei näita kunagi, kellega räägid
+settings-presence-typing = Kirjutamine
+settings-presence-typing-hint = Ainult vestluses, kuhu kirjutad
+settings-presence-recording = Salvestamine
+settings-presence-recording-hint = Häälsõnumid ja senine kestus
+settings-presence-sending = Failide saatmine
+settings-presence-sending-hint = Ligikaudne edenemine, kunagi mitte faili nimi
+settings-typing-words = Kui kirjutan, näita
+settings-typing-words-own = Oma sõnad
+settings-typing-words-locked = Saadaval iga Vectori märgiga
+settings-help-typing-words = Kirjutamise sõnad
+    .text = Asenda „kirjutab“ millegi isikupärasemaga, näiteks „<b>mõtiskleb</b>“ või „<b>lobiseb</b>“.<br><br>Iga Vectori märk avab valmis sõnad. 3. tase saab kirjutada oma, kuni 16 märki.
 
 settings-presence-dot-note = Sinu oleku täppi näevad nad alati.
 

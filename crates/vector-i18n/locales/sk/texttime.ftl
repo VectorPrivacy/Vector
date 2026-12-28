@@ -59,6 +59,12 @@ time-ago-days = { $count ->
     [many] pred { $count } dňa
    *[other] pred { $count } dňami
 }
+time-ago-weeks = { $count ->
+    [one] pred { $count } týždňom
+    [few] pred { $count } týždňami
+    [many] pred { $count } týždňa
+   *[other] pred { $count } týždňami
+}
 time-ago-months = { $count ->
     [one] pred { $count } mesiacom
     [few] pred { $count } mesiacmi

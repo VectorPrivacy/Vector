@@ -24,8 +24,13 @@ keys-show-sheet = ဖြတ်လမ်းစာရင်း ပြရန်
 keys-replace = အစားထိုးရန်
 
 keys-conflict = { $chord } ကို “{ $action }” က သုံးထားပြီးဖြစ်သည်။ အစားထိုးပါက ထိုလုပ်ဆောင်ချက်တွင် ဖြတ်လမ်း မရှိတော့ပါ။
+keys-taken = သင့် desktop က { $chord } ကို “{ $action }” အတွက် သုံးနေသည်။ အခြား ဖြတ်လမ်းတစ်ခု ရွေးပါ။
+keys-taken-app = အခြားအက်ပ်တစ်ခုက { $chord } ကို သုံးနေပြီ။ အခြား ဖြတ်လမ်းတစ်ခု ရွေးပါ။
+keys-unavailable = Wayland ဂိမ်းများပေါ်တွင် သင့် desktop က Vector ကို { $chord } မပေးပါ။ အခြားတစ်ခု ရွေးပါ။
+keys-taken-title = Overlay ဖြတ်လမ်း မရနိုင်ပါ
 
 keys-refused-plain = စာရိုက်ရာတွင် မနှောင့်ယှက်စေရန် ဖြတ်လမ်းတွင် Ctrl၊ Alt သို့မဟုတ် Shift ကဲ့သို့ ကီးတစ်ခု ဖိထားရန် လိုသည်။ Esc နှင့် function ကီးများမူ တစ်ခုတည်း သုံးနိုင်သည်။
+keys-refused-plain-game = သင့်ဂိမ်းကို မနှောင့်ယှက်စေရန် Overlay ဖြတ်လမ်းတွင် Ctrl၊ Alt သို့မဟုတ် Shift ကဲ့သို့ ကီးတစ်ခု ဖိထားရန် လိုသည်။ function ကီးများမူ တစ်ခုတည်း သုံးနိုင်သည်။
 
 keys-refused-reserved = { $chord } ကို မက်ဆေ့ချ်ဘောက်စ်ရှိ စာတည်းဖြတ်ရန် သီးသန့်ထားသည်။
 
@@ -40,6 +45,10 @@ keys-group-messages = ချတ်
 keys-group-voice = အသံနှင့် ခေါ်ဆိုမှုများ
 
 keys-group-app = အက်ပ်
+keys-group-game = ဂိမ်းတွင်း Overlay
+keys-game-summon = Overlay ဖွင့်/ပိတ်ရန်
+keys-game-clip = နောက်ဆုံးအခိုက်အတန့်၏ ကလစ် သိမ်းရန်
+keys-game-shot = ဂိမ်း စခရင်ရှော့ ရိုက်ရန်
 
 keys-quick-switcher = အမြန်ပြောင်းကိရိယာ
 
@@ -126,3 +135,17 @@ keys-key-space = Space
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = ထိန်းကိရိယာ
+keys-pad-hint = ဖြတ်လမ်းကို နှိပ်ပြီး ခလုတ်တစ်ခု သို့မဟုတ် နှစ်ခုကို တွဲနှိပ်ပါ။
+keys-pad-press = ခလုတ်များ နှိပ်ပါ…
+keys-pad-click = ကလစ်နှိပ်
+keys-pad-move = ညွှန်ပြကို ရွှေ့
+keys-pad-scroll = စာမျက်နှာ လှိမ့်
+keys-pad-arrows = မြှားကီးများ
+keys-pad-menu = နောက်ထပ် ရွေးစရာ
+keys-pad-back = နောက်သို့
+keys-pad-keyboard = ဖန်သားပြင် ကီးဘုတ်
+keys-pad-slow = ပိုနှေး
+keys-pad-fast = ပိုမြန်
+keys-pad-unbound = မသတ်မှတ်ရသေး
+keys-pad-reset = ထိန်းကိရိယာ မူလအတိုင်း ပြန်ထားရန်

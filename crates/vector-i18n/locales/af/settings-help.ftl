@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Speel bewegende emoji’s
 
 settings-help-game-overlay = Oorleg in speletjies
     .text = Vector se oorleg maak met sy eie kortpaaie bo-oor jou speletjies oop, vir kletse, oproepe, uitnodigings en opnames. Skakel dit hier vir elke speletjie af, of hieronder een vir een. Wat jou status sê jy speel, stel jy eerder by Privaatheid.
+settings-help-theme-default = Verstektema
+    .text = Vector se eie voorkoms, van <b>lig</b> tot <b>pikswart</b>, wat krag bespaar op OLED-skerms.<br><br>As jy een kies, los jy die toesteltema en enige eie tema agter.
+settings-help-theme-custom = Eie tema
+    .text = ’n Tema met sy eie voorkoms. Solank een gekies is, <b>geld dit bo die Verstek- en toesteltema</b>.<br><br>Kies <b>Vector</b> om terug te gaan.
+settings-help-theme-device = Gebruik toesteltema
+    .text = Wanneer dit aan is, volg Vector jou toestel se <b>ligte of donker modus</b>. Donker modus gebruik die laaste donker tema wat jy gekies het.
+settings-help-theme-sync = Sinkroniseer tema na alle toestelle
+    .text = Wanneer dit aan is, <b>dra elke toestel op jou rekening dieselfde tema</b>, volgens die jongste verandering. As jy dit afskakel, hou elke toestel sy eie.<br><br>Die instelling is geënkripteer, so net jy kan dit lees.
+settings-help-composer-colour = Kleur van die skryfblokkie
+    .text = Die kleur om die <b>boodskapkassie en velde in fokus</b> in die Vector-tema.<br><br><b>Vector-groen</b> is die oorspronklike.

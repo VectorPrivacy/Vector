@@ -81,6 +81,9 @@ login-encrypting = Ĉifrado de viaj ŝlosiloj…
 login-strengthening = Plifortigado de via ĉifrado…
 
 login-strengthening-at = Plifortigado de via ĉifrado… { $percent }%
+login-upgrading = Ĝisdatigado de viaj mesaĝoj…
+login-upgrading-at = Ĝisdatigado de viaj mesaĝoj… { $percent }%
+login-upgrading-note = Tio okazas nur unufoje post ĝisdatigo. En malpli rapidaj aparatoj ĝi povas daŭri kelkajn minutojn, do lasu Vector malfermita.
 
 login-protecting = Protektado de viaj datumoj en ĉi tiu aparato…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Via subskribilo petas, ke vi malfermu ĉi tiun paĝon. 
 login-signer-offline = La fora subskribilo estas eksterreta. Kontrolu vian subskriban aplikaĵon.
 
 login-signer-online = La fora subskribilo estas denove enreta.
+login-signer-unpaired = Via subskribilo ne plu konas Vector. Rerajtigu ĝin en Agordoj → Sekureco.
+login-signer-permissions = Via subskribilo devas permesi ankoraŭ kelkajn aferojn. Rerajtigu ĝin en Agordoj → Sekureco.
 
 login-invalid-nsec = Nevalida nsec
 

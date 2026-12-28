@@ -52,8 +52,12 @@ presence-join = Sluit aan
 
 presence-join-full = Vol
 
-settings-section-presence = Status en aktiwiteit
-    .keys = teenwoordigheid aanlyn weg besig moenie steur nie onsigbaar aktiwiteit speel luister musiek speletjie status kolletjie
+settings-section-presence = Status
+    .keys = teenwoordigheid aanlyn weg besig moenie steur nie onsigbaar aktiwiteit speel luister musiek speletjie status kolletjie presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-section-activity = Aktiwiteitsaanwysers
+    .keys = tik-aanwyser opneem stemboodskap lêer stuur oplaai vordering woorde status typing indicator recording voice message sending file upload progress words status
+settings-activity-show = Wys wanneer ek
+settings-activity-private-note = Af in gemeenskappe solank net kontakte jou status kan sien.
 
 settings-toggle-presence-private = Privaat modus
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Wys vir gemeenskappe wanneer ek in 
 settings-toggle-presence-dmcall-contacts = Wys vir kontakte wanneer ek in ’n privaat oproep is
 
 settings-toggle-presence-dmcall-communities = Wys vir gemeenskappe wanneer ek in ’n privaat oproep is
+settings-toggle-presence-typing-contacts = Wys vir kontakte wanneer ek tik
+settings-toggle-presence-typing-communities = Wys vir gemeenskappe wanneer ek tik
+settings-toggle-presence-recording-contacts = Wys vir kontakte wanneer ek ’n stemboodskap opneem
+settings-toggle-presence-recording-communities = Wys vir gemeenskappe wanneer ek ’n stemboodskap opneem
+settings-toggle-presence-sending-contacts = Wys vir kontakte wanneer ek ’n lêer stuur
+settings-toggle-presence-sending-communities = Wys vir gemeenskappe wanneer ek ’n lêer stuur
 
 settings-toggle-presence-music-public = Deel musiek publiek op Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Speletjies en Mini-apps
 settings-presence-voice-hint = Net lede van die kanaal sien sy naam
 
 settings-presence-dmcall-hint = Sê nooit met wie nie
+settings-presence-typing = Tik
+settings-presence-typing-hint = Net in die klets waarin jy skryf
+settings-presence-recording = Neem op
+settings-presence-recording-hint = Stemboodskappe, en hoe lank dit al is
+settings-presence-sending = Stuur lêers
+settings-presence-sending-hint = Vordering by benadering, nooit die lêer se naam nie
+settings-typing-words = Wanneer ek tik, wys
+settings-typing-words-own = Jou eie woorde
+settings-typing-words-locked = Kom saam met enige Vector-kenteken
+settings-help-typing-words = Tikwoorde
+    .text = Ruil “tik” vir iets met meer karakter, soos “<b>peins</b>” of “<b>babbel</b>”.<br><br>Enige Vector-kenteken ontsluit die klaargemaakte woorde. Vlak 3 kan hul eie skryf, tot 16 karakters.
 
 settings-presence-dot-note = Hulle sien altyd jou statuskolletjie.
 

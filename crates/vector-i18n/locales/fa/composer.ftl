@@ -11,6 +11,7 @@ composer-staged-remove = حذف { $name }
 
 composer-attach-file = فایل
 composer-attach-folder = پوشه
+composer-attach-folder-failed = آن پوشه خوانده نشد
 composer-attach-commands = دستورها
 composer-attach-miniapps = مینی‌اپ‌ها
 

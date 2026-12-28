@@ -17,8 +17,56 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> rašo
     [2] <b>{ $first }</b> ir <b>{ $second }</b> rašo
     [3] <b>{ $first }</b>, <b>{ $second }</b> ir <b>{ $third }</b> rašo
-   *[other] Rašo keli žmonės
+    [one] { $count } žmogus rašo
+    [few] { $count } žmonės rašo
+    [many] { $count } žmogaus rašo
+   *[other] { $count } žmonių rašo
 }
+doing-recording = <b>{ $name }</b> įrašinėja balso žinutę
+doing-recording-short = <b>{ $name }</b> įrašinėja
+doing-sending-file = <b>{ $name }</b> siunčia failą
+doing-sending-image = <b>{ $name }</b> siunčia nuotrauką
+doing-sending-video = <b>{ $name }</b> siunčia vaizdo įrašą
+doing-sending-audio = <b>{ $name }</b> siunčia garso failą
+doing-sending-voice = <b>{ $name }</b> siunčia balso žinutę
+doing-and-others = { $said }, { $count ->
+    [one] dar { $count } žmogus rašo
+    [few] dar { $count } žmonės rašo
+    [many] dar { $count } žmogaus rašo
+   *[other] dar { $count } žmonių rašo
+}
+doing-as-yapping = <b>{ $name }</b> plepa
+doing-as-scribing = <b>{ $name }</b> keverzoja
+doing-as-pondering = <b>{ $name }</b> mąsto
+doing-as-waffling = <b>{ $name }</b> pila vandenį
+doing-as-spilling-tea = <b>{ $name }</b> neša paskalas
+doing-as-ranting = <b>{ $name }</b> burba
+doing-as-cooking = <b>{ $name }</b> kažką verda
+doing-as-scheming = <b>{ $name }</b> rezga planą
+doing-as-strongly-debating = <b>{ $name }</b> karštai ginčijasi
+doing-as-daydreaming = <b>{ $name }</b> svajoja
+doing-as-overthinking = <b>{ $name }</b> persimąsto
+doing-as-typing-with-paws = <b>{ $name }</b> rašo letenėlėmis
+doing-words-typing = rašo
+doing-words-yapping = plepa
+doing-words-scribing = keverzoja
+doing-words-pondering = mąsto
+doing-words-waffling = pila vandenį
+doing-words-spilling-tea = neša paskalas
+doing-words-ranting = burba
+doing-words-cooking = kažką verda
+doing-words-scheming = rezga planą
+doing-words-strongly-debating = karštai ginčijasi
+doing-words-daydreaming = svajoja
+doing-words-overthinking = persimąsto
+doing-words-typing-with-paws = rašo letenėlėmis
+doing-own-hint = planuoja kerštą
+doing-preview-recording = Įrašinėja balso žinutę...
+doing-preview-file = Siunčia failą...
+doing-preview-image = Siunčia nuotrauką...
+doing-preview-video = Siunčia vaizdo įrašą...
+doing-preview-audio = Siunčia garso failą...
+doing-preview-voice = Siunčia balso žinutę...
 
 hidden-blocked = Užblokuota žinutė
 

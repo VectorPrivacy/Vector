@@ -52,8 +52,12 @@ presence-join = Pridruži se
 
 presence-join-full = Polno
 
-settings-section-presence = Status in dejavnost
+settings-section-presence = Status
     .keys = status prisotnost na spletu odsotnost nedejavno zasedeno ne moti nevidno dejavnost igranje poslušanje glasba igra pika online offline
+settings-section-activity = Kazalniki dejavnosti
+    .keys = kazalnik tipkanja snemanje glasovno sporočilo pošiljanje datoteke napredek nalaganja besede status typing
+settings-activity-show = Pokaži mojo dejavnost
+settings-activity-private-note = V skupnostih je izklopljeno, dokler tvoj status vidijo samo stiki.
 
 settings-toggle-presence-private = Zasebni način
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Pokaži skupnostim, kdaj sem v glas
 settings-toggle-presence-dmcall-contacts = Pokaži stikom, kdaj sem v zasebnem klicu
 
 settings-toggle-presence-dmcall-communities = Pokaži skupnostim, kdaj sem v zasebnem klicu
+settings-toggle-presence-typing-contacts = Pokaži stikom, ko tipkam
+settings-toggle-presence-typing-communities = Pokaži skupnostim, ko tipkam
+settings-toggle-presence-recording-contacts = Pokaži stikom, ko snemam glasovno sporočilo
+settings-toggle-presence-recording-communities = Pokaži skupnostim, ko snemam glasovno sporočilo
+settings-toggle-presence-sending-contacts = Pokaži stikom, ko pošiljam datoteko
+settings-toggle-presence-sending-communities = Pokaži skupnostim, ko pošiljam datoteko
 
 settings-toggle-presence-music-public = Javno deli glasbo v omrežju Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Igre in mini aplikacije
 settings-presence-voice-hint = Ime kanala vidijo samo njegovi člani
 
 settings-presence-dmcall-hint = Nikoli ne pove, s kom
+settings-presence-typing = Tipkanje
+settings-presence-typing-hint = Samo v klepetu, kjer pišeš
+settings-presence-recording = Snemanje
+settings-presence-recording-hint = Glasovna sporočila in njihovo dosedanje trajanje
+settings-presence-sending = Pošiljanje datotek
+settings-presence-sending-hint = Približen napredek, nikoli imena datoteke
+settings-typing-words = Ko tipkam, pokaži
+settings-typing-words-own = Svoje besede
+settings-typing-words-locked = Na voljo s katero koli značko Vector
+settings-help-typing-words = Besede za tipkanje
+    .text = Zamenjaj »tipka« z nečim bolj izvirnim, na primer »<b>tuhta</b>« ali »<b>čveka</b>«.<br><br>Vsaka značka Vector odklene pripravljene besede. Stopnja 3 lahko napiše svoje, dolge največ 16 znakov.
 
 settings-presence-dot-note = Tvojo statusno piko vedno vidijo.
 

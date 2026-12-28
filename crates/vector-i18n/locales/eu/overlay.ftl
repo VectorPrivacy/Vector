@@ -103,6 +103,10 @@ overlay-got-it = Ulertuta
 overlay-close = Itxi
 
 overlay-quit = Irten
+game-bar-paused = Pausatuta
+game-bar-played = Pausatuta · { $minutes } min jokatuta
+game-bar-played-hours = Pausatuta · { $hours } h { $minutes } min jokatuta
+game-bar-resume = Jarraitu
 
 overlay-edit-layout = Editatu diseinua
 

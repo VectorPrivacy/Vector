@@ -10,6 +10,7 @@ composer-staged-edit = Düzenle: { $name }
 composer-staged-remove = Kaldır: { $name }
 composer-attach-file = Dosya
 composer-attach-folder = Klasör
+composer-attach-folder-failed = Bu klasör okunamadı
 composer-attach-commands = Komutlar
 composer-attach-miniapps = Mini uygulamalar
 composer-no-words = Kayıtta konuşma duyulmadı

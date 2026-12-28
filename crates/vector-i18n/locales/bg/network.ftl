@@ -8,6 +8,8 @@ outside-browser-text = Зарежда се извън { $network }.<br><br>{ $ur
 outside-browser-text-unknown = Зарежда се извън използваната мрежа.<br><br>{ $url }
 outside-browser-open = Отвори
 outside-browser-copy = Копирай връзката
+link-request-title = Да отворя ли тази връзка?
+link-request-warning = Този човек още не е приет от теб. Отвори я само ако му имаш доверие.
 network-relays-unreachable = { $count ->
     [one] Релеят ти не можа да бъде достигнат, може да липсват нови съобщения
    *[other] Нито един от твоите { $count } релея не можа да бъде достигнат, може да липсват нови съобщения

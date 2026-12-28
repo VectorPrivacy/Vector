@@ -36,6 +36,13 @@ poll-post = Sorğunu yerləşdir
 poll-posting = Yerləşdirilir...
 
 poll-needs-two = Sorğu üçün sual və ən azı iki cavab lazımdır.
+poll-add-to-post = Sorğu əlavə et
+poll-change = Sorğunu dəyiş
+poll-remove = Sorğunu sil
+poll-title-asks = Postunuzun başlığı sualın özüdür.
+poll-post-needs-two = Sorğu üçün ən azı iki cavab lazımdır.
+poll-post-note = 📊 Bu postda sorğu var. Səs vermək üçün onu Vector-un ən son versiyasında açın.
+poll-title-fixed = Sorğunun başlığını dəyişmək olmur.
 
 poll-label = Sorğu
 

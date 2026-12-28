@@ -17,8 +17,52 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> tik tans
     [2] <b>{ $first }</b> en <b>{ $second }</b> tik tans
     [3] <b>{ $first }</b>, <b>{ $second }</b> en <b>{ $third }</b> tik tans
-   *[other] Verskeie mense tik tans
+    [one] { $count } persoon tik tans
+   *[other] { $count } mense tik tans
 }
+doing-recording = <b>{ $name }</b> neem ’n stemboodskap op
+doing-recording-short = <b>{ $name }</b> neem op
+doing-sending-file = <b>{ $name }</b> stuur ’n lêer
+doing-sending-image = <b>{ $name }</b> stuur ’n prent
+doing-sending-video = <b>{ $name }</b> stuur ’n video
+doing-sending-audio = <b>{ $name }</b> stuur ’n oudiolêer
+doing-sending-voice = <b>{ $name }</b> stuur ’n stemboodskap
+doing-and-others = { $said }, { $count ->
+    [one] nog { $count } tik ook
+   *[other] nog { $count } tik ook
+}
+doing-as-yapping = <b>{ $name }</b> babbel
+doing-as-scribing = <b>{ $name }</b> krabbel
+doing-as-pondering = <b>{ $name }</b> peins
+doing-as-waffling = <b>{ $name }</b> klets kaf
+doing-as-spilling-tea = <b>{ $name }</b> skinder
+doing-as-ranting = <b>{ $name }</b> raas en tier
+doing-as-cooking = <b>{ $name }</b> kook iets op
+doing-as-scheming = <b>{ $name }</b> broei iets uit
+doing-as-strongly-debating = <b>{ $name }</b> stry hewig
+doing-as-daydreaming = <b>{ $name }</b> dagdroom
+doing-as-overthinking = <b>{ $name }</b> dink te veel
+doing-as-typing-with-paws = <b>{ $name }</b> tik met pote
+doing-words-typing = tik
+doing-words-yapping = babbel
+doing-words-scribing = krabbel
+doing-words-pondering = peins
+doing-words-waffling = klets kaf
+doing-words-spilling-tea = skinder
+doing-words-ranting = raas en tier
+doing-words-cooking = kook iets op
+doing-words-scheming = broei iets uit
+doing-words-strongly-debating = stry hewig
+doing-words-daydreaming = dagdroom
+doing-words-overthinking = dink te veel
+doing-words-typing-with-paws = tik met pote
+doing-own-hint = beplan wraak
+doing-preview-recording = Neem tans ’n stemboodskap op...
+doing-preview-file = Stuur tans ’n lêer...
+doing-preview-image = Stuur tans ’n prent...
+doing-preview-video = Stuur tans ’n video...
+doing-preview-audio = Stuur tans ’n oudiolêer...
+doing-preview-voice = Stuur tans ’n stemboodskap...
 
 hidden-blocked = Geblokkeerde boodskap
 

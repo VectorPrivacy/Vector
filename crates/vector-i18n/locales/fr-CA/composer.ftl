@@ -11,6 +11,7 @@ composer-staged-remove = Retirer { $name }
 
 composer-attach-file = Fichier
 composer-attach-folder = Dossier
+composer-attach-folder-failed = Impossible de lire ce dossier
 composer-attach-commands = Commandes
 composer-attach-miniapps = Mini-apps
 

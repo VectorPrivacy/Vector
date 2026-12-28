@@ -35,6 +35,8 @@ presence-in-voice = { $channel } အသံချန်နယ်တွင်
 presence-in-a-voice = အသံချန်နယ်တစ်ခုတွင်
 
 presence-view-game = ဂိမ်း ကြည့်ရန်
+presence-view-on-steam = ကြည့်ရန်
+presence-join-on-steam = Steam မှ ဝင်ရန်
 
 presence-show-track = သီချင်း ပြရန်
 
@@ -48,8 +50,12 @@ presence-join = ဝင်ရန်
 
 presence-join-full = ပြည့်ပြီ
 
-settings-section-presence = အခြေအနေနှင့် လှုပ်ရှားမှု
-    .keys = ရှိနေမှု အွန်လိုင်း အနားယူ အလုပ်များ မနှောင့်ယှက်ရ မမြင်ရ လှုပ်ရှားမှု ကစား နားထောင် သီချင်း ဂိမ်း အခြေအနေအစက်
+settings-section-presence = အခြေအနေ
+    .keys = presence online away busy do not disturb invisible activity playing listening music game status dot အွန်လိုင်း ခဏမရှိ အလုပ်များ မနှောင့်ယှက်ရ မမြင်ရ ကစား နားထောင် သီချင်း ဂိမ်း အခြေအနေအစက်
+settings-section-activity = လှုပ်ရှားမှု အညွှန်းများ
+    .keys = typing indicator recording voice message sending file upload progress words status စာရိုက် အသံမက်ဆေ့ချ်သွင်း ဖိုင်ပို့ အခြေအနေ
+settings-activity-show = ငါ ဤသို့ လုပ်နေသည်ကို ပြရန်
+settings-activity-private-note = အဆက်အသွယ်များသာ သင့်အခြေအနေကို မြင်နိုင်စဉ် အသိုင်းအဝိုင်းများတွင် ပိတ်ထားသည်။
 
 settings-toggle-presence-private = ကိုယ်ပိုင်မုဒ်
 
@@ -68,6 +74,12 @@ settings-toggle-presence-voice-communities = ငါ အသံချန်နယ�
 settings-toggle-presence-dmcall-contacts = ငါ DM ခေါ်ဆိုနေသည်ကို အဆက်အသွယ်များအား ပြရန်
 
 settings-toggle-presence-dmcall-communities = ငါ DM ခေါ်ဆိုနေသည်ကို အသိုင်းအဝိုင်းများအား ပြရန်
+settings-toggle-presence-typing-contacts = ငါ စာရိုက်နေသည်ကို အဆက်အသွယ်များအား ပြရန်
+settings-toggle-presence-typing-communities = ငါ စာရိုက်နေသည်ကို အသိုင်းအဝိုင်းများအား ပြရန်
+settings-toggle-presence-recording-contacts = ငါ အသံမက်ဆေ့ချ် သွင်းနေသည်ကို အဆက်အသွယ်များအား ပြရန်
+settings-toggle-presence-recording-communities = ငါ အသံမက်ဆေ့ချ် သွင်းနေသည်ကို အသိုင်းအဝိုင်းများအား ပြရန်
+settings-toggle-presence-sending-contacts = ငါ ဖိုင်ပို့နေသည်ကို အဆက်အသွယ်များအား ပြရန်
+settings-toggle-presence-sending-communities = ငါ ဖိုင်ပို့နေသည်ကို အသိုင်းအဝိုင်းများအား ပြရန်
 
 settings-toggle-presence-music-public = Nostr တွင် သီချင်းကို အများသို့ မျှဝေရန်
 
@@ -100,6 +112,17 @@ settings-presence-playing-hint = ဂိမ်းများနှင့် Mini
 settings-presence-voice-hint = ချန်နယ်အမည်ကို အဖွဲ့ဝင်များသာ မြင်ရသည်
 
 settings-presence-dmcall-hint = မည်သူနှင့်ဟု ဘယ်တော့မျှ မပြောပါ
+settings-presence-typing = စာရိုက်ခြင်း
+settings-presence-typing-hint = သင်ရေးနေသော ချတ်တွင်သာ
+settings-presence-recording = အသံသွင်းခြင်း
+settings-presence-recording-hint = အသံမက်ဆေ့ချ်များနှင့် ယခုအထိ ကြာချိန်
+settings-presence-sending = ဖိုင်ပို့ခြင်း
+settings-presence-sending-hint = အကြမ်းဖျင်း တိုးတက်မှု၊ ဖိုင်အမည်ကို ဘယ်တော့မှ မပြပါ
+settings-typing-words = ငါ စာရိုက်နေစဉ် ပြမည့်စာ
+settings-typing-words-own = ကိုယ်ပိုင် စကားလုံးများ
+settings-typing-words-locked = Vector ဘက်ချ် တစ်ခုခုရှိလျှင် ရသည်
+settings-help-typing-words = စာရိုက်ချိန် စကားလုံး
+    .text = "စာရိုက်နေသည်" ကို "<b>တွေးတောနေသည်</b>" သို့မဟုတ် "<b>ဖောနေသည်</b>" ကဲ့သို့ ပိုမိုစရိုက်ရှိသော စကားဖြင့် လဲပါ။<br><br>Vector ဘက်ချ် တစ်ခုခုရှိလျှင် အသင့်ပြုလုပ်ထားသော စကားလုံးများ ရသည်။ အဆင့် 3 သည် စာလုံး 16 လုံးအထိ ကိုယ်တိုင်ရေးနိုင်သည်။
 
 settings-presence-dot-note = သင့်အခြေအနေအစက်ကို သူတို့ အမြဲမြင်ရသည်။
 

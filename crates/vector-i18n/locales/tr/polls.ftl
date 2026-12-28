@@ -21,6 +21,13 @@ poll-visible-note = Üyeler kimin neye oy verdiğini görebilir.
 poll-post = Anketi gönder
 poll-posting = Gönderiliyor...
 poll-needs-two = Anket için bir soru ve en az iki cevap gerekir.
+poll-add-to-post = Anket ekle
+poll-change = Anketi değiştir
+poll-remove = Anketi kaldır
+poll-title-asks = Sorun, gönderinin başlığı.
+poll-post-needs-two = Anket için en az iki cevap gerekir.
+poll-post-note = 📊 Bu gönderide bir anket var. Oy vermek için Vector'ın son sürümünde aç.
+poll-title-fixed = Anketin başlığı değiştirilemez.
 
 poll-label = Anket
 poll-label-multiple = Anket · Birden fazla seçim

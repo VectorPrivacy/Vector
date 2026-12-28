@@ -18,6 +18,7 @@ composer-staged-remove = Eltávolítás: { $name }
 composer-attach-file = Fájl
 
 composer-attach-folder = Mappa
+composer-attach-folder-failed = Nem sikerült beolvasni a mappát
 
 composer-attach-commands = Parancsok
 

@@ -287,12 +287,19 @@ store-add-program = Pievienot programmu
 store-programs-empty = Vēl nav nevienas programmas
 
 store-add-program-hint = Izvēlies spēles .exe failu, lai virs tās rādītu pārklāju
+store-add-program-hint-mac = Izvēlies spēles lietotni, lai virs tās rādītu pārklāju
+store-add-program-hint-linux = Izvēlies spēles programmu, AppImage vai .exe failu, lai virs tās rādītu pārklāju
 
 store-program-remove = Noņemt no bibliotēkas
 
 store-program-not-exe = Virs šīs programmas Vector pārklāju rādīt nevar
 
 store-program-failed = Neizdevās palaist šo programmu
+store-program-missing = Faila { $name } tur vairs nav. Noņem programmu no bibliotēkas un pievieno to vēlreiz
+store-program-not-executable = Failu { $name } nav atļauts palaist. Padari to izpildāmu faila rekvizītos vai ar chmod +x un mēģini vēlreiz
+store-program-needs-wine = Lai šeit palaistu Windows programmas, instalē Wine
+store-program-closed = Programma { $name } aizvērās tūlīt pēc palaišanas
+store-program-closed-appimage = Programma { $name } aizvērās tūlīt pēc palaišanas. Dažiem AppImage failiem vajag instalētu FUSE (libfuse2)
 
 store-overlay-shown = Spēlē redzams pārklājs. Nospied, lai to šai spēlei izslēgtu
 
