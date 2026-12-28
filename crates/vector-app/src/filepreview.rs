@@ -1001,7 +1001,7 @@ fn neon_toggle(on: bool) -> gpui::Div {
                 .left(px(if on { 28. } else { 2. }))
                 .size(px(20.))
                 .rounded_full()
-                .bg(c(if on { 0xffffff } else { 0x333333 })),
+                .bg(c(if on { crate::theme::TOGGLE_KNOB } else { 0x333333 })),
         )
 }
 

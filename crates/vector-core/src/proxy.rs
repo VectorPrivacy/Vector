@@ -89,18 +89,11 @@ pub async fn server_offering(extension: &'static str) -> Option<String> {
         // persisted copy at any age: this account's was written before the
         // server offered previews or the proxy, and trusting it meant every
         // picture loaded directly while the toggle said otherwise.
-        let info = match crate::signer::active_signer() {
-            Ok(signer) => match crate::blossom_info::refresh(&signer, &server, Duration::from_secs(60 * 60)).await {
-                Ok(i) => i,
-                Err(_) => {
-                    every_answer_known = false;
-                    None
-                }
-            },
-            // No signer to ask with: the last copy is all there is.
+        let info = match crate::blossom_info::refresh(&server, Duration::from_secs(60 * 60)).await {
+            Ok(i) => i,
             Err(_) => {
                 every_answer_known = false;
-                crate::blossom_info::cached(&server)
+                None
             }
         };
         if info.map(|i| i.extensions.iter().any(|e| e == extension)).unwrap_or(false) {
@@ -195,16 +188,16 @@ fn on_server(url: &url::Url, servers: &[String]) -> bool {
     servers.iter().any(|s| url::Url::parse(s).is_ok_and(|s| s.origin() == url.origin()))
 }
 
+/// How long the first pictures wait for the signer.
+const SIGNER_PATIENCE: Duration = Duration::from_secs(2);
+
 /// A signed `Authorization` for a proxied request, so the proxy charges the
 /// account rather than the address and a recognised account gets its own
-/// allowance. `None` when nobody is signed in; the proxy then treats the
-/// request as a stranger's, which still works.
+/// allowance. `None` when nobody is signed in or the signer is slow; the
+/// proxy then treats the request as a stranger's, which still works.
 pub async fn proxy_authorization(server: &str) -> Option<reqwest::header::HeaderValue> {
-    let signer = crate::signer::active_signer().ok()?;
     let server_url = url::Url::parse(server).ok()?;
-    crate::blossom_info::build_get_auth_header(&signer, &server_url, "Proxied fetch")
-        .await
-        .ok()
+    crate::blossom_info::get_header(&server_url, SIGNER_PATIENCE).await
 }
 
 /// The proxy server a proxied URL points at, so its authorization can be

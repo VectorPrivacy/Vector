@@ -849,7 +849,7 @@ pub(crate) fn toggle(id: &'static str, on_state: bool, act: Act, on: &OnAct) -> 
                 .left(px(if on_state { 22.4 } else { 1.6 }))
                 .size(px(16.))
                 .rounded_full()
-                .bg(if on_state { c(0xffffff) } else { c(0x333333) }),
+                .bg(if on_state { c(crate::theme::TOGGLE_KNOB) } else { c(0x333333) }),
         )
 }
 
