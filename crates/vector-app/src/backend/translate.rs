@@ -477,6 +477,13 @@ pub fn targets() -> &'static [&'static str] {
     })
 }
 
+/// `codes` with their names, in the order a list shows them.
+pub fn by_name(codes: &[&'static str]) -> Vec<(String, &'static str)> {
+    let mut v: Vec<_> = codes.iter().map(|&l| (name(l), l)).collect();
+    v.sort();
+    v
+}
+
 /// The directions reading `lang` into `to` needs, in order.
 pub fn route(lang: &str, to: &str) -> Option<Vec<&'static Direction>> {
     catalog::route(lang, to, phone())
