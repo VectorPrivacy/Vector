@@ -38,6 +38,7 @@ android-biometric-screen-lock = ಸ್ಕ್ರೀನ್ ಲಾಕ್ ಬಳಸ�
 android-biometric-enable = ಬಯೋಮೆಟ್ರಿಕ್ ಅನ್‌ಲಾಕ್ ಸಕ್ರಿಯಗೊಳಿಸಿ
 android-biometric-unlock = Vector ಅನ್‌ಲಾಕ್ ಮಾಡಿ
 android-miniapp-exit = Mini App ಮುಚ್ಚಿ
+android-miniapp-overlay = ಓವರ್‌ಲೇ ತೆರೆಯಿರಿ
 android-miniapp-resume = Mini App ಗೆ ಹಿಂತಿರುಗಿ
 android-miniapp-crashed = Mini App ಅನಿರೀಕ್ಷಿತವಾಗಿ ನಿಂತಿದೆ
 android-player-crashed = ಪ್ಲೇಯರ್ ಅನಿರೀಕ್ಷಿತವಾಗಿ ನಿಂತಿದೆ

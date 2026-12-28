@@ -31,6 +31,7 @@ embed-content-warning = Предупреждение за съдържание
 embed-content-warning-reason = Предупреждение за съдържание: { $reason }
 embed-show = Покажи
 embed-video-failed = Видеото не можа да се изтегли. Докосни, за да опиташ пак.
+embed-video-proxy-port = Медийното прокси не може да изтегля от порт { $port }.
 embed-replying-to = Отговор на
 embed-reply-post = публикация
 embed-reply-comment = коментар

@@ -18,6 +18,7 @@ composer-staged-remove = Scoate { $name }
 composer-attach-file = Fișier
 
 composer-attach-folder = Folder
+composer-attach-folder-failed = Dosarul nu a putut fi citit
 
 composer-attach-commands = Comenzi
 

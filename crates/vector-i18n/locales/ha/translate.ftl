@@ -45,6 +45,7 @@ translate-download-failed = Ba a iya saukar da shi ba: { $error }
 translate-retry = Sake Gwadawa
 
 translate-unsaved = Fassara ba ta samuwa a wannan na'ura
+translate-low-memory = Babu isasshiyar ƙwaƙwalwa don Mafi Girman Inganci a yanzu
 
 translate-mismatch = Abin da aka sauke ba shi ne fayil ɗin da ake tsammani ba
 
@@ -53,6 +54,8 @@ settings-translate-intro = Ana fassara saƙonni a wannan na'ura: babu abin da ka
 settings-translate-into = Fassara Saƙonni Zuwa
 
 settings-translate-engine = Inji
+settings-translate-engine-fast = Mai sauri
+settings-translate-engine-fast-detail = Mai sauƙi da sauri, kimanin { $size } kowane harshe. Ya dace da fassara mai sauri da rage amfani da wuta.
 
 
 
@@ -71,6 +74,9 @@ settings-translate-add = Ƙara Harshe
 settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Zaɓi Harshe
+settings-translate-engine-high-quality = Inganci Mai Girma
+settings-translate-engine-high-quality-detail = Fassara mafi daidaito a harsuna 102, amma a hankali. Saukewa sau ɗaya ta { $size }.
+settings-translate-hy-web = Fassara mafi daidaito a harsuna 102. Samo Vector na Windows, macOS, Linux ko Android don amfani da ita.
 
 
 
@@ -83,3 +89,5 @@ settings-translate-hy-get = Samo · { $size }
 settings-translate-hy-downloading = Ana saukewa… { $percent }%
 
 settings-translate-hy-measuring = Ana duba gudun wannan na'ura…
+settings-translate-hy-best = Mafi Girman Inganci
+settings-translate-hy-best-detail = Mafi kyawun daidaito don cikakken sadarwa a harsuna 102. Saukewa sau ɗaya ta { $size }.

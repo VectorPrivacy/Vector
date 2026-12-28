@@ -19,6 +19,10 @@ language-index-unsigned = Zoznam jazykov nie je podpísaný Vectorom
 language-pack-mismatch = Stiahnutý súbor nezodpovedal zoznamu jazykov
 language-pack-unsaved = Jazyk sa nepodarilo uložiť do tohto zariadenia
 language-not-listed = Zatiaľ nie je pripravený na stiahnutie
+language-change = Zmeniť
+language-search = Hľadať jazyky
+language-search-none = Žiadny jazyk nevyhovuje
+language-fonts-missing = Žiadne nainštalované písmo nepokrýva tento typ písma, takže sa môžu zobrazovať štvorčeky. Nainštaluj { $package } a reštartuj Vector.
 
 language-offer = Vector je dostupný v jazyku <b>{ $name }</b>. Prepnúť?
 language-offer-switch = Prepnúť

@@ -15,6 +15,8 @@ packs-full-hint = Първо премахни пакет.
 packs-name-placeholder = Име на пакета
 packs-save = Запази пакета
 packs-upload = Качи емоджи
+packs-upload-drop = или пусни тук файлове, папка или zip
+packs-upload-many = избери няколко или zip
 packs-upload-full = Достигнат е максимумът от { $max }
 packs-icon-gone = Иконата на този пакет вече не е налична (може да е изтрита).
 packs-emoji-gone = Това емоджи вече не е налично (може да е изтрито).
@@ -107,3 +109,44 @@ packs-file-too-large = Файлът е { $size } KB, максимумът е { $
 packs-file-empty = Файлът е празен.
 packs-no-media-servers = Не са настроени Blossom сървъри.
 packs-needs-emoji = Пакетът се нуждае от поне едно емоджи.
+packs-import-title = Импортиране на емоджита
+packs-import-reading = Четене на картинките ти…
+packs-import-count = Избрани: { $count }, свободни слотове: { $room }
+packs-import-fill = Запълни квадрата
+packs-import-keep = Запази кадрирането
+packs-import-upload = { $count ->
+    [one] Качи { $count } емоджи
+   *[other] Качи { $count } емоджита
+}
+packs-import-over = { $over ->
+    [one] { $over } емоджи в повече за този пакет.
+   *[other] { $over } емоджита в повече за този пакет.
+}
+packs-import-trim = Пропусни излишните
+packs-import-skipped = { $count ->
+    [one] Пропуснат е { $count } файл, който не е картинка.
+   *[other] Пропуснати са { $count } файла, които не са картинки.
+}
+packs-import-cut = Взети са само първите { $max } картинки.
+packs-import-bad-zip = Един zip не можа да се отвори или е твърде голям.
+packs-import-empty = Там не са намерени картинки.
+packs-import-hint = Избери емоджи, за да го преименуваш или изрежеш.
+packs-import-crop = Изрежи
+packs-import-uncrop = Отмени изрязването
+packs-import-remove = Премахни
+packs-import-renamed = Това име беше заето, затова е добавено число.
+packs-import-wide = Тази е много широка или висока и може да изглежда дребна.
+packs-import-duplicate = Две емоджита не могат да имат едно и също име.
+packs-import-unreadable = Тази картинка не можа да се прочете.
+packs-import-too-large = Тази картинка е твърде голяма, за да се приеме.
+packs-import-too-long = Тази анимация има твърде много кадри.
+packs-import-too-big = Дори след смаляване е над 256 KB. Опитай да я изрежеш.
+packs-import-left-out = { $count ->
+    [one] { $count } картинка не може да се ползва и ще бъде пропусната.
+   *[other] { $count } картинки не могат да се ползват и ще бъдат пропуснати.
+}
+packs-retry = { $count ->
+    [one] Опитай пак { $count } качване
+   *[other] Опитай пак { $count } качвания
+}
+packs-upload-partial = { $failed } от { $total } емоджита не се качиха. Останалите са запазени тук: опитай пак, за да довършиш пакета.

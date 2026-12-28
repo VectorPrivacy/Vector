@@ -57,6 +57,7 @@ embed-content-warning-reason = Sisuhoiatus: { $reason }
 embed-show = Näita
 
 embed-video-failed = Videot ei õnnestunud alla laadida. Puuduta, et uuesti proovida.
+embed-video-proxy-port = Meediaproksi ei saa pordist { $port } midagi laadida.
 
 embed-replying-to = Vastus
 

@@ -17,6 +17,8 @@ outside-browser-text-unknown = Yana lodawa a wajen hanyar sadarwar da ake amfani
 outside-browser-open = Buɗe
 
 outside-browser-copy = Kwafi Mahaɗi
+link-request-title = A buɗe wannan mahaɗin?
+link-request-warning = Ba ka karɓi wannan mutumin ba. Buɗe shi kawai idan ka amince da shi.
 
 network-relays-unreachable = { $count ->
     [one] Ba a isa ga relay ɗinka ba, wataƙila akwai saƙonni sababbi da ba su iso ba

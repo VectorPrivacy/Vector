@@ -21,8 +21,52 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> piše
     [2] <b>{ $first }</b> i <b>{ $second }</b> pišu
     [3] <b>{ $first }</b>, <b>{ $second }</b> i <b>{ $third }</b> pišu
-   *[other] Nekoliko ljudi piše
+   *[other] Više ljudi piše: { $count }
 }
+doing-recording = <b>{ $name }</b> snima glasovnu poruku
+doing-recording-short = <b>{ $name }</b> snima
+doing-sending-file = <b>{ $name }</b> šalje datoteku
+doing-sending-image = <b>{ $name }</b> šalje sliku
+doing-sending-video = <b>{ $name }</b> šalje video
+doing-sending-audio = <b>{ $name }</b> šalje audiodatoteku
+doing-sending-voice = <b>{ $name }</b> šalje glasovnu poruku
+doing-and-others = { $said }, { $count ->
+    [one] piše još { $count } osoba
+    [few] pišu još { $count } osobe
+   *[other] piše još { $count } osoba
+}
+doing-as-yapping = <b>{ $name }</b> blebeće
+doing-as-scribing = <b>{ $name }</b> škraba
+doing-as-pondering = <b>{ $name }</b> mozga
+doing-as-waffling = <b>{ $name }</b> melje
+doing-as-spilling-tea = <b>{ $name }</b> toči tračeve
+doing-as-ranting = <b>{ $name }</b> gunđa
+doing-as-cooking = <b>{ $name }</b> nešto kuha
+doing-as-scheming = <b>{ $name }</b> kuje plan
+doing-as-strongly-debating = <b>{ $name }</b> žustro raspravlja
+doing-as-daydreaming = <b>{ $name }</b> sanjari
+doing-as-overthinking = <b>{ $name }</b> previše razmišlja
+doing-as-typing-with-paws = <b>{ $name }</b> tipka šapama
+doing-words-typing = piše
+doing-words-yapping = blebeće
+doing-words-scribing = škraba
+doing-words-pondering = mozga
+doing-words-waffling = melje
+doing-words-spilling-tea = toči tračeve
+doing-words-ranting = gunđa
+doing-words-cooking = nešto kuha
+doing-words-scheming = kuje plan
+doing-words-strongly-debating = žustro raspravlja
+doing-words-daydreaming = sanjari
+doing-words-overthinking = previše razmišlja
+doing-words-typing-with-paws = tipka šapama
+doing-own-hint = planira osvetu
+doing-preview-recording = Snima glasovnu poruku...
+doing-preview-file = Šalje datoteku...
+doing-preview-image = Šalje sliku...
+doing-preview-video = Šalje video...
+doing-preview-audio = Šalje audiodatoteku...
+doing-preview-voice = Šalje glasovnu poruku...
 
 ## Poruke prikazane sažeto, na gumbu koji ih otkriva
 
@@ -54,6 +98,15 @@ system-wallpaper-removed = { $count ->
 system-pins-modified = { $count ->
     [one] <b>{ $name }</b> je promijenio prikvačene poruke
    *[other] <b>{ $name }</b> je promijenio prikvačene poruke { $count } puta
+}
+system-hide-title = { $count ->
+    [one] Sakriti { $count } sistemsku poruku?
+    [few] Sakriti ove { $count } sistemske poruke?
+   *[other] Sakriti ovih { $count } sistemskih poruka?
+}
+system-hide-text = { $count ->
+    [1] Trajno sakrij ovu sistemsku poruku za sve u zajednici. To se ne može poništiti.
+   *[other] Trajno sakrij ove sistemske poruke za sve u zajednici. To se ne može poništiti.
 }
 system-timer-set = <b>{ $name }</b> je postavio Timer samouništenja na { $duration }
 system-timer-off = <b>{ $name }</b> je isključio Timer samouništenja
@@ -110,6 +163,8 @@ unblock-user-title = Odblokiraj korisnika
 unblock-user-text = Jesi li siguran da želiš odblokirati { $name }?
 request-accept-failed = Prihvaćanje nije uspjelo
 wallpaper-remove-failed = Pozadina nije uklonjena
+self-destruct-share-failed = Timer samouništenja nije promijenjen
+self-destruct-unshared = { $name }: najnovija poruka nije postavljena da nestane. Možda aplikacija druge strane još ne dijeli timer.
 wallpaper-processing = Obrada slike...
 wallpaper-bad-image = Ta se slika ne može koristiti
 wallpaper-edit-mode = Način uređivanja je uključen.

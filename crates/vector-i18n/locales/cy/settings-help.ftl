@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Chwarae emojis animeiddiedig
 
 settings-help-game-overlay = Troshaen yn y gêm
     .text = Mae troshaen Vector yn agor dros eich gemau gyda’i llwybr byr ei hun, ar gyfer sgyrsiau, galwadau, gwahoddiadau a chipio clipiau. Diffoddwch hi yma ar gyfer pob gêm, neu isod fesul un. O dan Preifatrwydd mae dewis beth mae eich statws yn ei ddweud am y gêm rydych chi’n ei chwarae.
+settings-help-theme-default = Thema ddiofyn
+    .text = Golwg Vector ei hun, o <b>olau</b> hyd at <b>ddu fel y fagddu</b>, sy’n arbed pŵer ar sgriniau OLED.<br><br>Mae dewis un yn gadael thema’r ddyfais ac unrhyw thema bersonol.
+settings-help-theme-custom = Thema bersonol
+    .text = Thema â’i golwg ei hun. Tra bydd un wedi’i dewis, mae’n <b>disodli’r Thema ddiofyn a Thema’r ddyfais</b>.<br><br>Dewiswch <b>Vector</b> i fynd yn ôl.
+settings-help-theme-device = Defnyddio thema’r ddyfais
+    .text = Pan fydd ymlaen, mae Vector yn dilyn <b>modd golau neu dywyll</b> eich dyfais. Yn y modd tywyll mae’n gwisgo’r thema dywyll ddiwethaf a ddewisoch.
+settings-help-theme-sync = Cysoni’r thema i bob dyfais
+    .text = Pan fydd ymlaen, mae <b>pob dyfais ar eich cyfrif yn gwisgo’r un thema</b>, gan ddilyn y newid diwethaf. Os byddwch yn ei ddiffodd, bydd pob dyfais yn cadw ei thema ei hun.<br><br>Mae’r gosodiad wedi’i amgryptio, felly dim ond chi all ei ddarllen.
+settings-help-composer-colour = Lliw’r blwch ysgrifennu
+    .text = Y lliw o amgylch y <b>blwch neges a meysydd â ffocws</b> yn y thema Vector.<br><br><b>Gwyrdd Vector</b> yw’r gwreiddiol.

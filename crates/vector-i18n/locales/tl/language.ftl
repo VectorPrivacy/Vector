@@ -21,6 +21,10 @@ language-index-unsigned = Hindi pirmado ng Vector ang listahan ng mga wika
 language-pack-mismatch = Hindi tumugma ang download sa listahan ng mga wika
 language-pack-unsaved = Hindi ma-save ang wika sa device na ito
 language-not-listed = Hindi pa ito handang i-download
+language-change = Palitan
+language-search = Maghanap ng wika
+language-search-none = Walang wikang tumugma
+language-fonts-missing = Walang naka-install na font na sumusuporta sa script na ito, kaya puwedeng lumabas na mga kahon. I-install ang { $package } at i-restart ang Vector.
 
 language-offer = Available ang Vector sa <b>{ $name }</b>. Lilipat ka ba?
 language-offer-switch = Lumipat

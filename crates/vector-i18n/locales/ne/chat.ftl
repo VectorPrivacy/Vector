@@ -17,8 +17,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> टाइप गर्दै हुनुहुन्छ
     [2] <b>{ $first }</b> र <b>{ $second }</b> टाइप गर्दै हुनुहुन्छ
     [3] <b>{ $first }</b>, <b>{ $second }</b> र <b>{ $third }</b> टाइप गर्दै हुनुहुन्छ
-   *[other] धेरै जना टाइप गर्दै हुनुहुन्छ
+   *[other] { $count } जना टाइप गर्दै हुनुहुन्छ
 }
+doing-recording = <b>{ $name }</b> भ्वाइस म्यासेज रेकर्ड गर्दै हुनुहुन्छ
+doing-recording-short = <b>{ $name }</b> रेकर्ड गर्दै हुनुहुन्छ
+doing-sending-file = <b>{ $name }</b> फाइल पठाउँदै हुनुहुन्छ
+doing-sending-image = <b>{ $name }</b> फोटो पठाउँदै हुनुहुन्छ
+doing-sending-video = <b>{ $name }</b> भिडियो पठाउँदै हुनुहुन्छ
+doing-sending-audio = <b>{ $name }</b> अडियो फाइल पठाउँदै हुनुहुन्छ
+doing-sending-voice = <b>{ $name }</b> भ्वाइस म्यासेज पठाउँदै हुनुहुन्छ
+doing-and-others = { $said }, { $count ->
+    [one] अरू { $count } जना टाइप गर्दै हुनुहुन्छ
+   *[other] अरू { $count } जना टाइप गर्दै हुनुहुन्छ
+}
+doing-as-yapping = <b>{ $name }</b> गफ चुट्दै
+doing-as-scribing = <b>{ $name }</b> कलम घोट्दै
+doing-as-pondering = <b>{ $name }</b> घोरिँदै
+doing-as-waffling = <b>{ $name }</b> कुरा घुमाउँदै
+doing-as-spilling-tea = <b>{ $name }</b> कुरा खोल्दै
+doing-as-ranting = <b>{ $name }</b> भडास पोख्दै
+doing-as-cooking = <b>{ $name }</b> केही पकाउँदै
+doing-as-scheming = <b>{ $name }</b> जाल बुन्दै
+doing-as-strongly-debating = <b>{ $name }</b> घमासान बहसमा
+doing-as-daydreaming = <b>{ $name }</b> दिवास्वप्नमा
+doing-as-overthinking = <b>{ $name }</b> धेरै सोच्दै
+doing-as-typing-with-paws = <b>{ $name }</b> पन्जा चलाउँदै
+doing-words-typing = टाइपिङ
+doing-words-yapping = गफ
+doing-words-scribing = कलम घोटाइ
+doing-words-pondering = गहिरो सोच
+doing-words-waffling = घुमाउरो कुरा
+doing-words-spilling-tea = गसिप
+doing-words-ranting = भडास
+doing-words-cooking = केही पाक्दैछ
+doing-words-scheming = जालझेल
+doing-words-strongly-debating = घमासान बहस
+doing-words-daydreaming = दिवास्वप्न
+doing-words-overthinking = धेरै सोचाइ
+doing-words-typing-with-paws = पन्जाले टाइपिङ
+doing-own-hint = बदलाको योजना
+doing-preview-recording = भ्वाइस म्यासेज रेकर्ड हुँदै छ…
+doing-preview-file = फाइल पठाउँदै…
+doing-preview-image = फोटो पठाउँदै…
+doing-preview-video = भिडियो पठाउँदै…
+doing-preview-audio = अडियो फाइल पठाउँदै…
+doing-preview-voice = भ्वाइस म्यासेज पठाउँदै…
 
 hidden-blocked = ब्लक गरिएको सन्देश
 

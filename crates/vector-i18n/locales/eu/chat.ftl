@@ -17,8 +17,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> idazten ari da
     [2] <b>{ $first }</b> eta <b>{ $second }</b> idazten ari dira
     [3] <b>{ $first }</b>, <b>{ $second }</b> eta <b>{ $third }</b> idazten ari dira
-   *[other] Hainbat pertsona idazten ari dira
+   *[other] { $count } pertsona idazten ari dira
 }
+doing-recording = <b>{ $name }</b> ahots-mezu bat grabatzen ari da
+doing-recording-short = <b>{ $name }</b> grabatzen ari da
+doing-sending-file = <b>{ $name }</b> fitxategi bat bidaltzen ari da
+doing-sending-image = <b>{ $name }</b> irudi bat bidaltzen ari da
+doing-sending-video = <b>{ $name }</b> bideo bat bidaltzen ari da
+doing-sending-audio = <b>{ $name }</b> audio-fitxategi bat bidaltzen ari da
+doing-sending-voice = <b>{ $name }</b> ahots-mezu bat bidaltzen ari da
+doing-and-others = { $said }, { $count ->
+    [one] beste { $count } idazten ari da
+   *[other] beste { $count } idazten ari dira
+}
+doing-as-yapping = <b>{ $name }</b> berriketan dabil
+doing-as-scribing = <b>{ $name }</b> lumari eragiten ari da
+doing-as-pondering = <b>{ $name }</b> hausnarrean dago
+doing-as-waffling = <b>{ $name }</b> hitz-jarioan dabil
+doing-as-spilling-tea = <b>{ $name }</b> txutxu-mutxuka ari da
+doing-as-ranting = <b>{ $name }</b> sutan dago
+doing-as-cooking = <b>{ $name }</b> zerbait prestatzen ari da
+doing-as-scheming = <b>{ $name }</b> azpijokoan dabil
+doing-as-strongly-debating = <b>{ $name }</b> gogor eztabaidan ari da
+doing-as-daydreaming = <b>{ $name }</b> ametsetan dago
+doing-as-overthinking = <b>{ $name }</b> buruari bueltaka ari da
+doing-as-typing-with-paws = <b>{ $name }</b> hatzaparrez idazten ari da
+doing-words-typing = idazten
+doing-words-yapping = berriketan
+doing-words-scribing = lumari eragiten
+doing-words-pondering = hausnarrean
+doing-words-waffling = hitz-jarioan
+doing-words-spilling-tea = txutxu-mutxuka
+doing-words-ranting = sutan
+doing-words-cooking = zerbait prestatzen
+doing-words-scheming = azpijokoan
+doing-words-strongly-debating = gogor eztabaidan
+doing-words-daydreaming = ametsetan
+doing-words-overthinking = buruari bueltaka
+doing-words-typing-with-paws = hatzaparrez idazten
+doing-own-hint = mendekua prestatzen
+doing-preview-recording = Ahots-mezu bat grabatzen…
+doing-preview-file = Fitxategi bat bidaltzen…
+doing-preview-image = Irudi bat bidaltzen…
+doing-preview-video = Bideo bat bidaltzen…
+doing-preview-audio = Audio-fitxategi bat bidaltzen…
+doing-preview-voice = Ahots-mezu bat bidaltzen…
 
 hidden-blocked = Blokeatutako mezua
 

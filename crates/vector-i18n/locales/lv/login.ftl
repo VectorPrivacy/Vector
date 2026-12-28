@@ -81,6 +81,9 @@ login-encrypting = Šifrē atslēgas…
 login-strengthening = Pastiprina šifrēšanu…
 
 login-strengthening-at = Pastiprina šifrēšanu… { $percent }%
+login-upgrading = Tavas ziņas tiek atjauninātas…
+login-upgrading-at = Tavas ziņas tiek atjauninātas… { $percent }%
+login-upgrading-note = Tas notiek tikai vienreiz pēc atjauninājuma. Lēnākās ierīcēs tas var aizņemt dažas minūtes, tāpēc neaizver Vector.
 
 login-protecting = Aizsargā datus šajā ierīcē…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Parakstīšanas lietotne lūdz atvērt šo lapu. Tā at
 login-signer-offline = Attālā parakstīšana ir bezsaistē. Pārbaudi parakstīšanas lietotni.
 
 login-signer-online = Attālā parakstīšana atkal ir tiešsaistē.
+login-signer-unpaired = Tava parakstīšanas lietotne vairs nepazīst Vector. Atļauj to vēlreiz: Iestatījumi → Drošība.
+login-signer-permissions = Parakstīšanas lietotnei jāatļauj vēl dažas lietas. Atļauj to vēlreiz: Iestatījumi → Drošība.
 
 login-invalid-nsec = Nederīgs nsec
 

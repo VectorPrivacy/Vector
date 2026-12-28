@@ -25,6 +25,13 @@ poll-visible-note = Видно, кто за что голосовал.
 poll-post = Опубликовать опрос
 poll-posting = Публикуем…
 poll-needs-two = Для опроса нужен вопрос и хотя бы два ответа.
+poll-add-to-post = Добавить опрос
+poll-change = Изменить опрос
+poll-remove = Убрать опрос
+poll-title-asks = Вопросом будет заголовок поста.
+poll-post-needs-two = В опросе нужно минимум два варианта ответа.
+poll-post-note = 📊 В этом посте есть опрос. Чтобы проголосовать, откройте его в последней версии Vector.
+poll-title-fixed = Заголовок опроса изменить нельзя.
 
 ## A poll in the timeline
 

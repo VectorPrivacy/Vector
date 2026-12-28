@@ -103,6 +103,10 @@ overlay-got-it = Aydındır
 overlay-close = Bağla
 
 overlay-quit = Çıx
+game-bar-paused = Fasilədə
+game-bar-played = Fasilədə · { $minutes } dəq oynanılıb
+game-bar-played-hours = Fasilədə · { $hours } saat { $minutes } dəq oynanılıb
+game-bar-resume = Davam et
 
 overlay-edit-layout = Düzülüşü dəyiş
 

@@ -4,5 +4,6 @@ pins-unpin = ביטול הצמדה
 pins-show-more = הצגת עוד
 pins-locked = ההצמדות בערוץ הזה מוגנות במפתח שעדיין אין לך.
 pins-none = עדיין אין הודעות מוצמדות.
+pins-absent = ההודעה הזו עדיין לא במכשיר הזה.
 pins-click-close = לחיצה לסגירה
 pins-pinned-toast = ההודעה הוצמדה

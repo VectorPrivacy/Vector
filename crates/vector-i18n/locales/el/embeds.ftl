@@ -57,6 +57,7 @@ embed-content-warning-reason = Προειδοποίηση περιεχομένο
 embed-show = Εμφάνιση
 
 embed-video-failed = Το βίντεο δεν κατέβηκε. Πάτησε για νέα προσπάθεια.
+embed-video-proxy-port = Ο διακομιστής μεσολάβησης πολυμέσων δεν μπορεί να κάνει λήψη από τη θύρα { $port }.
 
 embed-replying-to = Απάντηση σε
 

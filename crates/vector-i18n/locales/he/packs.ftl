@@ -15,6 +15,8 @@ packs-full-hint = קודם יש להסיר חבילה.
 packs-name-placeholder = שם החבילה
 packs-save = שמירת החבילה
 packs-upload = העלאת אמוג'י
+packs-upload-drop = או לגרור לכאן קבצים, תיקייה או zip
+packs-upload-many = אפשר לבחור כמה, או zip
 packs-upload-full = הגעת למקסימום של { $max }
 packs-icon-gone = סמל החבילה הזה כבר לא זמין (ייתכן שנמחק).
 packs-emoji-gone = האמוג'י הזה כבר לא זמין (ייתכן שנמחק).
@@ -112,3 +114,49 @@ packs-file-too-large = הקובץ הוא { $size } KB, והמקסימום הוא
 packs-file-empty = הקובץ ריק.
 packs-no-media-servers = לא הוגדרו שרתי Blossom.
 packs-needs-emoji = בחבילה צריך להיות לפחות אמוג'י אחד.
+packs-import-title = ייבוא אמוג'י
+packs-import-reading = קוראים את התמונות…
+packs-import-count = נבחרו { $count }, { $room } מקומות פנויים
+packs-import-fill = מילוי הריבוע
+packs-import-keep = שמירה על המסגור
+packs-import-upload = { $count ->
+    [one] העלאת אמוג'י אחד
+    [two] העלאת שני אמוג'י
+   *[other] העלאת { $count } אמוג'י
+}
+packs-import-over = { $over ->
+    [one] אמוג'י אחד יותר מדי לחבילה הזו.
+    [two] שני אמוג'י יותר מדי לחבילה הזו.
+   *[other] { $over } אמוג'י יותר מדי לחבילה הזו.
+}
+packs-import-trim = השמטת העודפים
+packs-import-skipped = { $count ->
+    [one] דולג קובץ אחד שאינו תמונה.
+    [two] דולגו שני קבצים שאינם תמונות.
+   *[other] דולגו { $count } קבצים שאינם תמונות.
+}
+packs-import-cut = נלקחו רק { $max } התמונות הראשונות.
+packs-import-bad-zip = לא ניתן היה לפתוח קובץ zip, או שהוא גדול מדי.
+packs-import-empty = לא נמצאו שם תמונות.
+packs-import-hint = בוחרים אמוג'י כדי לשנות את שמו או לחתוך אותו.
+packs-import-crop = חיתוך
+packs-import-uncrop = ביטול החיתוך
+packs-import-remove = הסרה
+packs-import-renamed = השם היה תפוס, ולכן נוסף מספר.
+packs-import-wide = התמונה רחבה או גבוהה מאוד, ולכן היא עלולה להיראות קטנה.
+packs-import-duplicate = לשני אמוג'י לא יכול להיות אותו שם.
+packs-import-unreadable = לא ניתן היה לקרוא את התמונה הזו.
+packs-import-too-large = התמונה הזו גדולה מדי לקליטה.
+packs-import-too-long = באנימציה הזו יש יותר מדי פריימים.
+packs-import-too-big = גם אחרי הכיווץ היא מעל 256 KB. כדאי לנסות לחתוך אותה.
+packs-import-left-out = { $count ->
+    [one] תמונה אחת לא שמישה ותישאר בחוץ.
+    [two] שתי תמונות לא שמישות ויישארו בחוץ.
+   *[other] { $count } תמונות לא שמישות ויישארו בחוץ.
+}
+packs-retry = { $count ->
+    [one] ניסיון חוזר להעלאה אחת
+    [two] ניסיון חוזר לשתי העלאות
+   *[other] ניסיון חוזר ל-{ $count } העלאות
+}
+packs-upload-partial = { $failed } מתוך { $total } אמוג'י לא הועלו. השאר שמורים כאן: ניסיון חוזר ישלים את החבילה.

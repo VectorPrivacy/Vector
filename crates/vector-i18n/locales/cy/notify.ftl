@@ -5,6 +5,9 @@ notify-new-message = Neges newydd
 notify-someone = Rhywun
 
 notify-you-have-a-new-message = Mae gennych neges newydd
+notify-reply-failed = Heb ei anfon: { $text }
+notify-reply-locked = Heb ei anfon. Agorwch Vector i ateb: { $text }
+notify-reply-slow = Yn dal i anfon: { $text }
 
 notify-web-offer-text = Gall Vector roi gwybod i chi pan fydd negeseuon yn cyrraedd tra bydd yn y cefndir.<br><br>Gallwch newid hyn yn nes ymlaen yn y Gosodiadau.
 

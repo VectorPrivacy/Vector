@@ -3,6 +3,9 @@
 notify-new-message = 새 메시지
 notify-someone = 누군가
 notify-you-have-a-new-message = 새 메시지가 있어요
+notify-reply-failed = 전송 안 됨: { $text }
+notify-reply-locked = 전송 안 됨. Vector를 열어 답장하세요: { $text }
+notify-reply-slow = 아직 보내는 중: { $text }
 notify-web-offer-text = Vector를 보고 있지 않을 때도 메시지가 오면 알려 드릴게요.<br><br>나중에 설정에서 바꿀 수 있어요.
 notify-web-allow = 허용
 

@@ -38,6 +38,13 @@ poll-post = Skelbti apklausą
 poll-posting = Skelbiama…
 
 poll-needs-two = Apklausai reikia klausimo ir bent dviejų atsakymų.
+poll-add-to-post = Pridėti apklausą
+poll-change = Keisti apklausą
+poll-remove = Pašalinti apklausą
+poll-title-asks = Klausimas yra tavo įrašo antraštė.
+poll-post-needs-two = Apklausai reikia bent dviejų atsakymų.
+poll-post-note = 📊 Šiame įraše yra apklausa. Kad galėtum balsuoti, atidaryk jį naujausioje Vector versijoje.
+poll-title-fixed = Apklausos antraštės pakeisti negalima.
 
 poll-label = Apklausa
 

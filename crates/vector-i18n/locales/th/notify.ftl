@@ -2,6 +2,9 @@
 notify-new-message = ข้อความใหม่
 notify-someone = ใครบางคน
 notify-you-have-a-new-message = คุณมีข้อความใหม่
+notify-reply-failed = ไม่ได้ส่ง: { $text }
+notify-reply-locked = ไม่ได้ส่ง เปิด Vector เพื่อตอบกลับ: { $text }
+notify-reply-slow = ยังส่งอยู่: { $text }
 notify-web-offer-text = Vector แจ้งให้คุณทราบได้เมื่อมีข้อความเข้าขณะที่แอปอยู่เบื้องหลัง<br><br>คุณเปลี่ยนได้ภายหลังในการตั้งค่า
 notify-web-allow = อนุญาต
 notify-settings = การตั้งค่าการแจ้งเตือน

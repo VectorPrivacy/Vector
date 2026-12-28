@@ -81,6 +81,9 @@ login-encrypting = Шифровање кључева...
 login-strengthening = Појачавање шифровања…
 
 login-strengthening-at = Појачавање шифровања… { $percent }%
+login-upgrading = Надограђујемо твоје поруке…
+login-upgrading-at = Надограђујемо твоје поруке… { $percent }%
+login-upgrading-note = Ово се ради само једном после ажурирања. На споријим уређајима може да потраје неколико минута, зато не затварај Vector.
 
 login-protecting = Заштита података на овом уређају…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Твој потписник тражи да отвор�
 login-signer-offline = Удаљени потписник је ван мреже. Провери апликацију потписника.
 
 login-signer-online = Удаљени потписник је опет на мрежи.
+login-signer-unpaired = Потписник више не препознаје Vector. Поново га овласти у одељку Подешавања → Безбедност.
+login-signer-permissions = Потписник треба да дозволи још неколико ствари. Поново га овласти у одељку Подешавања → Безбедност.
 
 login-invalid-nsec = Неисправан nsec
 

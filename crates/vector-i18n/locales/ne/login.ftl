@@ -81,6 +81,9 @@ login-encrypting = तपाईंका की इन्क्रिप्ट �
 login-strengthening = इन्क्रिप्सन अझ बलियो बनाइँदै छ…
 
 login-strengthening-at = इन्क्रिप्सन अझ बलियो बनाइँदै छ… { $percent }%
+login-upgrading = तपाईंका म्यासेज अपग्रेड हुँदै छन्…
+login-upgrading-at = तपाईंका म्यासेज अपग्रेड हुँदै छन्… { $percent }%
+login-upgrading-note = यो अपडेटपछि एक पटक मात्र हुन्छ। ढिलो डिभाइसमा केही मिनेट लाग्न सक्छ, त्यसैले Vector खुलै राख्नुहोस्।
 
 login-protecting = यो डिभाइसमा भएको डेटा सुरक्षित गरिँदै छ…
 
@@ -211,6 +214,8 @@ login-signer-open-text = तपाईंको साइनरले यो प�
 login-signer-offline = रिमोट साइनर अफलाइन छ। साइनर एप हेर्नुहोस्।
 
 login-signer-online = रिमोट साइनर फेरि अनलाइन भयो।
+login-signer-unpaired = तपाईंको साइनरले अब Vector चिन्दैन। सेटिङ → सुरक्षा मा गएर फेरि अनुमति दिनुहोस्।
+login-signer-permissions = तपाईंको साइनरले अझ केही कुरामा अनुमति दिनुपर्छ। सेटिङ → सुरक्षा मा गएर फेरि अनुमति दिनुहोस्।
 
 login-invalid-nsec = nsec मान्य छैन
 

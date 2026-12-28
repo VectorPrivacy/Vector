@@ -27,6 +27,8 @@ packs-name-placeholder = ပက်ကေ့ အမည်
 packs-save = ပက်ကေ့ သိမ်းရန်
 
 packs-upload = အီမိုဂျီ တင်ရန်
+packs-upload-drop = သို့မဟုတ် ဖိုင်များ၊ ဖိုလ်ဒါ သို့မဟုတ် zip ကို ဆွဲချပါ
+packs-upload-many = အများအပြား ရွေးပါ၊ သို့မဟုတ် zip တစ်ခု
 
 packs-upload-full = အများဆုံး { $max } ရောက်ပြီ
 
@@ -177,3 +179,39 @@ packs-file-empty = ဖိုင် ဗလာဖြစ်နေသည်။
 packs-no-media-servers = Blossom ဆာဗာ မသတ်မှတ်ထားပါ။
 
 packs-needs-emoji = ပက်ကေ့တစ်ခုတွင် အနည်းဆုံး အီမိုဂျီတစ်ခု လိုသည်။
+packs-import-title = Emoji များ ထည့်သွင်းရန်
+packs-import-reading = သင့်ပုံများကို ဖတ်နေသည်…
+packs-import-count = { $count } ခု ရွေးထား၊ နေရာလွတ် { $room } ခု
+packs-import-fill = စတုရန်း ဖြည့်ရန်
+packs-import-keep = ဘောင် မပြောင်းဘဲ ထားရန်
+packs-import-upload = { $count ->
+   *[other] Emoji { $count } ခု အပ်လုဒ်ရန်
+}
+packs-import-over = { $over ->
+   *[other] ဤ pack အတွက် emoji { $over } ခု ပိုနေသည်။
+}
+packs-import-trim = အပိုများ ချန်ထားရန်
+packs-import-skipped = { $count ->
+   *[other] ပုံမဟုတ်သော ဖိုင် { $count } ခုကို ကျော်ခဲ့သည်။
+}
+packs-import-cut = ပထမ ပုံ { $max } ခုသာ ယူခဲ့သည်။
+packs-import-bad-zip = zip ကို ဖွင့်၍မရပါ၊ သို့မဟုတ် ကြီးလွန်းသည်။
+packs-import-empty = ထိုနေရာတွင် ပုံ မတွေ့ပါ။
+packs-import-hint = အမည်ပြောင်းရန် သို့မဟုတ် ဖြတ်ရန် emoji တစ်ခု ရွေးပါ။
+packs-import-crop = ဖြတ်ရန်
+packs-import-uncrop = ဖြတ်ထားသည်ကို ပြန်ပြင်ရန်
+packs-import-remove = ဖယ်ရန်
+packs-import-renamed = ထိုအမည် ယူပြီးသား ဖြစ်သဖြင့် နံပါတ် ထည့်လိုက်သည်။
+packs-import-wide = ဤပုံသည် အလွန်ကျယ် သို့မဟုတ် ရှည်သဖြင့် သေးသေးလေး ပေါ်နိုင်သည်။
+packs-import-duplicate = Emoji နှစ်ခု အမည်တူ၍ မရပါ။
+packs-import-unreadable = ဤပုံကို မဖတ်နိုင်ပါ။
+packs-import-too-large = ဤပုံသည် လက်ခံရန် ကြီးလွန်းသည်။
+packs-import-too-long = ဤအန်နီမေးရှင်းတွင် frame များလွန်းသည်။
+packs-import-too-big = ချုံ့ပြီးနောက်လည်း 256 KB ကျော်နေသည်။ ဖြတ်ကြည့်ပါ။
+packs-import-left-out = { $count ->
+   *[other] ပုံ { $count } ခု သုံး၍မရသဖြင့် ချန်ထားမည်။
+}
+packs-retry = { $count ->
+   *[other] အပ်လုဒ် { $count } ခု ထပ်စမ်းရန်
+}
+packs-upload-partial = emoji { $total } ခုအနက် { $failed } ခု အပ်လုဒ်မရပါ။ ကျန်များကို ဤနေရာတွင် သိမ်းထားသည်- pack ပြီးအောင် ထပ်စမ်းပါ။

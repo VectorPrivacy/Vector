@@ -27,6 +27,10 @@ command-coinflip = Hoď mincí: panna, nebo orel
 command-coinflip-heads = 🪙 Hod mincí: **Panna**
 
 command-coinflip-tails = 🪙 Hod mincí: **Orel**
+command-translate = Přelož svou zprávu a před odesláním ji uprav
+command-translate-language = Jazyk nebo jeho kód, třeba „ja“ nebo „German“
+command-translate-text = Co přeložit
+command-translate-unknown = /translate: „{ $language }“ není jazyk, do kterého Vector umí překládat
 
 command-arg-too-long = „{ $name }“ je příliš dlouhé (max. 1024 znaků)
 

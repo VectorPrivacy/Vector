@@ -28,6 +28,7 @@ embed-content-warning = تحذير من المحتوى
 embed-content-warning-reason = تحذير من المحتوى: { $reason }
 embed-show = عرض
 embed-video-failed = تعذّر تنزيل الفيديو. اضغط للمحاولة مجددًا.
+embed-video-proxy-port = لا يستطيع وكيل الوسائط الجلب من المنفذ { $port }.
 embed-replying-to = رد على
 embed-reply-post = منشور
 embed-reply-comment = تعليق

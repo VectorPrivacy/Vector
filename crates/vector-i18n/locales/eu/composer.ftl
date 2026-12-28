@@ -19,6 +19,7 @@ composer-staged-remove = Kendu { $name }
 composer-attach-file = Fitxategia
 
 composer-attach-folder = Karpeta
+composer-attach-folder-failed = Ezin izan da karpeta hori irakurri
 
 composer-attach-commands = Komandoak
 

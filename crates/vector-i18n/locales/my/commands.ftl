@@ -27,6 +27,10 @@ command-coinflip = အကြွေစေ့ ပစ်ရန်- ပန်း သ
 command-coinflip-heads = 🪙 အကြွေစေ့ပစ်ခြင်း- **ပန်း**
 
 command-coinflip-tails = 🪙 အကြွေစေ့ပစ်ခြင်း- **ပေါ**
+command-translate = သင့်မက်ဆေ့ချ်ကို ဘာသာပြန်ပြီး မပို့မီ ပြင်ရန်
+command-translate-language = ဘာသာစကား သို့မဟုတ် ၎င်း၏ကုဒ်၊ ဥပမာ “ja” သို့မဟုတ် “German”
+command-translate-text = ဘာသာပြန်မည့် စာ
+command-translate-unknown = /translate: “{ $language }” သည် Vector ဘာသာပြန်ပေးနိုင်သော ဘာသာစကား မဟုတ်ပါ
 
 command-arg-too-long = "{ $name }" ရှည်လွန်းသည် (စာလုံး ၁၀၂၄ အများဆုံး)
 

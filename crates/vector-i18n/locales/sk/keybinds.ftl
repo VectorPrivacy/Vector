@@ -14,8 +14,13 @@ keys-show-sheet = Zobraziť ťahák
 keys-replace = Nahradiť
 
 keys-conflict = { $chord } už patrí akcii „{ $action }“. Ak ju nahradíš, tá akcia ostane bez skratky.
+keys-taken = Systém používa { $chord } pre „{ $action }“. Vyber inú skratku.
+keys-taken-app = Skratku { $chord } už používa iná aplikácia. Vyber inú.
+keys-unavailable = Systém nedá Vectoru skratku { $chord } v hrách na Waylande. Vyber inú.
+keys-taken-title = Skratka pre overlay nie je dostupná
 
 keys-refused-plain = Skratka potrebuje podržaný modifikátor, ako Ctrl, Alt alebo Shift, aby neprekážala pri písaní. Esc a funkčné klávesy fungujú samostatne.
+keys-refused-plain-game = Skratka pre overlay potrebuje podržaný modifikátor, ako Ctrl, Alt alebo Shift, aby nikdy neprekážala v hre. Funkčné klávesy fungujú samostatne.
 
 keys-refused-reserved = { $chord } je vyhradené na úpravu textu v poli na správu.
 
@@ -26,6 +31,10 @@ keys-group-navigation = Navigácia
 keys-group-messages = Chat
 keys-group-voice = Hlas a hovory
 keys-group-app = Aplikácia
+keys-group-game = Herný overlay
+keys-game-summon = Otvoriť alebo zavrieť overlay
+keys-game-clip = Uložiť klip z posledných chvíľ
+keys-game-shot = Urobiť snímku obrazovky z hry
 
 keys-quick-switcher = Rýchle prepínanie
 keys-search-chat = Hľadať v tomto chate
@@ -71,3 +80,17 @@ keys-key-tab = Tab
 keys-key-space = Medzerník
 keys-key-home = Home
 keys-key-end = End
+keys-pad-title = Herný ovládač
+keys-pad-hint = Klikni na skratku a stlač jedno tlačidlo alebo dve naraz.
+keys-pad-press = Stlač tlačidlá…
+keys-pad-click = Kliknutie
+keys-pad-move = Pohyb kurzora
+keys-pad-scroll = Posúvanie
+keys-pad-arrows = Šípky
+keys-pad-menu = Ďalšie možnosti
+keys-pad-back = Späť
+keys-pad-keyboard = Klávesnica na obrazovke
+keys-pad-slow = Pomalšie
+keys-pad-fast = Rýchlejšie
+keys-pad-unbound = Nenastavené
+keys-pad-reset = Resetovať ovládač

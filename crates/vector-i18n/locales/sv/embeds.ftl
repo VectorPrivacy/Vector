@@ -57,6 +57,7 @@ embed-content-warning-reason = Innehållsvarning: { $reason }
 embed-show = Visa
 
 embed-video-failed = Det gick inte att ladda ner videon. Tryck för att försöka igen.
+embed-video-proxy-port = Medieproxyn kan inte hämta från port { $port }.
 
 embed-replying-to = Svarar på
 

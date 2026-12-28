@@ -146,3 +146,17 @@ keys-key-space = Boşluq
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Oyun pultu
+keys-pad-hint = Qısayola klikləyin, sonra bir düyməni, yaxud iki düyməni birlikdə basın.
+keys-pad-press = Düymələri basın…
+keys-pad-click = Klik
+keys-pad-move = Göstəricini hərəkət etdir
+keys-pad-scroll = Sürüşdürmə
+keys-pad-arrows = Ox düymələri
+keys-pad-menu = Digər seçimlər
+keys-pad-back = Geri
+keys-pad-keyboard = Ekran klaviaturası
+keys-pad-slow = Daha yavaş
+keys-pad-fast = Daha sürətli
+keys-pad-unbound = Təyin edilməyib
+keys-pad-reset = Pultu sıfırla

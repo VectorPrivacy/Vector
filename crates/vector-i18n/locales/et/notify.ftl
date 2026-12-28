@@ -5,6 +5,9 @@ notify-new-message = Uus sõnum
 notify-someone = Keegi
 
 notify-you-have-a-new-message = Sulle on uus sõnum
+notify-reply-failed = Saatmata: { $text }
+notify-reply-locked = Saatmata. Vastamiseks ava Vector: { $text }
+notify-reply-slow = Saatmine kestab veel: { $text }
 
 notify-web-offer-text = Vector saab uutest sõnumitest teada anda ka siis, kui see töötab taustal.<br><br>Seda saab hiljem seadetes muuta.
 

@@ -17,6 +17,8 @@ outside-browser-text-unknown = ၎င်းသည် သုံးနေသော
 outside-browser-open = ဖွင့်မည်
 
 outside-browser-copy = လင့်ခ် ကူးရန်
+link-request-title = ဤလင့်ခ်ကို ဖွင့်မလား။
+link-request-warning = ဤသူကို သင် လက်မခံရသေးပါ။ ယုံကြည်မှသာ ဖွင့်ပါ။
 
 network-relays-unreachable = { $count ->
    *[other] သင့်ရီလေး { $count } ခုစလုံးကို မချိတ်ဆက်နိုင်ပါ၊ မက်ဆေ့ချ်အသစ်များ မရောက်နိုင်ပါ

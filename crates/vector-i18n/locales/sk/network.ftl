@@ -7,6 +7,8 @@ outside-browser-text = Načíta sa mimo { $network }.<br><br>{ $url }
 outside-browser-text-unknown = Načíta sa mimo používanej siete.<br><br>{ $url }
 outside-browser-open = Otvoriť
 outside-browser-copy = Kopírovať odkaz
+link-request-title = Otvoriť tento odkaz?
+link-request-warning = Túto osobu nemáš prijatú. Otvor odkaz, iba ak jej veríš.
 network-relays-unreachable = { $count ->
     [one] K tvojmu relé sa nepodarilo pripojiť, nové správy môžu chýbať
     [few] Ani k jednému z tvojich { $count } relé sa nepodarilo pripojiť, nové správy môžu chýbať

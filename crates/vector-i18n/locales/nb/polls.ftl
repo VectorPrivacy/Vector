@@ -20,6 +20,13 @@ poll-visible-note = Medlemmer kan se hvem som stemte på hva.
 poll-post = Legg ut avstemning
 poll-posting = Legger ut …
 poll-needs-two = En avstemning må ha et spørsmål og minst to svar.
+poll-add-to-post = Legg til avstemning
+poll-change = Endre avstemningen
+poll-remove = Fjern avstemningen
+poll-title-asks = Tittelen på innlegget er spørsmålet.
+poll-post-needs-two = En avstemning må ha minst to svar.
+poll-post-note = 📊 Dette innlegget har en avstemning. Åpne det i den nyeste versjonen av Vector for å stemme.
+poll-title-fixed = Tittelen på en avstemning kan ikke endres.
 
 poll-label = Avstemning
 poll-label-multiple = Avstemning · Flervalg

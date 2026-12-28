@@ -1,6 +1,9 @@
 notify-new-message = Ново съобщение
 notify-someone = Някой
 notify-you-have-a-new-message = Имаш ново съобщение
+notify-reply-failed = Не е изпратено: { $text }
+notify-reply-locked = Не е изпратено. Отвори Vector, за да отговориш: { $text }
+notify-reply-slow = Все още се изпраща: { $text }
 notify-web-offer-text = Vector може да те уведомява, когато пристигат съобщения, докато работи на заден план.<br><br>Можеш да промениш това по-късно в Настройки.
 notify-web-allow = Разреши
 

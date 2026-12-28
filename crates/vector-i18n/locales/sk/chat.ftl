@@ -14,8 +14,55 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> píše
     [2] <b>{ $first }</b> a <b>{ $second }</b> píšu
     [3] <b>{ $first }</b>, <b>{ $second }</b> a <b>{ $third }</b> píšu
-   *[other] Píše viacero ľudí
+    [few] { $count } ľudia píšu
+    [many] { $count } človeka píše
+   *[other] { $count } ľudí píše
 }
+doing-recording = <b>{ $name }</b> nahráva hlasovú správu
+doing-recording-short = <b>{ $name }</b> nahráva
+doing-sending-file = <b>{ $name }</b> posiela súbor
+doing-sending-image = <b>{ $name }</b> posiela obrázok
+doing-sending-video = <b>{ $name }</b> posiela video
+doing-sending-audio = <b>{ $name }</b> posiela zvukový súbor
+doing-sending-voice = <b>{ $name }</b> posiela hlasovú správu
+doing-and-others = { $said }, { $count ->
+    [one] ešte { $count } človek píše
+    [few] ešte { $count } ľudia píšu
+    [many] ešte { $count } človeka píše
+   *[other] ešte { $count } ľudí píše
+}
+doing-as-yapping = <b>{ $name }</b> trkoce
+doing-as-scribing = <b>{ $name }</b> čarbe
+doing-as-pondering = <b>{ $name }</b> hĺba
+doing-as-waffling = <b>{ $name }</b> melie dokola
+doing-as-spilling-tea = <b>{ $name }</b> roznáša klebety
+doing-as-ranting = <b>{ $name }</b> frfle
+doing-as-cooking = <b>{ $name }</b> niečo kuchtí
+doing-as-scheming = <b>{ $name }</b> kuje pikle
+doing-as-strongly-debating = <b>{ $name }</b> vášnivo sa háda
+doing-as-daydreaming = <b>{ $name }</b> lieta v oblakoch
+doing-as-overthinking = <b>{ $name }</b> priveľmi dumá
+doing-as-typing-with-paws = <b>{ $name }</b> ťuká labkami
+doing-words-typing = píše
+doing-words-yapping = trkoce
+doing-words-scribing = čarbe
+doing-words-pondering = hĺba
+doing-words-waffling = melie dokola
+doing-words-spilling-tea = roznáša klebety
+doing-words-ranting = frfle
+doing-words-cooking = niečo kuchtí
+doing-words-scheming = kuje pikle
+doing-words-strongly-debating = vášnivo sa háda
+doing-words-daydreaming = lieta v oblakoch
+doing-words-overthinking = priveľmi dumá
+doing-words-typing-with-paws = ťuká labkami
+doing-own-hint = chystá pomstu
+doing-preview-recording = Nahráva sa hlasová správa...
+doing-preview-file = Posiela sa súbor...
+doing-preview-image = Posiela sa obrázok...
+doing-preview-video = Posiela sa video...
+doing-preview-audio = Posiela sa zvukový súbor...
+doing-preview-voice = Posiela sa hlasová správa...
 
 hidden-blocked = Zablokovaná správa
 hidden-unauthorized = Neoprávnený odosielateľ
@@ -50,6 +97,16 @@ system-pins-modified = { $count ->
     [few] <b>{ $name }</b> upravil Pripnuté { $count }-krát
     [many] <b>{ $name }</b> upravil Pripnuté { $count }-krát
    *[other] <b>{ $name }</b> upravil Pripnuté { $count }-krát
+}
+system-hide-title = { $count ->
+    [one] Skryť túto systémovú správu?
+    [few] Skryť tieto { $count } systémové správy?
+    [many] Skryť týchto { $count } systémovej správy?
+   *[other] Skryť týchto { $count } systémových správ?
+}
+system-hide-text = { $count ->
+    [one] Natrvalo skryje túto systémovú správu pre všetkých v komunite. Nedá sa to vrátiť späť.
+   *[other] Natrvalo skryje tieto systémové správy pre všetkých v komunite. Nedá sa to vrátiť späť.
 }
 system-via-tip = Pozývací odkaz od { $name }
 
@@ -88,6 +145,8 @@ unblock-user-title = Odblokovať používateľa
 unblock-user-text = Naozaj chceš odblokovať používateľa { $name }?
 request-accept-failed = Prijatie zlyhalo
 wallpaper-remove-failed = Tapeta nebola odstránená
+self-destruct-share-failed = Časovač samodeštrukcie sa nezmenil
+self-destruct-unshared = { $name }: najnovšia správa nemá nastavené zmiznutie. Aplikácia tejto osoby možno časovač ešte nezdieľa.
 wallpaper-processing = Spracúva sa obrázok...
 wallpaper-bad-image = Tento obrázok sa nedá použiť
 wallpaper-edit-mode = Režim úprav je zapnutý.

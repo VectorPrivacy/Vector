@@ -20,6 +20,10 @@ language-index-unsigned = Senarai bahasa tidak ditandatangani oleh Vector
 language-pack-mismatch = Muat turun tidak sepadan dengan senarai bahasa
 language-pack-unsaved = Bahasa tidak dapat disimpan pada peranti ini
 language-not-listed = Belum sedia untuk dimuat turun
+language-change = Tukar
+language-search = Cari bahasa
+language-search-none = Tiada bahasa yang sepadan
+language-fonts-missing = Tiada fon dipasang yang menyokong tulisan ini, jadi ia mungkin muncul sebagai kotak. Pasang { $package } dan mulakan semula Vector.
 
 language-offer = Vector tersedia dalam <b>{ $name }</b>. Tukar?
 language-offer-switch = Tukar

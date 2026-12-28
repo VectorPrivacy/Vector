@@ -28,6 +28,7 @@ embed-content-warning = คำเตือนเนื้อหา
 embed-content-warning-reason = คำเตือนเนื้อหา: { $reason }
 embed-show = แสดง
 embed-video-failed = ดาวน์โหลดวิดีโอไม่ได้ แตะเพื่อลองอีกครั้ง
+embed-video-proxy-port = พร็อกซีสื่อดึงข้อมูลจากพอร์ต { $port } ไม่ได้
 embed-replying-to = ตอบกลับ
 embed-reply-post = โพสต์
 embed-reply-comment = ความคิดเห็น

@@ -20,8 +20,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> is aan het typen
     [2] <b>{ $first }</b> en <b>{ $second }</b> zijn aan het typen
     [3] <b>{ $first }</b>, <b>{ $second }</b> en <b>{ $third }</b> zijn aan het typen
-   *[other] Meerdere mensen zijn aan het typen
+   *[other] { $count } mensen zijn aan het typen
 }
+doing-recording = <b>{ $name }</b> neemt een spraakbericht op
+doing-recording-short = <b>{ $name }</b> neemt op
+doing-sending-file = <b>{ $name }</b> stuurt een bestand
+doing-sending-image = <b>{ $name }</b> stuurt een foto
+doing-sending-video = <b>{ $name }</b> stuurt een video
+doing-sending-audio = <b>{ $name }</b> stuurt een audiobestand
+doing-sending-voice = <b>{ $name }</b> stuurt een spraakbericht
+doing-and-others = { $said }, { $count ->
+    [one] nog { $count } persoon typt
+   *[other] nog { $count } anderen typen
+}
+doing-as-yapping = <b>{ $name }</b> ratelt door
+doing-as-scribing = <b>{ $name }</b> zit te pennen
+doing-as-pondering = <b>{ $name }</b> peinst
+doing-as-waffling = <b>{ $name }</b> zwamt
+doing-as-spilling-tea = <b>{ $name }</b> roddelt
+doing-as-ranting = <b>{ $name }</b> foetert
+doing-as-cooking = <b>{ $name }</b> broedt iets uit
+doing-as-scheming = <b>{ $name }</b> smeedt plannen
+doing-as-strongly-debating = <b>{ $name }</b> bekvecht
+doing-as-daydreaming = <b>{ $name }</b> dagdroomt
+doing-as-overthinking = <b>{ $name }</b> piekert
+doing-as-typing-with-paws = <b>{ $name }</b> typt met pootjes
+doing-words-typing = typt
+doing-words-yapping = ratelt door
+doing-words-scribing = zit te pennen
+doing-words-pondering = peinst
+doing-words-waffling = zwamt
+doing-words-spilling-tea = roddelt
+doing-words-ranting = foetert
+doing-words-cooking = broedt iets uit
+doing-words-scheming = smeedt plannen
+doing-words-strongly-debating = bekvecht
+doing-words-daydreaming = dagdroomt
+doing-words-overthinking = piekert
+doing-words-typing-with-paws = typt met pootjes
+doing-own-hint = beraamt wraak
+doing-preview-recording = Neemt een spraakbericht op...
+doing-preview-file = Stuurt een bestand...
+doing-preview-image = Stuurt een foto...
+doing-preview-video = Stuurt een video...
+doing-preview-audio = Stuurt een audiobestand...
+doing-preview-voice = Stuurt een spraakbericht...
 
 ## Messages shown collapsed, on the button that reveals them
 

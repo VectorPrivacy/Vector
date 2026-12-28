@@ -28,6 +28,7 @@ embed-content-warning = உள்ளடக்க எச்சரிக்கை
 embed-content-warning-reason = உள்ளடக்க எச்சரிக்கை: { $reason }
 embed-show = காட்டு
 embed-video-failed = வீடியோவைப் பதிவிறக்க முடியவில்லை. மீண்டும் முயல தட்டவும்.
+embed-video-proxy-port = மீடியா ப்ராக்ஸியால் இந்தப் போர்ட்டிலிருந்து பெற முடியாது: { $port }.
 embed-replying-to = பதிலளிப்பது
 embed-reply-post = ஒரு போஸ்டுக்கு
 embed-reply-comment = ஒரு கமெண்டுக்கு

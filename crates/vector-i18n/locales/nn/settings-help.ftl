@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Spel av animerte emojiar
 
 settings-help-game-overlay = Overlegg i spel
     .text = Overlegget til Vector opnar seg oppå spela dine med sin eigen snarveg, for chattar, samtalar, invitasjonar og opptak. Slå det av her for alle spel, eller nedanfor for eitt om gongen. Kva statusen din seier at du spelar, vel du under Personvern.
+settings-help-theme-default = Standardtema
+    .text = Vector sin eigen utsjånad, frå <b>Lys</b> til <b>Kolsvart</b>, som sparer straum på OLED-skjermar.<br><br>Vel du eitt, går du bort frå einingstemaet og eventuelle eigendefinerte tema.
+settings-help-theme-custom = Eigendefinert tema
+    .text = Eit tema med ein heilt eigen utsjånad. Så lenge eitt er valt, <b>overstyrer det standard- og einingstemaet</b>.<br><br>Vel <b>Vector</b> for å gå tilbake.
+settings-help-theme-device = Bruk temaet til eininga
+    .text = Når det er på, følgjer Vector <b>lys eller mørk modus</b> på eininga di. I mørk modus blir det mørke temaet du valde sist, brukt.
+settings-help-theme-sync = Synkroniser temaet til alle einingar
+    .text = Når det er på, <b>har alle einingane på kontoen din same tema</b>, etter den siste endringa. Slår du det av, beheld kvar eining sitt eige.<br><br>Innstillinga er kryptert, så berre du kan lese henne.
+settings-help-composer-colour = Farge på meldingsfeltet
+    .text = Fargen rundt <b>meldingsfeltet og felt i fokus</b> i Vector-temaet.<br><br><b>Vector-grøn</b> er originalen.

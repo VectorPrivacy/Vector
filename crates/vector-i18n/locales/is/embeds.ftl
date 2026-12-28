@@ -57,6 +57,7 @@ embed-content-warning-reason = Viðvörun vegna efnis: { $reason }
 embed-show = Sýna
 
 embed-video-failed = Ekki tókst að sækja myndbandið. Ýttu til að reyna aftur.
+embed-video-proxy-port = Milliþjónninn getur ekki sótt efni um gátt { $port }.
 
 embed-replying-to = Svar við
 

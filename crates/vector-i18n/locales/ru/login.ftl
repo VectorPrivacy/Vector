@@ -49,6 +49,9 @@ login-decrypting = Расшифровываем ключи…
 login-encrypting = Шифруем ключи…
 login-strengthening = Усиливаем шифрование…
 login-strengthening-at = Усиливаем шифрование… { $percent }%
+login-upgrading = Обновляем ваши сообщения…
+login-upgrading-at = Обновляем ваши сообщения… { $percent }%
+login-upgrading-note = Это нужно только один раз после обновления. На медленных устройствах может занять несколько минут, так что не закрывайте Vector.
 login-protecting = Защищаем ваши данные на этом устройстве…
 login-protecting-at = Защищаем ваши данные на этом устройстве… { $percent }%
 login-protect-failed = Не удалось защитить данные
@@ -126,6 +129,8 @@ login-signer-open-title = Подтвердите в приложении для 
 login-signer-open-text = Приложение для подписи просит открыть эту страницу. Она откроется в браузере, в обход вашей приватной сети.<br><code>{ $link }</code>
 login-signer-offline = Приложение для подписи не в сети. Проверьте его.
 login-signer-online = Приложение для подписи снова в сети.
+login-signer-unpaired = Приложение для подписи больше не знает Vector. Подключите его заново в разделе «Настройки → Безопасность».
+login-signer-permissions = Приложение для подписи должно разрешить ещё несколько действий. Подключите его заново в разделе «Настройки → Безопасность».
 
 ## Why signing in or adding an account failed
 

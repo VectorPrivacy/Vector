@@ -1,0 +1,37 @@
+### th: machine-drafted, awaiting review by native speakers.
+
+menus-file = ไฟล์
+menus-edit = แก้ไข
+menus-view = มุมมอง
+menus-go = ไป
+menus-call = โทร
+menus-window = หน้าต่าง
+menus-help = ช่วยเหลือ
+menus-about = เกี่ยวกับ Vector
+menus-settings = การตั้งค่า…
+menus-services = บริการ
+menus-hide = ซ่อน Vector
+menus-hide-others = ซ่อนแอปอื่น
+menus-show-all = แสดงทั้งหมด
+menus-quit = ออกจาก Vector
+menus-close = ปิดหน้าต่าง
+menus-undo = เลิกทำ
+menus-redo = ทำซ้ำ
+menus-cut = ตัด
+menus-copy = คัดลอก
+menus-paste = วาง
+menus-select-all = เลือกทั้งหมด
+menus-full-screen = สลับโหมดเต็มหน้าจอ
+menus-minimise = ย่อเล็กสุด
+menus-zoom = ซูม
+menus-all-to-front = นำทั้งหมดมาไว้ด้านหน้า
+menus-docs = เอกสารประกอบ Vector
+menus-website = เว็บไซต์ Vector
+menus-licences = ใบอนุญาตโอเพนซอร์ส
+licences-intro = Vector สร้างขึ้นบนซอฟต์แวร์โอเพนซอร์ส ขอบคุณทุกคนที่ร่วมสร้าง
+licences-search = ค้นหาคอมโพเนนต์
+licences-main = คอมโพเนนต์หลัก
+licences-others = อื่น ๆ ทั้งหมด
+licences-none = ไม่พบคอมโพเนนต์ที่ตรงกัน
+licences-website = เว็บไซต์
+licences-about = เวอร์ชัน { $version } · { $licence }

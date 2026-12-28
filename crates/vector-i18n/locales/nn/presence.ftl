@@ -52,8 +52,12 @@ presence-join = Bli med
 
 presence-join-full = Fullt
 
-settings-section-presence = Status og aktivitet
+settings-section-presence = Status
     .keys = status pålogga online borte away oppteken ikkje forstyrr dnd usynleg aktivitet spelar høyrer på musikk spel statusprikk
+settings-section-activity = Aktivitetsindikatorar
+    .keys = skriveindikator skriv tek opp talemelding sender fil opplasting framdrift ord status typing indicator recording voice message sending file upload progress words
+settings-activity-show = Vis når eg
+settings-activity-private-note = Av i fellesskap så lenge berre kontaktar kan sjå statusen din.
 
 settings-toggle-presence-private = Privat modus
 
@@ -72,6 +76,12 @@ settings-toggle-presence-voice-communities = Vis fellesskapa når eg er i ein ta
 settings-toggle-presence-dmcall-contacts = Vis kontaktane når eg er i ein privat samtale
 
 settings-toggle-presence-dmcall-communities = Vis fellesskapa når eg er i ein privat samtale
+settings-toggle-presence-typing-contacts = Vis kontaktane når eg skriv
+settings-toggle-presence-typing-communities = Vis fellesskapa når eg skriv
+settings-toggle-presence-recording-contacts = Vis kontaktane når eg tek opp ei talemelding
+settings-toggle-presence-recording-communities = Vis fellesskapa når eg tek opp ei talemelding
+settings-toggle-presence-sending-contacts = Vis kontaktane når eg sender ei fil
+settings-toggle-presence-sending-communities = Vis fellesskapa når eg sender ei fil
 
 settings-toggle-presence-music-public = Del musikk ope på Nostr
 
@@ -104,6 +114,17 @@ settings-presence-playing-hint = Spel og miniappar
 settings-presence-voice-hint = Berre medlemene i kanalen ser namnet
 
 settings-presence-dmcall-hint = Seier aldri kven du snakkar med
+settings-presence-typing = Skriv
+settings-presence-typing-hint = Berre i chatten du skriv i
+settings-presence-recording = Tek opp
+settings-presence-recording-hint = Talemeldingar, og kor lenge så langt
+settings-presence-sending = Sender filer
+settings-presence-sending-hint = Omtrentleg framdrift, aldri filnamnet
+settings-typing-words = Når eg skriv, vis
+settings-typing-words-own = Eigne ord
+settings-typing-words-locked = Følgjer med alle Vector-merke
+settings-help-typing-words = Skriveord
+    .text = Byt ut «skriv» med noko med meir særpreg, som «<b>grublar</b>» eller «<b>skravlar</b>».<br><br>Alle Vector-merke låser opp dei ferdige orda. Nivå 3 kan skrive sine eigne, på opptil 16 teikn.
 
 settings-presence-dot-note = Dei ser alltid statusprikken din.
 

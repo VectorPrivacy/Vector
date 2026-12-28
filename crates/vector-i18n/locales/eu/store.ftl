@@ -284,12 +284,19 @@ store-add-program = Gehitu programa
 store-programs-empty = Ez dago programarik oraindik
 
 store-add-program-hint = Aukeratu jokoaren .exe fitxategia, haren gainean geruza erabiltzeko
+store-add-program-hint-mac = Aukeratu joko baten aplikazioa, haren gainean geruza erabiltzeko
+store-add-program-hint-linux = Aukeratu joko baten programa, AppImage edo .exe fitxategia, haren gainean geruza erabiltzeko
 
 store-program-remove = Kendu liburutegitik
 
 store-program-not-exe = Vector ezin da programa horren gainean ireki
 
 store-program-failed = Ezin izan da programa hori abiarazi
+store-program-missing = { $name } fitxategia ez dago jada. Kendu liburutegitik eta gehitu berriro
+store-program-not-executable = { $name } fitxategiak ez du exekutatzeko baimenik. Egin exekutagarri fitxategiaren propietateetan, edo chmod +x bidez, eta saiatu berriro
+store-program-needs-wine = Instalatu Wine hemen Windows programak abiarazteko
+store-program-closed = { $name } abiarazi bezain laster itxi da
+store-program-closed-appimage = { $name } abiarazi bezain laster itxi da. AppImage batzuek FUSE (libfuse2) behar dute
 
 store-overlay-shown = Joko gaineko geruza aktibatuta dago. Egin klik joko honetan desaktibatzeko
 

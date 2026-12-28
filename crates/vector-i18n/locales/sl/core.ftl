@@ -1362,5 +1362,12 @@ core-miniapp-invalid-manifest = Neveljaven manifest: { $error }
 core-search-prepare-failed = Iskanja ni bilo mogoče pripraviti: { $error }
 
 core-search-query-failed = Iskanja ni bilo mogoče izvesti: { $error }
+core-signer-not-answering = Tvoj podpisnik se ne odziva. Preveri, ali je odprt in povezan.
+core-signer-undecided = Tvoj podpisnik ni pravočasno dobil odgovora. Odobri zahtevo v njem in poskusi znova.
+core-signer-relays-unreachable = Noben rele tvojega podpisnika ni dosegljiv. Preveri povezavo.
+core-signer-declined = Tvoj podpisnik je to zavrnil.
+core-signer-dismissed = Tvoj podpisnik se je zaprl, preden je odgovoril.
+core-signer-needs-foreground = Tvoj podpisnik čaka na tvojo odobritev. Odpri Vector in poskusi znova.
+core-signer-missing = Aplikacija podpisnika ni več nameščena. Znova jo namesti in poskusi še enkrat.
 
 core-dm-already-holds-pins = V tem klepetu je že pripetih sporočil: { $max }. Najprej katero odpni.

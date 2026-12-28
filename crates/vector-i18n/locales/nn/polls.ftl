@@ -36,6 +36,13 @@ poll-post = Legg ut avstemminga
 poll-posting = Legg ut…
 
 poll-needs-two = Ei avstemming må ha eit spørsmål og minst to svar.
+poll-add-to-post = Legg til avstemming
+poll-change = Endre avstemminga
+poll-remove = Fjern avstemminga
+poll-title-asks = Tittelen på innlegget er spørsmålet.
+poll-post-needs-two = Ei avstemming må ha minst to svar.
+poll-post-note = 📊 Dette innlegget har ei avstemming. Opne det i den nyaste versjonen av Vector for å stemme.
+poll-title-fixed = Tittelen på ei avstemming kan ikkje endrast.
 
 poll-label = Avstemming
 

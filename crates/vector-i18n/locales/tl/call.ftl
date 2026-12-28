@@ -48,6 +48,7 @@ call-quality-excellent = Napakahusay
 call-quality-good = Maganda
 call-quality-fair = Katamtaman
 call-quality-poor = Mahina
+call-weak-connection = Mabagal ang koneksyon o may nawawalang packet
 
 call-your-voice = Boses mo
 call-processing = Voice processing
@@ -109,6 +110,8 @@ call-window = Window
 call-window-change = Palitan…
 call-sound = Tunog
 call-sound-sharing = Ibinabahagi
+call-share-window-audio = I-share ang audio ng window
+call-share-system-audio = I-share ang audio ng system
 call-sound-not-shared = Hindi ibinabahagi
 call-sound-permission = Kailangan ng pahintulot ng system
 call-sound-unavailable = Hindi iniaalok ng window na ito
@@ -116,6 +119,8 @@ call-their-camera = Camera nila
 call-their-screen = Screen nila
 
 call-share-unavailable = Hindi available ang screen sharing sa system na ito
+call-share-needs-portal = Kailangan ng PipeWire at xdg-desktop-portal para sa screen sharing sa desktop na ito
+call-share-desktop-asks = Itatanong ng desktop mo kung aling screen o window ang ishe-share.
 call-share-entire-screen = Buong screen
 call-share-screen = Screen { $number }
 call-share-window = { $title } — { $app }

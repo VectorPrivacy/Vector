@@ -21,6 +21,13 @@ poll-visible-note = Makikita ng mga miyembro kung sino ang bumoto sa alin.
 poll-post = I-post ang Poll
 poll-posting = Pino-post...
 poll-needs-two = Kailangan ng poll ng tanong at kahit dalawang sagot.
+poll-add-to-post = Magdagdag ng poll
+poll-change = Palitan ang poll
+poll-remove = Alisin ang poll
+poll-title-asks = Ang title ng post mo ang tanong.
+poll-post-needs-two = Kailangan ng poll ng kahit dalawang sagot.
+poll-post-note = 📊 May poll ang post na ito. Buksan sa pinakabagong bersyon ng Vector para bumoto.
+poll-title-fixed = Hindi mababago ang title ng poll.
 
 poll-label = Poll
 poll-label-multiple = Poll · Maraming sagot

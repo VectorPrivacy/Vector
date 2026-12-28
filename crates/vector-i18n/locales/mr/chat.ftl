@@ -16,8 +16,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> टाइप करत आहेत
     [2] <b>{ $first }</b> आणि <b>{ $second }</b> टाइप करत आहेत
     [3] <b>{ $first }</b>, <b>{ $second }</b> आणि <b>{ $third }</b> टाइप करत आहेत
-   *[other] अनेक जण टाइप करत आहेत
+   *[other] { $count } जण टाइप करत आहेत
 }
+doing-recording = <b>{ $name }</b> व्हॉइस मेसेज रेकॉर्ड करत आहेत
+doing-recording-short = <b>{ $name }</b> रेकॉर्ड करत आहेत
+doing-sending-file = <b>{ $name }</b> फाइल पाठवत आहेत
+doing-sending-image = <b>{ $name }</b> फोटो पाठवत आहेत
+doing-sending-video = <b>{ $name }</b> व्हिडिओ पाठवत आहेत
+doing-sending-audio = <b>{ $name }</b> ऑडिओ फाइल पाठवत आहेत
+doing-sending-voice = <b>{ $name }</b> व्हॉइस मेसेज पाठवत आहेत
+doing-and-others = { $said }, { $count ->
+    [one] आणखी { $count } जण टाइप करत आहे
+   *[other] आणखी { $count } जण टाइप करत आहेत
+}
+doing-as-yapping = <b>{ $name }</b> बडबड करत आहेत
+doing-as-scribing = <b>{ $name }</b> लेखणी झिजवत आहेत
+doing-as-pondering = <b>{ $name }</b> विचारमग्न आहेत
+doing-as-waffling = <b>{ $name }</b> पाल्हाळ लावत आहेत
+doing-as-spilling-tea = <b>{ $name }</b> गॉसिप सांगत आहेत
+doing-as-ranting = <b>{ $name }</b> भडास काढत आहेत
+doing-as-cooking = <b>{ $name }</b> काहीतरी शिजवताहेत
+doing-as-scheming = <b>{ $name }</b> डाव रचत आहेत
+doing-as-strongly-debating = <b>{ $name }</b> वाद पेटवत आहेत
+doing-as-daydreaming = <b>{ $name }</b> दिवास्वप्नात आहेत
+doing-as-overthinking = <b>{ $name }</b> अतिविचारात आहेत
+doing-as-typing-with-paws = <b>{ $name }</b> पंजे चालवत आहेत
+doing-words-typing = टाइपिंग
+doing-words-yapping = बडबड
+doing-words-scribing = लेखणी झिजवणे
+doing-words-pondering = गहन विचार
+doing-words-waffling = पाल्हाळ
+doing-words-spilling-tea = गॉसिप
+doing-words-ranting = भडास
+doing-words-cooking = काहीतरी शिजतंय
+doing-words-scheming = डावपेच
+doing-words-strongly-debating = जोरदार वाद
+doing-words-daydreaming = दिवास्वप्न
+doing-words-overthinking = अतिविचार
+doing-words-typing-with-paws = पंजांनी टाइपिंग
+doing-own-hint = बदल्याचा प्लॅन
+doing-preview-recording = व्हॉइस मेसेज रेकॉर्ड होत आहे...
+doing-preview-file = फाइल पाठवत आहेत...
+doing-preview-image = फोटो पाठवत आहेत...
+doing-preview-video = व्हिडिओ पाठवत आहेत...
+doing-preview-audio = ऑडिओ फाइल पाठवत आहेत...
+doing-preview-voice = व्हॉइस मेसेज पाठवत आहेत...
 
 hidden-blocked = ब्लॉक केलेल्या व्यक्तीचा मेसेज
 hidden-unauthorized = येथे पोस्ट करण्याची परवानगी नाही

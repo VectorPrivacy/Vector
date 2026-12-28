@@ -75,6 +75,7 @@ android-biometric-enable = Kunna Buɗewa da Biometric
 android-biometric-unlock = Buɗe Vector
 
 android-miniapp-exit = Rufe Mini App
+android-miniapp-overlay = Buɗe overlay
 
 android-miniapp-resume = Koma zuwa Mini App
 

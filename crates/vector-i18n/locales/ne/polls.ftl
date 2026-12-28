@@ -36,6 +36,13 @@ poll-post = पोल राख्नुहोस्
 poll-posting = राखिँदै छ...
 
 poll-needs-two = पोलमा एउटा प्रश्न र कम्तीमा दुईवटा उत्तर चाहिन्छ।
+poll-add-to-post = पोल थप्नुहोस्
+poll-change = पोल बदल्नुहोस्
+poll-remove = पोल हटाउनुहोस्
+poll-title-asks = तपाईंको पोस्टको शीर्षक नै प्रश्न हो।
+poll-post-needs-two = पोलमा कम्तीमा दुई जवाफ चाहिन्छ।
+poll-post-note = 📊 यो पोस्टमा पोल छ। भोट दिन Vector को सबैभन्दा नयाँ भर्सनमा खोल्नुहोस्।
+poll-title-fixed = पोलको शीर्षक बदल्न मिल्दैन।
 
 poll-label = पोल
 

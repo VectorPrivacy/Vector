@@ -3,6 +3,9 @@
 notify-new-message = Nova poruka
 notify-someone = Netko
 notify-you-have-a-new-message = Imaš novu poruku
+notify-reply-failed = Nije poslano: { $text }
+notify-reply-locked = Nije poslano. Otvori Vector za odgovor: { $text }
+notify-reply-slow = Još se šalje: { $text }
 notify-web-offer-text = Vector te može obavijestiti kad stignu poruke dok je u pozadini.<br><br>Ovo možeš kasnije promijeniti u Postavkama.
 notify-web-allow = Dopusti
 

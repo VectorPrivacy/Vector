@@ -146,3 +146,17 @@ keys-key-space = Hapësirë
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Kontroller
+keys-pad-hint = Kliko një shkurtore, pastaj shtyp një buton, ose dy njëherësh.
+keys-pad-press = Shtyp butonat…
+keys-pad-click = Kliko
+keys-pad-move = Lëviz treguesin
+keys-pad-scroll = Lëviz faqen
+keys-pad-arrows = Tastet me shigjeta
+keys-pad-menu = Më shumë opsione
+keys-pad-back = Prapa
+keys-pad-keyboard = Tastiera në ekran
+keys-pad-slow = Më ngadalë
+keys-pad-fast = Më shpejt
+keys-pad-unbound = E pacaktuar
+keys-pad-reset = Rikthe kontrollerin

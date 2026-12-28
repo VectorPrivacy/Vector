@@ -51,6 +51,10 @@ time-ago-days = { $count ->
     [one] kwana { $count } da ya wuce
    *[other] kwana { $count } da suka wuce
 }
+time-ago-weeks = { $count ->
+    [one] mako { $count } da ya wuce
+   *[other] makonni { $count } da suka wuce
+}
 
 time-ago-months = { $count ->
     [one] wata { $count } da ya wuce

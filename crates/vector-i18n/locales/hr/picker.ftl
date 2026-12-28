@@ -18,6 +18,16 @@ picker-edit-pack = Uredi paket
 picker-gifs-no-trending = Nema popularnih GIF-ova
 picker-gifs-none = Nema GIF-ova za „{ $query }”
 picker-gifs-failed = GIF-ovi se nisu učitali
+picker-gifs-favourites = Omiljeni
+picker-gifs-favourites-count = { $count ->
+    [one] { $count } GIF
+    [few] { $count } GIF-a
+   *[other] { $count } GIF-ova
+}
+picker-gifs-back = Natrag
+gif-favourite = Dodaj GIF u omiljene
+gif-unfavourite = Ukloni GIF iz omiljenih
+gif-favourites-full = Omiljeni GIF-ovi su puni
 picker-gifs-search-failed = Pretraga nije uspjela
 picker-kaomoji-none = Nema kaomojija za „{ $query }”
 
@@ -32,3 +42,4 @@ picker-pack-missing-2 = Čini se da je ovaj paket nestao.
 picker-pack-missing-3 = Ovaj se paket više nije mogao pronaći.
 picker-pack-dead-note = Stare poruke i dalje će prikazivati njegove emojije.
 picker-pack-remove = Ukloni paket
+picker-copy-url = Kopiraj URL

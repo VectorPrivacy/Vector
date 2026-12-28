@@ -31,6 +31,9 @@ time-ago-hours = { $count ->
 time-ago-days = { $count ->
    *[other] { $count } hari lalu
 }
+time-ago-weeks = { $count ->
+   *[other] { $count } minggu lalu
+}
 time-ago-months = { $count ->
    *[other] { $count } bulan lalu
 }

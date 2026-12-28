@@ -23,6 +23,13 @@ poll-visible-note = Els membres poden veure qui ha votat què.
 poll-post = Publica l’enquesta
 poll-posting = Publicant...
 poll-needs-two = Una enquesta ha de tenir una pregunta i almenys dues respostes.
+poll-add-to-post = Afegeix una enquesta
+poll-change = Canvia l’enquesta
+poll-remove = Treu l’enquesta
+poll-title-asks = El títol de la publicació és la pregunta.
+poll-post-needs-two = Una enquesta necessita almenys dues respostes.
+poll-post-note = 📊 Aquesta publicació té una enquesta. Obre-la amb l’última versió de Vector per votar.
+poll-title-fixed = El títol d’una enquesta no es pot canviar.
 
 ## Una enquesta a la cronologia
 

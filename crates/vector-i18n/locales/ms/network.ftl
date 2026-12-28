@@ -10,6 +10,8 @@ outside-browser-text = Ia dimuatkan di luar { $network }.<br><br>{ $url }
 outside-browser-text-unknown = Ia dimuatkan di luar rangkaian yang digunakan.<br><br>{ $url }
 outside-browser-open = Buka
 outside-browser-copy = Salin Pautan
+link-request-title = Buka pautan ini?
+link-request-warning = Anda belum menerima orang ini. Buka hanya jika anda mempercayai mereka.
 network-relays-unreachable = { $count ->
    *[other] Tidak dapat mencapai mana-mana daripada { $count } geganti anda, mesej baharu mungkin tiada
 }

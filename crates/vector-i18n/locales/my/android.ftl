@@ -75,6 +75,7 @@ android-biometric-enable = ဇီဝမက်ထရစ်ဖြင့် ဖွ�
 android-biometric-unlock = Vector ကို ဖွင့်ရန်
 
 android-miniapp-exit = Mini App ပိတ်ရန်
+android-miniapp-overlay = Overlay ဖွင့်ရန်
 
 android-miniapp-resume = Mini App သို့ ပြန်သွားရန်
 

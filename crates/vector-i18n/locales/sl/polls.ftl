@@ -38,6 +38,13 @@ poll-post = Objavi anketo
 poll-posting = Objavljanje ...
 
 poll-needs-two = Anketa potrebuje vprašanje in vsaj dva odgovora.
+poll-add-to-post = Dodaj anketo
+poll-change = Spremeni anketo
+poll-remove = Odstrani anketo
+poll-title-asks = Vprašanje je naslov tvoje objave.
+poll-post-needs-two = Anketa potrebuje vsaj dva odgovora.
+poll-post-note = 📊 Ta objava ima anketo. Za glasovanje jo odpri v najnovejši različici Vectorja.
+poll-title-fixed = Naslova ankete ni mogoče spremeniti.
 
 poll-label = Anketa
 

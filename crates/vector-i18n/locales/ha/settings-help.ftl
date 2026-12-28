@@ -65,6 +65,8 @@ settings-help-strip-tracking = Cire Alamomin Bin Diddigi
 
 settings-help-minimize-to-tray = Ƙanƙanta zuwa Tire
     .text = Idan an kunna, rufe taga yana <b>ɓoye Vector a tiren tsarin</b> maimakon fita. Yana ci gaba da aiki: saƙonni suna isowa, sanarwa suna fitowa kuma kira yana ƙara, yayin da taga ba ta zana komai ba.<br><br>Danna alamar tire don dawo da shi nan take, a sabunce.<br><br>A kashe: rufe taga yana fita daga Vector.
+settings-help-open-at-startup = Buɗe Vector idan kwamfuta ta kunna
+    .text = Idan a kunne, Vector <b>zai buɗe da kansa</b> lokacin da ka shiga kwamfutarka, don saƙonni da kira su iske ka ba tare da ka buɗe shi ba.<br><br>A kashe: Vector zai buɗe ne kawai idan ka buɗe shi.
 
 settings-help-private-clipboard = Clipboard na Sirri
     .text = Idan an kunna, fayil da ka kwafa a Vector <b>yana zama a ƙwaƙwalwar Vector</b>: manna shi a kowace hira a nan ya isa da sunansa da nau'insa, ba tare da ya taɓa faifanka ba.<br><br>Wasu manhajoji ba za su iya manna shi ba yayin da wannan yake kunne.<br><br>A kashe: fayilolin da aka kwafa suna shiga clipboard ɗin tsarinka a matsayin fayiloli na gaske, don haka suna manne a kowace manhaja, Finder ko Explorer. Wannan yana rubuta kwafin wucin gadi a faifai, wanda ake sharewa a lokaci na gaba da Vector ya buɗe.
@@ -220,3 +222,19 @@ settings-help-web-previews-routed = Kana da <b>{ $network }</b> a kunne, don hak
 settings-help-web-previews-exposed = Wannan na iya fallasa adireshin IP ɗinka ga shafukan da aka haɗa. <b>Yi amfani da VPN</b> idan hakan yana damunka.
 
 settings-help-web-previews-exposed-networks = Wannan na iya fallasa adireshin IP ɗinka ga shafukan da aka haɗa. <b>Yi amfani da { $networks }</b> (Sirri, Hanyar Sadarwa) <b>ko VPN</b> idan hakan yana damunka.
+settings-help-autoplay-gifs = Kunna GIF da gajerun bidiyo
+    .text = Idan a kunne, <b>GIF, hotuna masu motsi da gajerun bidiyo masu maimaitawa suna kunna kansu</b> a hira da hasashen mahaɗi.<br><br>Kashe shi don ganin kowanne a matsayin hoto marar motsi. Buɗe ɗaya a mai kallo zai kunna shi. Rage motsi yana rinjayar wannan.<br><br>Wannan ya shafi wannan na'ura kawai.
+settings-help-autoplay-emoji = Kunna Emoji masu motsi
+    .text = Idan a kunne, <b>emoji na kanka masu motsi suna kunna kansu</b> a saƙonni, martani da wurin zaɓen emoji.<br><br>Kashe shi don ganinsu a matsayin hotuna marasa motsi. Rage motsi yana rinjayar wannan.<br><br>Wannan ya shafi wannan na'ura kawai.
+settings-help-game-overlay = Overlay na cikin wasa
+    .text = Overlay na Vector yana buɗewa a kan wasanninka da gajerar hanyarsa, don hira, kira, gayyata da ɗaukar allo. Kashe shi a nan ga duk wasanni, ko a ƙasa ga ɗaya bayan ɗaya. Abin da matsayinka ya nuna kana wasa ana saita shi a Sirri.
+settings-help-theme-default = Jigon Asali
+    .text = Kamannin Vector na kansa, daga <b>haske</b> har zuwa <b>baƙi ƙirin</b>, wanda ke rage amfani da wuta a allon OLED.<br><br>Idan ka zaɓi ɗaya, za a bar jigon na'ura da duk wani jigon kanka.
+settings-help-theme-custom = Jigon Kanka
+    .text = Kamanni mai jigo na kansa. Idan an zaɓi ɗaya, <b>yana rinjayar Jigon Asali da na Na'ura</b>.<br><br>Zaɓi <b>Vector</b> don komawa.
+settings-help-theme-device = Yi Amfani da Jigon Na'ura
+    .text = Idan a kunne, Vector yana bin <b>yanayin haske ko duhu</b> na na'urarka. Yanayin duhu yana amfani da jigon duhu na ƙarshe da ka zaɓa.
+settings-help-theme-sync = Daidaita Jigo a Duk Na'urori
+    .text = Idan a kunne, <b>duk na'urorin asusunka suna amfani da jigo ɗaya</b>, suna bin canjin ƙarshe da aka yi. Kashe shi yana bar kowace na'ura da nata.<br><br>An ɓoye wannan saitin da encryption, don haka kai kaɗai za ka iya karanta shi.
+settings-help-composer-colour = Launin Wurin Rubutu
+    .text = Launin da ke kewaye da <b>akwatin saƙo da filayen da ake amfani da su</b> a jigon Vector.<br><br><b>Korayen Vector</b> shi ne na asali.

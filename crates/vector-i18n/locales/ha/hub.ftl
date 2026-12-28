@@ -1,0 +1,97 @@
+### ha: machine-drafted, awaiting review by native speakers.
+
+hub-title = Vector Hub
+hub-explore = Bincika Al'ummomi
+hub-explore-tip = Nemo al'ummomin jama'a a Vector Hub
+hub-submit = Miƙa
+hub-status = Hub ya amsa da { $status }
+hub-invalid = Ba a iya karanta jerin Hub ba
+hub-loading = Ana loda Hub
+hub-failed = Ba a iya isa ga Hub
+hub-failed-text = Duba haɗinka ka sake gwadawa. Hirarrakinka ba su taɓu ba.
+hub-try-again = Sake Gwadawa
+hub-open-web = Buɗe vectorapp.io/hub a burauzarka
+hub-offline = Ba a iya isa ga Hub. Ana nuna jerin da aka ajiye { $ago } da suka wuce.
+hub-retry = Sake gwadawa
+hub-spot-official = Na hukuma
+hub-spot-picked = An zaɓa maka
+hub-spot-new = Sabo a Hub
+hub-spot-top = Na gaba a { $category }
+hub-joined = Ka shiga
+hub-joining = Ana shiga
+hub-join = Shiga
+hub-join-community = Shiga Al'umma
+hub-view = Duba al'umma
+hub-open-community = Buɗe al'umma
+hub-members = { $count ->
+    [one] memba { $count }
+   *[other] membobi { $count }
+}
+hub-by-category = Bisa rukuni
+hub-all-listed = Duk da ke jeri
+hub-size = Girma
+hub-size-any = Kowanne
+hub-size-any-full = Kowane girma
+hub-size-s = Ƙasa da 50
+hub-size-m = 50 zuwa 150
+hub-size-l = 150 zuwa 500
+hub-size-xl = Sama da 500
+hub-sort = Jera
+hub-sort-popular = Masu shahara
+hub-sort-popular-hint = Girma, cikakken bayani da alama, sabunta
+hub-sort-members = Mafi yawan membobi
+hub-sort-members-hint = Mafi girma a farko, ba wani abu
+hub-sort-new = Sababbi
+hub-sort-new-hint = Waɗanda aka jera kwanan nan a farko
+hub-sort-az = A zuwa Z
+hub-categories = Rukunai
+hub-categories-all = Duka
+hub-clear = Share
+hub-clear-all = Share duka
+hub-hide-joined = Ɓoye waɗanda ka shiga
+hub-hiding-joined = An ɓoye waɗanda ka shiga
+hub-results = Al'ummomi { $shown } cikin { $total }
+hub-shelf-picked = An zaɓa maka
+hub-shelf-popular = Mafi shahara
+hub-shelf-new = An ƙara kwanan nan
+hub-see-all = Duba duka
+hub-show-more = Nuna ƙarin { $count }
+hub-new = Sabo
+hub-official = Na hukuma
+hub-why-in = Domin kana cikin { $name }
+hub-why-pick = Ya dace da zaɓinka: { $category }
+hub-nothing = Babu abin da ya dace da waɗannan matatun
+hub-nothing-text = Sassauta matata, ko share su duka.
+hub-since-short = tun { $date }
+hub-copy-link = Kwafi mahaɗi
+hub-link-copied = An kwafi mahaɗin Hub
+hub-share = Raba
+hub-more-like = Ƙarin irin wannan
+hub-welcome-kicker = Zuwanka na farko
+hub-welcome-title = Nemo mutanenka
+hub-welcome-text = Me kake sha'awa? Zaɓi kaɗan, Hub zai tsara kansa bisa su. Za ka iya canza wannan a kowane lokaci a Rukunai.
+hub-welcome-show = { $count ->
+    [one] Nuna al'ummata { $count }
+   *[other] Nuna al'ummomina { $count }
+}
+hub-welcome-everything = Nuna komai
+hub-welcome-skip = Tsallake, nuna komai
+hub-welcome-note = Jerin da ke ƙasa yana bin zaɓinka yayin da kake taɓawa.
+hub-close = Rufe
+hub-previous = Na baya
+hub-next = Na gaba
+hub-join-vector = Shiga Al'ummar Vector
+hub-intro = Vector ya fi daɗi da mutane. Shiga al'ummar hukuma don ƙarin koyo da gaisawa, ko bincika don nemo wadda ta dace da kai.
+hub-cat-general = Gabaɗaya
+hub-cat-crypto = Bitcoin da Crypto
+hub-cat-privacy = Sirri da Tsaro
+hub-cat-tech = Fasaha
+hub-cat-art = Zane da Ƙirƙira
+hub-cat-gaming = Wasanni
+hub-cat-music = Waƙa
+hub-cat-local = Na Gida da Yanki
+hub-cat-other = Sauran
+hub-translate-tip = Fassara wannan bayanin
+hub-search-placeholder = Nemo al'ummomi
+hub-joined-toast = Ka shiga { $name }
+hub-rail = Bincika

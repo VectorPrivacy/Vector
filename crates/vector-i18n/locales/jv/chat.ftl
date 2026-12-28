@@ -17,8 +17,50 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> lagi ngetik
     [2] <b>{ $first }</b> lan <b>{ $second }</b> lagi ngetik
     [3] <b>{ $first }</b>, <b>{ $second }</b> lan <b>{ $third }</b> lagi ngetik
-   *[other] Akeh wong lagi ngetik
+   *[other] { $count } wong lagi ngetik
 }
+doing-recording = <b>{ $name }</b> lagi ngrekam pesen swara
+doing-recording-short = <b>{ $name }</b> lagi ngrekam
+doing-sending-file = <b>{ $name }</b> lagi ngirim berkas
+doing-sending-image = <b>{ $name }</b> lagi ngirim gambar
+doing-sending-video = <b>{ $name }</b> lagi ngirim video
+doing-sending-audio = <b>{ $name }</b> lagi ngirim berkas audio
+doing-sending-voice = <b>{ $name }</b> lagi ngirim pesen swara
+doing-and-others = { $said }, { $count ->
+   *[other] { $count } liyane lagi ngetik
+}
+doing-as-yapping = <b>{ $name }</b> lagi ngoceh
+doing-as-scribing = <b>{ $name }</b> lagi nyerat
+doing-as-pondering = <b>{ $name }</b> lagi semedi
+doing-as-waffling = <b>{ $name }</b> ngalor-ngidul
+doing-as-spilling-tea = <b>{ $name }</b> mbongkar gosip
+doing-as-ranting = <b>{ $name }</b> lagi ngomel
+doing-as-cooking = <b>{ $name }</b> lagi masak
+doing-as-scheming = <b>{ $name }</b> nyusun siasat
+doing-as-strongly-debating = <b>{ $name }</b> eyel-eyelan
+doing-as-daydreaming = <b>{ $name }</b> lagi ngalamun
+doing-as-overthinking = <b>{ $name }</b> kakehan mikir
+doing-as-typing-with-paws = <b>{ $name }</b> ngetik nyakar
+doing-words-typing = lagi ngetik
+doing-words-yapping = lagi ngoceh
+doing-words-scribing = lagi nyerat
+doing-words-pondering = lagi semedi
+doing-words-waffling = ngalor-ngidul
+doing-words-spilling-tea = mbongkar gosip
+doing-words-ranting = lagi ngomel
+doing-words-cooking = lagi masak
+doing-words-scheming = nyusun siasat
+doing-words-strongly-debating = eyel-eyelan
+doing-words-daydreaming = lagi ngalamun
+doing-words-overthinking = kakehan mikir
+doing-words-typing-with-paws = ngetik nyakar
+doing-own-hint = ngrancang piwales
+doing-preview-recording = Lagi ngrekam pesen swara...
+doing-preview-file = Lagi ngirim berkas...
+doing-preview-image = Lagi ngirim gambar...
+doing-preview-video = Lagi ngirim video...
+doing-preview-audio = Lagi ngirim berkas audio...
+doing-preview-voice = Lagi ngirim pesen swara...
 
 hidden-blocked = Pesen sing diblokir
 
@@ -52,6 +94,14 @@ system-wallpaper-removed = { $count ->
 
 system-pins-modified = { $count ->
    *[other] <b>{ $name }</b> ngowahi Pin { $count } kaping
+}
+system-hide-title = { $count ->
+    [1] Delikake pesen sistem iki?
+   *[other] Delikake { $count } pesen sistem iki?
+}
+system-hide-text = { $count ->
+    [1] Delikake pesen sistem iki salawase kanggo kabeh wong ing komunitas. Iki ora bisa dibalekake.
+   *[other] Delikake pesen-pesen sistem iki salawase kanggo kabeh wong ing komunitas. Iki ora bisa dibalekake.
 }
 
 system-timer-set = <b>{ $name }</b> nyetel Timer Ngrusak Dhewe dadi { $duration }
@@ -115,6 +165,8 @@ unblock-user-text = Yakin arep mbukak blokir { $name }?
 request-accept-failed = Gagal nampa
 
 wallpaper-remove-failed = Wallpaper ora kabusak
+self-destruct-share-failed = Timer Ngrusak Dhewe ora diganti
+self-destruct-unshared = Pesen paling anyar saka { $name } ora disetel ilang dhewe. Bisa uga aplikasine durung bisa nampa timer iki.
 
 wallpaper-processing = Ngolah gambar...
 

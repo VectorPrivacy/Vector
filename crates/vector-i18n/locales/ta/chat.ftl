@@ -18,8 +18,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> டைப் செய்கிறார்
     [2] <b>{ $first }</b>, <b>{ $second }</b> டைப் செய்கிறார்கள்
     [3] <b>{ $first }</b>, <b>{ $second }</b>, <b>{ $third }</b> டைப் செய்கிறார்கள்
-   *[other] பலர் டைப் செய்கிறார்கள்
+   *[other] { $count } பேர் டைப் செய்கிறார்கள்
 }
+doing-recording = <b>{ $name }</b> வாய்ஸ் மெசேஜ் ரெக்கார்ட் செய்கிறார்
+doing-recording-short = <b>{ $name }</b> ரெக்கார்ட் செய்கிறார்
+doing-sending-file = <b>{ $name }</b> கோப்பு அனுப்புகிறார்
+doing-sending-image = <b>{ $name }</b> படம் அனுப்புகிறார்
+doing-sending-video = <b>{ $name }</b> வீடியோ அனுப்புகிறார்
+doing-sending-audio = <b>{ $name }</b> ஆடியோ கோப்பு அனுப்புகிறார்
+doing-sending-voice = <b>{ $name }</b> வாய்ஸ் மெசேஜ் அனுப்புகிறார்
+doing-and-others = { $said }, { $count ->
+    [one] மேலும் { $count } பேர் டைப் செய்கிறார்
+   *[other] மேலும் { $count } பேர் டைப் செய்கிறார்கள்
+}
+doing-as-yapping = <b>{ $name }</b> வளவளக்கிறார்
+doing-as-scribing = <b>{ $name }</b> கல்வெட்டு எழுதுகிறார்
+doing-as-pondering = <b>{ $name }</b> ஆழ்ந்து யோசிக்கிறார்
+doing-as-waffling = <b>{ $name }</b> இழுத்தடிக்கிறார்
+doing-as-spilling-tea = <b>{ $name }</b> கிசுகிசு சொல்கிறார்
+doing-as-ranting = <b>{ $name }</b> பொங்குகிறார்
+doing-as-cooking = <b>{ $name }</b> ஏதோ சமைக்கிறார்
+doing-as-scheming = <b>{ $name }</b> சதி செய்கிறார்
+doing-as-strongly-debating = <b>{ $name }</b> காரசார வாதம்
+doing-as-daydreaming = <b>{ $name }</b> பகல்கனவு காண்கிறார்
+doing-as-overthinking = <b>{ $name }</b> ஓவரா யோசிக்கிறார்
+doing-as-typing-with-paws = <b>{ $name }</b> பாதத்தால் தட்டுகிறார்
+doing-words-typing = டைப் செய்கிறார்
+doing-words-yapping = வளவளக்கிறார்
+doing-words-scribing = கல்வெட்டு எழுதுகிறார்
+doing-words-pondering = ஆழ்ந்து யோசிக்கிறார்
+doing-words-waffling = இழுத்தடிக்கிறார்
+doing-words-spilling-tea = கிசுகிசு சொல்கிறார்
+doing-words-ranting = பொங்குகிறார்
+doing-words-cooking = ஏதோ சமைக்கிறார்
+doing-words-scheming = சதி செய்கிறார்
+doing-words-strongly-debating = காரசார வாதம்
+doing-words-daydreaming = பகல்கனவு காண்கிறார்
+doing-words-overthinking = ஓவரா யோசிக்கிறார்
+doing-words-typing-with-paws = பாதத்தால் தட்டுகிறார்
+doing-own-hint = பழிவாங்கத் திட்டமிடுகிறார்
+doing-preview-recording = வாய்ஸ் மெசேஜ் ரெக்கார்ட் செய்கிறார்...
+doing-preview-file = கோப்பு அனுப்புகிறார்...
+doing-preview-image = படம் அனுப்புகிறார்...
+doing-preview-video = வீடியோ அனுப்புகிறார்...
+doing-preview-audio = ஆடியோ கோப்பு அனுப்புகிறார்...
+doing-preview-voice = வாய்ஸ் மெசேஜ் அனுப்புகிறார்...
 
 ## Collapsed messages
 

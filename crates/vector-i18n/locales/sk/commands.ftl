@@ -12,6 +12,10 @@ command-face = Pridaj { $face } do svojej správy
 command-coinflip = Hoď mincou: hlava alebo orol
 command-coinflip-heads = 🪙 Hod mincou: **Hlava**
 command-coinflip-tails = 🪙 Hod mincou: **Orol**
+command-translate = Preloží tvoju správu a pred odoslaním ju môžeš upraviť
+command-translate-language = Jazyk alebo jeho kód, napríklad „ja“ alebo „German“
+command-translate-text = Čo preložiť
+command-translate-unknown = /translate: „{ $language }“ nie je jazyk, do ktorého Vector vie prekladať
 
 command-arg-too-long = „{ $name }“ je príliš dlhé (max. 1024 znakov)
 command-arg-whole-number = „{ $name }“ musí byť celé číslo

@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Spila hreyfitjákn
 
 settings-help-game-overlay = Yfirlag í leikjum
     .text = Opnaðu Vector yfir leiknum með flýtilykli til að komast í spjöll, símtöl, boð og upptökur. Þú getur slökkt á yfirlaginu í öllum leikjum hér eða í einum og einum á listanum fyrir neðan. Undir „Persónuvernd“ velurðu hvort aðrir sjá hvaða leik þú ert að spila.
+settings-help-theme-default = Sjálfgefið þema
+    .text = Eigið útlit Vector, allt frá <b>ljósu</b> yfir í <b>kolsvart</b>, sem sparar rafmagn á OLED-skjám.<br><br>Ef þú velur eitt slíkt er hætt að nota þema tækisins og sérsniðin þemu.
+settings-help-theme-custom = Sérsniðið þema
+    .text = Þema með sínu eigin útliti. Á meðan slíkt er valið <b>gengur það framar sjálfgefna þemanu og þema tækisins</b>.<br><br>Veldu <b>Vector</b> til að fara til baka.
+settings-help-theme-device = Nota þema tækisins
+    .text = Þegar kveikt er á þessu fylgir Vector <b>ljósri eða dökkri stillingu</b> tækisins. Í dökkri stillingu er notað síðasta dökka þemað sem þú valdir.
+settings-help-theme-sync = Samstilla þema á öllum tækjum
+    .text = Þegar kveikt er á þessu nota <b>öll tæki á aðganginum sama þema</b> og fylgja þeirri breytingu sem var gerð síðast. Ef þú slekkur á þessu heldur hvert tæki sínu þema.<br><br>Stillingin er dulkóðuð, svo aðeins þú getur lesið hana.
+settings-help-composer-colour = Litur skilaboðareits
+    .text = Liturinn í kringum <b>skilaboðareitinn og virka reiti</b> í Vector-þemanu.<br><br><b>Vector-grænn</b> er upprunalegi liturinn.

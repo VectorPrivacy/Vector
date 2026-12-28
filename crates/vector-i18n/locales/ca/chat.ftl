@@ -18,8 +18,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> està escrivint
     [2] <b>{ $first }</b> i <b>{ $second }</b> estan escrivint
     [3] <b>{ $first }</b>, <b>{ $second }</b> i <b>{ $third }</b> estan escrivint
-   *[other] Hi ha diverses persones escrivint
+   *[other] Hi ha { $count } persones escrivint
 }
+doing-recording = <b>{ $name }</b> està enregistrant un missatge de veu
+doing-recording-short = <b>{ $name }</b> està enregistrant
+doing-sending-file = <b>{ $name }</b> està enviant un fitxer
+doing-sending-image = <b>{ $name }</b> està enviant una imatge
+doing-sending-video = <b>{ $name }</b> està enviant un vídeo
+doing-sending-audio = <b>{ $name }</b> està enviant un fitxer d’àudio
+doing-sending-voice = <b>{ $name }</b> està enviant un missatge de veu
+doing-and-others = { $said }; { $count ->
+    [one] { $count } persona més escrivint
+   *[other] { $count } persones més escrivint
+}
+doing-as-yapping = <b>{ $name }</b> no calla
+doing-as-scribing = <b>{ $name }</b> està gargotejant
+doing-as-pondering = <b>{ $name }</b> està rumiant
+doing-as-waffling = <b>{ $name }</b> s’enrotlla
+doing-as-spilling-tea = <b>{ $name }</b> fa safareig
+doing-as-ranting = <b>{ $name }</b> està rondinant
+doing-as-cooking = <b>{ $name }</b> està cuinant
+doing-as-scheming = <b>{ $name }</b> en trama alguna
+doing-as-strongly-debating = <b>{ $name }</b> discuteix a mort
+doing-as-daydreaming = <b>{ $name }</b> és als núvols
+doing-as-overthinking = <b>{ $name }</b> li dona mil voltes
+doing-as-typing-with-paws = <b>{ $name }</b> tecleja amb potes
+doing-words-typing = escrivint
+doing-words-yapping = sense callar
+doing-words-scribing = gargotejant
+doing-words-pondering = rumiant
+doing-words-waffling = enrotllant-se
+doing-words-spilling-tea = fent safareig
+doing-words-ranting = rondinant
+doing-words-cooking = cuinant
+doing-words-scheming = tramant-ne alguna
+doing-words-strongly-debating = discutint a mort
+doing-words-daydreaming = als núvols
+doing-words-overthinking = donant-hi mil voltes
+doing-words-typing-with-paws = teclejant amb potes
+doing-own-hint = planejant la venjança
+doing-preview-recording = Enregistrant un missatge de veu...
+doing-preview-file = Enviant un fitxer...
+doing-preview-image = Enviant una imatge...
+doing-preview-video = Enviant un vídeo...
+doing-preview-audio = Enviant un fitxer d’àudio...
+doing-preview-voice = Enviant un missatge de veu...
 
 ## Missatges plegats
 

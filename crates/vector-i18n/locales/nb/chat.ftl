@@ -15,8 +15,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> skriver
     [2] <b>{ $first }</b> og <b>{ $second }</b> skriver
     [3] <b>{ $first }</b>, <b>{ $second }</b> og <b>{ $third }</b> skriver
-   *[other] Flere skriver
+   *[other] { $count } personer skriver
 }
+doing-recording = <b>{ $name }</b> tar opp en talemelding
+doing-recording-short = <b>{ $name }</b> tar opp
+doing-sending-file = <b>{ $name }</b> sender en fil
+doing-sending-image = <b>{ $name }</b> sender et bilde
+doing-sending-video = <b>{ $name }</b> sender en video
+doing-sending-audio = <b>{ $name }</b> sender en lydfil
+doing-sending-voice = <b>{ $name }</b> sender en talemelding
+doing-and-others = { $said }, { $count ->
+    [one] { $count } annen skriver
+   *[other] { $count } andre skriver
+}
+doing-as-yapping = <b>{ $name }</b> skravler
+doing-as-scribing = <b>{ $name }</b> rabler ned
+doing-as-pondering = <b>{ $name }</b> grubler
+doing-as-waffling = <b>{ $name }</b> vrøvler
+doing-as-spilling-tea = <b>{ $name }</b> sladrer
+doing-as-ranting = <b>{ $name }</b> raser
+doing-as-cooking = <b>{ $name }</b> koker i hop noe
+doing-as-scheming = <b>{ $name }</b> legger planer
+doing-as-strongly-debating = <b>{ $name }</b> krangler vilt
+doing-as-daydreaming = <b>{ $name }</b> dagdrømmer
+doing-as-overthinking = <b>{ $name }</b> overtenker
+doing-as-typing-with-paws = <b>{ $name }</b> taster med potene
+doing-words-typing = skriver
+doing-words-yapping = skravler
+doing-words-scribing = rabler ned
+doing-words-pondering = grubler
+doing-words-waffling = vrøvler
+doing-words-spilling-tea = sladrer
+doing-words-ranting = raser
+doing-words-cooking = koker i hop noe
+doing-words-scheming = legger planer
+doing-words-strongly-debating = krangler vilt
+doing-words-daydreaming = dagdrømmer
+doing-words-overthinking = overtenker
+doing-words-typing-with-paws = taster med potene
+doing-own-hint = pønsker på hevn
+doing-preview-recording = Tar opp en talemelding …
+doing-preview-file = Sender en fil …
+doing-preview-image = Sender et bilde …
+doing-preview-video = Sender en video …
+doing-preview-audio = Sender en lydfil …
+doing-preview-voice = Sender en talemelding …
 
 hidden-blocked = Blokkert melding
 hidden-unauthorized = Avsender uten tillatelse

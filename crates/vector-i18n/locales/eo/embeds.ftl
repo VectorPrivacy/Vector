@@ -57,6 +57,7 @@ embed-content-warning-reason = Averto pri enhavo: { $reason }
 embed-show = Montri
 
 embed-video-failed = Ne eblis elŝuti la videon. Tuŝetu por provi denove.
+embed-video-proxy-port = La aŭdvida perilo ne povas elŝuti per la pordo { $port }.
 
 embed-replying-to = Respondo al
 

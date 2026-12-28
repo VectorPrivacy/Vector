@@ -7,6 +7,7 @@ dialog-close = Tutup
 dialog-open = Buka
 dialog-rename = Namakan semula
 dialog-save = Simpan
+dialog-shift-skip = Petua: tahan Shift semasa mengklik untuk langkau pengesahan ini.
 
 window-minimize = Kecilkan
 window-restore = Pulihkan
@@ -73,4 +74,7 @@ community-unnamed = Komuniti
 picker-filter-images = Imej
 picker-filter-image = Imej
 picker-filter-audio = Fail audio
+picker-filter-program = Program
 picker-filter-files = Fail
+select-search = Cari
+select-no-match = Tiada hasil

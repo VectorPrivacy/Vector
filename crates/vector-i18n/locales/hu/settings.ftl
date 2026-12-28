@@ -30,7 +30,7 @@ settings-section-blocked = Letiltott felhasználók
     .keys = letiltott felhasználók letiltás feloldás
 
 settings-section-display = Megjelenítés
-    .keys = téma szín vector satoshi chatstr cosmic lila neon xmr megjelenítés képtípusok háttérkép szövegmező emotikon javaslatok idő visszaszámlálás automatikus javítás küldés enter lebegő lejátszó főmenü navigáció kitűzés oldalsáv fülek tálca menüsor automatikus indítás bejelentkezés kis méret bezárás háttér ikon egyszínű színes
+    .keys = téma szín világos sötét szürke fekete eszköz szinkronizálás szövegmező kiemelőszín vector satoshi chatstr cosmic lila neon xmr megjelenítés képtípusok háttérkép szövegmező emotikon javaslatok idő visszaszámlálás automatikus javítás küldés enter lebegő lejátszó főmenü navigáció kitűzés oldalsáv fülek tálca menüsor automatikus indítás bejelentkezés kis méret bezárás háttér ikon egyszínű színes
 
 settings-section-language = Nyelv
     .keys = nyelv nyelvek fordítás magyar angol letöltés language
@@ -98,12 +98,29 @@ settings-group-chat-list = Csevegéslista
 
 settings-group-auto-lock = Automatikus zárolás
 
-settings-group-appearance = Megjelenítés
 
 settings-group-tray = Rendszertálca
 settings-group-startup = Indítás
 
 settings-theme = Téma
+settings-theme-default = Alapértelmezett téma
+settings-theme-custom = Egyéni téma
+settings-theme-custom-note = Felülírja az alapértelmezett és az eszköz témáját
+settings-theme-device = Eszköz témájának használata
+settings-theme-sync = Téma szinkronizálása minden eszközre
+settings-theme-light = Világos
+settings-theme-grey = Szürke
+settings-theme-slate = Pala
+settings-theme-charcoal = Antracit
+settings-theme-black = Fekete
+settings-theme-pitch = Koromfekete
+settings-composer-colour = Szövegmező színe
+settings-composer-colour-green = Vector zöld
+settings-composer-colour-strong = Erős
+settings-composer-colour-medium = Közepes
+settings-composer-colour-soft = Lágy
+settings-composer-colour-faint = Halvány
+settings-composer-colour-none = Nincs
 
 settings-toggle-ws-nav = Főmenü
 
@@ -471,6 +488,12 @@ settings-signer-offline = Offline aláíró
 settings-signer-offline-note = A kulcsod az aláíró alkalmazásban marad. A Vector semmit sem tárol belőle ezen az eszközön.
 
 settings-signer-reauthorized = Az aláíró újra engedélyezve van.
+settings-signer-unpaired = Az aláíród már nem ismeri a Vectort. Engedélyezd újra, hogy továbbra is alá tudj írni és el tudd olvasni az üzeneteket.
+settings-signer-permissions = Az aláíród nem engedélyezett mindent, amire a Vectornak szüksége van, ezért egyes üzenetek jóváhagyásra várhatnak. Engedélyezd újra egyszer, és ez megoldódik.
+settings-signer-waiting = { $count ->
+    [one] { $count } üzenet vár az aláíródra.
+   *[other] { $count } üzenet vár az aláíródra.
+}
 
 settings-signer-not-offline = Ez a fiók nem használ offline aláírót.
 
@@ -562,6 +585,9 @@ settings-update-allow-installs = Engedélyezd, hogy a Vector telepíthessen, maj
 settings-update-confirm-install = A befejezéshez erősítsd meg a telepítést
 
 settings-new-badge = Új
+settings-update-flatpak-missing = A Flatpak-forrásaidban még nincs meg az új verzió. Próbáld újra később, vagy ha fájlból telepítetted a Vectort, telepítsd újra a vectorapp.io oldalról.
+settings-update-flatpak-permissions = Ehhez a frissítéshez új engedélyek kellenek. Telepítsd a szoftverközpontból, vagy futtasd a flatpak update parancsot.
+settings-update-flatpak-denied = A rendszer nem engedélyezte a frissítést
 
 settings-update-check-failed = Nem sikerült frissítést keresni
 
@@ -715,6 +741,10 @@ settings-sound-too-large-text = Az értesítési hang 1 MB-nál kisebb legyen. V
 settings-sound-too-long = A hang túl hosszú
 
 settings-sound-too-long-text = Az értesítési hang legfeljebb 10 másodperc lehet.
+settings-sound-failed = A hang nem elérhető
+settings-sound-unreadable = A Vector nem tudta beolvasni ezt a hangfájlt. Próbálj MP3, WAV vagy OGG Vorbis fájlt.
+settings-sound-no-picker = A Vector nem tudott fájlválasztót nyitni ezen a rendszeren.
+settings-sound-no-output = A Vector nem tudott hangot lejátszani a kimeneti eszközödön.
 
 settings-link-copied = Beállítások linkje másolva
 
@@ -806,4 +836,9 @@ settings-overlay-games = Játékok és programok
 settings-overlay-search = Játékok keresése
 settings-overlay-miniapp = Miniapp
 settings-overlay-program = Program
-settings-overlay-none = Itt jelennek meg a játékok, amelyekkel játszol, és a programok, amelyeket a Könyvtárhoz adsz.
+settings-overlay-none = Itt jelennek meg a játékok, amelyekkel játszol, és a programok, amelyeket hozzáadsz.
+settings-overlay-sandbox-title = A Flatpaknak engedély kell a játékokhoz
+settings-overlay-sandbox-x11 = Ahhoz, hogy egy játék fölött megjelenjen, a Vectornak X11-hozzáférés kell. Ezzel a Vector a többi X11-ablakot és a beléjük gépelt szöveget is látja.
+settings-overlay-sandbox-steam = Ahhoz, hogy tudja, melyik Steam-játékkal játszol, a Vectornak olvasnia kell a Steam mappáit, amelyek a fiókneveidet is tartalmazzák.
+settings-overlay-sandbox-how = Futtasd ezt a parancsot, vagy kapcsold be ugyanezeket a Flatsealben, majd indítsd újra a Vectort:
+settings-overlay-sandbox-copy = Parancs másolása

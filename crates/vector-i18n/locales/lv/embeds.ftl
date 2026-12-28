@@ -57,6 +57,7 @@ embed-content-warning-reason = Satura brīdinājums: { $reason }
 embed-show = Rādīt
 
 embed-video-failed = Neizdevās lejupielādēt video. Pieskaries, lai mēģinātu vēlreiz.
+embed-video-proxy-port = Multivides starpniekserveris nevar ielādēt no porta { $port }.
 
 embed-replying-to = Atbilde uz
 

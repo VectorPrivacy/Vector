@@ -103,6 +103,10 @@ overlay-got-it = Skaidrs
 overlay-close = Aizvērt
 
 overlay-quit = Iziet
+game-bar-paused = Pauzēts
+game-bar-played = Pauzēts · spēlēts { $minutes } min
+game-bar-played-hours = Pauzēts · spēlēts { $hours } h { $minutes } min
+game-bar-resume = Turpināt
 
 overlay-edit-layout = Rediģēt izkārtojumu
 

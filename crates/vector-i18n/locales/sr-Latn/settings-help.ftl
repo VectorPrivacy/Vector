@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Puštaj animirane emodžije
 
 settings-help-game-overlay = Overlej u igri
     .text = Vector overlej se otvara preko igre svojom prečicom, za ćaskanja, pozive, pozivnice i snimke. Ovde ga isključuješ za sve igre, a ispod za svaku posebno. Šta tvoj status kaže o igri koju igraš podešava se pod „Privatnost”.
+settings-help-theme-default = Podrazumevana tema
+    .text = Vector-ov sopstveni izgled, od <b>svetle</b> do <b>potpuno crne</b>, koja štedi bateriju na OLED ekranima.<br><br>Kad izabereš neku, tema uređaja i prilagođena tema se isključuju.
+settings-help-theme-custom = Prilagođena tema
+    .text = Poseban tematski izgled. Dok je izabrana, <b>zamenjuje podrazumevanu temu i temu uređaja</b>.<br><br>Izaberi <b>Vector</b> da se vratiš.
+settings-help-theme-device = Koristi temu uređaja
+    .text = Kad je uključeno, Vector prati <b>svetli ili tamni režim</b> uređaja. U tamnom režimu koristi se poslednja tamna tema koju izabereš.
+settings-help-theme-sync = Sinhronizuj temu na svim uređajima
+    .text = Kad je uključeno, <b>svi uređaji na tvom nalogu imaju istu temu</b>, onu koja je poslednja promenjena. Ako isključiš, svaki uređaj zadržava svoju.<br><br>Podešavanje je šifrovano, pa samo ti možeš da ga pročitaš.
+settings-help-composer-colour = Boja polja za poruku
+    .text = Boja oko <b>polja za poruku i aktivnih polja</b> u temi Vector.<br><br><b>Vector zelena</b> je originalna.

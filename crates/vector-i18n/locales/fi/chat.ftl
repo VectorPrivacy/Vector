@@ -22,8 +22,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> kirjoittaa
     [2] <b>{ $first }</b> ja <b>{ $second }</b> kirjoittavat
     [3] <b>{ $first }</b>, <b>{ $second }</b> ja <b>{ $third }</b> kirjoittavat
-   *[other] Useampi henkilö kirjoittaa
+   *[other] { $count } henkilöä kirjoittaa
 }
+doing-recording = <b>{ $name }</b> nauhoittaa ääniviestiä
+doing-recording-short = <b>{ $name }</b> nauhoittaa
+doing-sending-file = <b>{ $name }</b> lähettää tiedostoa
+doing-sending-image = <b>{ $name }</b> lähettää kuvaa
+doing-sending-video = <b>{ $name }</b> lähettää videota
+doing-sending-audio = <b>{ $name }</b> lähettää äänitiedostoa
+doing-sending-voice = <b>{ $name }</b> lähettää ääniviestiä
+doing-and-others = { $said }, { $count ->
+    [one] { $count } muu kirjoittaa
+   *[other] { $count } muuta kirjoittaa
+}
+doing-as-yapping = <b>{ $name }</b> höpöttää
+doing-as-scribing = <b>{ $name }</b> raapustaa
+doing-as-pondering = <b>{ $name }</b> pohtii
+doing-as-waffling = <b>{ $name }</b> jaarittelee
+doing-as-spilling-tea = <b>{ $name }</b> juoruaa
+doing-as-ranting = <b>{ $name }</b> paasaa
+doing-as-cooking = <b>{ $name }</b> kokkaa jotain
+doing-as-scheming = <b>{ $name }</b> juonittelee
+doing-as-strongly-debating = <b>{ $name }</b> väittelee tosissaan
+doing-as-daydreaming = <b>{ $name }</b> haaveilee
+doing-as-overthinking = <b>{ $name }</b> ylianalysoi
+doing-as-typing-with-paws = <b>{ $name }</b> näpyttää tassuilla
+doing-words-typing = kirjoittaa
+doing-words-yapping = höpöttää
+doing-words-scribing = raapustaa
+doing-words-pondering = pohtii
+doing-words-waffling = jaarittelee
+doing-words-spilling-tea = juoruaa
+doing-words-ranting = paasaa
+doing-words-cooking = kokkaa jotain
+doing-words-scheming = juonittelee
+doing-words-strongly-debating = väittelee tosissaan
+doing-words-daydreaming = haaveilee
+doing-words-overthinking = ylianalysoi
+doing-words-typing-with-paws = näpyttää tassuilla
+doing-own-hint = juonii kostoa
+doing-preview-recording = Nauhoittaa ääniviestiä...
+doing-preview-file = Lähettää tiedostoa...
+doing-preview-image = Lähettää kuvaa...
+doing-preview-video = Lähettää videota...
+doing-preview-audio = Lähettää äänitiedostoa...
+doing-preview-voice = Lähettää ääniviestiä...
 
 ## Tiivistetyt viestit, ne paljastavassa painikkeessa
 

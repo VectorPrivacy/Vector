@@ -30,7 +30,7 @@ settings-section-blocked = Usuarios bloqueados
     .keys = bloqueados usuarios bloquear desbloquear contactos
 
 settings-section-display = Pantalla
-    .keys = pantalla visualización tema cor cores vector satoshi chatstr cosmic púrpura neon xmr mostrar tipo imaxe fondo pantalla escribir emoticonas suxestións hora conta atrás corrección automática corrector enviar intro enter reprodutor flotante menú principal navegación fixados barra lateral lapelas área notificacións bandexa inicio arranque acender ordenador minimizar pechar segundo plano icona monocromo cor
+    .keys = pantalla visualización tema cor cores claro escuro gris negro dispositivo sincronizar caixa de mensaxes acento vector satoshi chatstr cosmic púrpura neon xmr mostrar tipo imaxe fondo pantalla escribir emoticonas suxestións hora conta atrás corrección automática corrector enviar intro enter reprodutor flotante menú principal navegación fixados barra lateral lapelas área notificacións bandexa inicio arranque acender ordenador minimizar pechar segundo plano icona monocromo cor
 
 settings-section-language = Idioma
     .keys = idioma idiomas lingua linguas tradución traducir galego inglés language descargar
@@ -98,13 +98,30 @@ settings-group-chat-list = Lista de conversas
 
 settings-group-auto-lock = Bloqueo automático
 
-settings-group-appearance = Aparencia
 
 settings-group-tray = Área de notificacións
 
 settings-group-startup = Inicio
 
 settings-theme = Tema
+settings-theme-default = Tema predeterminado
+settings-theme-custom = Tema personalizado
+settings-theme-custom-note = Substitúe o tema predeterminado e o do dispositivo
+settings-theme-device = Usar o tema do dispositivo
+settings-theme-sync = Sincronizar o tema en todos os dispositivos
+settings-theme-light = Claro
+settings-theme-grey = Gris
+settings-theme-slate = Lousa
+settings-theme-charcoal = Carbón
+settings-theme-black = Negro
+settings-theme-pitch = Negro puro
+settings-composer-colour = Cor da caixa de mensaxes
+settings-composer-colour-green = Verde Vector
+settings-composer-colour-strong = Intensa
+settings-composer-colour-medium = Media
+settings-composer-colour-soft = Suave
+settings-composer-colour-faint = Tenue
+settings-composer-colour-none = Ningunha
 
 settings-toggle-ws-nav = Menú principal
 
@@ -475,6 +492,12 @@ settings-signer-offline = Asinador sen conexión
 settings-signer-offline-note = A chave da túa identidade non sae da aplicación do teu asinador. Vector non garda nada neste dispositivo.
 
 settings-signer-reauthorized = Asinador autorizado de novo.
+settings-signer-unpaired = O teu asinador xa non recoñece Vector. Autorízao de novo para seguir asinando e lendo mensaxes.
+settings-signer-permissions = O teu asinador non permitiu todo o que Vector precisa, así que algunhas mensaxes poden quedar á espera de aprobación. Autorízao de novo unha vez para solucionalo.
+settings-signer-waiting = { $count ->
+    [one] { $count } mensaxe está á espera do teu asinador.
+   *[other] { $count } mensaxes están á espera do teu asinador.
+}
 
 settings-signer-not-offline = Esta conta non usa un asinador sen conexión.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Permite que Vector instale aplicacións e toca 
 settings-update-confirm-install = Confirma a instalación para rematar
 
 settings-new-badge = Novo
+settings-update-flatpak-missing = As túas fontes de Flatpak aínda non teñen a nova versión. Proba máis tarde ou volve instalar Vector desde vectorapp.io se o instalaches desde un ficheiro.
+settings-update-flatpak-permissions = Esta actualización precisa novos permisos. Instálaa desde a túa aplicación de software ou executa flatpak update.
+settings-update-flatpak-denied = O sistema non permitiu a actualización
 
 settings-update-check-failed = Non se puideron buscar actualizacións
 
@@ -720,6 +746,10 @@ settings-sound-too-large-text = Os sons de notificación teñen que ocupar menos
 settings-sound-too-long = Audio longo de máis
 
 settings-sound-too-long-text = Os sons de notificación poden durar 10 segundos como máximo.
+settings-sound-failed = Son non dispoñible
+settings-sound-unreadable = Vector non puido ler ese ficheiro de audio. Proba cun clip MP3, WAV ou OGG Vorbis.
+settings-sound-no-picker = Vector non puido abrir un selector de ficheiros neste sistema.
+settings-sound-no-output = Vector non puido reproducir son na túa saída de audio.
 
 settings-link-copied = Copiouse a ligazón do axuste
 
@@ -828,4 +858,9 @@ settings-overlay-miniapp = Mini App
 
 settings-overlay-program = Programa
 
-settings-overlay-none = Aquí aparecen os xogos aos que xogas e os programas que engades á biblioteca.
+settings-overlay-none = Aquí aparecen os xogos aos que xogas e os programas que engades.
+settings-overlay-sandbox-title = Flatpak precisa o teu permiso para os xogos
+settings-overlay-sandbox-x11 = Para mostrarse por riba dun xogo, Vector precisa acceso a X11. Iso tamén lle permite a Vector ver outras xanelas X11 e o que se escribe nelas.
+settings-overlay-sandbox-steam = Para saber a que xogo de Steam estás a xogar, Vector precisa ler os cartafoles de Steam, que inclúen os nomes das túas contas.
+settings-overlay-sandbox-how = Executa este comando, ou activa as mesmas opcións en Flatseal, e despois reinicia Vector:
+settings-overlay-sandbox-copy = Copiar comando

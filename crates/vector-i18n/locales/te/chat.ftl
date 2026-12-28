@@ -16,8 +16,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> టైప్ చేస్తున్నారు
     [2] <b>{ $first }</b>, <b>{ $second }</b> టైప్ చేస్తున్నారు
     [3] <b>{ $first }</b>, <b>{ $second }</b>, <b>{ $third }</b> టైప్ చేస్తున్నారు
-   *[other] చాలామంది టైప్ చేస్తున్నారు
+   *[other] { $count } మంది టైప్ చేస్తున్నారు
 }
+doing-recording = <b>{ $name }</b> వాయిస్ మెసేజ్ రికార్డ్ చేస్తున్నారు
+doing-recording-short = <b>{ $name }</b> రికార్డ్ చేస్తున్నారు
+doing-sending-file = <b>{ $name }</b> ఫైల్ పంపుతున్నారు
+doing-sending-image = <b>{ $name }</b> ఫోటో పంపుతున్నారు
+doing-sending-video = <b>{ $name }</b> వీడియో పంపుతున్నారు
+doing-sending-audio = <b>{ $name }</b> ఆడియో ఫైల్ పంపుతున్నారు
+doing-sending-voice = <b>{ $name }</b> వాయిస్ మెసేజ్ పంపుతున్నారు
+doing-and-others = { $said }, { $count ->
+    [one] ఇంకో { $count } వ్యక్తి టైప్ చేస్తున్నారు
+   *[other] ఇంకో { $count } మంది టైప్ చేస్తున్నారు
+}
+doing-as-yapping = <b>{ $name }</b> వాగుతున్నారు
+doing-as-scribing = <b>{ $name }</b> గ్రంథం రాస్తున్నారు
+doing-as-pondering = <b>{ $name }</b> దీర్ఘంగా ఆలోచిస్తున్నారు
+doing-as-waffling = <b>{ $name }</b> సోది చెబుతున్నారు
+doing-as-spilling-tea = <b>{ $name }</b> గాసిప్ చెబుతున్నారు
+doing-as-ranting = <b>{ $name }</b> గోల పెడుతున్నారు
+doing-as-cooking = <b>{ $name }</b> ఏదో వండుతున్నారు
+doing-as-scheming = <b>{ $name }</b> స్కెచ్ వేస్తున్నారు
+doing-as-strongly-debating = <b>{ $name }</b> గట్టిగా వాదిస్తున్నారు
+doing-as-daydreaming = <b>{ $name }</b> పగటి కలలు కంటున్నారు
+doing-as-overthinking = <b>{ $name }</b> అతిగా ఆలోచిస్తున్నారు
+doing-as-typing-with-paws = <b>{ $name }</b> పంజాలతో టైప్ చేస్తున్నారు
+doing-words-typing = టైప్ చేస్తున్నారు
+doing-words-yapping = వాగుతున్నారు
+doing-words-scribing = గ్రంథం రాస్తున్నారు
+doing-words-pondering = దీర్ఘంగా ఆలోచిస్తున్నారు
+doing-words-waffling = సోది చెబుతున్నారు
+doing-words-spilling-tea = గాసిప్ చెబుతున్నారు
+doing-words-ranting = గోల పెడుతున్నారు
+doing-words-cooking = ఏదో వండుతున్నారు
+doing-words-scheming = స్కెచ్ వేస్తున్నారు
+doing-words-strongly-debating = గట్టిగా వాదిస్తున్నారు
+doing-words-daydreaming = పగటి కలలు కంటున్నారు
+doing-words-overthinking = అతిగా ఆలోచిస్తున్నారు
+doing-words-typing-with-paws = పంజాలతో టైప్ చేస్తున్నారు
+doing-own-hint = ప్రతీకారం ప్లాన్ చేస్తున్నారు
+doing-preview-recording = వాయిస్ మెసేజ్ రికార్డ్ చేస్తున్నారు...
+doing-preview-file = ఫైల్ పంపుతున్నారు...
+doing-preview-image = ఫోటో పంపుతున్నారు...
+doing-preview-video = వీడియో పంపుతున్నారు...
+doing-preview-audio = ఆడియో ఫైల్ పంపుతున్నారు...
+doing-preview-voice = వాయిస్ మెసేజ్ పంపుతున్నారు...
 
 hidden-blocked = బ్లాక్ చేసిన మెసేజ్
 hidden-unauthorized = అనుమతి లేనివారి మెసేజ్

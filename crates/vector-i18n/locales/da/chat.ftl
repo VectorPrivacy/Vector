@@ -15,8 +15,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> skriver
     [2] <b>{ $first }</b> og <b>{ $second }</b> skriver
     [3] <b>{ $first }</b>, <b>{ $second }</b> og <b>{ $third }</b> skriver
-   *[other] Flere skriver
+   *[other] { $count } personer skriver
 }
+doing-recording = <b>{ $name }</b> optager en talebesked
+doing-recording-short = <b>{ $name }</b> optager
+doing-sending-file = <b>{ $name }</b> sender en fil
+doing-sending-image = <b>{ $name }</b> sender et billede
+doing-sending-video = <b>{ $name }</b> sender en video
+doing-sending-audio = <b>{ $name }</b> sender en lydfil
+doing-sending-voice = <b>{ $name }</b> sender en talebesked
+doing-and-others = { $said }, { $count ->
+    [one] { $count } anden skriver
+   *[other] { $count } andre skriver
+}
+doing-as-yapping = <b>{ $name }</b> plaprer løs
+doing-as-scribing = <b>{ $name }</b> kradser ned
+doing-as-pondering = <b>{ $name }</b> grubler
+doing-as-waffling = <b>{ $name }</b> vrøvler
+doing-as-spilling-tea = <b>{ $name }</b> sladrer
+doing-as-ranting = <b>{ $name }</b> brokker sig
+doing-as-cooking = <b>{ $name }</b> brygger på noget
+doing-as-scheming = <b>{ $name }</b> lægger planer
+doing-as-strongly-debating = <b>{ $name }</b> diskuterer vildt
+doing-as-daydreaming = <b>{ $name }</b> dagdrømmer
+doing-as-overthinking = <b>{ $name }</b> overtænker
+doing-as-typing-with-paws = <b>{ $name }</b> taster med poter
+doing-words-typing = skriver
+doing-words-yapping = plaprer løs
+doing-words-scribing = kradser ned
+doing-words-pondering = grubler
+doing-words-waffling = vrøvler
+doing-words-spilling-tea = sladrer
+doing-words-ranting = brokker sig
+doing-words-cooking = brygger på noget
+doing-words-scheming = lægger planer
+doing-words-strongly-debating = diskuterer vildt
+doing-words-daydreaming = dagdrømmer
+doing-words-overthinking = overtænker
+doing-words-typing-with-paws = taster med poter
+doing-own-hint = planlægger hævn
+doing-preview-recording = Optager en talebesked...
+doing-preview-file = Sender en fil...
+doing-preview-image = Sender et billede...
+doing-preview-video = Sender en video...
+doing-preview-audio = Sender en lydfil...
+doing-preview-voice = Sender en talebesked...
 
 hidden-blocked = Blokeret besked
 hidden-unauthorized = Må ikke skrive her

@@ -13,6 +13,15 @@ picker-edit-pack = ಪ್ಯಾಕ್ ಸಂಪಾದಿಸಿ
 picker-gifs-no-trending = ಯಾವುದೇ ಟ್ರೆಂಡಿಂಗ್ GIF ಗಳು ಸಿಗಲಿಲ್ಲ
 picker-gifs-none = "{ $query }" ಹುಡುಕಾಟಕ್ಕೆ ಯಾವುದೇ GIF ಗಳು ಸಿಗಲಿಲ್ಲ
 picker-gifs-failed = GIF ಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ವಿಫಲವಾಗಿದೆ
+picker-gifs-favourites = ಮೆಚ್ಚಿನವು
+picker-gifs-favourites-count = { $count ->
+    [one] { $count } GIF
+   *[other] { $count } GIF ಗಳು
+}
+picker-gifs-back = ಹಿಂದೆ
+gif-favourite = GIF ಅನ್ನು ಮೆಚ್ಚಿನವಕ್ಕೆ ಸೇರಿಸಿ
+gif-unfavourite = GIF ಅನ್ನು ಮೆಚ್ಚಿನವಿಂದ ತೆಗೆಯಿರಿ
+gif-favourites-full = ನಿಮ್ಮ ಮೆಚ್ಚಿನ GIF ಪಟ್ಟಿ ತುಂಬಿದೆ
 picker-gifs-search-failed = ಹುಡುಕಾಟ ವಿಫಲವಾಗಿದೆ
 picker-kaomoji-none = “{ $query }” ಹುಡುಕಾಟಕ್ಕೆ kaomoji ಇಲ್ಲ
 picker-pack-revoked-1 = ರಚನೆಕಾರರು ಈ ಪ್ಯಾಕ್ ತೆಗೆದುಹಾಕಿದ್ದಾರೆ.
@@ -23,3 +32,4 @@ picker-pack-missing-2 = ಈ ಪ್ಯಾಕ್ ಕಣ್ಮರೆಯಾದಂತ
 picker-pack-missing-3 = ಈ ಪ್ಯಾಕ್ ಇನ್ನು ಸಿಗುತ್ತಿಲ್ಲ.
 picker-pack-dead-note = ಹಳೆಯ ಸಂದೇಶಗಳು ಅದರ ಎಮೋಜಿಗಳನ್ನು ಇನ್ನೂ ತೋರಿಸುತ್ತವೆ.
 picker-pack-remove = ಪ್ಯಾಕ್ ತೆಗೆದುಹಾಕಿ
+picker-copy-url = URL ನಕಲಿಸಿ

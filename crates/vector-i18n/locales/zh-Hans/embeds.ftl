@@ -28,6 +28,7 @@ embed-content-warning = 内容警告
 embed-content-warning-reason = 内容警告：{ $reason }
 embed-show = 显示
 embed-video-failed = 无法下载视频，点击重试。
+embed-video-proxy-port = 媒体代理无法从端口 { $port } 获取内容。
 embed-replying-to = 回复
 embed-reply-post = 一条帖子
 embed-reply-comment = 一条评论

@@ -33,6 +33,7 @@ embed-content-warning = حساس مواد
 embed-content-warning-reason = حساس مواد: { $reason }
 embed-show = دکھائیں
 embed-video-failed = ویڈیو ڈاؤن لوڈ نہیں ہو سکی۔ دوبارہ کوشش کے لیے ٹیپ کریں۔
+embed-video-proxy-port = میڈیا پراکسی پورٹ { $port } سے ڈیٹا نہیں لا سکتی۔
 embed-replying-to = جواب میں
 embed-reply-post = ایک پوسٹ
 embed-reply-comment = ایک تبصرہ

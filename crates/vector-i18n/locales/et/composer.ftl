@@ -19,6 +19,7 @@ composer-staged-remove = Eemalda { $name }
 composer-attach-file = Fail
 
 composer-attach-folder = Kaust
+composer-attach-folder-failed = Seda kausta ei õnnestunud lugeda
 
 composer-attach-commands = Käsud
 

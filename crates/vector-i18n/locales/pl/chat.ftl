@@ -16,8 +16,55 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> pisze
     [2] <b>{ $first }</b> i <b>{ $second }</b> piszą
     [3] <b>{ $first }</b>, <b>{ $second }</b> i <b>{ $third }</b> piszą
-   *[other] Kilka osób pisze
+    [few] { $count } osoby piszą
+    [many] { $count } osób pisze
+   *[other] { $count } osoby pisze
 }
+doing-recording = <b>{ $name }</b> nagrywa wiadomość głosową
+doing-recording-short = <b>{ $name }</b> nagrywa
+doing-sending-file = <b>{ $name }</b> wysyła plik
+doing-sending-image = <b>{ $name }</b> wysyła zdjęcie
+doing-sending-video = <b>{ $name }</b> wysyła film
+doing-sending-audio = <b>{ $name }</b> wysyła plik audio
+doing-sending-voice = <b>{ $name }</b> wysyła wiadomość głosową
+doing-and-others = { $said }, { $count ->
+    [one] jeszcze { $count } osoba pisze
+    [few] jeszcze { $count } osoby piszą
+    [many] jeszcze { $count } osób pisze
+   *[other] jeszcze { $count } osoby pisze
+}
+doing-as-yapping = <b>{ $name }</b> nawija
+doing-as-scribing = <b>{ $name }</b> skrobie piórem
+doing-as-pondering = <b>{ $name }</b> duma
+doing-as-waffling = <b>{ $name }</b> leje wodę
+doing-as-spilling-tea = <b>{ $name }</b> sypie ploty
+doing-as-ranting = <b>{ $name }</b> marudzi
+doing-as-cooking = <b>{ $name }</b> coś pichci
+doing-as-scheming = <b>{ $name }</b> knuje
+doing-as-strongly-debating = <b>{ $name }</b> ostro się spiera
+doing-as-daydreaming = <b>{ $name }</b> buja w obłokach
+doing-as-overthinking = <b>{ $name }</b> rozkminia
+doing-as-typing-with-paws = <b>{ $name }</b> stuka łapkami
+doing-words-typing = pisze
+doing-words-yapping = nawija
+doing-words-scribing = skrobie piórem
+doing-words-pondering = duma
+doing-words-waffling = leje wodę
+doing-words-spilling-tea = sypie ploty
+doing-words-ranting = marudzi
+doing-words-cooking = coś pichci
+doing-words-scheming = knuje
+doing-words-strongly-debating = ostro się spiera
+doing-words-daydreaming = buja w obłokach
+doing-words-overthinking = rozkminia
+doing-words-typing-with-paws = stuka łapkami
+doing-own-hint = obmyśla zemstę
+doing-preview-recording = Nagrywanie wiadomości głosowej...
+doing-preview-file = Wysyłanie pliku...
+doing-preview-image = Wysyłanie zdjęcia...
+doing-preview-video = Wysyłanie filmu...
+doing-preview-audio = Wysyłanie pliku audio...
+doing-preview-voice = Wysyłanie wiadomości głosowej...
 
 hidden-blocked = Zablokowana wiadomość
 hidden-unauthorized = Nieuprawniony nadawca
@@ -52,6 +99,16 @@ system-pins-modified = { $count ->
     [few] <b>{ $name }</b> – zmiana przypięć { $count } razy
     [many] <b>{ $name }</b> – zmiana przypięć { $count } razy
    *[other] <b>{ $name }</b> – zmiana przypięć { $count } razy
+}
+system-hide-title = { $count ->
+    [one] Ukryć tę wiadomość systemową?
+    [few] Ukryć te { $count } wiadomości systemowe?
+    [many] Ukryć te { $count } wiadomości systemowych?
+   *[other] Ukryć te { $count } wiadomości systemowej?
+}
+system-hide-text = { $count ->
+    [one] Trwale ukryje tę wiadomość systemową dla wszystkich w społeczności. Tego nie można cofnąć.
+   *[other] Trwale ukryje te wiadomości systemowe dla wszystkich w społeczności. Tego nie można cofnąć.
 }
 system-timer-set = <b>{ $name }</b> – Czasomierz samozniszczenia ustawiono na { $duration }
 system-timer-off = <b>{ $name }</b> – wyłączenie Czasomierza samozniszczenia
@@ -92,6 +149,8 @@ unblock-user-title = Odblokuj użytkownika
 unblock-user-text = Czy na pewno chcesz odblokować: { $name }?
 request-accept-failed = Nie udało się zaakceptować
 wallpaper-remove-failed = Nie usunięto tapety
+self-destruct-share-failed = Nie zmieniono czasomierza samozniszczenia
+self-destruct-unshared = { $name }: najnowsza wiadomość nie ma ustawionego znikania. Być może aplikacja tej osoby jeszcze nie udostępnia czasomierza.
 wallpaper-processing = Przetwarzanie obrazu...
 wallpaper-bad-image = Nie można użyć tego obrazu
 wallpaper-edit-mode = Tryb edycji jest włączony.

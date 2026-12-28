@@ -16,8 +16,51 @@ typing-strip = { $count ->
     [1] Nagta-type si <b>{ $first }</b>
     [2] Nagta-type sina <b>{ $first }</b> at <b>{ $second }</b>
     [3] Nagta-type sina <b>{ $first }</b>, <b>{ $second }</b> at <b>{ $third }</b>
-   *[other] Maraming nagta-type
+   *[other] { $count } ang nagta-type
 }
+doing-recording = Nagre-record ng voice message si <b>{ $name }</b>
+doing-recording-short = Nagre-record si <b>{ $name }</b>
+doing-sending-file = Nagpapadala ng file si <b>{ $name }</b>
+doing-sending-image = Nagpapadala ng picture si <b>{ $name }</b>
+doing-sending-video = Nagpapadala ng video si <b>{ $name }</b>
+doing-sending-audio = Nagpapadala ng audio file si <b>{ $name }</b>
+doing-sending-voice = Nagpapadala ng voice message si <b>{ $name }</b>
+doing-and-others = { $said }, { $count ->
+    [one] { $count } pa ang nagta-type
+   *[other] { $count } pa ang nagta-type
+}
+doing-as-yapping = Dumadaldal si <b>{ $name }</b>
+doing-as-scribing = Kumakatha si <b>{ $name }</b>
+doing-as-pondering = Napapaisip si <b>{ $name }</b>
+doing-as-waffling = Pasikot-sikot si <b>{ $name }</b>
+doing-as-spilling-tea = May chika si <b>{ $name }</b>
+doing-as-ranting = Nagra-rant si <b>{ $name }</b>
+doing-as-cooking = May niluluto si <b>{ $name }</b>
+doing-as-scheming = May binabalak si <b>{ $name }</b>
+doing-as-strongly-debating = Todo-debate si <b>{ $name }</b>
+doing-as-daydreaming = Nananaginip si <b>{ $name }</b>
+doing-as-overthinking = Nag-o-overthink si <b>{ $name }</b>
+doing-as-typing-with-paws = Nagpa-paws si <b>{ $name }</b>
+doing-words-typing = nagta-type
+doing-words-yapping = dumadaldal
+doing-words-scribing = kumakatha
+doing-words-pondering = napapaisip
+doing-words-waffling = pasikot-sikot
+doing-words-spilling-tea = may chika
+doing-words-ranting = nagra-rant
+doing-words-cooking = may niluluto
+doing-words-scheming = may binabalak
+doing-words-strongly-debating = todo-debate
+doing-words-daydreaming = nananaginip
+doing-words-overthinking = nag-o-overthink
+doing-words-typing-with-paws = nagta-type gamit paws
+doing-own-hint = nagpaplano ng ganti
+doing-preview-recording = Nagre-record ng voice message...
+doing-preview-file = Nagpapadala ng file...
+doing-preview-image = Nagpapadala ng picture...
+doing-preview-video = Nagpapadala ng video...
+doing-preview-audio = Nagpapadala ng audio file...
+doing-preview-voice = Nagpapadala ng voice message...
 
 hidden-blocked = Naka-block na mensahe
 hidden-unauthorized = Poster na walang pahintulot
@@ -44,6 +87,14 @@ system-wallpaper-removed = { $count ->
 system-pins-modified = { $count ->
     [one] Binago ni <b>{ $name }</b> ang mga Pin
    *[other] Binago ni <b>{ $name }</b> ang mga Pin nang { $count } beses
+}
+system-hide-title = { $count ->
+    [one] Itago ang { $count } system message na ito?
+   *[other] Itago ang { $count } system message na ito?
+}
+system-hide-text = { $count ->
+    [one] Permanenteng itago ang system message na ito para sa lahat sa komunidad. Hindi na ito mababawi.
+   *[other] Permanenteng itago ang mga system message na ito para sa lahat sa komunidad. Hindi na ito mababawi.
 }
 system-timer-set = Itinakda ni <b>{ $name }</b> ang Self-Destruct Timer sa { $duration }
 system-timer-off = Pinatay ni <b>{ $name }</b> ang Self-Destruct Timer
@@ -84,6 +135,8 @@ unblock-user-title = I-unblock ang User
 unblock-user-text = Sigurado ka bang gusto mong i-unblock si { $name }?
 request-accept-failed = Hindi natanggap
 wallpaper-remove-failed = Hindi naalis ang wallpaper
+self-destruct-share-failed = Hindi nabago ang self-destruct timer
+self-destruct-unshared = Hindi nakatakdang mawala ang pinakabagong mensahe ni { $name }. Baka hindi pa ibinabahagi ng app niya ang timer.
 wallpaper-processing = Pinoproseso ang larawan...
 wallpaper-bad-image = Hindi magamit ang larawang iyon
 wallpaper-edit-mode = Naka-enable ang Edit Mode.

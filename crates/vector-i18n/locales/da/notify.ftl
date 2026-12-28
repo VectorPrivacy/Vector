@@ -2,6 +2,9 @@
 notify-new-message = Ny besked
 notify-someone = Nogen
 notify-you-have-a-new-message = Du har en ny besked
+notify-reply-failed = Ikke sendt: { $text }
+notify-reply-locked = Ikke sendt. Åbn Vector for at svare: { $text }
+notify-reply-slow = Sender stadig: { $text }
 notify-web-offer-text = Vector kan give dig besked, når du får beskeder, mens appen er i baggrunden.<br><br>Du kan ændre det senere i Indstillinger.
 notify-web-allow = Tillad
 

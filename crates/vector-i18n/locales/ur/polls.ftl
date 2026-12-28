@@ -21,6 +21,13 @@ poll-visible-note = اراکین دیکھ سکیں گے کہ کس نے کیا چ
 poll-post = پول بھیجیں
 poll-posting = جا رہا ہے...
 poll-needs-two = پول میں ایک سوال اور کم از کم دو جواب ہونے چاہییں۔
+poll-add-to-post = پول شامل کریں
+poll-change = پول تبدیل کریں
+poll-remove = پول ہٹائیں
+poll-title-asks = آپ کی پوسٹ کا عنوان ہی سوال ہے۔
+poll-post-needs-two = پول میں کم از کم دو جواب ہونے چاہییں۔
+poll-post-note = 📊 اس پوسٹ میں ایک پول ہے۔ ووٹ دینے کے لیے اسے Vector کے تازہ ترین ورژن میں کھولیں۔
+poll-title-fixed = پول کا عنوان تبدیل نہیں کیا جا سکتا۔
 
 poll-label = پول
 poll-label-multiple = پول · ایک سے زیادہ جواب

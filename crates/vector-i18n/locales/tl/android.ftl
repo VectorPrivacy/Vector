@@ -42,6 +42,7 @@ android-biometric-enable = I-enable ang Biometric Unlock
 android-biometric-unlock = I-unlock ang Vector
 
 android-miniapp-exit = Isara ang Mini App
+android-miniapp-overlay = Buksan ang overlay
 android-miniapp-resume = Bumalik sa Mini App
 android-miniapp-crashed = Biglang huminto ang Mini App
 android-player-crashed = Biglang huminto ang player

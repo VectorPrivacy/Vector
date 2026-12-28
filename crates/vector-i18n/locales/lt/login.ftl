@@ -81,6 +81,9 @@ login-encrypting = Šifruojami raktai...
 login-strengthening = Stiprinamas šifravimas…
 
 login-strengthening-at = Stiprinamas šifravimas… { $percent } %
+login-upgrading = Atnaujinamos tavo žinutės…
+login-upgrading-at = Atnaujinamos tavo žinutės… { $percent } %
+login-upgrading-note = Po naujinimo tai daroma tik vieną kartą. Lėtesniuose įrenginiuose gali užtrukti kelias minutes, todėl neuždaryk Vector.
 
 login-protecting = Apsaugomi duomenys šiame įrenginyje…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Pasirašymo programa prašo atidaryti šį puslapį. Ji
 login-signer-offline = Nuotolinio pasirašymo programa neprijungta. Patikrink ją.
 
 login-signer-online = Nuotolinio pasirašymo programa vėl prijungta.
+login-signer-unpaired = Tavo pasirašymo programa nebeatpažįsta Vector. Suteik leidimą iš naujo: Nustatymai → Sauga.
+login-signer-permissions = Pasirašymo programa turi leisti dar kelis dalykus. Suteik leidimą iš naujo: Nustatymai → Sauga.
 
 login-invalid-nsec = Netinkamas nsec
 

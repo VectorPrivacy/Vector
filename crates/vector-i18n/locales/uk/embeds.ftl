@@ -33,6 +33,7 @@ embed-content-warning = Попередження про вміст
 embed-content-warning-reason = Попередження про вміст: { $reason }
 embed-show = Показати
 embed-video-failed = Не вдалося завантажити відео. Торкніться, щоб повторити.
+embed-video-proxy-port = Медіапроксі не може отримати дані з порту { $port }.
 embed-replying-to = Відповідь на
 embed-reply-post = допис
 embed-reply-comment = коментар

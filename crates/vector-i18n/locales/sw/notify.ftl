@@ -2,6 +2,9 @@
 notify-new-message = Ujumbe Mpya
 notify-someone = Mtu fulani
 notify-you-have-a-new-message = Una ujumbe mpya
+notify-reply-failed = Haikutumwa: { $text }
+notify-reply-locked = Haikutumwa. Fungua Vector ili ujibu: { $text }
+notify-reply-slow = Bado inatumwa: { $text }
 notify-web-offer-text = Vector inaweza kukujulisha ujumbe ukifika hata kama hujaifungua.<br><br>Unaweza kubadilisha hili baadaye kwenye Mipangilio.
 notify-web-allow = Ruhusu
 

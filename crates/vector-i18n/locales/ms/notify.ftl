@@ -3,6 +3,9 @@
 notify-new-message = Mesej Baharu
 notify-someone = Seseorang
 notify-you-have-a-new-message = Anda mempunyai mesej baharu
+notify-reply-failed = Tidak dihantar: { $text }
+notify-reply-locked = Tidak dihantar. Buka Vector untuk membalas: { $text }
+notify-reply-slow = Masih menghantar: { $text }
 notify-web-offer-text = Vector boleh memberitahu anda apabila mesej tiba semasa ia berada di latar belakang.<br><br>Anda boleh mengubahnya kemudian dalam Tetapan.
 notify-web-allow = Benarkan
 

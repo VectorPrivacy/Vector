@@ -47,6 +47,9 @@ login-decrypting = आपकी प्राइवेट की खोली ज
 login-encrypting = आपकी प्राइवेट की एन्क्रिप्ट हो रही है...
 login-strengthening = आपका एन्क्रिप्शन मज़बूत किया जा रहा है…
 login-strengthening-at = आपका एन्क्रिप्शन मज़बूत किया जा रहा है… { $percent }%
+login-upgrading = आपके मैसेज अपग्रेड हो रहे हैं…
+login-upgrading-at = आपके मैसेज अपग्रेड हो रहे हैं… { $percent }%
+login-upgrading-note = यह अपडेट के बाद सिर्फ़ एक बार होता है। धीमे डिवाइस पर कुछ मिनट लग सकते हैं, इसलिए Vector को खुला रखें।
 login-protecting = इस डिवाइस पर आपका डेटा सुरक्षित किया जा रहा है…
 login-protecting-at = इस डिवाइस पर आपका डेटा सुरक्षित किया जा रहा है… { $percent }%
 login-protect-failed = आपका डेटा सुरक्षित नहीं किया जा सका
@@ -124,6 +127,8 @@ login-signer-open-title = अपने साइनर ऐप में मं�
 login-signer-open-text = आपके साइनर ने यह पेज खोलने को कहा है। यह आपके ब्राउज़र में खुलेगा, आपके प्राइवेट नेटवर्क के बाहर।<br><code>{ $link }</code>
 login-signer-offline = रिमोट साइनर ऑफ़लाइन है। अपना साइनर ऐप देखें।
 login-signer-online = रिमोट साइनर वापस ऑनलाइन है।
+login-signer-unpaired = आपका साइनर अब Vector को नहीं पहचानता। सेटिंग्स → सिक्योरिटी में जाकर उसे फिर से अनुमति दें।
+login-signer-permissions = आपके साइनर को कुछ और चीज़ों की अनुमति देनी होगी। सेटिंग्स → सिक्योरिटी में जाकर उसे फिर से अनुमति दें।
 
 ## Why signing in or adding an account failed
 

@@ -11,6 +11,7 @@ composer-staged-remove = { $name } 제거
 
 composer-attach-file = 파일
 composer-attach-folder = 폴더
+composer-attach-folder-failed = 폴더를 읽을 수 없어요
 composer-attach-commands = 명령어
 composer-attach-miniapps = 미니 앱
 

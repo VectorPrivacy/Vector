@@ -41,6 +41,8 @@ roles-perm-manage-messages = Sarrafa Saƙonni
 
 roles-perm-pin = Maƙala Saƙonni
     .desc = Maƙala saƙonni a tasha don kowa ya gani.
+roles-perm-manage-threads = Sarrafa zaren tattaunawa
+    .desc = Kulle rubutu, gyara take da alamomin kowane rubutu.
 
 roles-perm-timeout = Dakatar da Membobi
     .desc = Rufe wa membobin da ke ƙarƙashinsu baki na ɗan lokaci.

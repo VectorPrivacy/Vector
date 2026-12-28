@@ -14,11 +14,54 @@ typing-group = { $count ->
 }
 
 typing-strip = { $count ->
-    [1] <b>{ $first }</b> yana rubutu
-    [2] <b>{ $first }</b> da <b>{ $second }</b> suna rubutu
-    [3] <b>{ $first }</b>, <b>{ $second }</b> da <b>{ $third }</b> suna rubutu
-   *[other] Mutane da yawa suna rubutu
+    [1] <b>{ $first }</b> na rubutu
+    [2] <b>{ $first }</b> da <b>{ $second }</b> na rubutu
+    [3] <b>{ $first }</b>, <b>{ $second }</b> da <b>{ $third }</b> na rubutu
+   *[other] Mutane { $count } na rubutu
 }
+doing-recording = <b>{ $name }</b> na naɗar saƙon murya
+doing-recording-short = <b>{ $name }</b> na naɗa
+doing-sending-file = <b>{ $name }</b> na aika fayil
+doing-sending-image = <b>{ $name }</b> na aika hoto
+doing-sending-video = <b>{ $name }</b> na aika bidiyo
+doing-sending-audio = <b>{ $name }</b> na aika fayil ɗin sauti
+doing-sending-voice = <b>{ $name }</b> na aika saƙon murya
+doing-and-others = { $said }, { $count ->
+    [one] wani mutum { $count } na rubutu
+   *[other] wasu { $count } na rubutu
+}
+doing-as-yapping = <b>{ $name }</b> na surutu
+doing-as-scribing = <b>{ $name }</b> na rubuce-rubuce
+doing-as-pondering = <b>{ $name }</b> na nazari
+doing-as-waffling = <b>{ $name }</b> na shirme
+doing-as-spilling-tea = <b>{ $name }</b> na baza gulma
+doing-as-ranting = <b>{ $name }</b> na ƙorafi
+doing-as-cooking = <b>{ $name }</b> na dafa wani abu
+doing-as-scheming = <b>{ $name }</b> na ƙulle-ƙulle
+doing-as-strongly-debating = <b>{ $name }</b> na gardama
+doing-as-daydreaming = <b>{ $name }</b> na mafarki
+doing-as-overthinking = <b>{ $name }</b> na zurfin tunani
+doing-as-typing-with-paws = <b>{ $name }</b> na bugu da farata
+doing-words-typing = rubutu
+doing-words-yapping = surutu
+doing-words-scribing = rubuce-rubuce
+doing-words-pondering = nazari
+doing-words-waffling = shirme
+doing-words-spilling-tea = baza gulma
+doing-words-ranting = ƙorafi
+doing-words-cooking = dafa wani abu
+doing-words-scheming = ƙulle-ƙulle
+doing-words-strongly-debating = gardama
+doing-words-daydreaming = mafarki
+doing-words-overthinking = zurfin tunani
+doing-words-typing-with-paws = bugu da farata
+doing-own-hint = shirin ramuwa
+doing-preview-recording = Ana naɗar saƙon murya...
+doing-preview-file = Ana aika fayil...
+doing-preview-image = Ana aika hoto...
+doing-preview-video = Ana aika bidiyo...
+doing-preview-audio = Ana aika fayil ɗin sauti...
+doing-preview-voice = Ana aika saƙon murya...
 
 hidden-blocked = Saƙon da aka toshe
 
@@ -56,6 +99,14 @@ system-wallpaper-removed = { $count ->
 system-pins-modified = { $count ->
     [one] <b>{ $name }</b> ya gyara Maƙallai
    *[other] <b>{ $name }</b> ya gyara Maƙallai sau { $count }
+}
+system-hide-title = { $count ->
+    [one] A ɓoye wannan saƙon tsarin?
+   *[other] A ɓoye waɗannan saƙonnin tsarin { $count }?
+}
+system-hide-text = { $count ->
+    [one] A ɓoye wannan saƙon tsarin har abada ga kowa a al'ummar. Ba za a iya mayar da shi ba.
+   *[other] A ɓoye waɗannan saƙonnin tsarin har abada ga kowa a al'ummar. Ba za a iya mayar da su ba.
 }
 
 system-timer-set = <b>{ $name }</b> ya saita Lokacin Gogewa ta Kai zuwa { $duration }
@@ -119,6 +170,8 @@ unblock-user-text = Ka tabbata kana so ka cire toshe { $name }?
 request-accept-failed = An kasa karɓa
 
 wallpaper-remove-failed = Ba a cire fuskar bango ba
+self-destruct-share-failed = Ba a canza Lokacin Gogewa ta Kai ba
+self-destruct-unshared = Sabon saƙon { $name } ba a saita shi ya ɓace ba. Wataƙila manhajarsu ba ta aika lokacin gogewa tukuna.
 
 wallpaper-processing = Ana sarrafa hoto...
 

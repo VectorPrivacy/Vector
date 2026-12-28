@@ -27,6 +27,8 @@ packs-name-placeholder = Sunan fakiti
 packs-save = Ajiye Fakiti
 
 packs-upload = Ɗora Emoji
+packs-upload-drop = ko jefa fayiloli, babban fayil ko zip a nan
+packs-upload-many = zaɓi da yawa, ko zip
 
 packs-upload-full = An kai mafi yawa { $max }
 
@@ -182,3 +184,44 @@ packs-file-empty = Fayil ɗin babu komai.
 packs-no-media-servers = Ba a saita sabar Blossom ba.
 
 packs-needs-emoji = Fakiti yana buƙatar emoji ɗaya aƙalla.
+packs-import-title = Shigo da Emoji
+packs-import-reading = Ana karanta hotunanka…
+packs-import-count = An zaɓi { $count }, saura gurabe { $room }
+packs-import-fill = Cika Murabba'i
+packs-import-keep = Bar Yadda Yake
+packs-import-upload = { $count ->
+    [one] Ɗora Emoji { $count }
+   *[other] Ɗora Emoji { $count }
+}
+packs-import-over = { $over ->
+    [one] Emoji { $over } ya yi yawa ga wannan fakiti.
+   *[other] Emoji { $over } sun yi yawa ga wannan fakiti.
+}
+packs-import-trim = Cire Waɗanda Suka Yi Yawa
+packs-import-skipped = { $count ->
+    [one] An tsallake fayil { $count } da ba hoto ba.
+   *[other] An tsallake fayiloli { $count } da ba hotuna ba.
+}
+packs-import-cut = Hotuna { $max } na farko kawai aka ɗauka.
+packs-import-bad-zip = Ba a iya buɗe wani zip ba, ko ya yi girma da yawa.
+packs-import-empty = Ba a sami hotuna a wurin ba.
+packs-import-hint = Zaɓi emoji don canza sunansa ko yanke shi.
+packs-import-crop = Yanke
+packs-import-uncrop = Janye Yankewa
+packs-import-remove = Cire
+packs-import-renamed = An riga an yi amfani da sunan, don haka an ƙara lamba.
+packs-import-wide = Wannan yana da faɗi ko tsawo sosai, don haka yana iya fitowa ƙarami.
+packs-import-duplicate = Emoji biyu ba za su iya samun suna ɗaya ba.
+packs-import-unreadable = Ba a iya karanta wannan hoton ba.
+packs-import-too-large = Wannan hoton ya yi girma da yawa.
+packs-import-too-long = Wannan animation yana da frame da yawa.
+packs-import-too-big = Har yanzu ya wuce 256 KB bayan ragewa. Gwada yanke shi.
+packs-import-left-out = { $count ->
+    [one] Ba za a iya amfani da hoto { $count } ba, za a bar shi.
+   *[other] Ba za a iya amfani da hotuna { $count } ba, za a bar su.
+}
+packs-retry = { $count ->
+    [one] Sake Ɗora Emoji { $count }
+   *[other] Sake Ɗora Emoji { $count }
+}
+packs-upload-partial = Emoji { $failed } cikin { $total } ba su ɗoru ba. An ajiye sauran a nan: sake gwadawa don kammala fakitin.

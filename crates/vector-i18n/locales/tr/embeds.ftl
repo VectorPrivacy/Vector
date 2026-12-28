@@ -29,6 +29,7 @@ embed-content-warning = İçerik uyarısı
 embed-content-warning-reason = İçerik uyarısı: { $reason }
 embed-show = Göster
 embed-video-failed = Video indirilemedi. Tekrar denemek için dokun.
+embed-video-proxy-port = Medya proxy'si { $port } numaralı porttan veri alamıyor.
 embed-replying-to = Yanıtlanan:
 embed-reply-post = bir gönderi
 embed-reply-comment = bir yorum

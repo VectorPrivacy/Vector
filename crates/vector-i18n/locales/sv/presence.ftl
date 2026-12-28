@@ -50,8 +50,12 @@ presence-join = Gå med
 
 presence-join-full = Fullt
 
-settings-section-presence = Status och aktivitet
+settings-section-presence = Status
     .keys = närvaro online borta upptagen stör ej osynlig aktivitet spelar lyssnar musik spel status prick
+settings-section-activity = Aktivitetsindikatorer
+    .keys = skrivindikator skriver spelar in röstmeddelande skickar fil uppladdning förlopp ord status typing indicator recording voice message sending file upload progress words
+settings-activity-show = Visa när jag
+settings-activity-private-note = Av i communities så länge bara kontakter kan se din status.
 
 settings-toggle-presence-private = Privat läge
 
@@ -70,6 +74,12 @@ settings-toggle-presence-voice-communities = Visa för communities när jag är 
 settings-toggle-presence-dmcall-contacts = Visa för kontakter när jag är i ett DM-samtal
 
 settings-toggle-presence-dmcall-communities = Visa för communities när jag är i ett DM-samtal
+settings-toggle-presence-typing-contacts = Visa för kontakter när jag skriver
+settings-toggle-presence-typing-communities = Visa för communities när jag skriver
+settings-toggle-presence-recording-contacts = Visa för kontakter när jag spelar in ett röstmeddelande
+settings-toggle-presence-recording-communities = Visa för communities när jag spelar in ett röstmeddelande
+settings-toggle-presence-sending-contacts = Visa för kontakter när jag skickar en fil
+settings-toggle-presence-sending-communities = Visa för communities när jag skickar en fil
 
 settings-toggle-presence-music-public = Dela musik offentligt på Nostr
 
@@ -102,6 +112,17 @@ settings-presence-playing-hint = Spel och miniappar
 settings-presence-voice-hint = Kanalens namn syns bara för dess medlemmar
 
 settings-presence-dmcall-hint = Visar aldrig med vem
+settings-presence-typing = Skriver
+settings-presence-typing-hint = Bara i chatten du skriver i
+settings-presence-recording = Spelar in
+settings-presence-recording-hint = Röstmeddelanden, och hur länge hittills
+settings-presence-sending = Skickar filer
+settings-presence-sending-hint = Ungefärligt förlopp, aldrig filnamnet
+settings-typing-words = När jag skriver, visa
+settings-typing-words-own = Egna ord
+settings-typing-words-locked = Ingår med valfritt Vector-märke
+settings-help-typing-words = Skrivord
+    .text = Byt ut ”skriver” mot något med mer karaktär, som ”<b>grunnar</b>” eller ”<b>babblar</b>”.<br><br>Alla Vector-märken låser upp de färdiga orden. Nivå 3 kan skriva egna, upp till 16 tecken.
 
 settings-presence-dot-note = Din statusprick syns alltid för dem.
 

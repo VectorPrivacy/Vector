@@ -35,6 +35,8 @@ presence-in-voice = V hlasovém kanálu { $channel }
 presence-in-a-voice = V hlasovém kanálu
 
 presence-view-game = Zobrazit hru
+presence-view-on-steam = Zobrazit
+presence-join-on-steam = Připojit se na Steamu
 
 presence-show-track = Ukázat skladbu
 
@@ -48,8 +50,12 @@ presence-join = Připojit se
 
 presence-join-full = Plno
 
-settings-section-presence = Stav a aktivita
-    .keys = přítomnost online pryč zaneprázdněný nerušit neviditelný aktivita hraní poslech hudba hra stavová tečka
+settings-section-presence = Stav
+    .keys = přítomnost online pryč zaneprázdněný nerušit neviditelný aktivita hraní poslech hudba hra stavová tečka presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-section-activity = Ukazatele aktivity
+    .keys = psaní ukazatel nahrávání hlasová zpráva posílání souboru nahrání průběh slova stav typing indicator recording sending file
+settings-activity-show = Ukazovat, když
+settings-activity-private-note = V komunitách vypnuto, dokud tvůj stav vidí jen kontakty.
 
 settings-toggle-presence-private = Soukromý režim
 
@@ -68,6 +74,12 @@ settings-toggle-presence-voice-communities = Ukazovat komunitám, že jsem v hla
 settings-toggle-presence-dmcall-contacts = Ukazovat kontaktům, že mám přímý hovor
 
 settings-toggle-presence-dmcall-communities = Ukazovat komunitám, že mám přímý hovor
+settings-toggle-presence-typing-contacts = Ukazovat kontaktům, že píšu
+settings-toggle-presence-typing-communities = Ukazovat komunitám, že píšu
+settings-toggle-presence-recording-contacts = Ukazovat kontaktům, že nahrávám hlasovou zprávu
+settings-toggle-presence-recording-communities = Ukazovat komunitám, že nahrávám hlasovou zprávu
+settings-toggle-presence-sending-contacts = Ukazovat kontaktům, že posílám soubor
+settings-toggle-presence-sending-communities = Ukazovat komunitám, že posílám soubor
 
 settings-toggle-presence-music-public = Sdílet hudbu veřejně na Nostru
 
@@ -100,6 +112,17 @@ settings-presence-playing-hint = Hry a Mini Apps
 settings-presence-voice-hint = Název kanálu vidí jen jeho členové
 
 settings-presence-dmcall-hint = Nikdy neprozradí s kým
+settings-presence-typing = Psaní
+settings-presence-typing-hint = Jen v chatu, do kterého píšeš
+settings-presence-recording = Nahrávání
+settings-presence-recording-hint = Hlasové zprávy a jak dlouho už trvají
+settings-presence-sending = Posílání souborů
+settings-presence-sending-hint = Přibližný průběh, nikdy název souboru
+settings-typing-words = Když píšu, ukazovat
+settings-typing-words-own = Vlastní slova
+settings-typing-words-locked = Je součástí každého odznaku Vectoru
+settings-help-typing-words = Slova při psaní
+    .text = Vyměň „píše“ za něco s větším šmrncem, třeba „<b>dumá</b>“ nebo „<b>kecá</b>“.<br><br>Hotová slova odemkne kterýkoli odznak Vectoru. Úroveň 3 si může napsat vlastní, až 16 znaků.
 
 settings-presence-dot-note = Tečka stavu se jim zobrazuje vždy.
 

@@ -20,6 +20,13 @@ poll-visible-note = 누가 어디에 투표했는지 멤버가 볼 수 있어요
 poll-post = 투표 올리기
 poll-posting = 올리는 중…
 poll-needs-two = 질문과 선택지 두 개 이상을 입력하세요.
+poll-add-to-post = 투표 추가
+poll-change = 투표 변경
+poll-remove = 투표 삭제
+poll-title-asks = 게시글 제목이 질문이 돼요.
+poll-post-needs-two = 선택지를 두 개 이상 입력하세요.
+poll-post-note = 📊 투표가 있는 게시글이에요. 투표하려면 최신 버전의 Vector에서 열어 주세요.
+poll-title-fixed = 투표의 제목은 바꿀 수 없어요.
 
 ## A poll in the timeline
 

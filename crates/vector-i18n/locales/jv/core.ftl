@@ -127,6 +127,7 @@ core-call-no-incoming-call-accept = Ora ana telpon mlebu kanggo ditampa
 core-call-no-call = Ora ana telpon
 
 core-call-they-cannot-receive-video = Dheweke ora bisa nampa video
+core-call-their-vector-cannot-play = Vector-e ora bisa muter videomu. Versi sing luwih anyar bisa.
 
 core-call-screen-recording-off-vector = Rekaman layar mati kanggo Vector ing Setelan Sistem
 
@@ -467,6 +468,7 @@ core-community-copy-invite-list-read = Salinan dhaptar undhanganmu ora bisa diwa
 core-community-channel-pins-sealed-under = Pin kanal iki disegel nganggo kunci sing ora kok sekel; mbukak pin bakal mbusake
 
 core-community-channel-already-holds-pins = Kanal iki wis nyekel { $max } pin; copot siji dhisik
+core-dm-already-holds-pins = Obrolan iki wis ana { $max } pin. Copot siji dhisik.
 
 core-community-message-not-found-device = Pesen ora ditemokake ing riwayat piranti iki
 
@@ -513,6 +515,7 @@ core-community-rescue-requires-split-community = Panylametan butuh komunitas sin
 core-community-dissolved-accepts-no-new = Komunitas iki dibubarake — ora nampa tindakan moderasi anyar
 
 core-community-hide-message-channel = Kowe ora bisa ndhelikake pesen kuwi ing kanal iki
+core-community-hide-system-channel = Kowe ora bisa ndhelikake pesen sistem ing kanal iki
 
 core-community-only-owner-dissolve-community = Mung pemilik sing bisa mbubarake komunitas
 
@@ -1280,3 +1283,10 @@ core-miniapp-invalid-manifest = Manifes ora valid: { $error }
 core-search-prepare-failed = Gagal nyiapake query panelusuran: { $error }
 
 core-search-query-failed = Gagal mlakokake query panelusuran: { $error }
+core-signer-not-answering = Signer-mu ora mangsuli. Priksa apa wis dibukak lan online.
+core-signer-undecided = Signer-mu ora oleh jawaban ing wektune. Setujui panyuwunan ing kana, banjur coba maneh.
+core-signer-relays-unreachable = Ora bisa tekan relay signer-mu siji-sijia. Priksa sambunganmu.
+core-signer-declined = Signer-mu nolak iki.
+core-signer-dismissed = Signer-mu ditutup sadurunge menehi jawaban.
+core-signer-needs-foreground = Signer-mu butuh persetujuanmu. Bukak Vector lan coba maneh.
+core-signer-missing = Aplikasi signer-mu wis ora dipasang. Pasang maneh, banjur coba maneh.

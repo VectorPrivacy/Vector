@@ -28,6 +28,7 @@ embed-content-warning = সংবেদনশীল কনটেন্ট
 embed-content-warning-reason = সংবেদনশীল কনটেন্ট: { $reason }
 embed-show = দেখান
 embed-video-failed = ভিডিও ডাউনলোড করা যায়নি। আবার চেষ্টা করতে ট্যাপ করুন।
+embed-video-proxy-port = মিডিয়া প্রক্সি পোর্ট { $port } থেকে ডেটা আনতে পারে না।
 embed-replying-to = যার রিপ্লাই:
 embed-reply-post = একটি পোস্ট
 embed-reply-comment = একটি কমেন্ট

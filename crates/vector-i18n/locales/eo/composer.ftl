@@ -19,6 +19,7 @@ composer-staged-remove = Forigi { $name }
 composer-attach-file = Dosiero
 
 composer-attach-folder = Dosierujo
+composer-attach-folder-failed = Ne eblis legi tiun dosierujon
 
 composer-attach-commands = Komandoj
 

@@ -12,6 +12,10 @@ command-face = Добави { $face } към съобщението си
 command-coinflip = Хвърли монета: ези или тура
 command-coinflip-heads = 🪙 Хвърляне на монета: **Ези**
 command-coinflip-tails = 🪙 Хвърляне на монета: **Тура**
+command-translate = Преведи съобщението си и го редактирай, преди да го изпратиш
+command-translate-language = Език или неговият код, например „ja“ или „German“
+command-translate-text = Какво да се преведе
+command-translate-unknown = /translate: „{ $language }“ не е език, на който Vector може да превежда
 
 command-arg-too-long = „{ $name }“ е твърде дълго (най-много 1024 знака)
 command-arg-whole-number = „{ $name }“ трябва да е цяло число

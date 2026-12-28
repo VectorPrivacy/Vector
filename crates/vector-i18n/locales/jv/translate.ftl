@@ -45,6 +45,7 @@ translate-download-failed = Ora bisa ngundhuh: { $error }
 translate-retry = Coba Maneh
 
 translate-unsaved = Terjemahan ora kasedhiya ing piranti iki
+translate-low-memory = Memori kosong durung cukup kanggo Kualitas Paling Dhuwur saiki
 
 translate-mismatch = Undhuhan dudu berkas sing dikarepake
 
@@ -53,6 +54,8 @@ settings-translate-intro = Pesen diterjemahake ing piranti iki: ora ana sing kok
 settings-translate-into = Terjemahake Pesen Menyang
 
 settings-translate-engine = Mesin
+settings-translate-engine-fast = Cepet
+settings-translate-engine-fast-detail = Entheng lan cepet, kira-kira { $size } saben basa. Cocog kanggo terjemahan cepet lan irit daya.
 
 
 
@@ -71,6 +74,9 @@ settings-translate-add = Tambah Basa
 settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Pilih Basa
+settings-translate-engine-high-quality = Kualitas Dhuwur
+settings-translate-engine-high-quality-detail = Terjemahan luwih akurat ing 102 basa, nanging luwih alon. Sepisan ngundhuh { $size }.
+settings-translate-hy-web = Terjemahan luwih akurat ing 102 basa. Pasang Vector kanggo Windows, macOS, Linux utawa Android kanggo nganggo.
 
 
 
@@ -83,3 +89,5 @@ settings-translate-hy-get = Jupuk · { $size }
 settings-translate-hy-downloading = Ngundhuh… { $percent }%
 
 settings-translate-hy-measuring = Mriksa kacepetan piranti iki…
+settings-translate-hy-best = Kualitas Paling Dhuwur
+settings-translate-hy-best-detail = Akurasi paling apik kanggo komunikasi sajagad ing 102 basa. Sepisan ngundhuh { $size }.

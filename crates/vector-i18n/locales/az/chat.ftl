@@ -17,8 +17,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> yazır
     [2] <b>{ $first }</b> və <b>{ $second }</b> yazır
     [3] <b>{ $first }</b>, <b>{ $second }</b> və <b>{ $third }</b> yazır
-   *[other] Bir neçə nəfər yazır
+   *[other] { $count } nəfər yazır
 }
+doing-recording = <b>{ $name }</b> səsli mesaj yazır
+doing-recording-short = <b>{ $name }</b> səs yazır
+doing-sending-file = <b>{ $name }</b> fayl göndərir
+doing-sending-image = <b>{ $name }</b> şəkil göndərir
+doing-sending-video = <b>{ $name }</b> video göndərir
+doing-sending-audio = <b>{ $name }</b> audio fayl göndərir
+doing-sending-voice = <b>{ $name }</b> səsli mesaj göndərir
+doing-and-others = { $said }, { $count ->
+    [one] daha { $count } nəfər yazır
+   *[other] daha { $count } nəfər yazır
+}
+doing-as-yapping = <b>{ $name }</b> çərənləyir
+doing-as-scribing = <b>{ $name }</b> qələmə alır
+doing-as-pondering = <b>{ $name }</b> dərin düşünür
+doing-as-waffling = <b>{ $name }</b> sözü uzadır
+doing-as-spilling-tea = <b>{ $name }</b> qeybət edir
+doing-as-ranting = <b>{ $name }</b> deyinir
+doing-as-cooking = <b>{ $name }</b> nəsə bişirir
+doing-as-scheming = <b>{ $name }</b> plan qurur
+doing-as-strongly-debating = <b>{ $name }</b> qızğın mübahisə edir
+doing-as-daydreaming = <b>{ $name }</b> xəyala dalıb
+doing-as-overthinking = <b>{ $name }</b> çox götür-qoy edir
+doing-as-typing-with-paws = <b>{ $name }</b> pəncə ilə yazır
+doing-words-typing = yazır
+doing-words-yapping = çərənləyir
+doing-words-scribing = qələmə alır
+doing-words-pondering = dərin düşünür
+doing-words-waffling = sözü uzadır
+doing-words-spilling-tea = qeybət edir
+doing-words-ranting = deyinir
+doing-words-cooking = nəsə bişirir
+doing-words-scheming = plan qurur
+doing-words-strongly-debating = qızğın mübahisə edir
+doing-words-daydreaming = xəyala dalıb
+doing-words-overthinking = çox götür-qoy edir
+doing-words-typing-with-paws = pəncə ilə yazır
+doing-own-hint = intiqam planı qurur
+doing-preview-recording = Səsli mesaj yazılır...
+doing-preview-file = Fayl göndərilir...
+doing-preview-image = Şəkil göndərilir...
+doing-preview-video = Video göndərilir...
+doing-preview-audio = Audio fayl göndərilir...
+doing-preview-voice = Səsli mesaj göndərilir...
 
 hidden-blocked = Bloklanmış mesaj
 

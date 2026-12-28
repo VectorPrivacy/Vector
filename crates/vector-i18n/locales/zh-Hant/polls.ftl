@@ -18,6 +18,13 @@ poll-visible-note = 成員可以看到每個人投了什麼。
 poll-post = 發布投票
 poll-posting = 發布中…
 poll-needs-two = 投票需要一個問題，以及至少兩個選項。
+poll-add-to-post = 新增投票
+poll-change = 變更投票
+poll-remove = 移除投票
+poll-title-asks = 貼文標題就是投票問題。
+poll-post-needs-two = 投票至少需要兩個選項。
+poll-post-note = 📊 這則貼文附有投票。請用最新版本的 Vector 開啟並投票。
+poll-title-fixed = 投票的標題無法變更。
 
 poll-label = 投票
 poll-label-multiple = 投票 · 多選

@@ -30,7 +30,7 @@ settings-section-blocked = Blokeatutako erabiltzaileak
     .keys = blokeatutako erabiltzaileak blokeatu desblokeatu blokeoa kendu
 
 settings-section-display = Pantaila
-    .keys = gaia itxura kolorea koloreak iluna vector satoshi chatstr cosmic morea neon xmr pantaila irudi mota hondoa horma-papera emotikono emotikonoak iradokizunak ordua data atzerako kontaketa zuzenketa automatikoa zuzentzailea bidali enter sartu tekla erreproduzitzaile flotatzailea menu nagusia nabigazioa finkatuak alboko barra fitxak erretilua menu-barra abiaraztea piztean minimizatu ikonotu itxi ikonoa kolore bakarra
+    .keys = gaia itxura kolorea koloreak argia iluna grisa beltza gailua sinkronizatu azentua mezu-kutxa vector satoshi chatstr cosmic morea neon xmr pantaila irudi mota hondoa horma-papera emotikono emotikonoak iradokizunak ordua data atzerako kontaketa zuzenketa automatikoa zuzentzailea bidali enter sartu tekla erreproduzitzaile flotatzailea menu nagusia nabigazioa finkatuak alboko barra fitxak erretilua menu-barra abiaraztea piztean minimizatu ikonotu itxi ikonoa kolore bakarra
 
 settings-section-language = Hizkuntza
     .keys = hizkuntza hizkuntzak euskara ingelesa itzulpena itzuli language english deskargatu
@@ -98,13 +98,30 @@ settings-group-chat-list = Txat-zerrenda
 
 settings-group-auto-lock = Blokeo automatikoa
 
-settings-group-appearance = Itxura
 
 settings-group-tray = Sistema-erretilua
 
 settings-group-startup = Abiaraztea
 
 settings-theme = Gaia
+settings-theme-default = Gai lehenetsia
+settings-theme-custom = Gai pertsonalizatua
+settings-theme-custom-note = Gai lehenetsiaren eta gailuaren gaiaren gainetik dago
+settings-theme-device = Erabili gailuaren gaia
+settings-theme-sync = Sinkronizatu gaia gailu guztietan
+settings-theme-light = Argia
+settings-theme-grey = Grisa
+settings-theme-slate = Arbela
+settings-theme-charcoal = Ikatz-kolorea
+settings-theme-black = Beltza
+settings-theme-pitch = Beltz hutsa
+settings-composer-colour = Mezu-kutxaren kolorea
+settings-composer-colour-green = Vector berdea
+settings-composer-colour-strong = Bizia
+settings-composer-colour-medium = Ertaina
+settings-composer-colour-soft = Leuna
+settings-composer-colour-faint = Ahula
+settings-composer-colour-none = Bat ere ez
 
 settings-toggle-ws-nav = Menu nagusia
 
@@ -475,6 +492,12 @@ settings-signer-offline = Konexiorik gabeko sinatzailea
 settings-signer-offline-note = Zure identitate-gakoa ez da sinatzeko aplikaziotik ateratzen. Vector-ek ez du ezer gordetzen gailu honetan.
 
 settings-signer-reauthorized = Sinatzailea berriro baimendu da.
+settings-signer-unpaired = Sinatzaileak ez du Vector ezagutzen jada. Baimendu berriro, mezuak sinatzen eta irakurtzen jarraitzeko.
+settings-signer-permissions = Sinatzaileak ez du baimendu Vector-ek behar duen guztia, eta baliteke mezu batzuk onarpenaren zain geratzea. Konpontzeko, baimendu berriro behin.
+settings-signer-waiting = { $count ->
+    [one] Mezu { $count } sinatzailearen zain dago.
+   *[other] { $count } mezu sinatzailearen zain daude.
+}
 
 settings-signer-not-offline = Kontu honek ez du konexiorik gabeko sinatzailerik erabiltzen.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Baimendu Vector-etik instalatzea, eta sakatu be
 settings-update-confirm-install = Berretsi instalazioa amaitzeko
 
 settings-new-badge = Berria
+settings-update-flatpak-missing = Zure Flatpak iturburuek ez dute oraindik bertsio berria. Saiatu berriro geroago, edo, Vector fitxategi batetik instalatu baduzu, instalatu berriro vectorapp.io webgunetik.
+settings-update-flatpak-permissions = Eguneraketa honek baimen berriak behar ditu. Instalatu zure software-aplikaziotik, edo exekutatu flatpak update.
+settings-update-flatpak-denied = Sistemak ez du eguneraketa onartu
 
 settings-update-check-failed = Ezin izan da eguneraketarik bilatu
 
@@ -720,6 +746,10 @@ settings-sound-too-large-text = Jakinarazpen-soinuek 1 MB baino txikiagoak izan 
 settings-sound-too-long = Audioa luzeegia da
 
 settings-sound-too-long-text = Jakinarazpen-soinuek gehienez 10 segundo izan ditzakete.
+settings-sound-failed = Soinua ez dago erabilgarri
+settings-sound-unreadable = Vector-ek ezin izan du audio-fitxategi hori irakurri. Probatu MP3, WAV edo OGG Vorbis klip batekin.
+settings-sound-no-picker = Vector-ek ezin izan du fitxategi-hautatzailerik ireki sistema honetan.
+settings-sound-no-output = Vector-ek ezin izan du soinurik erreproduzitu zure audio-irteeran.
 
 settings-link-copied = Ezarpenaren esteka kopiatu da
 
@@ -828,4 +858,9 @@ settings-overlay-miniapp = Mini App
 
 settings-overlay-program = Programa
 
-settings-overlay-none = Jokatzen dituzun jokoak eta liburutegira gehitzen dituzun programak hemen agertuko dira.
+settings-overlay-none = Jokatzen dituzun jokoak eta gehitzen dituzun programak hemen agertuko dira.
+settings-overlay-sandbox-title = Flatpak-ek zure baimena behar du jokoetarako
+settings-overlay-sandbox-x11 = Joko baten gainean agertzeko, Vector-ek X11rako sarbidea behar du. Horrekin, Vector-ek beste X11 leihoak eta haietan idazten dena ere ikus ditzake.
+settings-overlay-sandbox-steam = Steam-eko zein jokotan ari zaren jakiteko, Vector-ek Steam-en karpetak irakurri behar ditu, eta haietan zure kontuen izenak daude.
+settings-overlay-sandbox-how = Exekutatu komando hau, edo aktibatu aukera berak Flatseal-en, eta gero berrabiarazi Vector:
+settings-overlay-sandbox-copy = Kopiatu komandoa

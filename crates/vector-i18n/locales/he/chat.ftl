@@ -11,11 +11,55 @@ typing-group = { $count ->
 }
 
 typing-strip = { $count ->
-    [1] <b>{ $first }</b> מקליד/ה
+    [1] <b>{ $first }</b> בהקלדה
     [2] <b>{ $first }</b> ו-<b>{ $second }</b> מקלידים
     [3] <b>{ $first }</b>, <b>{ $second }</b> ו-<b>{ $third }</b> מקלידים
-   *[other] כמה אנשים מקלידים
+   *[other] { $count } אנשים מקלידים
 }
+doing-recording = <b>{ $name }</b> בהקלטת הודעה קולית
+doing-recording-short = <b>{ $name }</b> בהקלטה
+doing-sending-file = <b>{ $name }</b> בשליחת קובץ
+doing-sending-image = <b>{ $name }</b> בשליחת תמונה
+doing-sending-video = <b>{ $name }</b> בשליחת סרטון
+doing-sending-audio = <b>{ $name }</b> בשליחת קובץ שמע
+doing-sending-voice = <b>{ $name }</b> בשליחת הודעה קולית
+doing-and-others = { $said }, { $count ->
+    [one] ועוד אחד מקליד
+    [two] ועוד שניים מקלידים
+   *[other] ועוד { $count } מקלידים
+}
+doing-as-yapping = <b>{ $name }</b> בחפירות
+doing-as-scribing = <b>{ $name }</b> בכתיבת מגילה
+doing-as-pondering = <b>{ $name }</b> בהרהורים
+doing-as-waffling = <b>{ $name }</b> במריחת מילים
+doing-as-spilling-tea = <b>{ $name }</b> ברכילות עסיסית
+doing-as-ranting = <b>{ $name }</b> בנאום זעם
+doing-as-cooking = <b>{ $name }</b> בבישול משהו
+doing-as-scheming = <b>{ $name }</b> במזימות
+doing-as-strongly-debating = <b>{ $name }</b> בוויכוח סוער
+doing-as-daydreaming = <b>{ $name }</b> בחלום בהקיץ
+doing-as-overthinking = <b>{ $name }</b> בחפירת יתר
+doing-as-typing-with-paws = <b>{ $name }</b> בהקלדה עם כפות
+doing-words-typing = הקלדה
+doing-words-yapping = חפירות
+doing-words-scribing = כתיבת מגילה
+doing-words-pondering = הרהורים
+doing-words-waffling = מריחת מילים
+doing-words-spilling-tea = רכילות עסיסית
+doing-words-ranting = נאום זעם
+doing-words-cooking = בישול משהו
+doing-words-scheming = מזימות
+doing-words-strongly-debating = ויכוח סוער
+doing-words-daydreaming = חלום בהקיץ
+doing-words-overthinking = חפירת יתר
+doing-words-typing-with-paws = הקלדה עם כפות
+doing-own-hint = תכנון נקמה
+doing-preview-recording = הקלטת הודעה קולית...
+doing-preview-file = שליחת קובץ...
+doing-preview-image = שליחת תמונה...
+doing-preview-video = שליחת סרטון...
+doing-preview-audio = שליחת קובץ שמע...
+doing-preview-voice = שליחת הודעה קולית...
 
 hidden-blocked = הודעה חסומה
 hidden-unauthorized = שולח/ת ללא הרשאה
@@ -46,6 +90,15 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> שינה/תה את ההצמדות
     [two] <b>{ $name }</b> שינה/תה את ההצמדות פעמיים
    *[other] <b>{ $name }</b> שינה/תה את ההצמדות { $count } פעמים
+}
+system-hide-title = { $count ->
+    [one] להסתיר את הודעת המערכת הזו?
+    [two] להסתיר את שתי הודעות המערכת האלה?
+   *[other] להסתיר את { $count } הודעות המערכת האלה?
+}
+system-hide-text = { $count ->
+    [one] הודעת המערכת הזו תוסתר לצמיתות מכולם בקהילה. אי אפשר לבטל את זה.
+   *[other] הודעות המערכת האלה יוסתרו לצמיתות מכולם בקהילה. אי אפשר לבטל את זה.
 }
 system-timer-set = <b>{ $name }</b> הגדיר/ה את טיימר ההשמדה העצמית ל-{ $duration }
 system-timer-off = <b>{ $name }</b> כיבה/תה את טיימר ההשמדה העצמית
@@ -86,6 +139,8 @@ unblock-user-title = ביטול חסימת משתמש
 unblock-user-text = לבטל את החסימה של { $name }?
 request-accept-failed = הקבלה נכשלה
 wallpaper-remove-failed = הטפט לא הוסר
+self-destruct-share-failed = טיימר ההשמדה העצמית לא שונה
+self-destruct-unshared = ההודעה האחרונה של { $name } לא מוגדרת להיעלם. ייתכן שהאפליקציה בצד השני עדיין לא משתפת את הטיימר.
 wallpaper-processing = מעבדים תמונה...
 wallpaper-bad-image = לא ניתן היה להשתמש בתמונה הזו
 wallpaper-edit-mode = מצב עריכה פועל.

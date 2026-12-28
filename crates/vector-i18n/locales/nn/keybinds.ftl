@@ -146,3 +146,17 @@ keys-key-space = Mellomrom
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Handkontroll
+keys-pad-hint = Klikk på ein snarveg, og trykk så på éin knapp, eller to samtidig.
+keys-pad-press = Trykk på knappane…
+keys-pad-click = Klikk
+keys-pad-move = Flytt peikaren
+keys-pad-scroll = Rull
+keys-pad-arrows = Piltastar
+keys-pad-menu = Fleire val
+keys-pad-back = Tilbake
+keys-pad-keyboard = Skjermtastatur
+keys-pad-slow = Saktare
+keys-pad-fast = Raskare
+keys-pad-unbound = Ikkje vald
+keys-pad-reset = Tilbakestill handkontrollen

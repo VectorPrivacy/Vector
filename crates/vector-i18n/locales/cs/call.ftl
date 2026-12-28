@@ -87,6 +87,7 @@ call-quality-good = Dobrá
 call-quality-fair = Slušná
 
 call-quality-poor = Slabá
+call-weak-connection = Připojení je pomalé nebo ztrácí pakety
 
 call-your-voice = Tvůj hlas
 
@@ -199,6 +200,8 @@ call-window-change = Změnit…
 call-sound = Zvuk
 
 call-sound-sharing = Sdílí se
+call-share-window-audio = Sdílet zvuk okna
+call-share-system-audio = Sdílet zvuk systému
 
 call-sound-not-shared = Nesdílí se
 
@@ -211,6 +214,8 @@ call-their-camera = Jejich kamera
 call-their-screen = Jejich obrazovka
 
 call-share-unavailable = Sdílení obrazovky není v tomto systému dostupné
+call-share-needs-portal = Sdílení obrazovky v tomto prostředí vyžaduje PipeWire a xdg-desktop-portal
+call-share-desktop-asks = Prostředí se zeptá, kterou obrazovku nebo okno sdílet.
 
 call-share-entire-screen = Celá obrazovka
 

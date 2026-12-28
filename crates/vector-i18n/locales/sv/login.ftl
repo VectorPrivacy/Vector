@@ -81,6 +81,9 @@ login-encrypting = Krypterar dina nycklar...
 login-strengthening = Stärker krypteringen…
 
 login-strengthening-at = Stärker krypteringen… { $percent } %
+login-upgrading = Uppgraderar dina meddelanden…
+login-upgrading-at = Uppgraderar dina meddelanden… { $percent } %
+login-upgrading-note = Det här sker bara en gång efter en uppdatering. Det kan ta några minuter på långsammare enheter, så låt Vector vara öppet.
 login-protecting = Skyddar dina data på den här enheten…
 login-protecting-at = Skyddar dina data på den här enheten… { $percent } %
 login-protect-failed = Det gick inte att skydda dina data
@@ -201,6 +204,8 @@ login-signer-open-text = Signeraren vill att du öppnar den här sidan. Den öpp
 login-signer-offline = Fjärrsigneraren är offline. Titta i signeringsappen.
 
 login-signer-online = Fjärrsigneraren är online igen.
+login-signer-unpaired = Signeraren känner inte längre igen Vector. Godkänn den igen under Inställningar → Säkerhet.
+login-signer-permissions = Signeraren behöver tillåta några saker till. Godkänn den igen under Inställningar → Säkerhet.
 
 login-invalid-nsec = Ogiltig nsec
 

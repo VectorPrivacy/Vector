@@ -87,6 +87,7 @@ call-quality-good = ကောင်း
 call-quality-fair = အသင့်အတင့်
 
 call-quality-poor = ညံ့
+call-weak-connection = ချိတ်ဆက်မှု နှေးနေသည် သို့မဟုတ် ဒေတာ ပျောက်နေသည်
 
 call-your-voice = သင့်အသံ
 
@@ -199,6 +200,8 @@ call-window-change = ပြောင်းရန်…
 call-sound = အသံ
 
 call-sound-sharing = မျှဝေနေသည်
+call-share-window-audio = ဝင်းဒိုး၏ အသံ မျှဝေရန်
+call-share-system-audio = စနစ်အသံ မျှဝေရန်
 
 call-sound-not-shared = မမျှဝေပါ
 
@@ -211,6 +214,8 @@ call-their-camera = ၎င်းတို့၏ ကင်မရာ
 call-their-screen = ၎င်းတို့၏ ဖန်သားပြင်
 
 call-share-unavailable = ဤစနစ်တွင် ဖန်သားပြင်မျှဝေခြင်း မရနိုင်ပါ
+call-share-needs-portal = ဤ desktop တွင် ဖန်သားပြင် မျှဝေရန် PipeWire နှင့် xdg-desktop-portal လိုအပ်သည်
+call-share-desktop-asks = မည်သည့် ဖန်သားပြင် သို့မဟုတ် ဝင်းဒိုးကို မျှဝေမည်ကို သင့် desktop က မေးပါမည်။
 
 call-share-entire-screen = ဖန်သားပြင် တစ်ခုလုံး
 
