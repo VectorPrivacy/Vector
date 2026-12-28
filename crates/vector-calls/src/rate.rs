@@ -117,7 +117,7 @@ impl RttFloor {
 }
 
 /// A round trip that has grown past what the path's ordinary swing explains.
-fn queued(rtt_ms: u32, floor: Option<u32>) -> bool {
+pub fn queued(rtt_ms: u32, floor: Option<u32>) -> bool {
     floor.is_some_and(|f| rtt_ms > f.saturating_add(QUEUE_MIN_MS.max(f)))
 }
 
@@ -480,6 +480,27 @@ pub static SCREEN_LADDER: [Rung; 9] = [
     Rung { kbps: 10000, width: 0, height: 0, fps: 60 },
     Rung { kbps: 16000, width: 0, height: 0, fps: 60 },
 ];
+/// The screen ladder for moving pictures: the same bitrate at every step, spent on frames.
+pub static SCREEN_MOTION_LADDER: [Rung; 9] = [
+    Rung { kbps: 300, width: 0, height: 480, fps: 15 },
+    Rung { kbps: 600, width: 0, height: 540, fps: 30 },
+    Rung { kbps: 1000, width: 0, height: 720, fps: 30 },
+    Rung { kbps: 1500, width: 0, height: 720, fps: 30 },
+    Rung { kbps: 2500, width: 0, height: 1080, fps: 30 },
+    Rung { kbps: 4000, width: 0, height: 1080, fps: 60 },
+    Rung { kbps: 6000, width: 0, height: 1080, fps: 60 },
+    Rung { kbps: 10000, width: 0, height: 1440, fps: 60 },
+    Rung { kbps: 16000, width: 0, height: 0, fps: 60 },
+];
+
+pub fn screen_ladder(motion: bool) -> &'static [Rung; 9] {
+    if motion { &SCREEN_MOTION_LADDER } else { &SCREEN_LADDER }
+}
+
+/// The rungs a person may choose as the most to send: low, medium, high, best (and ultra).
+pub const CAMERA_CHOICES: [usize; 4] = [1, 3, 5, 6];
+pub const SCREEN_CHOICES: [usize; 5] = [1, 3, 5, 7, 8];
+
 /// Where a fresh camera or screen starts, and the most a relayed path may carry:
 /// the relays are not ours yet, and a video call must not be what fills them.
 pub const CAMERA_START: usize = 4;
@@ -528,10 +549,8 @@ pub struct VideoRate {
     last_lost: u64,
     last_audio_dropped: u64,
     primed: bool,
-    /// A rung the user chose; the ladder only leaves it to protect the voice.
+    /// The most the user wants sent. It never outranks the path's cap or the voice.
     pin: Option<usize>,
-    /// A frame rate the user chose, over whatever the rung says.
-    fps: Option<u32>,
 }
 
 impl VideoRate {
@@ -539,8 +558,8 @@ impl VideoRate {
         Self::new(&CAMERA_LADDER, true, CAMERA_START, cap)
     }
 
-    pub fn screen(cap: usize) -> Self {
-        Self::new(&SCREEN_LADDER, false, SCREEN_START, cap)
+    pub fn screen(cap: usize, motion: bool) -> Self {
+        Self::new(screen_ladder(motion), false, SCREEN_START, cap)
     }
 
     pub fn new(ladder: &'static [Rung], camera: bool, start: usize, cap: usize) -> Self {
@@ -557,39 +576,49 @@ impl VideoRate {
             last_audio_dropped: 0,
             primed: false,
             pin: None,
-            fps: None,
         }
     }
 
     pub fn rung(&self) -> Rung {
-        let mut r = self.ladder[self.rung];
-        if let Some(fps) = self.fps {
-            r.fps = fps;
-        }
-        r
+        self.ladder[self.rung]
+    }
+
+    pub fn index(&self) -> usize {
+        self.rung
     }
 
     pub fn rungs(&self) -> usize {
         self.ladder.len()
     }
 
-    /// Hold a rung, or let the ladder run again. A held rung may sit above the
-    /// path's cap: the cap is a default for the ladder, the pin is the user's word.
-    /// Returns the rung when it moved.
+    /// The highest rung the ladder may stand on now.
+    fn ceiling(&self) -> usize {
+        self.pin.map_or(self.cap, |p| p.min(self.cap))
+    }
+
+    /// Whether the path holds the user's choice back.
+    pub fn limited(&self) -> bool {
+        self.pin.is_some_and(|p| p > self.cap)
+    }
+
+    /// Take the user's choice and go straight to it, or let the ladder run again. Returns
+    /// the rung when it moved.
     pub fn set_pin(&mut self, pin: Option<usize>) -> Option<Rung> {
         let before = self.rung;
         self.pin = pin.map(|p| p.min(self.ladder.len() - 1));
-        if let Some(p) = self.pin {
-            self.rung = p;
-        } else if self.rung > self.cap {
-            self.rung = self.cap;
-        }
+        self.rung = match self.pin {
+            Some(_) => self.ceiling(),
+            None => self.rung.min(self.cap),
+        };
         self.clean_secs = 0;
-        (self.rung != before || pin.is_some()).then(|| self.rung())
+        (self.rung != before).then(|| self.rung())
     }
 
-    pub fn set_fps(&mut self, fps: Option<u32>) -> Rung {
-        self.fps = fps;
+    /// The same bitrates spent another way. Returns the rung now standing.
+    pub fn set_screen_motion(&mut self, motion: bool) -> Rung {
+        if !self.camera {
+            self.ladder = screen_ladder(motion);
+        }
         self.rung()
     }
 
@@ -601,7 +630,7 @@ impl VideoRate {
     /// Returns the rung when the ceiling pushed it down.
     pub fn set_cap(&mut self, cap: usize) -> Option<Rung> {
         self.cap = cap.min(self.ladder.len() - 1);
-        if self.pin.is_none() && self.rung > self.cap {
+        if self.rung > self.cap {
             self.rung = self.cap;
             return Some(self.rung());
         }
@@ -625,13 +654,13 @@ impl VideoRate {
         let bloated = obs.floor_ms.is_some_and(|f| obs.rtt_ms > f.saturating_add(VIDEO_RTT_BLOAT_MS));
         // A queue this deep is already costing the voice, which rides behind it.
         let severe = severe(obs.rtt_ms, obs.floor_ms, loss);
-        // A pinned rung answers only to the voice: the one thing video may never cost.
+        // A chosen rung shrugs off video's own loss, never a queue the voice stands in.
         let trouble = if self.pin.is_some() {
-            audio_dropped > 0 || severe
+            audio_dropped > 0 || severe || queued(obs.rtt_ms, obs.floor_ms)
         } else {
             loss >= VIDEO_DOWN_AT_PCT || audio_dropped > 0 || bloated || obs.backlog || severe
         };
-        let ceiling = self.pin.unwrap_or(self.cap);
+        let ceiling = self.ceiling();
         let before = self.rung;
         if self.hold > 0 {
             self.hold -= 1;
@@ -713,33 +742,60 @@ mod video_tests {
         let mut r = VideoRate::camera(6);
         assert_eq!(r.set_pin(Some(6)), Some(CAMERA_LADDER[6]));
         r.observe(clean(100));
-        let lossy = VideoObservation { sent_packets: 200, lost_packets: 10, rtt_ms: 400, floor_ms: Some(40), audio_send_dropped: 0, backlog: true };
+        let lossy = VideoObservation { sent_packets: 200, lost_packets: 10, rtt_ms: 40, floor_ms: Some(40), audio_send_dropped: 0, backlog: true };
         assert_eq!(r.observe(lossy), None);
-        let voice = VideoObservation { sent_packets: 300, lost_packets: 10, rtt_ms: 400, floor_ms: Some(40), audio_send_dropped: 1, backlog: true };
+        let voice = VideoObservation { sent_packets: 300, lost_packets: 10, rtt_ms: 40, floor_ms: Some(40), audio_send_dropped: 1, backlog: true };
         assert_eq!(r.observe(voice), Some(CAMERA_LADDER[5]));
         let mut sent = 300;
         for _ in 0..(HOLD_SECS + VIDEO_CLIMB_AFTER_SECS) {
             sent += 100;
-            r.observe(VideoObservation { sent_packets: sent, lost_packets: 10, rtt_ms: 400, floor_ms: Some(40), audio_send_dropped: 1, backlog: true });
+            r.observe(VideoObservation { sent_packets: sent, lost_packets: 10, rtt_ms: 40, floor_ms: Some(40), audio_send_dropped: 1, backlog: true });
         }
         assert_eq!(r.rung(), CAMERA_LADDER[6], "climbs back to the pin once the voice is fine");
-        assert_eq!(r.set_fps(Some(15)).fps, 15);
         assert_eq!(r.set_pin(None), None, "unpinning where the ladder already stands changes nothing");
-        // A pin above the path's cap holds: the relay cap is a default, not a rule.
-        let mut relayed = VideoRate::screen(SCREEN_RELAY_CAP);
-        assert_eq!(relayed.set_pin(Some(8)), Some(SCREEN_LADDER[8]));
-        assert_eq!(relayed.set_cap(SCREEN_RELAY_CAP), None);
-        assert_eq!(relayed.rung(), SCREEN_LADDER[8]);
-        assert_eq!(relayed.set_pin(None), Some(SCREEN_LADDER[SCREEN_RELAY_CAP]), "letting go drops back under the cap");
+        let queue = VideoObservation { sent_packets: sent + 100, lost_packets: 10, rtt_ms: 500, floor_ms: Some(40), audio_send_dropped: 1, backlog: false };
+        let mut r = VideoRate::camera(6);
+        r.set_pin(Some(6));
+        r.observe(clean(sent));
+        assert_eq!(r.observe(queue), Some(CAMERA_LADDER[5]), "a queue the voice stands in costs a chosen rung too");
+    }
+
+    #[test]
+    fn a_choice_never_passes_the_paths_cap() {
+        let mut r = VideoRate::screen(SCREEN_RELAY_CAP, false);
+        assert_eq!(r.set_pin(Some(8)), None, "already on the cap");
+        assert_eq!(r.rung(), SCREEN_LADDER[SCREEN_RELAY_CAP]);
+        assert!(r.limited());
+        r.set_cap(8);
+        assert!(!r.limited());
+        let mut sent = 0;
+        for _ in 0..(VIDEO_CLIMB_AFTER_SECS * 6 + 1) {
+            sent += 100;
+            r.observe(clean(sent));
+        }
+        assert_eq!(r.rung(), SCREEN_LADDER[8], "a direct path climbs to the choice");
+        assert_eq!(r.set_cap(SCREEN_RELAY_CAP), Some(SCREEN_LADDER[SCREEN_RELAY_CAP]));
+    }
+
+    #[test]
+    fn smooth_motion_spends_the_same_bits_on_frames() {
+        for (sharp, smooth) in SCREEN_LADDER.iter().zip(&SCREEN_MOTION_LADDER) {
+            assert_eq!(sharp.kbps, smooth.kbps);
+            assert!(smooth.fps >= sharp.fps);
+        }
+        let mut r = VideoRate::screen(SCREEN_RELAY_CAP, false);
+        assert_eq!(r.set_screen_motion(true), SCREEN_MOTION_LADDER[SCREEN_RELAY_CAP]);
+        let mut camera = VideoRate::camera(6);
+        assert_eq!(camera.set_screen_motion(true), CAMERA_LADDER[CAMERA_START], "a camera has one ladder");
     }
 
     #[test]
     fn a_severe_queue_drops_video_to_the_bottom_even_when_pinned() {
         let deep = |sent| VideoObservation { sent_packets: sent, lost_packets: 0, rtt_ms: 6000, floor_ms: Some(400), audio_send_dropped: 0, backlog: false };
-        let mut r = VideoRate::screen(SCREEN_RELAY_CAP);
+        let mut r = VideoRate::screen(SCREEN_RELAY_CAP, false);
         r.observe(clean(100));
         assert_eq!(r.observe(deep(200)), Some(SCREEN_LADDER[0]));
-        let mut pinned = VideoRate::screen(SCREEN_RELAY_CAP);
+        let mut pinned = VideoRate::screen(SCREEN_RELAY_CAP, false);
         pinned.set_pin(Some(5));
         pinned.observe(clean(100));
         assert_eq!(pinned.observe(deep(200)), Some(SCREEN_LADDER[0]), "the queue is already costing the voice");
@@ -759,7 +815,7 @@ mod video_tests {
 
     #[test]
     fn two_percent_loss_is_enough_for_video() {
-        let mut r = VideoRate::screen(5);
+        let mut r = VideoRate::screen(5, false);
         r.observe(clean(100));
         let lossy = VideoObservation { sent_packets: 200, lost_packets: 3, rtt_ms: 40, floor_ms: Some(40), audio_send_dropped: 0, backlog: false };
         assert_eq!(r.observe(lossy), Some(SCREEN_LADDER[2]));

@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } kadroj/s · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } kadroj/s
 
-call-frame-rate = Kadroj en sekundo
 
 call-adaptive = Aŭtomata
 
-call-fps = { $fps } kadroj/s
 
 call-rung-low = Malalta
 
@@ -251,3 +249,16 @@ call-share-windows = Fenestroj
 call-share-something-else = Kunhavigi ion alian
 
 call-share-button = Kunhavigi
+
+call-stream-quality = Kvalito de elsendo
+call-stream-screen = Ekrano
+call-stream-camera = Kamerao
+call-stream-sharp = Akra teksto
+call-stream-smooth = Glata movo
+call-stream-full-size = Plena grandeco
+call-stream-spec = { $size } · { $fps } kadroj/s · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } kadroj/s
+call-stream-auto-note = Sekvas vian konekton
+call-stream-watching = Spektantoj: { $count } · ĉirkaŭ { $rate } Mbit/s de via alŝuto
+call-stream-copies = Ĉiu spektanto ricevas propran kopion, do pli da spektantoj uzas pli de via alŝuto.
+call-stream-relay = Tra relajso, do tenata je { $rate } Mbit/s por ke voĉoj restu klaraj.

@@ -177,11 +177,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = ဖရိမ်နှုန်း
 
 call-adaptive = လိုက်လျောညီထွေ
 
-call-fps = { $fps } fps
 
 call-rung-low = နိမ့်
 
@@ -246,3 +244,16 @@ call-share-windows = ဝင်းဒိုးများ
 call-share-something-else = အခြားတစ်ခု မျှဝေရန်
 
 call-share-button = မျှဝေရန်
+
+call-stream-quality = ထုတ်လွှင့်မှု အရည်အသွေး
+call-stream-screen = မျက်နှာပြင်
+call-stream-camera = ကင်မရာ
+call-stream-sharp = ပြတ်သားသော စာသား
+call-stream-smooth = ချောမွေ့သော လှုပ်ရှားမှု
+call-stream-full-size = အရွယ်အပြည့်
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = သင့်ချိတ်ဆက်မှုအတိုင်း
+call-stream-watching = ကြည့်နေသူ: { $count } · သင့်အပ်လုဒ်၏ { $rate } Mbit/s ခန့်
+call-stream-copies = ကြည့်သူတိုင်း ကိုယ်ပိုင်မိတ္တူ ရသောကြောင့် ကြည့်သူများလေ အပ်လုဒ် ပိုသုံးလေ ဖြစ်သည်။
+call-stream-relay = relay မှတစ်ဆင့်ဖြစ်၍ အသံကြည်လင်စေရန် { $rate } Mbit/s တွင် ထားသည်။

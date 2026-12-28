@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Cyfradd fframiau
 
 call-adaptive = Addasol
 
-call-fps = { $fps } fps
 
 call-rung-low = Isel
 
@@ -251,3 +249,16 @@ call-share-windows = Ffenestri
 call-share-something-else = Rhannu rhywbeth arall
 
 call-share-button = Rhannu
+
+call-stream-quality = Ansawdd y ffrwd
+call-stream-screen = Sgrin
+call-stream-camera = Camera
+call-stream-sharp = Testun eglur
+call-stream-smooth = Symudiad llyfn
+call-stream-full-size = Maint llawn
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Yn dilyn eich cysylltiad
+call-stream-watching = Yn gwylio: { $count } · tua { $rate } Mbit/s o'ch lanlwytho
+call-stream-copies = Mae pawb sy'n gwylio yn cael eu copi eu hunain, felly mae mwy o wylwyr yn defnyddio mwy o'ch lanlwytho.
+call-stream-relay = Trwy relái, felly wedi'i gadw ar { $rate } Mbit/s er mwyn cadw lleisiau'n glir.

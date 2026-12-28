@@ -6,6 +6,7 @@
 use super::link::{control, parse, FromLink, LinkMsg, ToLink, KIND_FRAME};
 use super::platform::{CallPlatform, LinkConn};
 use super::rate::{budget_rtt, RttFloor, Rung, VideoObservation, VideoRate, CAMERA_LADDER, CAMERA_RELAY_CAP, SCREEN_LADDER, SCREEN_RELAY_CAP};
+use super::settings::VideoChoice;
 use super::share::ShareInput;
 use super::stats::MediaStats;
 use super::wire::{write_control, Control, Tracks, VideoCodec, VideoHeader, VideoKind, MAX_VIDEO_FRAME, VIDEO_HEADER_LEN};
@@ -95,7 +96,12 @@ pub struct TrackSnapshot {
     /// The rung the ladder is on, and how many it has; the panel's quality control.
     pub rung: u32,
     pub rungs: u32,
-    pub pinned: bool,
+    /// The path holds the user's choice back.
+    pub limited: bool,
+    /// What the rung asks of the encoder.
+    pub target_height: u32,
+    pub target_fps: u32,
+    pub target_kbps: u32,
 }
 
 /// The stats line's view of the video.
@@ -141,13 +147,6 @@ pub struct Hooks {
     pub share: Arc<ShareInput>,
 }
 
-/// The user's choices for one track: a held rung, a held frame rate, or neither.
-#[derive(Clone, Copy, Default)]
-pub struct Prefs {
-    pub rung: Option<usize>,
-    pub fps: Option<u32>,
-}
-
 struct Shared {
     stats: Arc<VideoStats>,
     to_web: Mutex<Option<mpsc::Sender<Bytes>>>,
@@ -170,7 +169,7 @@ struct Shared {
     conn: Connection,
     /// One ladder per track we send; None while that track is off.
     rate: Mutex<[Option<VideoRate>; 2]>,
-    prefs: Mutex<[Prefs; 2]>,
+    choice: Mutex<VideoChoice>,
     /// The selected path's round-trip floor, in ms (0 until it has one).
     floor_ms: AtomicU32,
 }
@@ -264,6 +263,14 @@ impl Shared {
     }
 }
 
+fn chosen(choice: VideoChoice, kind: VideoKind) -> Option<usize> {
+    match kind {
+        VideoKind::Camera => choice.camera,
+        VideoKind::Screen => choice.screen,
+    }
+    .map(usize::from)
+}
+
 pub struct VideoTrack {
     shared: Arc<Shared>,
     platform: Arc<dyn CallPlatform>,
@@ -290,7 +297,7 @@ impl VideoTrack {
             peer_video: AtomicBool::new(hooks.peer_video),
             conn: conn.clone(),
             rate: Mutex::new([None, None]),
-            prefs: Mutex::new([Prefs::default(), Prefs::default()]),
+            choice: Mutex::new(super::settings::video_choice()),
             floor_ms: AtomicU32::new(0),
         });
         let (taker_tx, taker_rx) = mpsc::channel::<LinkConn>(1);
@@ -321,7 +328,7 @@ impl VideoTrack {
     /// and rate before any frame; a sibling's ceiling moves when the pair changes.
     pub fn set_sending(&self, tracks: Tracks) {
         let (relay, _) = self.shared.path();
-        let prefs = *self.shared.prefs.lock().unwrap_or_else(|e| e.into_inner());
+        let choice = *self.shared.choice.lock().unwrap_or_else(|e| e.into_inner());
         let mut rates = self.shared.rate.lock().unwrap_or_else(|e| e.into_inner());
         let both = tracks.camera && tracks.screen;
         for kind in KINDS {
@@ -337,10 +344,9 @@ impl VideoTrack {
                 (true, None) => {
                     let mut rate = match kind {
                         VideoKind::Camera => VideoRate::camera(cap),
-                        VideoKind::Screen => VideoRate::screen(cap),
+                        VideoKind::Screen => VideoRate::screen(cap, choice.motion),
                     };
-                    rate.set_pin(prefs[i].rung);
-                    rate.set_fps(prefs[i].fps);
+                    rate.set_pin(chosen(choice, kind));
                     self.shared.tell_rung(kind, rate.rung());
                     self.shared.need_key_out[i].store(true, Ordering::Relaxed);
                     rates[i] = Some(rate);
@@ -349,16 +355,19 @@ impl VideoTrack {
         }
     }
 
-    /// The user's choice for a track, kept for the next time it turns on too.
-    pub fn set_prefs(&self, kind: VideoKind, prefs: Prefs) {
-        let i = kind.index();
-        self.shared.prefs.lock().unwrap_or_else(|e| e.into_inner())[i] = prefs;
+    /// A new choice for what we send, applied to a track already running.
+    pub fn set_choice(&self, choice: VideoChoice) {
+        *self.shared.choice.lock().unwrap_or_else(|e| e.into_inner()) = choice;
         let mut rates = self.shared.rate.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(rate) = rates[i].as_mut() {
-            let moved = rate.set_pin(prefs.rung);
-            let r = rate.set_fps(prefs.fps);
-            let _ = moved;
-            self.shared.tell_rung(kind, r);
+        for kind in KINDS {
+            if let Some(rate) = rates[kind.index()].as_mut() {
+                let before = rate.rung();
+                rate.set_screen_motion(choice.motion);
+                rate.set_pin(chosen(choice, kind));
+                if rate.rung() != before {
+                    self.shared.tell_rung(kind, rate.rung());
+                }
+            }
         }
     }
 
@@ -403,24 +412,22 @@ impl VideoTrack {
     pub fn snapshot(&self) -> VideoSnapshot {
         let l = |a: &AtomicU64| a.load(Ordering::Relaxed);
         let rates = self.shared.rate.lock().unwrap_or_else(|e| e.into_inner());
-        let prefs = self.shared.prefs.lock().unwrap_or_else(|e| e.into_inner());
         let track = |kind: VideoKind| {
             let i = kind.index();
             let t = self.stats.track(kind);
-            let (rung, rungs) = rates[i].as_ref().map_or((0, 0), |r| {
-                let current = r.rung();
-                let ladder: &[Rung] = if r.is_camera() { &CAMERA_LADDER } else { &SCREEN_LADDER };
-                let idx = ladder.iter().position(|x| x.kbps == current.kbps).unwrap_or(0);
-                (idx as u32, r.rungs() as u32)
-            });
+            let rate = rates[i].as_ref();
+            let target = rate.map(|r| r.rung());
             TrackSnapshot {
                 fps: t.fps.load(Ordering::Relaxed),
                 kbps: t.kbps.load(Ordering::Relaxed),
                 width: t.width.load(Ordering::Relaxed),
                 height: t.height.load(Ordering::Relaxed),
-                rung,
-                rungs,
-                pinned: prefs[i].rung.is_some(),
+                rung: rate.map_or(0, |r| r.index() as u32),
+                rungs: rate.map_or(0, |r| r.rungs() as u32),
+                limited: rate.is_some_and(|r| r.limited()),
+                target_height: target.map_or(0, |r| r.height),
+                target_fps: target.map_or(0, |r| r.fps),
+                target_kbps: target.map_or(0, |r| r.kbps),
             }
         };
         VideoSnapshot {

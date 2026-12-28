@@ -177,11 +177,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Snímková frekvence
 
 call-adaptive = Adaptivní
 
-call-fps = { $fps } fps
 
 call-rung-low = Nízká
 
@@ -246,3 +244,16 @@ call-share-windows = Okna
 call-share-something-else = Sdílet něco jiného
 
 call-share-button = Sdílet
+
+call-stream-quality = Kvalita přenosu
+call-stream-screen = Obrazovka
+call-stream-camera = Kamera
+call-stream-sharp = Ostrý text
+call-stream-smooth = Plynulý pohyb
+call-stream-full-size = Plná velikost
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Podle vašeho připojení
+call-stream-watching = Sledující: { $count } · asi { $rate } Mbit/s vašeho uploadu
+call-stream-copies = Každý, kdo sleduje, dostává vlastní kopii, takže víc diváků spotřebuje víc vašeho uploadu.
+call-stream-relay = Přes relay, proto zůstává na { $rate } Mbit/s, aby byly hlasy dobře slyšet.

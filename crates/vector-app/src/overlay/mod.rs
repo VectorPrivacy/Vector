@@ -222,6 +222,8 @@ pub enum Act {
     OpenInVector,
     Voice(crate::voice::Act),
     Call(crate::call::Act),
+    /// The stream quality sheet in the Voice tab.
+    Stream(crate::streamquality::Act),
     Invite(String),
     Public(bool),
     JoinLobby(String),
@@ -1110,6 +1112,11 @@ impl Overlay {
             Act::Voice(v) => {
                 if let Some(app) = app().and_then(|a| a.upgrade()) {
                     app.update(cx, |a, cx| a.overlay_voice_act(v, window, cx));
+                }
+            }
+            Act::Stream(a) => {
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |app, cx| app.on_stream(a, cx));
                 }
             }
             Act::Call(v) => {

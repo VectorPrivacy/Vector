@@ -96,6 +96,15 @@ struct Sample {
     lost: f32,
 }
 
+#[derive(Clone, Copy)]
+pub struct Target {
+    /// 0 keeps the source's own height.
+    pub height: u32,
+    pub fps: u32,
+    pub kbps: u32,
+    pub limited: bool,
+}
+
 /// The one call, mirrored from the backend's `call_state` events.
 pub struct Call {
     pub id: Option<String>,
@@ -147,10 +156,9 @@ pub struct Call {
     pub zoom: crate::callpics::Zoom,
     /// The full view as last laid out, for turning pointer input into zoom and pan.
     pub zoom_geom: Cell<crate::callpics::Geom>,
-    /// The panel's quality and frame rate per picture; None is adaptive.
-    pub prefs: [(Option<u32>, Option<u32>); 2],
+    /// What each of our pictures is set to send.
+    video_targets: [Option<Target>; 2],
     /// The panel's open dropdown: the picture, and whether it is the frame rate.
-    pub pref_open: Option<(usize, bool)>,
     pub share_audio_mine: bool,
     /// This platform captures a screen's sound itself.
     pub share_audio_native: bool,
@@ -204,8 +212,7 @@ impl Default for Call {
             zoom: Default::default(),
             zoom_geom: Cell::default(),
             max_controls: None,
-            prefs: [(None, None); 2],
-            pref_open: None,
+            video_targets: [None; 2],
             share_audio_mine: false,
             share_audio_native: false,
             share_audio_denied: false,
@@ -250,7 +257,7 @@ impl Call {
             self.hover = None;
             self.video_stats = [None; 2];
             self.maximized = None;
-            self.prefs = [(None, None); 2];
+            self.video_targets = [None; 2];
         }
         self.id = Some(id);
         self.peer = str_of("peer");
@@ -417,6 +424,12 @@ impl Call {
             let t = st.get("video").and_then(|v| v.get(k));
             let n = |f: &str| t.and_then(|t| t.get(f)).and_then(Value::as_u64).unwrap_or(0) as u32;
             self.video_stats[i] = t.map(|_| (n("width"), n("height"), n("fps"), n("kbps")));
+            self.video_targets[i] = t.filter(|_| n("target_kbps") > 0).map(|t| Target {
+                height: n("target_height"),
+                fps: n("target_fps"),
+                kbps: n("target_kbps"),
+                limited: t.get("limited").and_then(Value::as_bool).unwrap_or(false),
+            });
         }
         let recent: Vec<_> = self.history.iter().rev().take(10).collect();
         let n = recent.len() as f32;
@@ -441,6 +454,10 @@ impl Call {
         } else {
             matches!(self.quality, Some(Quality::Fair | Quality::Poor)).then(|| t::call_weak_connection().into())
         }
+    }
+
+    pub fn video_target(&self, k: usize) -> Option<Target> {
+        self.video_targets[k]
     }
 
     pub fn video_stats(&self, k: usize) -> Option<(u32, u32, u32, u32)> {
@@ -547,9 +564,8 @@ pub enum Act {
     WakeControls,
     /// Pointer input on the full view's picture.
     View(crate::callpics::ZoomAct),
-    /// A picture's quality (false) or frame rate (true), None for adaptive.
-    Pref(usize, bool, Option<u32>),
-    PrefOpen(Option<(usize, bool)>),
+    /// Open the stream quality sheet on a picture.
+    Quality(usize),
     ChangeScreen,
     ShareAudio(bool),
     /// Where a phone plays the call.

@@ -55,6 +55,19 @@ pub struct Session {
     pub viewers: u32,
     pub camera: bool,
     pub can_video: bool,
+    /// What each picture of ours is set to send, camera then screen.
+    pub video_targets: [Option<VideoTarget>; 2],
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct VideoTarget {
+    /// 0 keeps the source's own height.
+    pub height: u32,
+    pub fps: u32,
+    pub kbps: u32,
+    pub viewers: u32,
+    pub limited: bool,
 }
 
 impl Session {
@@ -481,6 +494,8 @@ pub enum Act {
     MicAccess,
     Camera(bool),
     Share(bool),
+    /// Open the stream quality sheet.
+    Quality,
     /// A sharer's tile tapped: their screen on the stage, or off it.
     Pick(String),
     /// A sharer's face in the folded stage tapped: the stage opens on their screen.
@@ -1340,6 +1355,29 @@ pub fn stage_in(
                     .truncate()
                     .text_color(c(ACCENT))
                     .child(if s.viewers > 0 { t::voice_sharing_watched(s.viewers) } else { t::voice_sharing() }),
+            )
+        })
+        .when_some(session.filter(|s| s.can_video), |d, s| {
+            let [camera, screen] = s.video_targets;
+            let label = screen.or(camera).map_or_else(t::call_stream_quality, |v| crate::streamquality::chip_label(v.height, v.fps));
+            d.child(
+                div()
+                    .id("voice-quality")
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap(px(5.))
+                    .px(px(8.))
+                    .py(px(2.))
+                    .rounded_full()
+                    .bg(white_a(0.07))
+                    .hover(|d| d.bg(white_a(0.14)))
+                    .cursor_pointer()
+                    .text_color(white_a(0.8))
+                    .tip(t::call_stream_quality())
+                    .on_click(click(on, Act::Quality))
+                    .child(label)
+                    .child(svg().path("ui/caret-down.svg").w(px(8.)).h(px(5.)).text_color(white_a(0.6))),
             )
         })
         .when(session.is_some_and(|s| !s.mic), |d| {

@@ -481,6 +481,7 @@ pub struct VectorApp {
     call: crate::call::Call,
     video: crate::callvideo::Video,
     screen_pick: Option<crate::screenpick::Picker>,
+    pub(crate) stream_sheet: Option<crate::streamquality::Sheet>,
     call_seen: crate::call::Seen,
     voice_seen: crate::voice::Seen,
     /// Members' pictures the worker decodes, by key (hex) and track.
@@ -1547,6 +1548,7 @@ impl VectorApp {
             call: crate::call::Call::at(Self::saved_pill_pos()),
             video: Default::default(),
             screen_pick: None,
+            stream_sheet: None,
             call_seen: Default::default(),
             voice_seen: Default::default(),
             voice_wanted: Default::default(),
@@ -10487,6 +10489,9 @@ impl VectorApp {
                     app.update(cx, |app, cx| app.on_screen_pick(act, cx)).ok();
                 });
                 crate::screenpick::render(p, window.viewport_size(), &on)
+            }))
+            .children(self.stream_sheet.as_ref().filter(|s| !s.over_game).map(|s| {
+                crate::streamquality::render(s, &self.stream_view(), window.viewport_size(), &self.stream_on(cx))
             }))
             .children(self.edit_history.as_ref().map(|h| {
                 let app = cx.entity().downgrade();
@@ -21220,7 +21225,7 @@ impl VectorApp {
             self.close_screen_pick();
             return true;
         }
-        if self.call.pref_open.take().is_some() {
+        if self.stream_sheet.take().is_some() {
             return true;
         }
         if self.menu.take().is_some()
@@ -23536,7 +23541,7 @@ impl VectorApp {
                     return;
                 }
             }
-            Act::PrefOpen(o) => self.call.pref_open = o,
+            Act::Quality(k) => self.open_stream_sheet(k, false),
             Act::ChangeScreen => {
                 if self.video.capturing(crate::callvideo::VideoKind::Screen) {
                     self.open_screen_pick(true, cx);
@@ -23545,18 +23550,6 @@ impl VectorApp {
             Act::ShareAudio(on) => {
                 self.call.share_audio_mine = on;
                 self.call_cmd(backend::calls::set_share_audio(on), cx);
-            }
-            Act::Pref(k, fps, v) => {
-                self.call.pref_open = None;
-                let p = &mut self.call.prefs[k];
-                if fps { p.1 = v } else { p.0 = v }
-                let (rung, rate) = *p;
-                let kind = [crate::callvideo::VideoKind::Camera, crate::callvideo::VideoKind::Screen][k];
-                if self.live
-                    && let Err(e) = backend::calls::set_video_prefs(kind, rung, rate)
-                {
-                    self.show_toast(&e, cx);
-                }
             }
         }
         cx.notify();
@@ -23654,6 +23647,60 @@ impl VectorApp {
         .detach();
     }
 
+    pub(crate) fn open_stream_sheet(&mut self, tab: usize, over_game: bool) {
+        let choice = if self.live { backend::calls::video_choice() } else { Default::default() };
+        self.stream_sheet = Some(crate::streamquality::Sheet { tab, choice, over_game });
+    }
+
+    /// The picture the sheet opens on from a call's own controls: the screen, where one can go.
+    pub(crate) fn stream_tab(&self) -> usize {
+        let camera_only = self.voice.session.as_ref().map_or(self.call.video_mine == [true, false], |s| s.camera && !s.sharing);
+        if camera_only || !crate::callvideo::can_share_screen() { crate::streamquality::CAMERA } else { crate::streamquality::SCREEN }
+    }
+
+    /// What the sheet shows of the call under way.
+    pub(crate) fn stream_view(&self) -> crate::streamquality::View {
+        use crate::streamquality::Sending;
+        let voice = (!self.call.live()).then_some(self.voice.session.as_ref()).flatten();
+        let sending = match voice {
+            Some(s) => s.video_targets.map(|t| t.map(|t| Sending { viewers: t.viewers, kbps: t.kbps, limited: t.limited })),
+            None => [0, 1].map(|k| {
+                self.call.video_target(k).filter(|_| self.call.video_mine[k]).map(|t| Sending { viewers: 1, kbps: t.kbps, limited: t.limited })
+            }),
+        };
+        crate::streamquality::View { voice: voice.is_some(), can_screen: crate::callvideo::can_share_screen(), sending }
+    }
+
+    pub(crate) fn stream_on(&self, cx: &mut Context<Self>) -> crate::streamquality::OnAct {
+        let app = cx.entity().downgrade();
+        Rc::new(move |act, _, cx| {
+            app.update(cx, |app, cx| app.on_stream(act, cx)).ok();
+        })
+    }
+
+    pub(crate) fn on_stream(&mut self, act: crate::streamquality::Act, cx: &mut Context<Self>) {
+        use crate::streamquality::Act;
+        match act {
+            Act::Close => self.stream_sheet = None,
+            Act::Tab(tab) => {
+                if let Some(s) = self.stream_sheet.as_mut() {
+                    s.tab = tab;
+                }
+            }
+            Act::Choose(choice) => {
+                if let Some(s) = self.stream_sheet.as_mut() {
+                    s.choice = choice;
+                }
+                if self.live
+                    && let Err(e) = backend::calls::set_video_choice(choice)
+                {
+                    self.show_toast(&e, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
     /// The screen picker; its sources are found off the UI thread, a grab apiece.
     fn open_screen_pick(&mut self, change: bool, cx: &mut Context<Self>) {
         if self.screen_pick.is_some() {
@@ -23698,6 +23745,7 @@ impl VectorApp {
         let Some(p) = self.screen_pick.as_mut() else { return };
         match act {
             Act::Select(i) => p.selected = Some(i),
+            Act::Quality => self.open_stream_sheet(crate::streamquality::SCREEN, false),
             Act::Sound(on) => {
                 p.sound = Some(on);
                 if self.live {

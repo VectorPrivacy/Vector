@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Rammatíðni
 
 call-adaptive = Sjálfvirkt
 
-call-fps = { $fps } fps
 
 call-rung-low = Lítil
 
@@ -251,3 +249,16 @@ call-share-windows = Gluggar
 call-share-something-else = Deila einhverju öðru
 
 call-share-button = Deila
+
+call-stream-quality = Gæði streymis
+call-stream-screen = Skjár
+call-stream-camera = Myndavél
+call-stream-sharp = Skarpur texti
+call-stream-smooth = Mjúk hreyfing
+call-stream-full-size = Full stærð
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Fylgir tengingunni þinni
+call-stream-watching = Að horfa: { $count } · um { $rate } Mbit/s af upphleðslunni þinni
+call-stream-copies = Allir sem horfa fá sitt eigið eintak, svo fleiri áhorfendur nota meira af upphleðslunni þinni.
+call-stream-relay = Fer um endurvarpa og helst því í { $rate } Mbit/s svo raddir haldist skýrar.

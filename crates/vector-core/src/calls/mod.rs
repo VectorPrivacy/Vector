@@ -35,3 +35,12 @@ pub async fn set_mic(s: settings::MicState) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// How much to send of our screen and camera: remembered, and applied to the calls under way.
+#[cfg(feature = "calls")]
+pub fn set_video_choice(choice: settings::VideoChoice) -> Result<(), String> {
+    settings::remember_video(choice)?;
+    session::apply_video_choice(choice);
+    voice::apply_video_choice(choice);
+    Ok(())
+}
