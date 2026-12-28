@@ -240,12 +240,13 @@ impl Encoder {
         self.events.is_none() || unsafe { self.pump(None, out) }
     }
 
-    /// A new bitrate from the next picture on, with no new stream.
-    pub fn set_rate(&mut self, kbps: u32) -> bool {
+    /// A new bitrate from the next picture on, with no new stream: `named` to the encoder, which
+    /// divides it by the frame rate it opened at, to come to `kbps`.
+    pub fn set_rate(&mut self, named: u32, kbps: u32) -> bool {
         // SAFETY: this thread's transform.
         self.codec.as_ref().is_some_and(|c| unsafe {
             let _ = c.SetValue(&CODECAPI_AVEncCommonBufferSize, &call_buffer(kbps));
-            c.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &ui4(kbps * 1000)).is_ok()
+            c.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &ui4(named * 1000)).is_ok()
         })
     }
 

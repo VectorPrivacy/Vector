@@ -20,8 +20,8 @@ fn open(_: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Option<Box<d
 }
 
 impl Hardware for Encoder {
-    fn set_rate(&mut self, kbps: u32, _: u32) -> bool {
-        Encoder::set_rate(self, kbps)
+    fn set_rate(&mut self, kbps: u32, fps: u32) -> bool {
+        Encoder::set_rate(self, super::shared_out(kbps, self.fps(), fps), kbps)
     }
 
     fn push(&mut self, pic: &[u8], ts_us: u64, key: bool) -> Result<bool, ()> {

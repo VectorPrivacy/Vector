@@ -29,11 +29,13 @@ const ROOM: Duration = Duration::from_millis(5);
 fn open(_: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Option<Box<dyn Hardware>> {
     let enc = Encoder::for_call(size, kbps, fps)?;
     log::info!("[video] {}x{} encodes in hardware", size.0, size.1); // i18n-exempt: developer log
-    Some(Box::new(Encode { enc, done: Vec::new() }))
+    Some(Box::new(Encode { enc, fps, done: Vec::new() }))
 }
 
 struct Encode {
     enc: Encoder,
+    /// What it opened at, and goes on sharing its bitrate out by.
+    fps: u32,
     done: Vec<Frame>,
 }
 
@@ -42,9 +44,8 @@ struct Encode {
 unsafe impl Send for Encode {}
 
 impl Hardware for Encode {
-    /// The frame rate is only a hint to these encoders, which go by the pictures' own times.
-    fn set_rate(&mut self, kbps: u32, _: u32) -> bool {
-        self.enc.set_rate(kbps)
+    fn set_rate(&mut self, kbps: u32, fps: u32) -> bool {
+        self.enc.set_rate(super::shared_out(kbps, self.fps, fps), kbps)
     }
 
     fn push(&mut self, pic: &[u8], ts_us: u64, key: bool) -> Result<bool, ()> {

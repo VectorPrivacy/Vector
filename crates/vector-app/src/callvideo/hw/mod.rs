@@ -55,6 +55,13 @@ pub trait Decoder: Send {
     fn pull(&mut self) -> Result<Option<Shown>, String>;
 }
 
+/// The bitrate to name to an encoder that shares it out by the frame rate it `opened` at, for its
+/// pictures to come to `kbps` at `fps`.
+#[cfg(any(test, windows, all(target_os = "linux", feature = "video")))]
+fn shared_out(kbps: u32, opened: u32, fps: u32) -> u32 {
+    (u64::from(kbps) * u64::from(opened) / u64::from(fps.max(1))).clamp(50, 100_000) as u32
+}
+
 fn wanted() -> bool {
     std::env::var_os("VECTOR_HW_VIDEO").is_none_or(|v| v != "0")
 }
@@ -300,6 +307,12 @@ mod tests {
         for fault in [Fault::Green, Fault::Stops, Fault::Swallows] {
             assert!(on_fake(fault, &frames).1.is_err());
         }
+    }
+
+    #[test]
+    fn a_bitrate_follows_the_frame_rate() {
+        assert_eq!([(600, 15, 8), (2500, 15, 30), (800, 30, 30)].map(|(k, o, f)| shared_out(k, o, f)), [1125, 1250, 800]);
+        assert_eq!(shared_out(150, 5, 60), 50);
     }
 
     #[test]

@@ -117,6 +117,7 @@ pub struct Encoder {
     packet: Packet,
     size: (usize, usize),
     kbps: u32,
+    fps: u32,
     frame_us: i64,
     done: VecDeque<Out>,
 }
@@ -145,15 +146,21 @@ impl Encoder {
         self.size
     }
 
-    /// NVENC takes a rate as it runs. VA-API takes one only when it opens, which costs a keyframe:
-    /// worth it for a real step, not for a nudge.
-    pub fn set_rate(&mut self, kbps: u32) -> bool {
+    /// The frame rate it opened at, and goes on sharing its bitrate out by.
+    pub fn fps(&self) -> u32 {
+        self.fps
+    }
+
+    /// `named` is the bitrate that comes to `kbps` at the frame rate it opened at. NVENC takes one
+    /// as it runs. VA-API takes one only when it opens, which costs a keyframe: worth it for a real
+    /// step, not for a nudge.
+    pub fn set_rate(&mut self, named: u32, kbps: u32) -> bool {
         if self.pool.is_some() {
-            return kbps.abs_diff(self.kbps) * 8 <= self.kbps;
+            return named.abs_diff(self.kbps) * 8 <= self.kbps;
         }
         // SAFETY: NVENC compares these with its own before each picture.
-        unsafe { rate(self.ctx.p(), kbps, false) };
-        self.kbps = kbps;
+        unsafe { rate(self.ctx.p(), named, kbps, false) };
+        self.kbps = named;
         true
     }
 
@@ -193,7 +200,7 @@ impl Encoder {
             (*c).color_trc = AVColorTransferCharacteristic::AVCOL_TRC_SMPTE170M;
             (*c).color_range = AVColorRange::AVCOL_RANGE_MPEG;
             (*c).flags |= AV_CODEC_FLAG_LOW_DELAY as c_int;
-            rate(c, kbps, clip.is_some());
+            rate(c, kbps, kbps, clip.is_some());
             let pool = match vaapi {
                 Some((device, low_power)) => {
                     let pool = Ref(NonNull::new(av_hwframe_ctx_alloc(device.0.as_ptr()))?);
@@ -237,7 +244,7 @@ impl Encoder {
             if av_frame_get_buffer(f, 0) < 0 {
                 return None;
             }
-            Some(Self { ctx, pool, nv12, packet: Packet::new()?, size: (w, h), kbps, frame_us: 1_000_000 / i64::from(fps.max(1)), done: VecDeque::new() })
+            Some(Self { ctx, pool, nv12, packet: Packet::new()?, size: (w, h), kbps, fps: fps.max(1), frame_us: 1_000_000 / i64::from(fps.max(1)), done: VecDeque::new() })
         }
     }
 
@@ -300,12 +307,12 @@ impl Encoder {
 
 /// A call's rate, held within 200 ms: its link has no room for bursts. A recording's is an average
 /// that busy moments may go half over.
-unsafe fn rate(c: *mut AVCodecContext, kbps: u32, clip: bool) {
-    let bps = i64::from(kbps) * 1000;
+unsafe fn rate(c: *mut AVCodecContext, named: u32, kbps: u32, clip: bool) {
+    let (bps, buffer) = (i64::from(named) * 1000, i64::from(kbps) * 1000);
     // SAFETY: a live context, between pictures.
     unsafe {
         (*c).bit_rate = bps;
         (*c).rc_max_rate = if clip { bps * 3 / 2 } else { bps };
-        (*c).rc_buffer_size = (if clip { bps * 3 / 2 } else { bps / 5 }) as c_int;
+        (*c).rc_buffer_size = (if clip { buffer * 3 / 2 } else { buffer / 5 }) as c_int;
     }
 }
