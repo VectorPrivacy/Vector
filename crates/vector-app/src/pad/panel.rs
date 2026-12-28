@@ -2,13 +2,14 @@
 //! set. Shown only while one is connected.
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext, Context, Entity, FontWeight, IntoElement, Render, SharedString, Window, div, prelude::*, px,
+    AnyElement, AnyView, App, AppContext, Context, Div, Entity, FontWeight, HighlightStyle, IntoElement, Render, SharedString, StyledText,
+    Window, div, prelude::*, px,
 };
 
-use super::binds::mask_name;
+use super::binds::{bits, button_ink, button_name, mask_name};
 use super::pointer::{Pointer, Shared};
 use super::*;
-use crate::theme::{c, white_a};
+use crate::theme::{c, ca, white_a};
 
 struct Panel {
     pointer: Entity<Pointer>,
@@ -34,6 +35,29 @@ pub fn panel(cx: &mut App) -> AnyView {
 #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
 const ROOM: f32 = 1100.;
 
+fn cap() -> Div {
+    div().h(px(22.)).px(px(8.)).flex().items_center().rounded(px(5.)).border_1().border_color(white_a(0.3)).text_size(px(11.)).text_color(white_a(0.75))
+}
+
+/// The buttons in `mask`, each letter in the colour its controller prints it.
+fn keycap(mask: u16, kind: Kind) -> Div {
+    // The model's lights wash its letters out by this much; flat ones are lifted to match.
+    let lift = |v: u8| v + (255 - v) / 8;
+    let ink = |bit, a| button_ink(bit, kind).map(|[r, g, b]| ca(lift(r), lift(g), lift(b), a));
+    let mut at = 0;
+    let lit: Vec<_> = bits(mask)
+        .filter_map(|bit| {
+            let from = at;
+            at += button_name(bit, kind).len() + " + ".len();
+            let style = HighlightStyle { color: Some(ink(bit, 1.)?), font_weight: Some(FontWeight::BOLD), ..Default::default() };
+            Some((from..from + button_name(bit, kind).len(), style))
+        })
+        .collect();
+    cap()
+        .when_some(ink(mask, 0.55), |d, edge| d.border_color(edge))
+        .child(StyledText::new(mask_name(mask, kind)).with_highlights(lit))
+}
+
 impl Render for Panel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (pad, binds, recording) = {
@@ -51,9 +75,7 @@ impl Render for Panel {
                 pointer.update(cx, |p, cx| p.rebind(|b| f(b, action), cx));
             }
         };
-        let small = |text: SharedString| {
-            div().h(px(22.)).px(px(8.)).flex().items_center().rounded(px(5.)).border_1().border_color(white_a(0.3)).text_size(px(11.)).text_color(white_a(0.75)).child(text)
-        };
+        let small = |text: SharedString| cap().child(text);
         let mut col = div()
             .flex()
             .flex_col()
@@ -95,7 +117,7 @@ impl Render for Panel {
             } else if mask == 0 {
                 div().text_size(px(12.)).text_color(white_a(0.3)).child(crate::t::keys_pad_unbound()).into_any_element()
             } else {
-                small(mask_name(mask, pad.kind).into()).into_any_element()
+                keycap(mask, pad.kind).into_any_element()
             };
             let record = self.pointer.clone();
             col = col.child(

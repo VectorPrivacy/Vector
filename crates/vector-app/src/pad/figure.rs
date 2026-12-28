@@ -13,7 +13,7 @@ use gpui::{
 };
 use web_time::Instant;
 
-use super::binds::{button_name, mask_name};
+use super::binds::{button_ink, button_name, mask_name};
 use super::pointer::{Live, Pointer};
 use super::sculpt::{self, HANDHELD, LEVEL, Layout, OFFSET, PIECES, Piece};
 use super::*;
@@ -92,17 +92,6 @@ fn printed(bit: u16, kind: Kind) -> Option<&'static str> {
         (RT, _) => Some("RT"), // i18n-exempt: as printed
         (LB | RB | VIEW | START, _) => Some(button_name(bit, kind)),
         _ => None,
-    }
-}
-
-/// The colour a button's letter is printed in.
-fn ink_of(bit: u16, kind: Kind) -> [u8; 3] {
-    match (kind, bit) {
-        (Kind::Xbox, A) => [122, 196, 62],
-        (Kind::Xbox, B) => [226, 74, 58],
-        (Kind::Xbox, X) => [52, 168, 226],
-        (Kind::Xbox, Y) => [240, 206, 52],
-        _ => [234; 3],
     }
 }
 
@@ -267,7 +256,7 @@ impl Stage {
         self.lean[0] = Spring { x: if cx.reduce_motion() { 0. } else { -1.1 }, v: 0. };
         let (wake, mut woken) = futures::channel::mpsc::unbounded();
         let layout = self.layout;
-        let names = [A, B, X, Y].map(|b| (button_name(b, kind), ink_of(b, kind)));
+        let names = [A, B, X, Y].map(|b| (button_name(b, kind), button_ink(b, kind).unwrap_or([234; 3])));
         self.made = Some(Made::new(move || sculpt::build(layout, names, mark()), wake));
         cx.spawn(async move |this, cx| {
             while woken.next().await.is_some() {
