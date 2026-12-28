@@ -74,6 +74,15 @@
     "main": true
   },
   {
+    "name": "Noto Emoji",
+    "version": "2026-09-24 (Unicode 18.0)",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/googlefonts/noto-emoji",
+    "credit": "Copyright 2013 Google, Inc. Art for the emoji Twemoji does not have yet, minified, and cut into flat colours for the names font.",
+    "texts": ["texts/Apache-2.0.txt"],
+    "main": true
+  },
+  {
     "name": "Rubik",
     "licence": "OFL-1.1",
     "url": "https://github.com/googlefonts/rubik",

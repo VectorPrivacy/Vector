@@ -11,6 +11,7 @@
     "web:serve": "node crates/vector-app/web/serve.mjs crates/vector-app/web/www"
   },
   "devDependencies": {
-    "emojibase-data": "^17.0.0"
+    "emojibase-data": "^17.0.0",
+    "svgo": "^4.1.0"
   }
 }

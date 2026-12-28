@@ -14,6 +14,8 @@
 import { readFileSync, writeFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, unlinkSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { spawnSync } from 'child_process';
+import { optimize } from 'svgo';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -21,6 +23,10 @@ const CACHE_DIR = join(__dirname, '.emoji-cache');
 const SVG_DIR = join(ROOT, 'crates', 'vector-app', 'shared', 'ui', 'twemoji', 'svg');
 const EMOJI_JS = join(ROOT, 'crates', 'vector-app', 'shared', 'ui', 'data', 'emoji.js');
 const CUSTOM_KEYWORDS_FILE = join(__dirname, 'emoji-custom-keywords.json');
+// Art for emoji Twemoji lacks, under Twemoji's names. The app takes Twemoji's, then these, then the
+// system font's.
+const STAND_IN_DIR = join(ROOT, 'crates', 'vector-app', 'shared', 'ui', 'noto-emoji');
+const NOTO_SVG_URL = 'https://raw.githubusercontent.com/googlefonts/noto-emoji/main/2D/svg';
 const SVG_OVERRIDES_DIR = join(__dirname, 'emoji-svg-overrides');
 
 // Unicode data URLs
@@ -89,7 +95,7 @@ async function downloadAll() {
         cachedFetch(EMOJI_TEST_URL, 'emoji-test.txt'),
         cachedFetch(CLDR_ANNOTATIONS_URL, 'cldr-annotations.json'),
         cachedFetch(CLDR_DERIVED_URL, 'cldr-annotations-derived.json'),
-        cachedFetch(UNICODE_FREQUENCY_URL, 'unicode-emoji-frequency.html'),
+        cachedFetch(UNICODE_FREQUENCY_URL, 'unicode-emoji-frequency.html').catch(() => ''),
     ]);
     return { emojiTestRaw, cldrRaw, cldrDerivedRaw, frequencyRaw };
 }
@@ -143,11 +149,46 @@ function parseEmojiTest(raw) {
     return emojis;
 }
 
-// ── Phase 3: Filter by twemoji SVG availability ─────────────────────────
+// ── Phase 3: Fill Twemoji's gaps, then filter by SVG availability ───────
+
+async function fillGaps(emojis) {
+    console.log('Phase 3: Filling gaps in Twemoji from Noto Emoji...');
+    mkdirSync(STAND_IN_DIR, { recursive: true });
+    const twemoji = new Set(readdirSync(SVG_DIR));
+    let added = 0, removed = 0;
+
+    // Twemoji's own art replaces a stand-in as soon as it ships.
+    for (const file of readdirSync(STAND_IN_DIR)) {
+        if (file.endsWith('.svg') && twemoji.has(file)) {
+            unlinkSync(join(STAND_IN_DIR, file));
+            removed++;
+        }
+    }
+
+    for (const emoji of emojis) {
+        const file = `${toTwemojiFilename(emoji.codepoints)}.svg`;
+        const bare = emoji.codepoints.filter(cp => cp !== 'FE0F').map(cp => cp.replace(/^0+/, '').toLowerCase());
+        if (twemoji.has(file) || twemoji.has(`${bare.join('-')}.svg`) || existsSync(join(STAND_IN_DIR, file))) continue;
+        const res = await fetch(`${NOTO_SVG_URL}/emoji_u${bare.join('_')}.svg`);
+        // Noto lacks it too: the system font's, if it has one.
+        if (res.status === 404) continue;
+        if (!res.ok) throw new Error(`Failed to fetch Noto art for ${emoji.name}: ${res.status}`);
+        const { data } = optimize(await res.text(), { multipass: true, floatPrecision: 2 });
+        writeFileSync(join(STAND_IN_DIR, file), data);
+        added++;
+    }
+    console.log(`  ${added} stand-ins added, ${removed} replaced by Twemoji`);
+}
+
+function buildEmojiFont() {
+    console.log('Phase 6: Building the names font...');
+    const run = spawnSync('python3', [join(__dirname, 'build-emoji-font.py')], { stdio: 'inherit' });
+    if (run.status !== 0) throw new Error('build-emoji-font.py failed (pip install fonttools picosvg skia-pathops)');
+}
 
 function filterBySvg(emojis) {
     console.log('Phase 3: Filtering by twemoji SVG availability...');
-    const svgFiles = new Set(readdirSync(SVG_DIR).map(f => f.replace('.svg', '')));
+    const svgFiles = new Set([SVG_DIR, STAND_IN_DIR].flatMap(d => readdirSync(d)).filter(f => f.endsWith('.svg')).map(f => f.replace('.svg', '')));
 
     const available = [];
     const missing = [];
@@ -385,6 +426,11 @@ function parseFrequencyTable(html) {
     return ranks;
 }
 
+function shippedFrequencies() {
+    const raw = readFileSync(EMOJI_JS, 'utf-8');
+    return new Map([...raw.matchAll(/emoji: '([^']+)'.*freq: (\d+)/g)].map(m => [m[1], Number(m[2])]));
+}
+
 function loadIamcalShortcodes() {
     if (!existsSync(IAMCAL_SHORTCODES_PATH)) {
         throw new Error(`Missing emojibase-data. Run: npm install --save-dev emojibase-data`);
@@ -545,7 +591,8 @@ async function main() {
     // Phase 2: Parse
     const emojis = parseEmojiTest(emojiTestRaw);
 
-    // Phase 3: Filter by SVG + prune excluded SVGs from disk + apply overrides
+    // Phase 3: Fill gaps, filter by SVG, prune excluded SVGs from disk, apply overrides
+    await fillGaps(emojis);
     const available = filterBySvg(emojis);
     pruneExcludedSvgs();
     applySvgOverrides();
@@ -553,7 +600,8 @@ async function main() {
     // Phase 4: Keywords
     const cldrMap = parseCLDR(cldrRaw, cldrDerivedRaw);
     const iamcalMap = loadIamcalShortcodes();
-    const frequencyMap = parseFrequencyTable(frequencyRaw);
+    let frequencyMap = parseFrequencyTable(frequencyRaw);
+    if (frequencyMap.size === 0) frequencyMap = shippedFrequencies();
 
     let customMap;
     if (!existsSync(CUSTOM_KEYWORDS_FILE)) {
@@ -566,6 +614,7 @@ async function main() {
 
     // Phase 5: Output
     writeEmojiJs(available);
+    buildEmojiFont();
 
     // Stats
     console.log('\n=== Stats ===');

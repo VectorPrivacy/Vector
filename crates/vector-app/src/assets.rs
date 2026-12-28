@@ -88,15 +88,20 @@ mod tests {
 
     #[test]
     fn every_twemoji_unpacks_to_its_source_file() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/shared/ui/twemoji/svg");
-        let mut n = 0;
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let entry = entry.unwrap();
-            let name = entry.file_name().into_string().unwrap();
-            let got = super::Assets.load(&format!("twemoji/{name}")).unwrap().unwrap();
-            assert_eq!(&*got, &std::fs::read(entry.path()).unwrap()[..], "{name}");
-            n += 1;
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/shared/ui");
+        let mut seen = std::collections::HashSet::new();
+        for dir in ["twemoji/svg", "noto-emoji"] {
+            for entry in std::fs::read_dir(format!("{root}/{dir}")).unwrap() {
+                let entry = entry.unwrap();
+                let name = entry.file_name().into_string().unwrap();
+                if !name.ends_with(".svg") || !seen.insert(name.clone()) {
+                    continue;
+                }
+                let got = super::Assets.load(&format!("twemoji/{name}")).unwrap().unwrap();
+                assert_eq!(&*got, &std::fs::read(entry.path()).unwrap()[..], "{name}");
+            }
         }
+        let n = seen.len();
         assert_eq!(n, super::twemoji_names().count());
         assert!(super::Assets.load("twemoji/not-an-emoji.svg").unwrap().is_none());
     }

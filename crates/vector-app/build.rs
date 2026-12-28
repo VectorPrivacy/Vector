@@ -286,18 +286,22 @@ fn icons() {
     }
 }
 
-/// Twemoji, each file brotli-compressed on its own so one emoji decodes without the rest: 3.7 MB
+/// Twemoji, and Noto's art for the emoji it lacks, each file brotli-compressed on its own so one emoji decodes without the rest: 3.7 MB
 /// of SVG becomes 1.5 MB in the binary. A 64 KiB window bounds the decoder's buffer.
 fn twemoji() {
     use std::io::Write as _;
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/shared/ui/twemoji/svg");
-    println!("cargo:rerun-if-changed={dir}");
-    let mut files: Vec<(String, std::path::PathBuf)> = std::fs::read_dir(dir)
-        .expect("twemoji folder")
-        .map(|e| e.expect("twemoji entry"))
-        .map(|e| (e.file_name().into_string().expect("twemoji name"), e.path()))
-        .collect();
-    files.sort();
+    // Twemoji's file wins: the later folder only fills gaps.
+    let mut files = std::collections::BTreeMap::new();
+    for dir in ["/shared/ui/twemoji/svg", "/shared/ui/noto-emoji"] {
+        let dir = format!("{}{dir}", env!("CARGO_MANIFEST_DIR"));
+        println!("cargo:rerun-if-changed={dir}");
+        for e in std::fs::read_dir(dir).expect("emoji folder").map(|e| e.expect("emoji entry")) {
+            let name = e.file_name().into_string().expect("emoji name");
+            if name.ends_with(".svg") {
+                files.entry(name).or_insert_with(|| e.path());
+            }
+        }
+    }
     let mut blob = Vec::new();
     let mut index = String::from("pub static TWEMOJI: &[(&str, u32, u32)] = &[\n");
     for (name, path) in files {

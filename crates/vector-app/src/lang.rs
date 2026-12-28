@@ -97,12 +97,7 @@ fn faced(text: &str, family: &'static str, wants: fn(char) -> bool) -> Option<gp
     (!ranges.is_empty()).then_some(ranges)
 }
 
-/// What `VectorEmoji.ttf` holds (`scripts/build-emoji-font.py`): Emoji 16 to 18.
-pub const NEW_EMOJI: [char; 23] = [
-    '\u{1F6D8}', '\u{1F6D9}', '\u{1FA89}', '\u{1FA8A}', '\u{1FA8B}', '\u{1FA8C}', '\u{1FA8D}', '\u{1FA8E}',
-    '\u{1FA8F}', '\u{1FABE}', '\u{1FAC6}', '\u{1FAC8}', '\u{1FACC}', '\u{1FACD}', '\u{1FADC}', '\u{1FADD}',
-    '\u{1FADF}', '\u{1FAE9}', '\u{1FAEA}', '\u{1FAEB}', '\u{1FAEF}', '\u{1FAF9}', '\u{1FAFA}',
-];
+include!("new_emoji.rs");
 
 fn new_emoji(c: char) -> bool {
     NEW_EMOJI.binary_search(&c).is_ok()
