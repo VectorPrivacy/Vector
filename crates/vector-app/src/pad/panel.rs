@@ -39,12 +39,19 @@ fn cap() -> Div {
     div().h(px(22.)).px(px(8.)).flex().items_center().rounded(px(5.)).border_1().border_color(white_a(0.3)).text_size(px(11.)).text_color(white_a(0.75))
 }
 
-/// The buttons in `mask`, each letter in the colour its controller prints it.
-fn keycap(mask: u16, kind: Kind) -> Div {
+/// The buttons that do `action`, and that they are held for it if so.
+fn spoken(action: PadAction, mask: u32, kind: Kind) -> String {
+    let name = mask_name(mask, kind);
+    if action == PadAction::Clip { crate::t::keys_pad_hold(name).to_string() } else { name }
+}
+
+/// The buttons in `mask` for `action`, each letter in the colour its controller prints it.
+fn keycap(action: PadAction, mask: u32, kind: Kind) -> Div {
     // The model's lights wash its letters out by this much; flat ones are lifted to match.
     let lift = |v: u8| v + (255 - v) / 8;
     let ink = |bit, a| button_ink(bit, kind).map(|[r, g, b]| ca(lift(r), lift(g), lift(b), a));
-    let mut at = 0;
+    let words = spoken(action, mask, kind);
+    let mut at = words.find(&mask_name(mask, kind)).unwrap_or(0);
     let lit: Vec<_> = bits(mask)
         .filter_map(|bit| {
             let from = at;
@@ -55,7 +62,7 @@ fn keycap(mask: u16, kind: Kind) -> Div {
         .collect();
     cap()
         .when_some(ink(mask, 0.55), |d, edge| d.border_color(edge))
-        .child(StyledText::new(mask_name(mask, kind)).with_highlights(lit))
+        .child(StyledText::new(words).with_highlights(lit))
 }
 
 /// The button bound to `action`, in its own colour, to stand where a key's name would.
@@ -63,6 +70,11 @@ pub fn badge(action: PadAction) -> Option<Div> {
     let (mask, kind) = bound(action)?;
     let ink = button_ink(mask, kind).map_or(c(0xb2b2b2), |[r, g, b]| c(u32::from_be_bytes([0, r, g, b])));
     Some(div().text_size(px(11.)).line_height(px(12.)).font_weight(FontWeight::BOLD).text_color(ink).child(mask_name(mask, kind)))
+}
+
+/// What to press for a capture on the controller in use.
+pub fn capture_cap(action: PadAction) -> Option<SharedString> {
+    bound(action).map(|(mask, kind)| spoken(action, mask, kind).into())
 }
 
 /// The button bound to `action` on the controller in use.
@@ -77,7 +89,7 @@ pub fn named(what: SharedString, action: PadAction) -> SharedString {
 
 /// What each button does, for the cheat sheet, while a controller is in use.
 pub fn sheet() -> Option<Vec<(SharedString, Div)>> {
-    super::in_use().then(|| PadAction::ALL.into_iter().filter_map(|a| bound(a).map(|(mask, kind)| (a.label(), keycap(mask, kind)))).collect())
+    super::in_use().then(|| PadAction::listed().filter_map(|a| bound(a).map(|(mask, kind)| (a.label(), keycap(a, mask, kind)))).collect())
 }
 
 impl Render for Panel {
@@ -113,7 +125,7 @@ impl Render for Panel {
                     } else {
                         crate::t::keys_pad_missing()
                     }))
-                    .when(binds != Binds::default(), |d| {
+                    .when(!binds.is_default(), |d| {
                         let pointer = self.pointer.clone();
                         d.child(
                             small(crate::t::keys_pad_reset())
@@ -135,7 +147,7 @@ impl Render for Panel {
         {
             col = col.children(stage.clone());
         }
-        for (i, action) in PadAction::ALL.into_iter().enumerate() {
+        for (i, action) in PadAction::listed().enumerate() {
             let mask = binds.get(action);
             let group = SharedString::from(format!("pad-row-{i}"));
             let value: AnyElement = if recording == Some(action) {
@@ -143,7 +155,7 @@ impl Render for Panel {
             } else if mask == 0 {
                 div().text_size(px(12.)).text_color(white_a(0.3)).child(crate::t::keys_pad_unbound()).into_any_element()
             } else {
-                keycap(mask, kind).into_any_element()
+                keycap(action, mask, kind).into_any_element()
             };
             let record = self.pointer.clone();
             col = col.child(

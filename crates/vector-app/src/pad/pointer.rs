@@ -13,6 +13,7 @@ use gpui::{
 use web_time::Instant;
 
 use super::mapper::{Mapper, Out, Phase, Shortcut};
+use super::shutter::{HOLD, Press, Shutter};
 use super::{A, DOWN, LEFT, Pad, PadAction, RIGHT, UP, source};
 use crate::keybinds::{Action, Keymap};
 use crate::theme::c;
@@ -22,6 +23,7 @@ const SIZE: f32 = 18.;
 #[derive(Default)]
 pub struct Pointer {
     mapper: Mapper,
+    shutter: Shutter,
     /// The controller as last reported.
     pad: Pad,
     /// The last kind there was, which stays drawn once it is unplugged.
@@ -36,7 +38,7 @@ pub struct Pointer {
     text_presses: u64,
     keys: Option<Rc<RefCell<Keymap>>>,
     /// The action whose button the next press sets, and what has been held for it.
-    recording: Option<(PadAction, u16)>,
+    recording: Option<(PadAction, u32)>,
     /// The controller is drawn on the page being used, so its buttons light there and do nothing
     /// that would leave it.
     pub(super) trying: bool,
@@ -50,7 +52,7 @@ pub fn in_use() -> bool {
 }
 
 /// The buttons bound to `action` on the controller in use, and what kind it is.
-pub(super) fn bound(action: PadAction) -> Option<(u16, super::Kind)> {
+pub(super) fn bound(action: PadAction) -> Option<(u32, super::Kind)> {
     IN_USE.with(|u| u.borrow().as_ref().map(|(kind, binds)| (binds.get(action), *kind))).filter(|(mask, _)| *mask != 0)
 }
 
@@ -166,10 +168,10 @@ impl Pointer {
     /// Takes a state for the page setting the buttons; A stays a click, so it can still be used.
     fn capture(&mut self, pad: Pad, cx: &mut Context<Self>) -> Pad {
         let Some((action, mut held)) = self.recording else {
-            let stays = if self.trying { A | self.mapper.binds.get(PadAction::Back) | UP | DOWN | LEFT | RIGHT } else { u16::MAX };
+            let stays = if self.trying { A | self.mapper.binds.get(PadAction::Back) | UP | DOWN | LEFT | RIGHT } else { u32::MAX };
             return Pad { buttons: pad.buttons & stays, ..pad };
         };
-        for bit in (0..16).map(|i| 1u16 << i) {
+        for bit in (0..17).map(|i| 1u32 << i) {
             if pad.buttons & !A & bit != 0 && held.count_ones() < 2 {
                 held |= bit;
             }
@@ -194,13 +196,16 @@ pub fn drive(pad: Pad, cx: &mut App) {
     }
     let (was, summon) = this.update(cx, |p, cx| {
         let was = std::mem::replace(&mut p.pad, pad);
-        if was.kind != pad.kind {
+        if was.kind != pad.kind || was.share != pad.share {
+            if p.mapper.binds.fit(&pad) {
+                p.mapper.binds.announce();
+            }
             p.publish();
         }
         if pad.kind != super::Kind::None {
             p.seen = pad.kind;
         }
-        if was.buttons != pad.buttons || was.kind != pad.kind {
+        if was.buttons != pad.buttons || was.kind != pad.kind || was.share != pad.share {
             cx.notify();
         }
         let mask = if p.recording.is_some() { 0 } else { p.mapper.binds.get(PadAction::Overlay) };
@@ -213,6 +218,7 @@ pub fn drive(pad: Pad, cx: &mut App) {
     {
         window.update(cx, |_, window, cx| overlay.update(cx, |o, cx| o.toggle(window, cx))).ok();
     }
+    shutter(pad, cx);
     let target = retarget(was, cx);
     let out = this.update(cx, |p, cx| {
         let pad = p.capture(pad, cx);
@@ -238,6 +244,46 @@ pub fn drive(pad: Pad, cx: &mut App) {
     if begin {
         tick(cx);
     }
+}
+
+/// Follows the capture buttons, which work over a game whatever is focused.
+fn shutter(pad: Pad, cx: &mut App) {
+    let press = cursor(cx).update(cx, |p, _| {
+        if p.recording.is_some() {
+            p.shutter = Shutter::default();
+            return None;
+        }
+        p.shutter.change(pad.buttons, &p.mapper.binds, Instant::now())
+    });
+    match press {
+        Some(Press::Tapped) => capture(PadAction::Shot, cx),
+        Some(Press::Began) if crate::overlay::front::game().is_some() => cx
+            .spawn(async move |cx| {
+                cx.background_executor().timer(HOLD).await;
+                cx.update(|cx| {
+                    if cursor(cx).update(cx, |p, _| p.shutter.held(&p.mapper.binds, Instant::now())) {
+                        capture(PadAction::Clip, cx);
+                    }
+                });
+            })
+            .detach(),
+        _ => {}
+    }
+}
+
+/// Captures the game in front, as its keyboard shortcut would.
+fn capture(action: PadAction, cx: &mut App) {
+    let Some((window, overlay)) = crate::overlay::front::game().and_then(|label| crate::overlay::over(&label, cx)) else { return };
+    let busy = {
+        let binds = &cursor(cx).read(cx).mapper.binds;
+        binds.single(binds.get(action)).is_some_and(|a| !a.captures())
+    };
+    // An open overlay has the controller, so a button with a use there does only that.
+    if busy && overlay.read(cx).is_open() {
+        return;
+    }
+    let key = if action == PadAction::Clip { crate::overlay::Key::Clip } else { crate::overlay::Key::Shot };
+    window.update(cx, |_, window, cx| overlay.update(cx, |o, cx| o.key(key, window, cx))).ok();
 }
 
 /// Moves the controller to the window it belongs to now, `held` being what it held until then.

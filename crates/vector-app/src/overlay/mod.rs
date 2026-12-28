@@ -589,7 +589,7 @@ pub fn pads_js() -> String {
 
 /// Tells a game's page which buttons those are now.
 pub fn pads_combo_js() -> String {
-    format!("window.__vectorPads&&(__vectorPads.combo={:?})", crate::pad::summon_buttons()) // i18n-exempt: script
+    format!("window.__vectorPads&&(__vectorPads.kept={})", serde_json::json!(crate::pad::kept_buttons())) // i18n-exempt: script
 }
 
 /// The page script behind [`Host::backdrop`]: a filter on the page's body, eased, and removed

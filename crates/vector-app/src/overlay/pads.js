@@ -1,5 +1,6 @@
-// Stands between a game's page and its controllers, so the buttons that open the Game Overlay stay
-// Vector's. A lone one of them is told a moment late: on its release, or once held for HOLD.
+// Stands between a game's page and its controllers, so the combinations that open the Game Overlay
+// and take captures stay Vector's. `kept` lists each as all its buttons, then the ones told a
+// moment late when alone: on their release, or once held for HOLD.
 (function () {
   if (!window.Gamepad || window.__vectorPads) return;
   var HOLD = 200, PULSE = 70;
@@ -11,7 +12,7 @@
   // Frames of one page share what the app tells the top one.
   var all = null;
   try { all = window.parent !== window && window.parent.__vectorPads; } catch (e) {}
-  all = all || { combo: [], away: false, seen: {} };
+  all = all || { kept: [], away: false, seen: {} };
 
   function key(on) {
     var of = window.GamepadButton ? GamepadButton.prototype : Object.prototype;
@@ -27,17 +28,22 @@
     var now = performance.now();
     var s = all.seen[pad.index] || (all.seen[pad.index] = { muted: {}, since: {}, told: {}, pulse: {} });
     if (s.raw === raw && now - s.at < 1) return s.out;
-    var whole = all.combo.length > 0 && all.combo.every(function (i) { return raw[i] && raw[i].pressed; });
+    var whole = {}, late = {};
+    all.kept.forEach(function (one) {
+      var held = one[0].length > 0 && one[0].every(function (i) { return raw[i] && raw[i].pressed; });
+      if (held) one[0].forEach(function (i) { whole[i] = 1; });
+      one[1].forEach(function (i) { late[i] = 1; });
+    });
     var out = raw;
     for (var i = 0; i < raw.length; i++) {
-      var on = raw[i].pressed, show = on, part = all.combo.indexOf(i) >= 0;
+      var on = raw[i].pressed, show = on, part = !!late[i];
       if (!on) {
         // A tap that was held back plays now.
         if (s.since[i] && !s.told[i] && !s.muted[i]) s.pulse[i] = now + PULSE;
         s.since[i] = s.told[i] = s.muted[i] = 0;
         show = s.pulse[i] > now;
       } else {
-        if (all.away || (part && whole)) s.muted[i] = 1;
+        if (all.away || whole[i]) s.muted[i] = 1;
         if (part) {
           s.since[i] = s.since[i] || now;
           if (now - s.since[i] >= HOLD) s.told[i] = 1;

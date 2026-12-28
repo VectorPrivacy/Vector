@@ -24,30 +24,33 @@ mod source;
 mod source;
 
 mod mapper;
+mod shutter;
 
 #[cfg(feature = "devctl")]
 pub use pointer::drive as inject;
-pub use binds::{Binds, PadAction, matching, summon_buttons};
-pub use panel::{badge, name, named, panel, sheet};
+pub use binds::{Binds, PadAction, kept_buttons, matching};
+pub use panel::{badge, capture_cap, name, named, panel, sheet};
 pub use pointer::{cursor, in_use, overlays_changed, start, summon_hint};
 
 /// Whether this platform's controllers can be read.
 pub const SUPPORTED: bool = cfg!(any(target_os = "linux", windows, target_os = "macos"));
 
-pub const A: u16 = 1 << 0;
-pub const B: u16 = 1 << 1;
-pub const X: u16 = 1 << 2;
-pub const Y: u16 = 1 << 3;
-pub const LB: u16 = 1 << 4;
-pub const RB: u16 = 1 << 5;
-pub const VIEW: u16 = 1 << 6;
-pub const START: u16 = 1 << 7;
-pub const UP: u16 = 1 << 8;
-pub const DOWN: u16 = 1 << 9;
-pub const LEFT: u16 = 1 << 10;
-pub const RIGHT: u16 = 1 << 11;
-pub const L3: u16 = 1 << 12;
-pub const R3: u16 = 1 << 13;
+pub const A: u32 = 1 << 0;
+pub const B: u32 = 1 << 1;
+pub const X: u32 = 1 << 2;
+pub const Y: u32 = 1 << 3;
+pub const LB: u32 = 1 << 4;
+pub const RB: u32 = 1 << 5;
+pub const VIEW: u32 = 1 << 6;
+pub const START: u32 = 1 << 7;
+pub const UP: u32 = 1 << 8;
+pub const DOWN: u32 = 1 << 9;
+pub const LEFT: u32 = 1 << 10;
+pub const RIGHT: u32 = 1 << 11;
+pub const L3: u32 = 1 << 12;
+pub const R3: u32 = 1 << 13;
+/// The button made for captures: Xbox's Share, Nintendo's Capture. 14 and 15 are the drawing's.
+pub const SHARE: u32 = 1 << 16;
 
 /// Whose names the buttons go by; `None` while no controller is connected.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -64,7 +67,7 @@ pub enum Kind {
 /// What every connected controller holds, merged: Steam shows one pad as two devices.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Pad {
-    pub buttons: u16,
+    pub buttons: u32,
     /// Sticks past their dead zone, -1..1, right and down positive.
     pub left: [f32; 2],
     pub right: [f32; 2],
@@ -72,6 +75,8 @@ pub struct Pad {
     pub lt: f32,
     pub rt: f32,
     pub kind: Kind,
+    /// Whether there is a [`SHARE`] button to read.
+    pub share: bool,
 }
 
 const DEAD: f32 = 0.18;
@@ -79,7 +84,7 @@ const DEAD: f32 = 0.18;
 impl Pad {
     /// Whether anything is held or tilted.
     pub fn active(&self) -> bool {
-        Pad { kind: Kind::None, ..*self } != Pad::default()
+        Pad { kind: Kind::None, share: false, ..*self } != Pad::default()
     }
 
     pub fn merge(&mut self, other: &Pad) {
@@ -87,6 +92,7 @@ impl Pad {
             self.kind = other.kind;
         }
         self.buttons |= other.buttons;
+        self.share |= other.share;
         for (a, b) in [(&mut self.left, other.left), (&mut self.right, other.right)] {
             if b[0].hypot(b[1]) > a[0].hypot(a[1]) {
                 *a = b;

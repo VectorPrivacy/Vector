@@ -118,6 +118,10 @@ keys-pad-press = Press buttons…
 # A tooltip while a controller is in use. $what is what the button on screen does; $button is
 # the controller's button that does the same, such as B.
 keys-pad-tip = { $what } ({ $button })
+# On a controller's button: hold it down rather than tap it. $button is what is printed on it, such as Share.
+keys-pad-hold = Hold { $button }
+# What the controller's Share button does while playing: tapped, or held down for a second.
+keys-pad-capture = Tap for a screenshot, hold for a clip
 keys-pad-click = Click
 keys-pad-move = Move the Pointer
 keys-pad-scroll = Scroll

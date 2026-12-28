@@ -1574,6 +1574,10 @@ impl Overlay {
         let records = replay.effective(premium);
         let quality = records.label();
         let saving = self.saving_clip;
+        // The controller's buttons while it is in use, else the keyboard's.
+        let press = |action, key| {
+            if crate::pad::in_use() { crate::pad::capture_cap(action).into_iter().collect() } else { super::key_caps(key) }
+        };
         let title = if saving { t::overlay_clip_saving() } else { t::overlay_clip_last(clip_len(shown).as_ref()) };
         let big = card("overlay-clip", !saving)
             .when(stacked, |d| d.w_full())
@@ -1582,7 +1586,7 @@ impl Overlay {
             .when(!saving, |d| d.on_click(click(on, Act::Clip)))
             .child(if saving { saving_button().into_any_element() } else { record_button(fill, replay.on).into_any_element() })
             .child(words(title, if replay.on { t::overlay_clip_sub(&quality) } else { t::overlay_clip_off() }))
-            .child(caps(super::key_caps(super::Key::Clip)));
+            .child(caps(press(crate::pad::PadAction::Clip, super::Key::Clip)));
         let alone = stacked || !crate::capture::REPLAY;
         let shot = card("overlay-shot", true)
             .when(alone, |d| d.w_full())
@@ -1590,7 +1594,7 @@ impl Overlay {
             .on_click(click(on, Act::Shot))
             .child(shutter_button())
             .child(words(t::overlay_screenshot(), t::overlay_shot_sub()))
-            .when(!phone, |d| d.child(caps(super::key_caps(super::Key::Shot))));
+            .when(!phone, |d| d.child(caps(press(crate::pad::PadAction::Shot, super::Key::Shot))));
         let lengths = layout::Replay::LENGTHS.iter().map(|&s| (clip_len(s), replay.secs == s, Act::Replay(ReplayAct::Secs(s)))).collect();
         let choose = |open: bool, pick: ReplayAct| if open { Act::Replay(pick) } else { Act::Lock(true) };
         let heights = layout::Replay::HEIGHTS.iter().map(|&h| (SharedString::from(format!("{h}p")), records.height == h, choose(premium || h <= layout::Replay::FREE.0, ReplayAct::Height(h)))).collect(); // i18n-exempt: video modes
