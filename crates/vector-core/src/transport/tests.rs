@@ -1204,16 +1204,15 @@ async fn a_blocked_info_fetch_never_marks_a_server_offline() {
     crate::db::close_database();
     let acct = test_account();
     crate::db::init_database(&acct).unwrap();
-    let signer = crate::signer::ActiveSigner::Keys(nostr_sdk::prelude::Keys::generate());
     let server = "https://media.example.com";
     let failed = |url: &str| crate::blossom_stats::stats_for(url).and_then(|s| s.last_fail_kind);
 
     set_preference(Some(Kind::Tor));
-    assert!(crate::blossom_info::fetch(&signer, server).await.is_err(), "Tor isn't running");
+    assert!(crate::blossom_info::fetch(server).await.is_err(), "Tor isn't running");
     set_preference(Some(Kind::I2p));
     prefs::live().set_config_value(Kind::I2p, Arc::new(i2p_config::I2pConfig { exit: ExitPolicy::Off, ..Default::default() }));
     host::activate(Mock::new(Kind::I2p, true, MockDial::Hang), live(), false).unwrap();
-    assert!(crate::blossom_info::fetch(&signer, server).await.is_err(), "I2P-Only refuses it");
+    assert!(crate::blossom_info::fetch(server).await.is_err(), "I2P-Only refuses it");
     assert_eq!(failed(server), None, "never marked offline for the network's own refusal");
 
     // A server that really didn't answer still is.
@@ -1224,7 +1223,7 @@ async fn a_blocked_info_fetch_never_marks_a_server_offline() {
         l.local_addr().unwrap().port()
     };
     let gone = format!("http://127.0.0.1:{dead}");
-    assert!(crate::blossom_info::fetch(&signer, &gone).await.is_err());
+    assert!(crate::blossom_info::fetch(&gone).await.is_err());
     assert_eq!(failed(&gone).as_deref(), Some(crate::blossom_stats::FAIL_OFFLINE));
     crate::db::close_database();
 }
