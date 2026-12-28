@@ -13,7 +13,7 @@ use gpui::{
 use web_time::Instant;
 
 use super::mapper::{Mapper, Out, Phase, Shortcut};
-use super::{A, B, DOWN, LEFT, Pad, PadAction, RIGHT, UP, source};
+use super::{A, DOWN, LEFT, Pad, PadAction, RIGHT, UP, source};
 use crate::keybinds::{Action, Keymap};
 use crate::theme::c;
 
@@ -129,7 +129,7 @@ impl Pointer {
     /// Takes a state for the page setting the buttons; A stays a click, so it can still be used.
     fn capture(&mut self, pad: Pad, cx: &mut Context<Self>) -> Pad {
         let Some((action, mut held)) = self.recording else {
-            let stays = if self.trying { A | B | UP | DOWN | LEFT | RIGHT } else { u16::MAX };
+            let stays = if self.trying { A | self.mapper.binds.get(PadAction::Back) | UP | DOWN | LEFT | RIGHT } else { u16::MAX };
             return Pad { buttons: pad.buttons & stays, ..pad };
         };
         for bit in (0..16).map(|i| 1u16 << i) {
