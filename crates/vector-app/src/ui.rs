@@ -548,8 +548,6 @@ pub struct VectorApp {
     /// Whether this device reads as idle to its contacts.
     idle: bool,
     window_active: bool,
-    /// The pointer a game controller drives.
-    pub(crate) pad: gpui::Entity<crate::pad::Pointer>,
     /// The last time the user touched Vector, for platforms that won't say when they're idle.
     last_input: web_time::Instant,
     pins: crate::pins::Pins,
@@ -1607,7 +1605,6 @@ impl VectorApp {
             presence_tick: None,
             idle: false,
             window_active: true,
-            pad: cx.new(|_| Default::default()),
             last_input: web_time::Instant::now(),
             pins: Default::default(),
             forum: crate::forum::Forum::new(),
@@ -2395,8 +2392,7 @@ impl VectorApp {
     }
 
     pub(crate) fn start_pad(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let keys = self.keys.clone();
-        self.pad.update(cx, |p, cx| p.start(keys, window, cx));
+        crate::pad::start(self.keys.clone(), window.window_handle(), cx);
     }
 
     /// A live account: login or unlock, then the app as its events arrive.
@@ -9364,7 +9360,7 @@ impl Render for VectorApp {
         self.mirror_place();
         // Child views (the login screen's) render after this one returns: an ease they start
         // still needs a next frame, which only a display link would otherwise bring.
-        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all()).child(self.pad.clone());
+        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all()).child(crate::pad::cursor(cx));
         if kit::easing() {
             window.request_animation_frame();
         }
@@ -22548,6 +22544,7 @@ impl VectorApp {
             langs: Default::default(),
             translate: self.translate_view.clone(),
             keys: self.keys.clone(),
+            pad_panel: crate::pad::panel(cx),
             key_filter: {
                 let filter = cx.new(|cx| TextInput::localised(t::keys_search, cx).with_look(settings_search_look(false)));
                 cx.subscribe(&filter, |app, input, _: &crate::composer::InputChanged, cx| {

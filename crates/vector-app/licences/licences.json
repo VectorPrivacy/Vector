@@ -3915,28 +3915,6 @@
    ]
   },
   {
-   "crate": "lofty",
-   "name": "lofty",
-   "version": "0.24.0",
-   "licence": "MIT OR Apache-2.0",
-   "url": "https://github.com/Serial-ATA/lofty-rs",
-   "credit": "Copyright (c) Serial",
-   "texts": [
-    0
-   ]
-  },
-  {
-   "crate": "lofty_attr",
-   "name": "lofty_attr",
-   "version": "0.12.0",
-   "licence": "MIT OR Apache-2.0",
-   "url": "https://github.com/Serial-ATA/lofty-rs",
-   "credit": "Copyright (c) Serial",
-   "texts": [
-    0
-   ]
-  },
-  {
    "crate": "log",
    "name": "log",
    "version": "0.4.35",
@@ -5006,17 +4984,6 @@
    "url": "https://github.com/gimli-rs/object",
    "texts": [
     228
-   ]
-  },
-  {
-   "crate": "ogg_pager",
-   "name": "ogg_pager",
-   "version": "0.7.2",
-   "licence": "MIT OR Apache-2.0",
-   "url": "https://github.com/Serial-ATA/lofty-rs",
-   "credit": "Copyright (c) Serial",
-   "texts": [
-    0
    ]
   },
   {

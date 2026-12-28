@@ -44,16 +44,34 @@ pub enum Shortcut {
 pub struct Mapper {
     pad: Pad,
     pub at: [f32; 2],
+    pub binds: Binds,
     scrolling: bool,
     clicked: Option<(Instant, [f32; 2])>,
     clicks: usize,
     repeat: Option<(u16, Instant)>,
+    /// Halves of a pair that was pressed: their own actions stay quiet until let go.
+    spent: u16,
+    /// The button holding the right click down.
+    right_held: Option<u16>,
 }
 
 /// Squared, so a slight tilt is precise.
 fn curve(s: [f32; 2]) -> [f32; 2] {
     let len = s[0].hypot(s[1]);
     [s[0] * len, s[1] * len]
+}
+
+fn act(action: PadAction) -> Option<Out> {
+    Some(match action {
+        PadAction::Overlay => return None,
+        PadAction::Menu => Out::Press { right: true, clicks: 1 },
+        PadAction::Back => Out::Key("escape"),
+        PadAction::Keyboard => Out::Keyboard,
+        PadAction::Previous => Out::Shortcut(Shortcut::Previous),
+        PadAction::Next => Out::Shortcut(Shortcut::Next),
+        PadAction::Switcher => Out::Shortcut(Shortcut::Switcher),
+        PadAction::Enter => Out::Key("enter"),
+    })
 }
 
 const ARROWS: [(u16, &str); 4] = [(UP, "up"), (DOWN, "down"), (LEFT, "left"), (RIGHT, "right")];
@@ -67,15 +85,18 @@ impl Mapper {
     /// Takes on a state without acting on it: what was held as the window lost or gained focus.
     pub fn adopt(&mut self, pad: Pad) -> Vec<Out> {
         let mut out = Vec::new();
-        for (bit, right) in [(A, false), (X, true)] {
-            if self.pad.buttons & bit != 0 && pad.buttons & bit == 0 {
-                out.push(Out::Release { right, clicks: 1 });
-            }
+        if self.pad.buttons & A != 0 && pad.buttons & A == 0 {
+            out.push(Out::Release { right: false, clicks: 1 });
+        }
+        if self.right_held.take().is_some() {
+            out.push(Out::Release { right: true, clicks: 1 });
         }
         if std::mem::take(&mut self.scrolling) {
             out.push(Out::Scroll { dx: 0., dy: 0., phase: Phase::Ended });
         }
         self.repeat = None;
+        // What is already held must not act as it is let go.
+        self.spent = pad.buttons;
         self.pad = pad;
         out
     }
@@ -85,6 +106,7 @@ impl Mapper {
         let mut out = Vec::new();
         let down = pad.buttons & !self.pad.buttons;
         let up = self.pad.buttons & !pad.buttons;
+        let before = self.pad.buttons;
         self.pad = pad;
         if down & A != 0 {
             let again = self
@@ -97,31 +119,60 @@ impl Mapper {
         if up & A != 0 {
             out.push(Out::Release { right: false, clicks: self.clicks.max(1) });
         }
-        if down & X != 0 {
-            out.push(Out::Press { right: true, clicks: 1 });
-        }
-        if up & X != 0 {
-            out.push(Out::Release { right: true, clicks: 1 });
-        }
-        for (bit, act) in [
-            (B, Out::Key("escape")),
-            (Y, Out::Keyboard),
-            (LB, Out::Shortcut(Shortcut::Previous)),
-            (RB, Out::Shortcut(Shortcut::Next)),
-            (START, Out::Shortcut(Shortcut::Switcher)),
-            (VIEW, Out::Key("enter")),
-        ] {
-            if down & bit != 0 {
-                out.push(act);
-            }
-        }
-        for (bit, key) in ARROWS {
-            if down & bit != 0 {
-                out.push(Out::Key(key));
-                self.repeat = Some((bit, now + REPEAT_AFTER));
-            }
-            if up & bit != 0 && self.repeat.is_some_and(|(held, _)| held == bit) {
+        for (action, mask) in self.binds.clone().pairs() {
+            if pad.buttons & mask == mask && before & mask != mask {
+                self.spent |= mask;
                 self.repeat = None;
+                // The overlay is the driver's to open: it works with the window unfocused.
+                if action != PadAction::Overlay {
+                    out.extend(act(action));
+                    if action == PadAction::Menu {
+                        out.push(Out::Release { right: true, clicks: 1 });
+                    }
+                }
+            }
+        }
+        let chorded = self.binds.chorded();
+        for bit in (1..16).map(|i| 1u16 << i) {
+            let action = self.binds.single(bit);
+            let arrow = ARROWS.iter().find(|a| a.0 == bit).map(|a| a.1);
+            let waits = chorded & bit != 0;
+            if down & bit != 0 && !waits && self.spent & bit == 0 {
+                match (action, arrow) {
+                    (Some(a), _) => {
+                        out.extend(act(a));
+                        if a == PadAction::Menu {
+                            self.right_held = Some(bit);
+                        }
+                    }
+                    (None, Some(key)) => {
+                        out.push(Out::Key(key));
+                        self.repeat = Some((bit, now + REPEAT_AFTER));
+                    }
+                    (None, None) => {}
+                }
+            }
+            if up & bit != 0 {
+                if waits && self.spent & bit == 0 {
+                    match (action, arrow) {
+                        (Some(a), _) => {
+                            out.extend(act(a));
+                            if a == PadAction::Menu {
+                                out.push(Out::Release { right: true, clicks: 1 });
+                            }
+                        }
+                        (None, Some(key)) => out.push(Out::Key(key)),
+                        (None, None) => {}
+                    }
+                }
+                if self.right_held == Some(bit) {
+                    self.right_held = None;
+                    out.push(Out::Release { right: true, clicks: 1 });
+                }
+                if self.repeat.is_some_and(|(held, _)| held == bit) {
+                    self.repeat = None;
+                }
+                self.spent &= !bit;
             }
         }
         out
@@ -227,6 +278,29 @@ mod tests {
         assert_eq!(m.adopt(pad(0)), vec![Out::Release { right: false, clicks: 1 }]);
         assert_eq!(m.adopt(pad(A | B)), vec![]);
         assert_eq!(m.change(pad(A | B), t), vec![]);
+    }
+
+    #[test]
+    fn a_pair_keeps_its_halves_quiet_and_a_half_alone_acts_on_release() {
+        let mut m = Mapper::default();
+        let t = Instant::now();
+        assert_eq!(m.change(pad(VIEW), t), vec![]);
+        assert_eq!(m.change(pad(VIEW | START), t), vec![]);
+        assert_eq!(m.change(pad(START), t), vec![]);
+        assert_eq!(m.change(pad(0), t), vec![]);
+        assert_eq!(m.change(pad(START), t), vec![]);
+        assert_eq!(m.change(pad(0), t), vec![Out::Shortcut(Shortcut::Switcher)]);
+    }
+
+    #[test]
+    fn the_menu_button_holds_the_right_click_and_a_rebound_one_moves_it() {
+        let mut m = Mapper::default();
+        let t = Instant::now();
+        assert_eq!(m.change(pad(X), t), vec![Out::Press { right: true, clicks: 1 }]);
+        assert_eq!(m.change(pad(0), t), vec![Out::Release { right: true, clicks: 1 }]);
+        m.binds.set(PadAction::Menu, R3);
+        assert_eq!(m.change(pad(X), t), vec![]);
+        assert_eq!(m.change(pad(X | R3), t), vec![Out::Press { right: true, clicks: 1 }]);
     }
 
     #[test]

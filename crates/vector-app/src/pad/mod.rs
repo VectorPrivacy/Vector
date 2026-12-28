@@ -2,6 +2,8 @@
 //! whatever is under it, and the buttons click. Controllers are only read, never grabbed, and
 //! their input is ignored unless the window is focused, so games keep them.
 
+mod binds;
+mod panel;
 mod pointer;
 
 #[cfg(target_os = "linux")]
@@ -20,8 +22,10 @@ mod source;
 mod mapper;
 
 #[cfg(feature = "devctl")]
-pub use pointer::deliver as inject;
-pub use pointer::Pointer;
+pub use pointer::drive as inject;
+pub use binds::{Binds, PadAction};
+pub use panel::panel;
+pub use pointer::{cursor, overlays_changed, start, summon_hint};
 
 pub const A: u16 = 1 << 0;
 pub const B: u16 = 1 << 1;
@@ -35,6 +39,20 @@ pub const UP: u16 = 1 << 8;
 pub const DOWN: u16 = 1 << 9;
 pub const LEFT: u16 = 1 << 10;
 pub const RIGHT: u16 = 1 << 11;
+pub const L3: u16 = 1 << 12;
+pub const R3: u16 = 1 << 13;
+
+/// Whose names the buttons go by; `None` while no controller is connected.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+#[cfg_attr(windows, allow(dead_code))]
+pub enum Kind {
+    #[default]
+    None,
+    Xbox,
+    PlayStation,
+    Nintendo,
+    Deck,
+}
 
 /// What every connected controller holds, merged: Steam shows one pad as two devices.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -46,12 +64,21 @@ pub struct Pad {
     /// Triggers, 0..1.
     pub lt: f32,
     pub rt: f32,
+    pub kind: Kind,
 }
 
 const DEAD: f32 = 0.18;
 
 impl Pad {
+    /// Whether anything is held or tilted.
+    pub fn active(&self) -> bool {
+        Pad { kind: Kind::None, ..*self } != Pad::default()
+    }
+
     pub fn merge(&mut self, other: &Pad) {
+        if self.kind == Kind::None {
+            self.kind = other.kind;
+        }
         self.buttons |= other.buttons;
         for (a, b) in [(&mut self.left, other.left), (&mut self.right, other.right)] {
             if b[0].hypot(b[1]) > a[0].hypot(a[1]) {

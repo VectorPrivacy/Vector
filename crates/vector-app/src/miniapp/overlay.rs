@@ -393,6 +393,8 @@ impl Host for LinuxHost {
     }
 
     fn opened(&self, open: bool, _: &mut gpui::Window, _: &mut App) {
+        let pads = if open { crate::overlay::PADS_HOLD_JS } else { crate::overlay::PADS_FREE_JS };
+        super::host::eval(&self.label, pads.to_string());
         OPENED.with(|o| {
             let mut o = o.borrow_mut();
             if open { o.insert(self.label.clone()) } else { o.remove(&self.label) }
