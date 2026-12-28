@@ -398,6 +398,13 @@ impl PolychromeSprite {
         Self { order: 0, hole: 0, tile, grayscale: crate::PaddedBool32::picture(false, opaque), opacity, bounds, content_mask, corner_radii }
     }
 
+    /// This, as a picture a compositor layer may take over.
+    #[doc(hidden)]
+    pub fn for_a_layer(mut self) -> Self {
+        self.grayscale.keep_whole();
+        self
+    }
+
     /// This, showing `tile`.
     #[doc(hidden)]
     pub fn with_tile(self, tile: &crate::AtlasTile) -> Self {
@@ -727,7 +734,7 @@ impl Scene {
             at += 1;
             let opaque = sprite.grayscale.is_still_opaque() && sprite.opacity >= 1.;
             let clear = !opaque && !sprite.grayscale.is_set() && sprite.grayscale.projection() == 0 && fill_saves(FILL_CLEAR_PICTURES);
-            if sprite.hole != 0 || !(opaque || clear) || sprite.shading() == Shading::Plain && !opaque {
+            if sprite.hole != 0 || sprite.grayscale.is_whole() || !(opaque || clear) || sprite.shading() == Shading::Plain && !opaque {
                 continue;
             }
             // Within half a texel of its edge, a stretched picture mixes in what the atlas has

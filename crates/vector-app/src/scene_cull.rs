@@ -337,6 +337,19 @@ fn a_card_over_anything_else_stays_see_through() {
     assert_eq!(scene.quads.last().unwrap().bounds, card);
 }
 
+/// A layer takes over one sprite: pieces left behind would hold a stale frame around it.
+#[test]
+fn a_picture_a_layer_may_take_stays_one_sprite() {
+    let on = rect(10., 10., 480., 300.);
+    for opacity in [1., 0.5] {
+        for radius in [0., 24.] {
+            let scene = finished(|s| s.insert_primitive(picture(on, radius, opacity, false).for_a_layer()));
+            assert_eq!(scene.polychrome_sprites.len(), 1);
+            assert_eq!(scene.polychrome_sprites[0].content_mask.bounds, rect(0., 0., 4000., 4000.));
+        }
+    }
+}
+
 #[test]
 fn nothing_is_drawn_under_the_middle_of_an_opaque_picture() {
     let (card, on) = (rect(100., 100., 500., 400.), rect(110., 150., 480., 300.));

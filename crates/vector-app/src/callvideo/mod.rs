@@ -1,5 +1,6 @@
 //! Video on a call, in process: the link the call's video track hands frames over, a worker
-//! that encodes ours and decodes theirs with OpenH264, and the camera. What the UI draws is
+//! that encodes ours and decodes theirs, in hardware where the machine has it and with OpenH264
+//! where not, and the camera. What the UI draws is
 //! the newest picture of each track, already BGRA.
 
 #[cfg(not(target_family = "wasm"))]
@@ -11,6 +12,8 @@ pub mod screen;
 mod camera;
 #[cfg(target_family = "wasm")]
 pub use camera::screen;
+#[cfg(not(target_family = "wasm"))]
+mod hw;
 mod vp8;
 #[cfg(target_family = "wasm")]
 mod webjs;

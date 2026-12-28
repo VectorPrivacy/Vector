@@ -115,6 +115,14 @@ community-unread-messages = Αδιάβαστα μηνύματα
 
 community-unread-mentions = Αδιάβαστες αναφορές
 
+community-no-access-title = Δεν έχετε ακόμη πρόσβαση
+community-no-access-text = Δεν βλέπετε ακόμη κανένα κανάλι εδώ. Θα εμφανιστούν όταν σας δοθεί ρόλος που τα ανοίγει.
+community-keys-wait-title = Ξεκλειδώνουμε τα κανάλια σας
+community-keys-wait-text = Σας επέτρεψαν την είσοδο. Τα κανάλια θα εμφανιστούν μόλις τα κλειδιά τους φτάσουν σε αυτήν τη συσκευή.
+community-no-channels-title = Δεν υπάρχουν κανάλια ακόμη
+community-no-channels-wait = Αυτή η κοινότητα δεν έχει κανάλια. Θα εμφανιστούν εδώ όταν κάποιος προσθέσει ένα.
+community-no-channels-create = Δημιουργήστε το πρώτο κανάλι, για να έχουν κάπου να μιλήσουν.
+
 community-section-admin = Διαχειριστές
 
 community-section-members = Μέλη

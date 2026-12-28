@@ -60,6 +60,14 @@ community-member-count = { $count ->
 }
 community-unread-messages = ಓದದ ಸಂದೇಶಗಳು
 community-unread-mentions = ಓದದ ಉಲ್ಲೇಖಗಳು
+
+community-no-access-title = ಇನ್ನೂ ಪ್ರವೇಶವಿಲ್ಲ
+community-no-access-text = ನಿಮಗೆ ಇಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ಚಾನೆಲ್ ಕಾಣುತ್ತಿಲ್ಲ. ಅವನ್ನು ತೆರೆಯುವ ರೋಲ್ ಸಿಕ್ಕಾಗ ಅವು ಕಾಣಿಸುತ್ತವೆ.
+community-keys-wait-title = ನಿಮ್ಮ ಚಾನೆಲ್‌ಗಳನ್ನು ಅನ್‌ಲಾಕ್ ಮಾಡಲಾಗುತ್ತಿದೆ
+community-keys-wait-text = ನಿಮಗೆ ಒಳಬರಲು ಅನುಮತಿ ಸಿಕ್ಕಿದೆ. ಅವುಗಳ ಕೀಗಳು ಈ ಸಾಧನಕ್ಕೆ ತಲುಪಿದಾಗ ಚಾನೆಲ್‌ಗಳು ಕಾಣಿಸುತ್ತವೆ.
+community-no-channels-title = ಇನ್ನೂ ಚಾನೆಲ್‌ಗಳಿಲ್ಲ
+community-no-channels-wait = ಈ ಸಮುದಾಯದಲ್ಲಿ ಚಾನೆಲ್‌ಗಳಿಲ್ಲ. ಯಾರಾದರೂ ಸೇರಿಸಿದಾಗ ಅವು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.
+community-no-channels-create = ಜನರಿಗೆ ಮಾತಾಡಲು ಜಾಗ ಸಿಗುವಂತೆ ಮೊದಲ ಚಾನೆಲ್ ರಚಿಸಿ.
 community-section-admin = ನಿರ್ವಾಹಕರು
 community-section-members = ಸದಸ್ಯರು
 community-owner = ಮಾಲೀಕರು

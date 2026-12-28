@@ -113,6 +113,14 @@ community-unread-messages = Mensaxes sen ler
 
 community-unread-mentions = Mencións sen ler
 
+community-no-access-title = Aínda sen acceso
+community-no-access-text = Aínda non podes ver ningunha canle aquí. Aparecerán cando che dean un rol que as abra.
+community-keys-wait-title = Desbloqueando as túas canles
+community-keys-wait-text = Deixáronte entrar. As canles aparecerán cando as súas chaves cheguen a este dispositivo.
+community-no-channels-title = Aínda non hai canles
+community-no-channels-wait = Esta comunidade non ten canles. Aparecerán aquí cando alguén engada unha.
+community-no-channels-create = Crea a primeira canle para que a xente teña onde falar.
+
 community-section-admin = Administración
 
 community-section-members = Membros

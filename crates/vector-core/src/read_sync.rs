@@ -497,7 +497,7 @@ pub async fn flush() {
     let _g = lock.lock().await;
     let (base, recent) = copies();
     let next = with(|s| plan(&s.marks, &base, &recent));
-    let sent = match next {
+    let sent = crate::signer::unprompted(async { match next {
         Plan::None => Ok(()),
         Plan::Recent(delta) => publish_read(&client, Pref::ReadRecent, &delta.encode()).await,
         // Base first: clearing the recent before the base lands would lose its entries.
@@ -505,7 +505,8 @@ pub async fn flush() {
             Ok(()) => publish_read(&client, Pref::ReadRecent, &Marks::default().encode()).await,
             e => e,
         },
-    };
+    } })
+    .await;
     if let Err(e) = sent {
         crate::log_warn!("[ReadSync] publish deferred: {e}");
     }

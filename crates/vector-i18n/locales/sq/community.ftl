@@ -113,6 +113,14 @@ community-unread-messages = Mesazhe të palexuara
 
 community-unread-mentions = Përmendje të palexuara
 
+community-no-access-title = Ende pa qasje
+community-no-access-text = Ende nuk shihni asnjë kanal këtu. Do të shfaqen kur t’ju jepet një rol që i hap.
+community-keys-wait-title = Po shkyçen kanalet tuaja
+community-keys-wait-text = Jeni lejuar të hyni. Kanalet shfaqen kur çelësat e tyre të mbërrijnë në këtë pajisje.
+community-no-channels-title = Ende pa kanale
+community-no-channels-wait = Ky komunitet nuk ka kanale. Do të shfaqen këtu kur dikush të shtojë një.
+community-no-channels-create = Krijoni kanalin e parë, që njerëzit të kenë ku të flasin.
+
 community-section-admin = Administrator
 
 community-section-members = Anëtarët

@@ -1,7 +1,7 @@
 use crate::signer::VectorSigner;
 use crate::blossom_error::{host_of, summarise_failures, Refusal, UploadFailure};
 use crate::event_ext::FinalizeUnsignedWithId;
-use nostr_sdk::prelude::{AsyncGetPublicKey, Event, EventBuilder, FinalizeEventAsync, Kind, Tag, Timestamp, Url};
+use nostr_sdk::prelude::{AsyncGetPublicKey, AsyncSignEvent, Event, EventBuilder, FinalizeEventAsync, Kind, Tag, Timestamp, Url};
 use bitcoin_hashes::sha256::Hash as Sha256Hash;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE};
 use reqwest::{Body, StatusCode};
@@ -387,7 +387,7 @@ pub(crate) async fn sign_get_header(signer: &crate::signer::ActiveSigner, server
 async fn sign_unprompted(signer: &crate::signer::ActiveSigner, event: EventBuilder) -> Result<HeaderValue, crate::signer::SignerError> {
     use crate::signer::SignerError;
     let me = AsyncGetPublicKey::get_public_key_async(signer).await?;
-    let event = signer.sign_unprompted(event.finalize_unsigned_with_id(me)).await?;
+    let event = crate::signer::unprompted(signer.sign_event_async(event.finalize_unsigned_with_id(me))).await?;
     header_of(&event).map_err(SignerError::backend)
 }
 

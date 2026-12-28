@@ -114,6 +114,14 @@ community-unread-messages = Mesaje necitite
 
 community-unread-mentions = Mențiuni necitite
 
+community-no-access-title = Încă nu ai acces
+community-no-access-text = Încă nu vezi niciun canal aici. Vor apărea când primești un rol care le deschide.
+community-keys-wait-title = Se deblochează canalele tale
+community-keys-wait-text = Ai fost primit. Canalele apar când cheile lor ajung pe acest dispozitiv.
+community-no-channels-title = Încă nu există canale
+community-no-channels-wait = Această comunitate nu are canale. Vor apărea aici când cineva adaugă unul.
+community-no-channels-create = Creează primul canal, ca oamenii să aibă unde vorbi.
+
 community-section-admin = Administratori
 
 community-section-members = Membri

@@ -689,6 +689,8 @@ community-join-refused	ae4ba59611193eb7
 community-join-text	543f4e6063430279
 community-join-title	dfec38f04c2f97ef
 community-joining	9e79c98a0231c93a
+community-keys-wait-text	0734d4ca2ebad4ad
+community-keys-wait-title	211ced7e3c10e9c6
 community-leave	082a925fd2cd4ddf
 community-leave-text	f52c78ba0bb9e115
 community-member-count	20ad6c5eb5c1424f
@@ -705,6 +707,11 @@ community-nickname-text-mine	a4968243259d62d0
 community-nickname-text-theirs	6f17f4e9b6b5ccc5
 community-nickname-title	b62ceb1b2058cf55
 community-nickname-title-other	d9c0e3d2a5cf549a
+community-no-access-text	b426eeb13f308c83
+community-no-access-title	f0ccacfd04c0a4e6
+community-no-channels-create	bd37d5777b3281d4
+community-no-channels-title	2567a640c4c4f5c0
+community-no-channels-wait	0ffb183cc0f7d25b
 community-no-media-servers	cfc40351d15ea6c3
 community-no-relays	3895474e0b902a74
 community-not-found	7a89782e73290abd

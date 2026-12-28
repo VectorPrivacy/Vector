@@ -8044,7 +8044,8 @@ impl Window {
         let before = self.next_frame.scene.recorded.polychrome_sprites.len();
         // A layer takes its picture's one sprite; a window that draws them all may cut it up.
         let solid = !self.media_layers && data.is_known_opaque();
-        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale, solid)?;
+        let whole = self.media_layers && data.frame_count() > 1;
+        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale, solid, whole)?;
         // As recorded for replay, so a picture this frame's clip hides counts too.
         if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
@@ -8111,7 +8112,7 @@ impl Window {
     ) -> Result<()> {
         let data = live.borrow().clone();
         let before = self.next_frame.scene.recorded.polychrome_sprites.len();
-        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), 0, false, false)?;
+        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), 0, false, false, self.media_layers)?;
         // As recorded for replay, so a picture this frame's clip hides counts too.
         if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
@@ -8456,10 +8457,11 @@ impl Window {
         grayscale: bool,
     ) -> Result<()> {
         let still = !data.partial && (data.frame_count() == 1 || data.is_known_opaque());
-        self.paint_picture(bounds, image_bounds, corner_radii, data, frame_index, grayscale, still)
+        self.paint_picture(bounds, image_bounds, corner_radii, data, frame_index, grayscale, still, false)
     }
 
-    /// [`Self::paint_image`], where a `still` picture stays opaque, if it is, until the next frame.
+    /// [`Self::paint_image`], where a `still` picture stays opaque, if it is, until the next frame,
+    /// and a `whole` one is never cut into pieces.
     #[allow(clippy::too_many_arguments)]
     fn paint_picture(
         &mut self,
@@ -8470,6 +8472,7 @@ impl Window {
         frame_index: usize,
         grayscale: bool,
         still: bool,
+        whole: bool,
     ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
@@ -8503,10 +8506,14 @@ impl Window {
             .scale(self.scale_factor());
         let opacity = self.element_opacity();
 
+        let mut flags = crate::PaddedBool32::picture(grayscale, still && data.is_opaque());
+        if whole {
+            flags.keep_whole();
+        }
         self.next_frame.scene.insert_primitive(PolychromeSprite {
             order: 0,
             hole: 0,
-            grayscale: crate::PaddedBool32::picture(grayscale, still && data.is_opaque()),
+            grayscale: flags,
             bounds: visible_bounds_snapped,
             content_mask,
             corner_radii,

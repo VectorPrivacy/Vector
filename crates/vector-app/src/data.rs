@@ -313,6 +313,17 @@ impl Channel {
     }
 }
 
+/// Why a Community's channel list has nothing in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoChannels {
+    /// It has none.
+    NoneMade,
+    /// Every one is closed to this account.
+    NoAccess,
+    /// This account may see one, whose key hasn't arrived.
+    AwaitingKeys,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Category {
@@ -336,13 +347,26 @@ impl Community {
         self.channels.iter().find(|c| c.channel_id == id)
     }
 
+    pub fn no_channels(&self) -> Option<NoChannels> {
+        const VIEW_CHANNEL: u64 = 1 << 13;
+        if self.listed_channels().next().is_some() {
+            return None;
+        }
+        let granted = |c: &Channel| c.my_permissions.as_deref().and_then(|p| p.parse::<u64>().ok()).is_some_and(|p| p & VIEW_CHANNEL != 0);
+        Some(match self.channels.as_slice() {
+            [] => NoChannels::NoneMade,
+            all if all.iter().any(|c| c.private && !c.readable && granted(c)) => NoChannels::AwaitingKeys,
+            _ => NoChannels::NoAccess,
+        })
+    }
+
     /// The channel a Community opens on: its primary, else its first readable text channel.
     pub fn landing(&self) -> Option<&Channel> {
         self.landing_channel
             .as_deref()
             .and_then(|id| self.channel(id))
             .filter(|c| c.visible())
-            .or_else(|| self.primary_channel.as_deref().and_then(|id| self.channel(id)))
+            .or_else(|| self.primary_channel.as_deref().and_then(|id| self.channel(id)).filter(|c| c.visible()))
             .or_else(|| self.channels.iter().find(|c| !c.is_voice() && c.visible()))
     }
 }
@@ -530,6 +554,9 @@ pub struct Store {
     pub mention_rules: HashMap<String, crate::mentions::Rules>,
     /// Collapsed posts tapped open in the open chat.
     pub unveiled: HashSet<String>,
+    /// Game invite topics: when each was last seen played, and when its relays were last asked.
+    pub game_seen: HashMap<String, u64>,
+    pub game_asked: HashMap<String, u64>,
     /// Each community's logo and banner as local files, once resolved.
     pub art: HashMap<String, Art>,
     pub hidden_banners: Vec<String>,
@@ -784,6 +811,8 @@ impl Store {
             react_denied: f.react_denied,
             react_checked: HashMap::new(),
             unveiled: HashSet::new(),
+            game_seen: HashMap::new(),
+            game_asked: HashMap::new(),
             fixture_unlisted: f.unlisted,
             role_graphs: f.role_graphs.iter().map(|(k, v)| (k.clone(), crate::community::Graph::parse(v))).collect(),
             role_graph_src: HashMap::new(),
@@ -884,6 +913,8 @@ impl Store {
             react_denied: HashMap::new(),
             react_checked: HashMap::new(),
             unveiled: HashSet::new(),
+            game_seen: HashMap::new(),
+            game_asked: HashMap::new(),
             fixture_unlisted: HashMap::new(),
             role_graphs: Default::default(),
             role_graph_src: HashMap::new(),
@@ -912,6 +943,19 @@ impl Store {
     /// Unread somewhere its channel list shows: a channel hidden from us never lights the rail.
     pub fn community_unread(&self, com: &Community) -> bool {
         com.listed_channels().any(|ch| self.chat(&ch.channel_id).is_some_and(|chat| self.channel_unread(chat)))
+    }
+
+    /// Every chat lit as unread: DMs, and channels their Community's list shows.
+    pub fn unread_chats(&self) -> Vec<String> {
+        let dms = self.chats.iter().filter(|c| self.listed(c) && self.unread_count(c) > 0).map(|c| c.id.clone());
+        let channels = self
+            .communities
+            .iter()
+            .filter(|com| !com.dissolved)
+            .flat_map(|com| com.listed_channels())
+            .filter(|ch| self.chat(&ch.channel_id).is_some_and(|chat| self.channel_unread(chat)))
+            .map(|ch| ch.channel_id.clone());
+        dms.chain(channels).collect()
     }
 
     /// Unread messages in the channel, or replies in a thread there this account is in.
@@ -969,7 +1013,7 @@ impl Store {
                 && m.npub.as_deref().is_some_and(|n| {
                     self.profiles.get(n).is_some_and(|p| p.is_blocked) || self.chat(n).is_some_and(|c| c.muted)
                 });
-            if !hidden {
+            if !hidden && !self.lapsed(m) {
                 n += 1;
             }
             if reached {
@@ -1359,6 +1403,18 @@ impl Store {
         Some(t::compose_lock_timed_out(crate::dates::date_time(&until, crate::dates::DateStyle::Weekday, crate::dates::Clock::PADDED)))
     }
 
+    /// A game invite whose game has sat idle for a day: gone from the chat.
+    pub fn lapsed(&self, m: &vector_core::Message) -> bool {
+        m.xdc_invite.as_deref().is_some_and(|i| {
+            !m.pending && !vector_core::xdc_state::invite::standing(m.at, self.game_seen.get(&i.topic).copied(), self.now_ms())
+        })
+    }
+
+    /// The newest message a chat still shows.
+    pub fn last_shown<'a>(&self, chat: &'a SerializableChat) -> Option<&'a vector_core::Message> {
+        chat.messages.iter().rev().find(|m| !self.lapsed(m))
+    }
+
     /// `_dmsgPostedTimedOut` and a blocked group author: why `m` shows collapsed, if it does.
     pub fn hidden(&self, chat: &SerializableChat, m: &vector_core::Message) -> Option<Hidden> {
         if self.unveiled.contains(&m.id) {
@@ -1692,6 +1748,7 @@ pub fn timeline(
     blocked: &dyn Fn(&vector_core::Message) -> bool,
     revealed: &dyn Fn(&vector_core::Message) -> bool,
     threads_apart: bool,
+    lapsed: &dyn Fn(&vector_core::Message) -> bool,
 ) -> Vec<Row> {
     let elsewhere = |m: &vector_core::Message| threads_apart && m.thread.is_some();
     let mut prev: Option<usize> = None;
@@ -1729,8 +1786,13 @@ pub fn timeline(
         }
         any
     };
+    let mut unread_due = false;
     for (i, m) in chat.messages.iter().enumerate() {
         if elsewhere(m) {
+            continue;
+        }
+        if lapsed(m) {
+            unread_due |= divider == Some(i);
             continue;
         }
         if push_system(&mut rows, &mut last_day, m.at) {
@@ -1748,7 +1810,7 @@ pub fn timeline(
             run_head = None;
             shown_head = None;
         }
-        if divider == Some(i) {
+        if divider == Some(i) || std::mem::take(&mut unread_due) {
             rows.push(Row::Unread);
         }
         // As `deriveWindow`: a day divider doesn't end a streak.
@@ -2091,6 +2153,30 @@ mod tests {
         assert!(!editable(&m, None));
     }
 
+    #[test]
+    fn a_lapsed_game_invite_leaves_no_row_day_or_divider_behind() {
+        let day = 86_400_000u64;
+        let msg = |id: &str, at: u64| vector_core::Message { id: id.into(), at, content: id.into(), ..Default::default() };
+        let interner = vector_core::compact::NpubInterner::new();
+        let mut chat = vector_core::Chat::new("c".into(), vector_core::ChatType::DirectMessage, Vec::new()).to_serializable(&interner);
+        chat.messages = vec![msg("a", 10 * day), msg("gone", 12 * day), msg("b", 14 * day)];
+        chat.last_read = "a".into();
+        let shape = |anchor: &super::Unread| {
+            super::timeline(&chat, &[], true, 15 * day, Some(anchor), None, &|_| false, &|_| false, false, &|m| m.id == "gone")
+                .iter()
+                .map(|r| match r {
+                    super::Row::Date { .. } => "day",
+                    super::Row::Unread => "new",
+                    super::Row::Message { index, .. } => ["a", "gone", "b"][*index],
+                    _ => "?",
+                })
+                .collect::<Vec<_>>()
+        };
+        let want = ["day", "a", "day", "new", "b"];
+        assert_eq!(shape(&super::Unread::After("a".into())), want);
+        assert_eq!(shape(&super::Unread::At("gone".into())), want);
+    }
+
     /// The list clock redraws only when a label's unit or count moves: they move together.
     #[test]
     fn a_time_label_changes_exactly_when_its_unit_does() {
@@ -2196,12 +2282,17 @@ mod tests {
         let lit = |store: &Store| store.community_unread(&store.communities[ci]) || crate::pings::community(store, &store.communities[ci].community_id) > 0;
         edit(&mut store, &|c| (c.category_id, c.my_permissions) = (None, None));
         assert!(store.community_unread(&store.communities[ci]));
+        assert_eq!(store.unread_chats(), [ch.clone()]);
         edit(&mut store, &|c| c.my_permissions = Some("0".into()));
         assert!(!lit(&store), "a channel without View");
         edit(&mut store, &|c| (c.my_permissions, c.private, c.readable) = (None, true, false));
         assert!(!lit(&store), "a private channel without its key");
         edit(&mut store, &|c| (c.private, c.category_id) = (false, Some("gone".into())));
         assert!(!lit(&store), "a channel in a Category that doesn't exist");
+        assert!(store.unread_chats().is_empty());
+        let dm = store.chats.iter().find(|c| store.listed(c) && c.id != store.my_npub).map(|c| c.id.clone()).unwrap();
+        store.unread = Some(HashMap::from([(dm.clone(), 1)]));
+        assert_eq!(store.unread_chats(), [dm]);
     }
 
     #[test]
@@ -2638,5 +2729,23 @@ mod ui_profile_tests {
         assert_eq!(ASKED.with(|a| a.get()), 1);
         let _ = UiProfile::keyed(SlimProfile { id: "npub1b".into(), about: "late".into(), ..Default::default() });
         assert_eq!(&*details::get("npub1b").about, "late");
+    }
+
+    #[test]
+    fn an_empty_channel_list_knows_why() {
+        use super::{Channel, Community, NoChannels};
+        let channel = |private, readable, perms: Option<&str>| Channel { channel_id: "a".into(), private, readable, my_permissions: perms.map(str::to_string), ..Default::default() };
+        let why = |channels, primary: Option<&str>| {
+            let com = Community { channels, primary_channel: primary.map(str::to_string), ..Default::default() };
+            assert!(com.no_channels().is_none() || com.landing().is_none());
+            com.no_channels()
+        };
+        let view = (1u64 << 13).to_string();
+        assert_eq!(why(vec![], None), Some(NoChannels::NoneMade));
+        assert_eq!(why(vec![channel(false, true, Some("0"))], Some("a")), Some(NoChannels::NoAccess));
+        assert_eq!(why(vec![channel(true, false, None)], Some("a")), Some(NoChannels::NoAccess));
+        assert_eq!(why(vec![channel(true, false, Some(&view))], Some("a")), Some(NoChannels::AwaitingKeys));
+        assert_eq!(why(vec![channel(true, true, Some(&view))], None), None);
+        assert_eq!(why(vec![channel(false, true, None)], None), None);
     }
 }

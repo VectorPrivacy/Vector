@@ -89,6 +89,14 @@ community-member-count = { $count ->
 community-unread-messages = न वाचलेले मेसेज
 community-unread-mentions = न वाचलेले मेन्शन
 
+community-no-access-title = अजून प्रवेश नाही
+community-no-access-text = तुम्हाला इथे अजून एकही चॅनल दिसत नाही. ते उघडणारी भूमिका मिळाल्यावर ते दिसतील.
+community-keys-wait-title = तुमचे चॅनल अनलॉक होत आहेत
+community-keys-wait-text = तुम्हाला आत घेतले आहे. चॅनलच्या कीज या डिव्हाइसवर पोहोचल्यावर ते दिसतील.
+community-no-channels-title = अजून चॅनल नाहीत
+community-no-channels-wait = या कम्युनिटीत एकही चॅनल नाही. कोणी जोडल्यावर ते इथे दिसतील.
+community-no-channels-create = लोकांना बोलायला जागा मिळावी म्हणून पहिले चॅनल तयार करा.
+
 ## The member list
 
 community-section-admin = अ‍ॅडमिन

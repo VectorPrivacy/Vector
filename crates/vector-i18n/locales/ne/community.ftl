@@ -113,6 +113,14 @@ community-unread-messages = नपढिएका सन्देश
 
 community-unread-mentions = नपढिएका मेन्सन
 
+community-no-access-title = अझै पहुँच छैन
+community-no-access-text = तपाईंले यहाँ अझै कुनै च्यानल देख्न सक्नुहुन्न। तिनलाई खोल्ने भूमिका पाएपछि देखिनेछन्।
+community-keys-wait-title = तपाईंका च्यानल अनलक हुँदै छन्
+community-keys-wait-text = तपाईंलाई भित्र आउन दिइएको छ। च्यानलका कुञ्जी यो यन्त्रमा आइपुगेपछि च्यानल देखिनेछन्।
+community-no-channels-title = अझै कुनै च्यानल छैन
+community-no-channels-wait = यो समुदायमा कुनै च्यानल छैन। कसैले थपेपछि यहाँ देखिनेछ।
+community-no-channels-create = मानिसहरूलाई कुरा गर्ने ठाउँ होस् भनेर पहिलो च्यानल बनाउनुहोस्।
+
 community-section-admin = एडमिन
 
 community-section-members = सदस्यहरू

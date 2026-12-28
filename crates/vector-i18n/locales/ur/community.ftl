@@ -103,6 +103,14 @@ community-unread-messages = نہ پڑھے پیغامات
 # Shown instead when one of those channels mentions you.
 community-unread-mentions = نہ پڑھے مینشنز
 
+community-no-access-title = ابھی رسائی نہیں ہے
+community-no-access-text = آپ کو یہاں ابھی کوئی چینل نظر نہیں آ رہا۔ انہیں کھولنے والا رول ملنے پر وہ دکھائی دیں گے۔
+community-keys-wait-title = آپ کے چینل ان لاک ہو رہے ہیں
+community-keys-wait-text = آپ کو اندر آنے دیا گیا ہے۔ چینلز کی کلیدیں اس ڈیوائس پر پہنچتے ہی وہ دکھائی دیں گے۔
+community-no-channels-title = ابھی کوئی چینل نہیں
+community-no-channels-wait = اس کمیونٹی میں کوئی چینل نہیں۔ کوئی شامل کرے گا تو یہاں نظر آئے گا۔
+community-no-channels-create = پہلا چینل بنائیں تاکہ لوگوں کو بات کرنے کی جگہ ملے۔
+
 ## The member list. Section headings are shown in capitals.
 
 community-section-admin = ایڈمن

@@ -113,6 +113,14 @@ community-unread-messages = Nelegitaj mesaĝoj
 
 community-unread-mentions = Nelegitaj mencioj
 
+community-no-access-title = Ankoraŭ sen aliro
+community-no-access-text = Vi ankoraŭ ne vidas kanalojn ĉi tie. Ili aperos kiam vi ricevos rolon, kiu malfermas ilin.
+community-keys-wait-title = Malŝlosante viajn kanalojn
+community-keys-wait-text = Oni enlasis vin. La kanaloj aperos kiam iliaj ŝlosiloj atingos ĉi tiun aparaton.
+community-no-channels-title = Ankoraŭ neniu kanalo
+community-no-channels-wait = Ĉi tiu komunumo havas neniun kanalon. Ili aperos ĉi tie kiam iu aldonos unu.
+community-no-channels-create = Kreu la unuan kanalon, por ke homoj havu kie babili.
+
 community-section-admin = Administrantoj
 
 community-section-members = Membroj
