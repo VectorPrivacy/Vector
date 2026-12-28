@@ -1022,8 +1022,14 @@ impl VectorApp {
             |app, _, pasted: &crate::composer::Pasted, window, cx| app.on_paste(pasted, window, cx),
         )
         .detach();
-        cx.subscribe(&input, |app, _, _: &CancelInput, cx| app.cancel_mode(cx))
-            .detach();
+        // The composer keeps focus under whatever opens over it, and its binding takes Escape
+        // before the root can.
+        cx.subscribe_in(&input, window, |app, _, _: &CancelInput, window, cx| {
+            if !app.escape_layers(window, cx) {
+                app.cancel_mode(cx)
+            }
+        })
+        .detach();
         cx.subscribe_in(&input, window, |app, _, _: &crate::composer::RecallUp, window, cx| {
             app.edit_last_own(window, cx)
         })
@@ -1256,6 +1262,8 @@ impl VectorApp {
             |app, _, e: &crate::security::Event, window, cx| app.on_security(e, window, cx),
         )
         .detach();
+        // A field that stops being drawn keeps focus, and no key reaches anything until it moves.
+        cx.on_focus_lost(window, |app, window, cx| window.focus(&app.root_focus, cx)).detach();
         // Ahead of key bindings, so a focused field's own Escape can't swallow it.
         {
             let app = cx.entity().downgrade();
@@ -9866,12 +9874,7 @@ impl VectorApp {
                     cx.stop_propagation();
                     return;
                 }
-                if e.keystroke.key == "escape"
-                    && app.menu.is_none()
-                    && app.popup.is_none()
-                    && app.channel_editor.is_some()
-                {
-                    app.on_channel_editor(crate::chaneditor::Act::Close, window, cx);
+                if e.keystroke.key == "escape" && app.escape_channel_editor(window, cx) {
                     cx.stop_propagation();
                     return;
                 }
@@ -21080,6 +21083,27 @@ impl VectorApp {
         true
     }
 
+    fn escape_channel_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.menu.is_some() || self.popup.is_some() || self.channel_editor.is_none() {
+            return false;
+        }
+        self.on_channel_editor(crate::chaneditor::Act::Close, window, cx);
+        true
+    }
+
+    /// Escape from the composer, for the layers over it. False leaves the key to the composer.
+    fn escape_layers(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.escape_channel_editor(window, cx) {
+        } else if let Some((p, _)) = self.popup.as_ref() {
+            let yes = p.cancel.is_none();
+            self.answer_popup(yes, window, cx);
+        } else if !(self.escape_overlay() || self.escape_panel(window, cx) || self.nexus_escape(window, cx)) {
+            return false;
+        }
+        cx.notify();
+        true
+    }
+
     /// The full-pane overlays that close on Escape, each through its own Close so a busy or
     /// unsaved one can refuse.
     /// The step a back arrow would take from the screen showing; false at a root.
@@ -28033,6 +28057,56 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(app.read_with(&cx, |a, _| a.open.clone()).as_deref(), Some(chat.as_str()));
+    }
+
+    #[gpui::test]
+    fn escape_closes_channel_settings_wherever_the_focus_was(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (community, channel) = store
+            .communities
+            .iter()
+            .find_map(|c| c.channels.iter().find(|ch| !ch.is_voice() && store.chat(&ch.channel_id).is_some()).map(|ch| (c.community_id.clone(), ch.channel_id.clone())))
+            .unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(channel.clone().into(), window, cx));
+        cx.run_until_parked();
+        let open = |cx: &mut gpui::VisualTestContext| app.read_with(cx, |a, _| a.channel_editor.is_some());
+        let edit = |cx: &mut gpui::VisualTestContext| {
+            app.update_in(cx, |a, window, cx| {
+                a.open_channel_editor(community.clone(), channel.clone(), false, window, cx);
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        let escape = |cx: &mut gpui::VisualTestContext| {
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+        };
+
+        app.update_in(&mut cx, |a, window, cx| window.focus(&a.input.focus_handle(cx), cx));
+        cx.run_until_parked();
+        edit(&mut cx);
+        escape(&mut cx);
+        assert!(!open(&mut cx), "the composer under it held the focus");
+
+        edit(&mut cx);
+        app.update_in(&mut cx, |a, window, cx| {
+            let name = a.channel_editor.as_ref().unwrap().name.focus_handle(cx);
+            window.focus(&name, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        app.update_in(&mut cx, |a, window, cx| {
+            a.on_channel_editor(crate::chaneditor::Act::Section("permissions"), window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        escape(&mut cx);
+        assert!(!open(&mut cx), "the field that held the focus left the page");
     }
 
     // The test window's `start_window_move` panics, so this also fails if the press reaches the strip.
