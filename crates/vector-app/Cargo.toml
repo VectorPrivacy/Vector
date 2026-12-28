@@ -80,7 +80,7 @@ base64 = "0.22"
 nostr-sdk = "=0.45.6"
 bip39 = "2.2.2"
 zeroize = "1.8"
-rusqlite = { version = "0.38", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 reqwest = { version = "0.13", default-features = false }
 # The message renderer.
 pulldown-cmark = { version = "0.13", default-features = false }

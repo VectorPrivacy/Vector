@@ -76,6 +76,15 @@ pub(crate) fn unhex(s: &str) -> Result<Vec<u8>> {
         .collect()
 }
 
+/// A P-256 key from the OS generator; a draw outside the group order is taken again.
+pub(crate) fn random_key() -> p256::SecretKey {
+    loop {
+        if let Ok(key) = p256::SecretKey::from_slice(&random::<32>()) {
+            return key;
+        }
+    }
+}
+
 pub(crate) fn random<const N: usize>() -> [u8; N] {
     use rand::RngCore;
     let mut out = [0u8; N];

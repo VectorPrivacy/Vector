@@ -86,6 +86,10 @@ impl FromSql for Packed {
     }
 }
 
+fn owned(raw: ValueRef<'_>) -> rusqlite::Result<Value> {
+    Value::try_from(raw).map_err(|e| rusqlite::Error::UserFunctionError(Box::new(e)))
+}
+
 /// Teach `conn` the `pack` and `unpack` functions its statements use.
 pub(crate) fn install(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC | FunctionFlags::SQLITE_INNOCUOUS;
@@ -100,14 +104,14 @@ pub(crate) fn install(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
                 return Ok(Out::Any(Value::Blob(bytes)));
             }
         }
-        Ok(Out::Any(raw.into()))
+        Ok(Out::Any(owned(raw)?))
     })?;
     conn.create_scalar_function("unpack", 1, flags, |ctx| {
         let raw = ctx.get_raw(0);
         if let ValueRef::Blob(b) = raw {
             return Ok(ToSqlOutput::Owned(Value::Text(bytes_to_hex_string(b))));
         }
-        Ok(ToSqlOutput::Owned(raw.into()))
+        Ok(ToSqlOutput::Owned(owned(raw)?))
     })
 }
 

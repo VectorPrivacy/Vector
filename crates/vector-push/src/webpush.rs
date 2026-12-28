@@ -7,7 +7,7 @@
 use aes_gcm::aead::{AeadInOut, KeyInit};
 use aes_gcm::{Aes128Gcm, Nonce};
 use hkdf::Hkdf;
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::{PublicKey, SecretKey};
 use sha2::Sha256;
 
@@ -24,7 +24,7 @@ const RECORD_SIZE: u32 = 4096;
 
 /// Encrypt `plaintext` to a subscription's `p256dh` key and `auth` secret.
 pub fn encrypt(ua_public: &[u8], auth: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
-    let sender = SecretKey::random(&mut rand::rngs::OsRng);
+    let sender = crate::random_key();
     encrypt_with(ua_public, auth, plaintext, &sender, crate::random::<16>(), BODY_LEN)
 }
 
@@ -43,8 +43,8 @@ fn encrypt_with(
         return Err(Error::Format("notification too large".into()));
     }
     let ua = PublicKey::from_sec1_bytes(ua_public).map_err(|_| Error::Key("bad p256dh key"))?;
-    let ua_bytes = ua.to_encoded_point(false);
-    let as_public = sender.public_key().to_encoded_point(false);
+    let ua_bytes = ua.to_sec1_point(false);
+    let as_public = sender.public_key().to_sec1_point(false);
     let shared = p256::ecdh::diffie_hellman(sender.to_nonzero_scalar(), ua.as_affine());
     let (cek, nonce) = derive(shared.raw_secret_bytes(), auth, ua_bytes.as_bytes(), as_public.as_bytes(), &salt)?;
 
@@ -75,7 +75,7 @@ pub fn decrypt(ua_secret: &SecretKey, auth: &[u8], body: &[u8]) -> Result<Vec<u8
     let salt: [u8; 16] = body[..16].try_into().unwrap();
     let as_public = &body[21..86];
     let sender = PublicKey::from_sec1_bytes(as_public).map_err(|_| Error::Key("bad sender key"))?;
-    let ua_public = ua_secret.public_key().to_encoded_point(false);
+    let ua_public = ua_secret.public_key().to_sec1_point(false);
     let shared = p256::ecdh::diffie_hellman(ua_secret.to_nonzero_scalar(), sender.as_affine());
     let (cek, nonce) = derive(shared.raw_secret_bytes(), auth, ua_public.as_bytes(), as_public, &salt)?;
 
@@ -149,8 +149,8 @@ mod tests {
 
     #[test]
     fn every_body_is_the_same_size() {
-        let ua = SecretKey::random(&mut rand::rngs::OsRng);
-        let ua_public = ua.public_key().to_encoded_point(false);
+        let ua = crate::random_key();
+        let ua_public = ua.public_key().to_sec1_point(false);
         let auth = crate::random::<16>();
         for text in ["", "hi", &"x".repeat(MAX_PLAINTEXT)] {
             let body = encrypt(ua_public.as_bytes(), &auth, text.as_bytes()).unwrap();
@@ -162,8 +162,8 @@ mod tests {
 
     #[test]
     fn a_wrong_auth_secret_fails() {
-        let ua = SecretKey::random(&mut rand::rngs::OsRng);
-        let ua_public = ua.public_key().to_encoded_point(false);
+        let ua = crate::random_key();
+        let ua_public = ua.public_key().to_sec1_point(false);
         let body = encrypt(ua_public.as_bytes(), &[1; 16], b"hi").unwrap();
         assert!(decrypt(&ua, &[2; 16], &body).is_err());
     }

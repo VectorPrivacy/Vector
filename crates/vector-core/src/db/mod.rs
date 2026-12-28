@@ -1518,7 +1518,7 @@ fn durability_pragmas() -> &'static str {
 }
 
 fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
-    let conn = rusqlite::Connection::open(path)
+    let mut conn = rusqlite::Connection::open(path)
         .map_err(|e| format!("Failed to open database: {}", e))?;
 
     // busy_timeout FIRST, alone: `journal_mode=WAL` takes a brief exclusive lock,
@@ -1540,11 +1540,12 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
     // Room for every hot statement: page loads, unread counts and the persist path together
     // outgrow rusqlite's default of 16, and an evicted statement re-prepares on its next use.
     conn.set_prepared_statement_cache_capacity(64);
-    conn.trace_v2(rusqlite::trace::TraceEventCodes::SQLITE_TRACE_PROFILE, Some(|e| {
+    conn.trace_v2(rusqlite::trace::TraceEventCodes::SQLITE_TRACE_PROFILE, Some(|e: rusqlite::trace::TraceEvent<'_>| {
         if let rusqlite::trace::TraceEvent::Profile(stmt, took) = e {
             crate::boot_probe::note_sql(&stmt.sql(), took);
         }
-    }));
+    }))
+    .map_err(|e| format!("Failed to trace statements: {e}"))?;
     // A write moves its table's count at once and again as it commits, so a read that copied the
     // rows meanwhile, before the commit showed them, is not kept either.
     let touched = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));

@@ -3,7 +3,7 @@
 
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::SecretKey;
 
 use crate::{b64url, unb64url, Error, Result};
@@ -11,14 +11,14 @@ use crate::{b64url, unb64url, Error, Result};
 /// A fresh key pair: the private scalar and the uncompressed public point, both base64url.
 /// The public half is the `applicationServerKey` a browser subscribes with.
 pub fn generate() -> (String, String) {
-    let secret = SecretKey::random(&mut rand::rngs::OsRng);
-    let public = secret.public_key().to_encoded_point(false);
+    let secret = crate::random_key();
+    let public = secret.public_key().to_sec1_point(false);
     (b64url(&secret.to_bytes()), b64url(public.as_bytes()))
 }
 
 pub fn public_key(secret_b64: &str) -> Result<String> {
     let secret = parse(secret_b64)?;
-    Ok(b64url(secret.public_key().to_encoded_point(false).as_bytes()))
+    Ok(b64url(secret.public_key().to_sec1_point(false).as_bytes()))
 }
 
 fn parse(secret_b64: &str) -> Result<SecretKey> {
@@ -33,7 +33,7 @@ pub fn authorization(secret_b64: &str, endpoint: &str, subject: &str, now: u64) 
     let claims = serde_json::json!({ "aud": audience, "exp": now + 12 * 3600, "sub": subject });
     let unsigned = format!("{header}.{}", b64url(claims.to_string().as_bytes()));
     let signature: Signature = SigningKey::from(&secret).sign(unsigned.as_bytes());
-    let public = b64url(secret.public_key().to_encoded_point(false).as_bytes());
+    let public = b64url(secret.public_key().to_sec1_point(false).as_bytes());
     Ok(format!("vapid t={unsigned}.{}, k={public}", b64url(&signature.to_bytes())))
 }
 

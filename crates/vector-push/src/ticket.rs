@@ -131,9 +131,9 @@ mod tests {
 
     #[test]
     fn a_ticket_carries_a_notice_only_the_device_reads() {
-        use p256::elliptic_curve::sec1::ToEncodedPoint;
+        use p256::elliptic_curve::sec1::ToSec1Point;
         let pusher = Keys::generate();
-        let device = p256::SecretKey::random(&mut rand::rngs::OsRng);
+        let device = crate::random_key();
         let auth = crate::random::<16>();
         let vapid = crate::b64url(&crate::random::<32>());
         let cap = Capability { endpoint: "https://web.push.apple.com/abc".into(), vapid, cap: "c1".into() };
@@ -142,7 +142,7 @@ mod tests {
             pusher: pusher.public_key().to_hex(),
             relays: vec!["wss://relay.example".into()],
             sealed: seal(&pusher.public_key(), &cap).unwrap(),
-            p256dh: crate::b64url(device.public_key().to_encoded_point(false).as_bytes()),
+            p256dh: crate::b64url(device.public_key().to_sec1_point(false).as_bytes()),
             auth: crate::b64url(&auth),
             origin: "https://web.vectorapp.io".into(),
             h: crate::hex(&[1; 8]),

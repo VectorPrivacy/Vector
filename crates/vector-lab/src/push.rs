@@ -37,12 +37,16 @@ async fn phone(lab: Lab) {
     lab.put("npub-phone", bot.npub());
     let friend = lab.wait("npub-friend", 300).await.expect("friend's npub");
 
-    let ua = p256::SecretKey::random(&mut rand::rngs::OsRng);
+    let ua = loop {
+        if let Ok(key) = p256::SecretKey::from_slice(&rand::random::<[u8; 32]>()) {
+            break key;
+        }
+    };
     let auth: [u8; 16] = rand::random();
     let device = vector_core::push::Device {
         id: b64(&rand::random::<[u8; 12]>()),
         endpoint: "https://web.push.apple.com/vector-lab-not-a-device".into(),
-        p256dh: b64(p256::elliptic_curve::sec1::ToEncodedPoint::to_encoded_point(&ua.public_key(), false).as_bytes()),
+        p256dh: b64(p256::elliptic_curve::sec1::ToSec1Point::to_sec1_point(&ua.public_key(), false).as_bytes()),
         auth: b64(&auth),
         vapid: vector_push::vapid::generate().0,
         origin: "https://vectorapp.io".into(),
