@@ -1214,13 +1214,10 @@ impl Overlay {
             .child(
                 div()
                     .opacity(shown)
-                    .flex()
                     .flex_shrink_0()
                     // The name comes first: the quoted text takes what it leaves.
                     .max_w(gpui::relative(0.75))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
+                    .truncate()
                     .text_size(px(13.5))
                     .text_color(white_a(0.85))
                     .child(crate::kit::run_text(
