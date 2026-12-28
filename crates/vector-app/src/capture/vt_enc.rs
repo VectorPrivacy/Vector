@@ -25,7 +25,8 @@ use objc2_video_toolbox::{
     kVTVideoEncoderSpecification_EnableLowLatencyRateControl, kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
 };
 
-/// Access units the session has handed back: Annex-B bytes and whether each is a keyframe.
+/// Access units the session has handed back: Annex-B bytes and whether each is a keyframe, and
+/// empty for a picture its rate control dropped.
 type Outputs = Mutex<Vec<(Vec<u8>, bool)>>;
 
 pub struct Encoder {
@@ -33,6 +34,9 @@ pub struct Encoder {
     out: Box<Outputs>,
     size: (usize, usize),
 }
+
+// SAFETY: the session is only driven through `&mut self`; VideoToolbox synchronises its own threads.
+unsafe impl Send for Encoder {}
 
 impl Encoder {
     /// None where VideoToolbox can't make one; the caller falls back to the software encoder.
@@ -122,7 +126,8 @@ impl Encoder {
     }
 
     /// One packed I420 picture of the session's own size, as `encode`.
-    pub fn encode_i420(&mut self, pic: &[u8], at_us: u64, key: bool, out: &mut Vec<u8>) -> Option<bool> {
+    /// `Some(None)` is a picture its rate control dropped, None a session that has failed.
+    pub fn encode_i420(&mut self, pic: &[u8], at_us: u64, key: bool, out: &mut Vec<u8>) -> Option<Option<bool>> {
         let (w, h) = self.size;
         let (cw, ch) = (w / 2, h / 2);
         if w == 0 || h == 0 || pic.len() < w * h + 2 * cw * ch {
@@ -202,10 +207,10 @@ impl Encoder {
         };
         // SAFETY: created above with a retain count of one, handed over here.
         let pb = unsafe { CFRetained::from_raw(pb) };
-        self.push(&pb, at_us, key, out)
+        self.push(&pb, at_us, key, out).flatten()
     }
 
-    fn push(&mut self, pb: &CVPixelBuffer, at_us: u64, key: bool, out: &mut Vec<u8>) -> Option<bool> {
+    fn push(&mut self, pb: &CVPixelBuffer, at_us: u64, key: bool, out: &mut Vec<u8>) -> Option<Option<bool>> {
         let props = key.then(|| {
             // SAFETY: a VideoToolbox constant, valid for the process.
             let k = unsafe { kVTEncodeFrameOptionKey_ForceKeyFrame };
@@ -225,12 +230,15 @@ impl Encoder {
         // SAFETY: a live session; returns once every frame given so far has come out.
         unsafe { self.session.complete_frames(pts) };
         let mut got = self.out.lock().ok()?;
-        let mut is_key = None;
+        let mut made = None;
         for (au, k) in got.drain(..) {
-            out.extend_from_slice(&au);
-            is_key = Some(is_key.unwrap_or(false) || k);
+            let key = made.get_or_insert(None);
+            if !au.is_empty() {
+                out.extend_from_slice(&au);
+                *key = Some(key.unwrap_or(false) || k);
+            }
         }
-        is_key
+        made
     }
 }
 
@@ -255,10 +263,17 @@ unsafe extern "C-unwind" fn encoded( // i18n-exempt: an ABI name
     refcon: *mut c_void,
     _frame: *mut c_void,
     status: i32,
-    _: VTEncodeInfoFlags,
+    flags: VTEncodeInfoFlags,
     sample: *mut CMSampleBuffer,
 ) {
-    if status != 0 || sample.is_null() {
+    if status != 0 {
+        return;
+    }
+    if sample.is_null() || flags.0 & VTEncodeInfoFlags::FrameDropped.0 != 0 {
+        // SAFETY: `refcon` is the encoder's boxed outputs, as below.
+        if let Ok(mut o) = unsafe { &*(refcon as *const Outputs) }.lock() {
+            o.push((Vec::new(), false));
+        }
         return;
     }
     // SAFETY: `refcon` is the encoder's boxed outputs, alive until the session is invalidated;
