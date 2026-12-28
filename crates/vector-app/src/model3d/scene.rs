@@ -163,6 +163,8 @@ pub struct Material {
     pub double_sided: bool,
     pub unlit: bool,
     pub vertex_colors: bool,
+    /// Vertex alpha is how much light reaches the vertex, not opacity.
+    pub baked_ao: bool,
     /// `KHR_texture_transform` of the base colour map: offset, rotation, scale.
     pub uv_transform: [f32; 5],
 }
@@ -186,6 +188,7 @@ impl Default for Material {
             double_sided: false,
             unlit: false,
             vertex_colors: true,
+            baked_ao: false,
             uv_transform: [0., 0., 0., 1., 1.],
         }
     }

@@ -1,5 +1,5 @@
 //! Live Text for the image viewer: the picture's words found on device by `vector-ocr`, selected
-//! by dragging and copied as plain text. Geometry is plain arithmetic in image pixels; the
+//! by holding and dragging (a finger or a still pointer) and copied as plain text. Geometry is plain arithmetic in image pixels; the
 //! viewer supplies where the picture sits and how it is turned.
 
 use std::sync::Arc;
@@ -12,7 +12,7 @@ const OCR_MAX: u32 = 2560;
 const SEL_PAD: f32 = 2.5;
 
 /// How far outside a word, in container pixels (across, down), a press still grabs it: the end of a line is reachable without landing on its last letter.
-const GRAB: (f32, f32) = (16., 7.);
+pub const GRAB: (f32, f32) = (16., 7.);
 /// Line edges within this fraction of a line height snap to one boundary.
 const ALIGN_TOL: f32 = 0.5;
 /// How much of the space beside a word its highlight takes, at most this much of its height:
