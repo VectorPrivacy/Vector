@@ -115,9 +115,13 @@ pub fn can_send_video() -> Result<(), String> {
     session::can_send_video()
 }
 
-/// The panel's quality and frame rate for a picture; None leaves it to the ladder.
-pub fn set_video_prefs(kind: vector_core::calls::wire::VideoKind, rung: Option<u32>, fps: Option<u32>) -> Result<(), String> {
-    session::set_video_prefs(kind, rung.map(|r| r as usize), fps)
+/// How much of our screen and camera to send, remembered and applied at once.
+pub fn set_video_choice(choice: vector_core::calls::settings::VideoChoice) -> Result<(), String> {
+    vector_core::calls::set_video_choice(choice)
+}
+
+pub fn video_choice() -> vector_core::calls::settings::VideoChoice {
+    vector_core::calls::settings::video_choice()
 }
 
 /// The shared screen's sound, captured by this platform itself.

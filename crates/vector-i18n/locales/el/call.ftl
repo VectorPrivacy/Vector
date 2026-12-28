@@ -177,11 +177,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Ρυθμός καρέ
 
 call-adaptive = Αυτόματη
 
-call-fps = { $fps } fps
 
 call-rung-low = Χαμηλή
 
@@ -246,3 +244,16 @@ call-share-windows = Παράθυρα
 call-share-something-else = Κοινή χρήση άλλου στοιχείου
 
 call-share-button = Κοινή χρήση
+
+call-stream-quality = Ποιότητα ροής
+call-stream-screen = Οθόνη
+call-stream-camera = Κάμερα
+call-stream-sharp = Ευκρινές κείμενο
+call-stream-smooth = Ομαλή κίνηση
+call-stream-full-size = Πλήρες μέγεθος
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Ακολουθεί τη σύνδεσή σας
+call-stream-watching = Παρακολουθούν: { $count } · περίπου { $rate } Mbit/s από την αποστολή σας
+call-stream-copies = Κάθε θεατής λαμβάνει το δικό του αντίγραφο, οπότε περισσότεροι θεατές χρησιμοποιούν περισσότερη από την αποστολή σας.
+call-stream-relay = Μέσω αναμεταδότη, γι' αυτό μένει στα { $rate } Mbit/s ώστε οι φωνές να ακούγονται καθαρά.

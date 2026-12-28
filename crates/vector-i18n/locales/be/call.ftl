@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } кадр/с · { $kbps } кбіт/с
 
 call-video-size = { $size } · { $fps } кадр/с
 
-call-frame-rate = Частата кадраў
 
 call-adaptive = Аўтаматычна
 
-call-fps = { $fps } кадр/с
 
 call-rung-low = Нізкая
 
@@ -251,3 +249,16 @@ call-share-windows = Вокны
 call-share-something-else = Паказаць нешта іншае
 
 call-share-button = Паказаць
+
+call-stream-quality = Якасць трансляцыі
+call-stream-screen = Экран
+call-stream-camera = Камера
+call-stream-sharp = Выразны тэкст
+call-stream-smooth = Плаўны рух
+call-stream-full-size = Поўны памер
+call-stream-spec = { $size } · { $fps } кадр/с · { $rate } Мбіт/с
+call-stream-chip = { $size } · { $fps } кадр/с
+call-stream-auto-note = Падладжваецца пад злучэнне
+call-stream-watching = Гледачоў: { $count } · каля { $rate } Мбіт/с вашай аддачы
+call-stream-copies = Кожны глядач атрымлівае асобную копію, таму чым больш гледачоў, тым большая нагрузка на аддачу.
+call-stream-relay = Праз рэле, таму трымаецца на { $rate } Мбіт/с, каб галасы былі чутныя выразна.

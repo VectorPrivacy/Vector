@@ -16,11 +16,6 @@ use crate::theme::{ACCENT, c, ca, white_a};
 
 type Label = fn() -> SharedString;
 
-const QUALITY: [&[(Label, u32)]; 2] = [
-    &[(t::call_rung_low, 1), (t::call_rung_medium, 3), (t::call_rung_high, 5), (t::call_rung_best, 6)],
-    &[(t::call_rung_low, 1), (t::call_rung_medium, 3), (t::call_rung_high, 5), (t::call_rung_best, 7), (t::call_rung_ultra, 8)],
-];
-const FPS: [&[u32]; 2] = [&[15, 30], &[5, 10, 15, 30, 60]];
 const BLOCK_TITLE: [Label; 2] = [t::call_camera_quality, t::call_screen_quality];
 const WAITING: [Label; 2] = [t::call_waiting_camera, t::call_waiting_screen];
 
@@ -572,68 +567,6 @@ pub fn maximized(call: &Call, seen: &Seen, win: gpui::Size<gpui::Pixels>, chrome
     )
 }
 
-fn compact_select(id: (&'static str, usize), label_text: String, open: bool, choices: Vec<(String, Option<u32>)>, field: (usize, bool), on: &OnAct) -> AnyElement {
-    let (o, o2, p) = (on.clone(), on.clone(), on.clone());
-    div()
-        .relative()
-        .child(
-            div()
-                .id(gpui::ElementId::NamedInteger(id.0.into(), id.1 as u64))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(6.))
-                .h(px(22.))
-                .min_w(px(96.))
-                .px(px(6.))
-                .py(px(3.))
-                .rounded(px(6.))
-                .border_1()
-                .border_color(c(0x333333))
-                .bg(c(0x262626))
-                .text_size(px(12.))
-                .line_height(px(14.4))
-                .text_color(c(0xffffff))
-                .cursor_pointer()
-                .on_click(move |_, w, cx| o(Act::PrefOpen(if open { None } else { Some(field) }), w, cx))
-                .child(label_text)
-                .child(svg().path("ui/caret-down.svg").w(px(8.)).h(px(5.)).text_color(c(0xaaaaaa))),
-        )
-        .when(open, |d| {
-            d.child(
-                gpui::deferred(
-                    div()
-                        .absolute()
-                        .top(px(24.))
-                        .left_0()
-                        .min_w(px(96.))
-                        .py(px(4.))
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(c(0x333333))
-                        .bg(c(0x262626))
-                        .occlude()
-                        .map(|d| crate::kit::close_on_outside(d, move |w, cx| o2(Act::PrefOpen(None), w, cx)))
-                        .children(choices.into_iter().enumerate().map(|(i, (text, v))| {
-                            let p = p.clone();
-                            div()
-                                .id(i)
-                                .px(px(8.))
-                                .py(px(4.))
-                                .text_size(px(12.))
-                                .text_color(c(0xffffff))
-                                .cursor_pointer()
-                                .hover(|d| d.bg(c(0x333333)))
-                                .on_click(move |_, w, cx| p(Act::Pref(field.0, field.1, v), w, cx))
-                                .child(text)
-                        })),
-                )
-                .with_priority(20),
-            )
-        })
-        .into_any_element()
-}
-
 /// Our pictures' quality blocks in the panel, each while it is on.
 pub fn panel_blocks(call: &Call, on: &OnAct) -> Vec<AnyElement> {
     (0..2)
@@ -644,13 +577,8 @@ pub fn panel_blocks(call: &Call, on: &OnAct) -> Vec<AnyElement> {
                 .filter(|s| s.0 > 0)
                 .map(|(w, h, fps, kbps)| t::call_video_stats(fps, kbps, format!("{w}×{h}")))
                 .unwrap_or_default();
-            let (rung, fps) = call.prefs[k];
-            let mut q: Vec<(String, Option<u32>)> = vec![(t::call_adaptive().into(), None)];
-            q.extend(QUALITY[k].iter().map(|(l, r)| (l().into(), Some(*r))));
-            let q_label = q.iter().find(|(_, v)| *v == rung).map(|(l, _)| l.clone()).unwrap_or_else(|| t::call_adaptive().into());
-            let mut f: Vec<(String, Option<u32>)> = vec![(t::call_adaptive().into(), None)];
-            f.extend(FPS[k].iter().map(|r| (t::call_fps(*r).into(), Some(*r))));
-            let f_label = f.iter().find(|(_, v)| *v == fps).map(|(l, _)| l.clone()).unwrap_or_else(|| t::call_adaptive().into());
+            let quality = call.video_target(k).map_or_else(t::call_adaptive, |v| crate::streamquality::chip_label(v.height, v.fps));
+            let open = on.clone();
             let row = |l: SharedString, v: AnyElement| div().flex().items_center().child(label(l)).child(v);
             div()
                 .flex()
@@ -675,8 +603,28 @@ pub fn panel_blocks(call: &Call, on: &OnAct) -> Vec<AnyElement> {
                         .flex()
                         .flex_col()
                         .gap(px(6.))
-                        .child(row(t::call_quality(), compact_select(("call-q", k), q_label, call.pref_open == Some((k, false)), q, (k, false), on)))
-                        .child(row(t::call_frame_rate(), compact_select(("call-f", k), f_label, call.pref_open == Some((k, true)), f, (k, true), on)))
+                        .child(row(
+                            t::call_quality(),
+                            div()
+                                .id(("call-quality-open", k))
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .px(px(10.))
+                                .py(px(3.))
+                                .rounded(px(6.))
+                                .border_1()
+                                .border_color(c(0x333333))
+                                .bg(c(0x262626))
+                                .hover(|d| d.bg(c(0x333333)))
+                                .text_size(px(12.))
+                                .text_color(c(0xffffff))
+                                .cursor_pointer()
+                                .on_click(move |_, w, cx| open(Act::Quality(k), w, cx))
+                                .child(quality)
+                                .child(svg().path("ui/caret-down.svg").w(px(8.)).h(px(5.)).text_color(c(0xaaaaaa)))
+                                .into_any_element(),
+                        ))
                         .when(k == 1, |d| {
                             let change = on.clone();
                             d.child(row(

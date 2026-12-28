@@ -6,7 +6,7 @@
 
 use super::platform::{self, AudioStart, AwakeLevel, CallAudio};
 use super::share::{ShareInput, ShareSource};
-use super::video::{Hooks, Prefs, VideoSnapshot, VideoTrack};
+use super::video::{Hooks, VideoSnapshot, VideoTrack};
 use super::wire::{read_control, write_control, Control, Tracks, VideoCodec, VideoKind, CALL_ALPN};
 use crate::event_ext::FinalizeUnsignedWithId;
 use crate::rt::time::{sleep, timeout};
@@ -817,14 +817,13 @@ pub async fn set_share_volume(volume: f32) -> Result<(), String> {
     Ok(())
 }
 
-/// The user's quality and frame rate for one of our pictures; None means the ladder decides.
-pub fn set_video_prefs(kind: VideoKind, rung: Option<usize>, fps: Option<u32>) -> Result<(), String> {
+/// A new choice of how much to send, for the call in progress if there is one.
+pub fn apply_video_choice(choice: super::settings::VideoChoice) {
     with_call(|c| {
-        let Some(track) = c.video.as_ref() else { return Err("No video track".to_string()) };
-        track.set_prefs(kind, Prefs { rung, fps });
-        Ok(())
-    })
-    .unwrap_or(Err("No call".into()))
+        if let Some(track) = c.video.as_ref() {
+            track.set_choice(choice);
+        }
+    });
 }
 
 /// Our view of their picture is hidden (or shown again): they may stop sending.

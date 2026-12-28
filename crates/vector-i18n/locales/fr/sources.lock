@@ -274,8 +274,6 @@ call-ended-no-answer	27ee9531ffc38d28
 call-ended-send-failed	9b0093b862daf985
 call-fill-window	98a82c5573ed005b
 call-fill-with-camera	2825cbac84a2d696
-call-fps	3bd829a09da30093
-call-frame-rate	72b34fe0f171d9e0
 call-graph-ago	71b84d17f2a79a88
 call-graph-delay	585ba05198470bf4
 call-graph-lost	b867860c3dd0cd3f
@@ -351,6 +349,18 @@ call-sound-sharing	49bad80c6d326e49
 call-sound-speaker	d47024a1e84a5f6d
 call-sound-unavailable	40fd09dd1d2f69ae
 call-status-muted	f3daebe7268efe4f
+call-stream-auto-note	6b10de0f2e7cf900
+call-stream-camera	88359e89a286d0ca
+call-stream-chip	ac8ec7e28686b0bf
+call-stream-copies	b0657830c753dda6
+call-stream-full-size	c83b0e354803fe57
+call-stream-quality	e8bdb834c6850d2c
+call-stream-relay	cc3dbaeb7ad6e732
+call-stream-screen	9273d3adb5390803
+call-stream-sharp	a8107257f20afe3a
+call-stream-smooth	b0536bf4176ec7dd
+call-stream-spec	80f92c5f77962a86
+call-stream-watching	a41dde5b0af427ee
 call-swap	a8779d08e412d50a
 call-their-camera	a5e15340b3d469ea
 call-their-camera-off	bbfdb12bb565d1f5

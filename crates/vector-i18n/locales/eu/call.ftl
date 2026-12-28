@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Fotograma-tasa
 
 call-adaptive = Moldagarria
 
-call-fps = { $fps } fps
 
 call-rung-low = Baxua
 
@@ -251,3 +249,16 @@ call-share-windows = Leihoak
 call-share-something-else = Partekatu beste zerbait
 
 call-share-button = Partekatu
+
+call-stream-quality = Igorpenaren kalitatea
+call-stream-screen = Pantaila
+call-stream-camera = Kamera
+call-stream-sharp = Testu zorrotza
+call-stream-smooth = Mugimendu leuna
+call-stream-full-size = Tamaina osoa
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Zure konexiora egokitzen da
+call-stream-watching = Ikusten: { $count } · zure igoeraren { $rate } Mbit/s inguru
+call-stream-copies = Ikusle bakoitzak bere kopia jasotzen du; beraz, ikusle gehiagok zure igoera gehiago erabiltzen dute.
+call-stream-relay = Errele baten bidez doa, beraz { $rate } Mbit/s-an mantentzen da ahotsak garbi entzun daitezen.
