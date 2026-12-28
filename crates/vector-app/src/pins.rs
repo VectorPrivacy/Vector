@@ -112,6 +112,8 @@ pub enum Shot {
     Failed,
     /// The file on this device: held in memory by `hash`, else at `path`.
     Here { att: String, hash: Option<[u8; 32]>, path: Option<PathBuf>, ext: String },
+    /// A video playing from its host, as the chat shows it.
+    Streamed(String),
 }
 
 impl Shot {
@@ -395,10 +397,24 @@ fn picture(pin: &Pin, shot: &Shot, media: &Rc<RefCell<crate::media::Media>>, sca
     use crate::media::Slot;
     let waiting = || div().w(px(SHOT.0 * 0.5)).max_w_full().h(px(SHOT.1 * 0.5)).rounded(px(8.)).bg(white_a(0.06)).into_any_element();
     let failed = || div().text_size(px(13.)).opacity(0.6).child(crate::t::file_download_failed()).into_any_element();
-    let Shot::Here { att, hash, path, ext } = shot else {
-        return if matches!(shot, Shot::Failed) { failed() } else { waiting() };
+    let clip = |att: &str| match media.borrow().clips.get(att) {
+        Some(crate::media::Streaming::Ready(s)) => Some(crate::audio::AudioInputSpec::Stream(s.clone())),
+        _ => None,
     };
-    let Some(source) = Shot::source(*hash, path.as_ref()) else { return failed() };
+    let (att, input) = match shot {
+        Shot::Loading => return waiting(),
+        Shot::Failed => return failed(),
+        Shot::Streamed(att) => match clip(att) {
+            Some(input) => (att, input),
+            None if matches!(media.borrow().clips.get(att), Some(crate::media::Streaming::Opening)) => return waiting(),
+            None => return div().into_any_element(),
+        },
+        Shot::Here { att, hash, path, .. } => match Shot::source(*hash, path.as_ref()) {
+            Some(crate::media::Source::Held(h)) => (att, crate::audio::AudioInputSpec::Held(h)),
+            Some(crate::media::Source::File(p)) => (att, crate::audio::AudioInputSpec::File(p)),
+            None => return failed(),
+        },
+    };
     let fit = |w: u32, h: u32| {
         let (w, h) = (w.max(1) as f32 / scale, h.max(1) as f32 / scale);
         let k = (SHOT.0 / w).min(SHOT.1 / h).min(1.);
@@ -406,10 +422,6 @@ fn picture(pin: &Pin, shot: &Shot, media: &Rc<RefCell<crate::media::Media>>, sca
     };
     let id = SharedString::from(format!("pin-shot-{}", pin.id));
     if pin.media == Some("video") {
-        let input = match source {
-            crate::media::Source::Held(h) => crate::audio::AudioInputSpec::Held(h),
-            crate::media::Source::File(p) => crate::audio::AudioInputSpec::File(p),
-        };
         let mut media = media.borrow_mut();
         media.videos.want_probe(att, &input, (crate::video::MAX_W, crate::video::MAX_H));
         if media.videos.failed(att) {
@@ -424,8 +436,9 @@ fn picture(pin: &Pin, shot: &Shot, media: &Rc<RefCell<crate::media::Media>>, sca
         return div()
             .relative()
             .w(px(w))
-            .h(px(h))
-            .child(crate::kit::lit(img(image).size_full().object_fit(gpui::ObjectFit::Cover).rounded(px(8.))))
+            .max_w_full()
+            .aspect_ratio(w / h)
+            .child(crate::kit::lit(img(image).absolute().size_full().object_fit(gpui::ObjectFit::Cover).rounded(px(8.))))
             .child(
                 div().absolute().inset_0().flex().items_center().justify_center().child(
                     div()
@@ -440,6 +453,8 @@ fn picture(pin: &Pin, shot: &Shot, media: &Rc<RefCell<crate::media::Media>>, sca
             )
             .into_any_element();
     }
+    let Shot::Here { hash, path, ext, .. } = shot else { return failed() };
+    let Some(source) = Shot::source(*hash, path.as_ref()) else { return failed() };
     let max = (((SHOT.0 * scale).ceil() as u32).max(1), ((SHOT.1 * scale).ceil() as u32).max(1));
     let slot = media.borrow_mut().still(&Shot::key(&pin.id), source, ext, max);
     match slot {

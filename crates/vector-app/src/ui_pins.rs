@@ -207,8 +207,21 @@ impl VectorApp {
             self.pins.previews.insert(id, shot);
             return;
         }
-        // A whole video is never fetched just for its first frame.
-        if !image || !self.live || matches!(self.pins.previews.get(&id), Some(Shot::Loading)) {
+        // A whole video is never fetched just for its first frame, but one that streams shows it.
+        if !image {
+            let att = self.message_in(&self.pins.channel, &id).and_then(|m| m.attachments.into_iter().next()).filter(crate::attachments::streamable);
+            if let Some(att) = att {
+                let media = self.media.borrow();
+                let open = media.auto_download.on && !media.clips.contains_key(&att.id);
+                drop(media);
+                if open && self.live {
+                    self.open_stream(self.pins.channel.clone().into(), id.clone(), att.id.clone(), false, cx);
+                }
+                self.pins.previews.insert(id, Shot::Streamed(att.id));
+            }
+            return;
+        }
+        if !self.live || matches!(self.pins.previews.get(&id), Some(Shot::Loading)) {
             return;
         }
         let (community, channel) = (self.pins.community.clone(), self.pins.channel.clone());
