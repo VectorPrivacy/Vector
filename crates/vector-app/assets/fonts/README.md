@@ -1,6 +1,6 @@
 # Fonts
 
-All four families are under the SIL Open Font License 1.1 (https://openfontlicense.org).
+The text families are under the SIL Open Font License 1.1 (https://openfontlicense.org).
 
 - **Rubik** (Copyright 2015 The Rubik Project Authors): static instances cut from the variable
   Rubik 2.300 (`Rubik.woff2`, `Rubik-Italic.woff2`) with fontTools, at the weights the UI uses,
@@ -13,3 +13,6 @@ All four families are under the SIL Open Font License 1.1 (https://openfontlicen
 - **Vector Slot**: cut from Rubik-Regular with fontTools, holding only a blank em space (U+2003) and
   four-per-em space (U+2005) on Rubik's metrics, plus `m`, which the macOS text system requires. The
   composer shapes an emoji's slot in it, since Rubik lacks both spaces.
+- **Vector Emoji** (`VectorEmoji.ttf`, art CC-BY 4.0): the newest emoji, which system fonts lag
+  Unicode on, as a COLR version 0 colour font built from the Twemoji folder by
+  `scripts/build-emoji-font.py`. Its Emoji 18 art is Vector's own, drawn to match Twemoji.

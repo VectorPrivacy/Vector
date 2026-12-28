@@ -2615,7 +2615,7 @@ mod arabic_face_tests {
         let ts: std::sync::Arc<dyn gpui::PlatformTextSystem> =
             std::sync::Arc::new(gpui_wgpu::CosmicTextSystem::new("Rubik")); // i18n-exempt: font name
         ts.add_fonts(crate::assets::fonts()).unwrap();
-        gpui::set_text_face(crate::lang::arabic_face);
+        gpui::set_text_face(crate::lang::text_face);
         let mut cx = gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, ts);
         let win = cx.add_empty_window();
         let fonts = |cx: &mut gpui::VisualTestContext, text: &'static str| {
@@ -2643,6 +2643,32 @@ mod arabic_face_tests {
         // A piece of a block that needs the face takes it too.
         let _face = gpui::force_text_face(true);
         assert_eq!(fonts(win, "سلام دوست"), ["Vector Arabic"]);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod emoji_face_tests {
+    use gpui::px;
+
+    /// A name with an emoji newer than any system font still draws it, in colour.
+    #[test]
+    fn new_emoji_are_drawn_from_the_bundled_font() {
+        let ts: std::sync::Arc<dyn gpui::PlatformTextSystem> =
+            std::sync::Arc::new(gpui_wgpu::CosmicTextSystem::new_without_system_fonts("Rubik")); // i18n-exempt: font name
+        ts.add_fonts(crate::assets::fonts()).unwrap();
+        gpui::set_text_face(crate::lang::text_face);
+        let mut cx = gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, ts);
+        let win = cx.add_empty_window();
+        for emoji in crate::lang::NEW_EMOJI {
+            assert!(crate::emoji::twemoji(&emoji.to_string()).is_some(), "no art for {emoji:?}");
+            let text = format!("Soul {emoji} دوست");
+            win.update(|window, _| {
+                let run = gpui::TextRun { len: text.len(), font: gpui::font("Rubik"), color: gpui::white(), background_color: None, underline: None, strikethrough: None }; // i18n-exempt: font name
+                let line = window.text_system().shape_line(text.clone().into(), px(16.), &[run], None);
+                let glyphs: Vec<_> = line.runs.iter().flat_map(|r| r.glyphs.iter()).filter(|g| g.index == 5).collect();
+                assert!(glyphs.len() == 1 && glyphs[0].id.0 != 0 && glyphs[0].is_emoji, "{emoji:?}: {glyphs:?}");
+            });
+        }
     }
 }
 

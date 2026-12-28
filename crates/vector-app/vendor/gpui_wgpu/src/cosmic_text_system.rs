@@ -1356,6 +1356,8 @@ fn color_emoji_families(db: &cosmic_text::fontdb::Database) -> EmojiFamilies {
     let find = |flags: bool| {
         db.faces()
             .filter(|face| face.post_script_name.contains("Emoji") || face.post_script_name.contains("Moji"))
+            // The app's own holds only the newest few: never the face that stands for emoji.
+            .filter(|face| !face.post_script_name.starts_with("VectorEmoji"))
             .filter(|face| face.post_script_name.contains("Flags") == flags)
             .filter(|face| {
                 db.with_face_data(face.id, |data, index| {

@@ -59,22 +59,53 @@ pub fn text_fallbacks(text: &str) -> Option<gpui::FontFallbacks> {
 
 /// Rubik's Arabic covers Arabic and Persian only, and a joining word can't change fonts between
 /// letters: a line with any letter it lacks has all its Arabic script set in Vector Arabic.
-pub fn arabic_face(text: &str, forced: bool) -> Option<(&'static str, Vec<std::ops::Range<usize>>)> {
+pub fn arabic_face(text: &str, forced: bool) -> Option<gpui::FacedRanges> {
     // Arabic script starts at U+0600, whose UTF-8 leads are D8..DB and DD, then E0 A2.
     if !may_be_arabic(text) || !(forced || needs_arabic_face(text)) {
         return None;
     }
-    let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+    faced(text, "Vector Arabic", arabic_script) // i18n-exempt: font family name
+}
+
+/// GPUI's text face for a line: Arabic as [`arabic_face`] says, and the emoji no system font
+/// can be counted on to have from Vector's own.
+pub fn text_face(text: &str, forced: bool) -> Option<gpui::FacedRanges> {
+    let arabic = arabic_face(text, forced);
+    // Every new emoji is past U+1F000, a four-byte sequence led by F0.
+    let emoji = text.bytes().any(|b| b == 0xF0).then(|| faced(text, "Vector Emoji", new_emoji)).flatten(); // i18n-exempt: font family name
+    match (arabic, emoji) {
+        (Some(mut a), Some(e)) => {
+            a.extend(e);
+            a.sort_by_key(|(_, r)| r.start);
+            Some(a)
+        }
+        (a, e) => a.or(e),
+    }
+}
+
+fn faced(text: &str, family: &'static str, wants: fn(char) -> bool) -> Option<gpui::FacedRanges> {
+    let mut ranges: gpui::FacedRanges = Vec::new();
     for (i, c) in text.char_indices() {
-        if arabic_script(c) {
+        if wants(c) {
             let end = i + c.len_utf8();
             match ranges.last_mut() {
-                Some(last) if last.end == i => last.end = end,
-                _ => ranges.push(i..end),
+                Some((_, last)) if last.end == i => last.end = end,
+                _ => ranges.push((family, i..end)),
             }
         }
     }
-    (!ranges.is_empty()).then_some(("Vector Arabic", ranges)) // i18n-exempt: font family name
+    (!ranges.is_empty()).then_some(ranges)
+}
+
+/// What `VectorEmoji.ttf` holds (`scripts/build-emoji-font.py`): Emoji 16 to 18.
+pub const NEW_EMOJI: [char; 23] = [
+    '\u{1F6D8}', '\u{1F6D9}', '\u{1FA89}', '\u{1FA8A}', '\u{1FA8B}', '\u{1FA8C}', '\u{1FA8D}', '\u{1FA8E}',
+    '\u{1FA8F}', '\u{1FABE}', '\u{1FAC6}', '\u{1FAC8}', '\u{1FACC}', '\u{1FACD}', '\u{1FADC}', '\u{1FADD}',
+    '\u{1FADF}', '\u{1FAE9}', '\u{1FAEA}', '\u{1FAEB}', '\u{1FAEF}', '\u{1FAF9}', '\u{1FAFA}',
+];
+
+fn new_emoji(c: char) -> bool {
+    NEW_EMOJI.binary_search(&c).is_ok()
 }
 
 fn may_be_arabic(text: &str) -> bool {
@@ -271,7 +302,7 @@ pub fn init(packs: Option<PathBuf>) {
     vector_i18n::set_system_locale(&locale, hour12);
     gpui::set_mirrored_icons(MIRRORED_ICONS);
     gpui::set_text_fallbacks(text_fallbacks);
-    gpui::set_text_face(arabic_face);
+    gpui::set_text_face(text_face);
     for e in packs.as_ref().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
         if e.path().extension().is_some_and(|x| x == PACK_EXT)
             && let Ok(bytes) = std::fs::read(e.path())

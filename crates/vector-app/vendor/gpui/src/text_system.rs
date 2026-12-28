@@ -68,12 +68,15 @@ fn text_fallbacks(text: &str) -> Option<FontFallbacks> {
     TEXT_FALLBACKS.get().and_then(|pick| pick(text))
 }
 
-type TextFace = fn(&str, bool) -> Option<(&'static str, Vec<std::ops::Range<usize>>)>;
+/// Byte ranges of a line, in order, each with the family to set it in.
+pub type FacedRanges = Vec<(&'static str, std::ops::Range<usize>)>;
+
+type TextFace = fn(&str, bool) -> Option<FacedRanges>;
 
 static TEXT_FACE: std::sync::OnceLock<TextFace> = std::sync::OnceLock::new();
 
-/// A family to set parts of a line in whatever their runs ask for, so a joining script whose
-/// letters the runs' font only partly has is drawn whole from one that has them all.
+/// Families to set parts of a line in whatever their runs ask for: a joining script whose
+/// letters the runs' font only partly has, or an emoji newer than the system's.
 pub fn set_text_face(pick: TextFace) {
     TEXT_FACE.set(pick).ok();
 }
@@ -97,7 +100,7 @@ pub fn force_text_face(on: bool) -> TextFaceForced {
     TextFaceForced(TEXT_FACE_FORCED.replace(on || TEXT_FACE_FORCED.get()))
 }
 
-fn text_face(text: &str) -> Option<(&'static str, Vec<std::ops::Range<usize>>)> {
+fn text_face(text: &str) -> Option<FacedRanges> {
     TEXT_FACE.get().and_then(|pick| pick(text, TEXT_FACE_FORCED.get()))
 }
 
@@ -953,7 +956,7 @@ impl WindowTextSystem {
         span: std::ops::Range<usize>,
         font: &Font,
         hint: Option<&FontFallbacks>,
-        face: Option<&(&'static str, Vec<std::ops::Range<usize>>)>,
+        face: Option<&FacedRanges>,
         mut join: bool,
     ) {
         let mut push = |len: usize, font_id: FontId| {
@@ -964,8 +967,8 @@ impl WindowTextSystem {
             join = true;
         };
         let mut at = span.start;
-        if let Some((family, ranges)) = face {
-            for range in ranges {
+        if let Some(faced) = face {
+            for (family, range) in faced {
                 let (from, to) = (range.start.max(at), range.end.min(span.end));
                 if from >= to {
                     continue;
