@@ -8021,6 +8021,7 @@ dependencies = [
  "base64 0.22.1",
  "bip39",
  "bitcoin_hashes 1.2.0",
+ "blake2",
  "blake3",
  "bytes",
  "chacha20 0.10.2",

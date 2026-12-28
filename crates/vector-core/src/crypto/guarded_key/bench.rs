@@ -166,7 +166,8 @@ pub fn set_sources() {
         use chacha20::cipher::{KeyIvInit, StreamCipher};
         let mut seed = [0u8; 44];
         rand::rngs::OsRng.fill_bytes(&mut seed);
-        let mut cipher = chacha20::ChaCha20::new((&seed[..32]).into(), (&seed[32..]).into());
+        let (key, nonce) = seed.split_first_chunk::<32>().expect("44 bytes");
+        let mut cipher = chacha20::ChaCha20::new(key.into(), nonce.try_into().expect("12 bytes"));
         seed.zeroize();
         let mut buf = [0u64; ARRAY_COUNT * SHARE_ENTRIES * 2];
         cipher.apply_keystream(bytemuck_u64(&mut buf));

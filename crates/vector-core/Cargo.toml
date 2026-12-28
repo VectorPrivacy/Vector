@@ -89,7 +89,8 @@ aes = "0.9"
 # The attachment cipher's generic engine (crypto::gcm) builds on these two.
 ctr = "0.10"
 ghash = "0.6"
-argon2 = "0.5.3"
+# Argon2id's BLAKE2b; the rest of it is crypto::argon2id.
+blake2 = "0.10.6"
 sha2 = "0.10.9"
 unicode-normalization = "0.1"
 memchr = "2"
@@ -214,7 +215,8 @@ twin-check = ["dep:tokio-rustls"]
 bench = []
 
 [dev-dependencies]
-# Reference oracles for the differential tests of crypto::chachapoly, crypto::gcm and simd::base64.
+# Reference oracles for the differential tests of crypto::argon2id, chachapoly, gcm and simd::base64.
+argon2 = "0.5.3"
 aes-gcm = "0.11"
 base64 = "0.22"
 chacha20poly1305 = "0.10.1"
