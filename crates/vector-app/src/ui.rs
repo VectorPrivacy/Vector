@@ -17809,14 +17809,11 @@ impl VectorApp {
                 });
                 cx.spawn_in(window, async move |this, cx| {
                     let result = rx.await.unwrap_or_else(|_| Err("cancelled".into()));
-                    this.update_in(cx, |this, window, cx| {
-                        match result {
+                    let made = this.update_in(cx, |this, _, cx| {
+                        let made = match result {
                             Ok(channel) => {
                                 this.fades.ccm.close(this.create_channel.take());
-                                this.reload_communities(cx);
-                                if let Some(ch) = channel.filter(|_| !voice) {
-                                    this.open_channel(ch, window, cx);
-                                }
+                                Some((channel.filter(|_| !voice), this.read_communities(cx)))
                             }
                             Err(e) => {
                                 if let Some(m) = this.create_channel.as_mut() {
@@ -17827,9 +17824,20 @@ impl VectorApp {
                                 if duplicate {
                                     this.reload_communities(cx);
                                 }
+                                None
                             }
-                        }
+                        };
                         cx.notify();
+                        made
+                    });
+                    let Ok(Some((channel, listed))) = made else { return };
+                    // A Channel the list doesn't hold yet would open as a DM.
+                    listed.await;
+                    let Some(channel) = channel else { return };
+                    this.update_in(cx, |this, window, cx| {
+                        if this.store.borrow().community_of(&channel).is_some() {
+                            this.open_channel(channel, window, cx);
+                        }
                     })
                     .ok();
                 })
@@ -22084,8 +22092,13 @@ impl VectorApp {
     }
 
     fn reload_communities(&mut self, cx: &mut Context<Self>) {
+        self.read_communities(cx).detach();
+    }
+
+    /// [`Self::reload_communities`], for a caller that needs the new list in place first.
+    fn read_communities(&mut self, cx: &mut Context<Self>) -> gpui::Task<()> {
         if !self.live {
-            return;
+            return gpui::Task::ready(());
         }
         let open = self.community.as_ref().map(|v| v.id.clone());
         let rx = backend::run(async move {
@@ -22143,7 +22156,6 @@ impl VectorApp {
             })
             .ok();
         })
-        .detach();
     }
 
     /// Settings and the App Store take the whole pane and outrank the chat and Profile pages.
