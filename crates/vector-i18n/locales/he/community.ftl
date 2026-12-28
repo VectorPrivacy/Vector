@@ -59,6 +59,14 @@ community-member-count = { $count ->
 }
 community-unread-messages = הודעות שלא נקראו
 community-unread-mentions = אזכורים שלא נקראו
+
+community-no-access-title = עדיין אין גישה
+community-no-access-text = עדיין אין לך ערוצים לראות כאן. הם יופיעו כשתקבלו תפקיד שפותח אותם.
+community-keys-wait-title = פותחים את הערוצים שלך
+community-keys-wait-text = קיבלת אישור כניסה. הערוצים יופיעו כשהמפתחות שלהם יגיעו למכשיר הזה.
+community-no-channels-title = אין עדיין ערוצים
+community-no-channels-wait = בקהילה הזו אין ערוצים. הם יופיעו כאן כשמישהו יוסיף אחד.
+community-no-channels-create = צרו את הערוץ הראשון, כדי שיהיה איפה לדבר.
 community-section-admin = מנהלים
 community-section-members = חברים
 community-owner = בעלים

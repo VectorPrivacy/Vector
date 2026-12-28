@@ -515,13 +515,13 @@ async fn beat(chat: String, wake: Arc<tokio::sync::Notify>) {
 
 /// Best effort: a signal that can't go out in time isn't worth sending late.
 async fn say(chat: &str, activity: Activity) {
-    let sent = crate::rt::time::timeout(SEND_LIMIT, async {
+    let sent = crate::rt::time::timeout(SEND_LIMIT, crate::signer::unprompted(async {
         if chat.starts_with("npub1") {
             crate::VectorCore.send_activity(chat, activity).await
         } else {
             crate::VectorCore.send_community_activity(chat, activity).await
         }
-    })
+    }))
     .await;
     if let Ok(Err(e)) = sent {
         crate::log_debug!("[activity] not told: {e}");

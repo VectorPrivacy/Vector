@@ -313,6 +313,17 @@ impl Channel {
     }
 }
 
+/// Why a Community's channel list has nothing in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoChannels {
+    /// It has none.
+    NoneMade,
+    /// Every one is closed to this account.
+    NoAccess,
+    /// This account may see one, whose key hasn't arrived.
+    AwaitingKeys,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Category {
@@ -336,13 +347,26 @@ impl Community {
         self.channels.iter().find(|c| c.channel_id == id)
     }
 
+    pub fn no_channels(&self) -> Option<NoChannels> {
+        const VIEW_CHANNEL: u64 = 1 << 13;
+        if self.listed_channels().next().is_some() {
+            return None;
+        }
+        let granted = |c: &Channel| c.my_permissions.as_deref().and_then(|p| p.parse::<u64>().ok()).is_some_and(|p| p & VIEW_CHANNEL != 0);
+        Some(match self.channels.as_slice() {
+            [] => NoChannels::NoneMade,
+            all if all.iter().any(|c| c.private && !c.readable && granted(c)) => NoChannels::AwaitingKeys,
+            _ => NoChannels::NoAccess,
+        })
+    }
+
     /// The channel a Community opens on: its primary, else its first readable text channel.
     pub fn landing(&self) -> Option<&Channel> {
         self.landing_channel
             .as_deref()
             .and_then(|id| self.channel(id))
             .filter(|c| c.visible())
-            .or_else(|| self.primary_channel.as_deref().and_then(|id| self.channel(id)))
+            .or_else(|| self.primary_channel.as_deref().and_then(|id| self.channel(id)).filter(|c| c.visible()))
             .or_else(|| self.channels.iter().find(|c| !c.is_voice() && c.visible()))
     }
 }
@@ -2705,5 +2729,23 @@ mod ui_profile_tests {
         assert_eq!(ASKED.with(|a| a.get()), 1);
         let _ = UiProfile::keyed(SlimProfile { id: "npub1b".into(), about: "late".into(), ..Default::default() });
         assert_eq!(&*details::get("npub1b").about, "late");
+    }
+
+    #[test]
+    fn an_empty_channel_list_knows_why() {
+        use super::{Channel, Community, NoChannels};
+        let channel = |private, readable, perms: Option<&str>| Channel { channel_id: "a".into(), private, readable, my_permissions: perms.map(str::to_string), ..Default::default() };
+        let why = |channels, primary: Option<&str>| {
+            let com = Community { channels, primary_channel: primary.map(str::to_string), ..Default::default() };
+            assert!(com.no_channels().is_none() || com.landing().is_none());
+            com.no_channels()
+        };
+        let view = (1u64 << 13).to_string();
+        assert_eq!(why(vec![], None), Some(NoChannels::NoneMade));
+        assert_eq!(why(vec![channel(false, true, Some("0"))], Some("a")), Some(NoChannels::NoAccess));
+        assert_eq!(why(vec![channel(true, false, None)], Some("a")), Some(NoChannels::NoAccess));
+        assert_eq!(why(vec![channel(true, false, Some(&view))], Some("a")), Some(NoChannels::AwaitingKeys));
+        assert_eq!(why(vec![channel(true, true, Some(&view))], None), None);
+        assert_eq!(why(vec![channel(false, true, None)], None), None);
     }
 }

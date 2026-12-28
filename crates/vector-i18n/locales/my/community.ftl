@@ -113,6 +113,14 @@ community-unread-messages = မဖတ်ရသေးသော မက်ဆေ့
 
 community-unread-mentions = မဖတ်ရသေးသော ကိုးကားမှုများ
 
+community-no-access-title = ဝင်ခွင့် မရသေးပါ
+community-no-access-text = ဤနေရာတွင် ချန်နယ် တစ်ခုမျှ မမြင်ရသေးပါ။ ၎င်းတို့ကို ဖွင့်ပေးသော ရာထူး ရသည့်အခါ ပေါ်လာပါမည်။
+community-keys-wait-title = သင့်ချန်နယ်များကို ဖွင့်နေသည်
+community-keys-wait-text = သင့်ကို ဝင်ခွင့်ပြုထားပါသည်။ သော့များ ဤစက်သို့ ရောက်သည့်အခါ ချန်နယ်များ ပေါ်လာပါမည်။
+community-no-channels-title = ချန်နယ် မရှိသေးပါ
+community-no-channels-wait = ဤအသိုင်းအဝိုင်းတွင် ချန်နယ် မရှိပါ။ တစ်ယောက်ယောက် ထည့်သည့်အခါ ဤနေရာတွင် ပေါ်လာပါမည်။
+community-no-channels-create = လူများ စကားပြောရန် နေရာရှိစေဖို့ ပထမဆုံး ချန်နယ်ကို ဖန်တီးပါ။
+
 community-section-admin = အက်ဒ်မင်
 
 community-section-members = အဖွဲ့ဝင်များ

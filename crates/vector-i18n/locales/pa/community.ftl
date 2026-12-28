@@ -115,6 +115,14 @@ community-unread-messages = ਨਾ-ਪੜ੍ਹੇ ਮੈਸੇਜ
 
 community-unread-mentions = ਨਾ-ਪੜ੍ਹੇ ਮੈਂਸ਼ਨ
 
+community-no-access-title = ਹਾਲੇ ਪਹੁੰਚ ਨਹੀਂ ਹੈ
+community-no-access-text = ਤੁਹਾਨੂੰ ਇੱਥੇ ਹਾਲੇ ਕੋਈ ਚੈਨਲ ਨਹੀਂ ਦਿਸਦਾ। ਉਹਨਾਂ ਨੂੰ ਖੋਲ੍ਹਣ ਵਾਲਾ ਰੋਲ ਮਿਲਣ ’ਤੇ ਉਹ ਦਿਸਣਗੇ।
+community-keys-wait-title = ਤੁਹਾਡੇ ਚੈਨਲ ਅਨਲੌਕ ਹੋ ਰਹੇ ਹਨ
+community-keys-wait-text = ਤੁਹਾਨੂੰ ਅੰਦਰ ਆਉਣ ਦਿੱਤਾ ਗਿਆ ਹੈ। ਚੈਨਲਾਂ ਦੀਆਂ ਕੁੰਜੀਆਂ ਇਸ ਡਿਵਾਈਸ ’ਤੇ ਪਹੁੰਚਣ ’ਤੇ ਉਹ ਦਿਸਣਗੇ।
+community-no-channels-title = ਹਾਲੇ ਕੋਈ ਚੈਨਲ ਨਹੀਂ
+community-no-channels-wait = ਇਸ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਕੋਈ ਚੈਨਲ ਨਹੀਂ ਹੈ। ਕੋਈ ਜੋੜੇਗਾ ਤਾਂ ਇੱਥੇ ਦਿਸੇਗਾ।
+community-no-channels-create = ਪਹਿਲਾ ਚੈਨਲ ਬਣਾਓ, ਤਾਂ ਜੋ ਲੋਕਾਂ ਨੂੰ ਗੱਲ ਕਰਨ ਦੀ ਥਾਂ ਮਿਲੇ।
+
 community-section-admin = ਐਡਮਿਨ
 
 community-section-members = ਮੈਂਬਰ

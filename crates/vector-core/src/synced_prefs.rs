@@ -981,7 +981,7 @@ pub fn adopt_settings(relay: Option<&RelayCopy>) -> Result<AdoptedSettings, Stri
 fn publish_settings_soon() {
     crate::db::spawn_bound(async {
         let Some(client) = crate::state::nostr_client() else { return };
-        if let Err(e) = publish_settings(&client, false).await {
+        if let Err(e) = crate::signer::unprompted(publish_settings(&client, false)).await {
             crate::log_warn!("[SyncedPrefs] publishing {} failed: {e}", Pref::Settings.d_tag());
         }
     });
@@ -1297,7 +1297,12 @@ pub async fn flush_rail() {
     flush_layout(Pref::Rail).await
 }
 
+/// Held while a layout goes out: a second flush waits, then finds nothing left to send.
+struct LayoutFlush;
+
 pub async fn flush_layout(pref: Pref) {
+    let lock = crate::db::current_session().scoped::<LayoutFlush, tokio::sync::Mutex<()>>();
+    let _g = lock.lock().await;
     if !is_unsent(pref) || !is_hydrated(pref) {
         return;
     }

@@ -89,6 +89,14 @@ community-member-count = { $count ->
 community-unread-messages = Ongelezen berichten
 community-unread-mentions = Ongelezen vermeldingen
 
+community-no-access-title = Nog geen toegang
+community-no-access-text = Je ziet hier nog geen kanalen. Ze verschijnen zodra je een rol krijgt die ze opent.
+community-keys-wait-title = Je kanalen worden ontgrendeld
+community-keys-wait-text = Je bent binnengelaten. Kanalen verschijnen zodra hun sleutels dit apparaat bereiken.
+community-no-channels-title = Nog geen kanalen
+community-no-channels-wait = Deze community heeft geen kanalen. Ze verschijnen hier zodra iemand er een toevoegt.
+community-no-channels-create = Maak het eerste kanaal, zodat mensen ergens kunnen praten.
+
 ## The member list
 
 community-section-admin = Beheerder

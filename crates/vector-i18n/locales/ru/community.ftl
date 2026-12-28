@@ -91,6 +91,14 @@ community-member-count = { $count ->
 community-unread-messages = Непрочитанные сообщения
 community-unread-mentions = Непрочитанные упоминания
 
+community-no-access-title = Пока нет доступа
+community-no-access-text = Вы ещё не видите здесь ни одного канала. Они появятся, когда вам выдадут роль, которая их открывает.
+community-keys-wait-title = Открываем ваши каналы
+community-keys-wait-text = Вас впустили. Каналы появятся, когда их ключи дойдут до этого устройства.
+community-no-channels-title = Каналов пока нет
+community-no-channels-wait = В этом сообществе нет каналов. Они появятся здесь, когда кто-нибудь их добавит.
+community-no-channels-create = Создайте первый канал, чтобы людям было где общаться.
+
 ## The member list
 
 community-section-admin = Администраторы

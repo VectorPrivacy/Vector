@@ -75,6 +75,14 @@ community-member-count = { $count ->
 community-unread-messages = رسائل غير مقروءة
 community-unread-mentions = إشارات غير مقروءة
 
+community-no-access-title = لا يمكنك الوصول بعد
+community-no-access-text = لا ترى أي قنوات هنا حتى الآن. ستظهر عندما تُمنح دورًا يفتحها.
+community-keys-wait-title = جارٍ فتح قنواتك
+community-keys-wait-text = تم السماح لك بالدخول. ستظهر القنوات عندما تصل مفاتيحها إلى هذا الجهاز.
+community-no-channels-title = لا توجد قنوات بعد
+community-no-channels-wait = لا توجد أي قنوات في هذا المجتمع. ستظهر هنا عندما يضيف أحدهم قناة.
+community-no-channels-create = أنشئ القناة الأولى ليجد الناس مكانًا للحديث.
+
 community-section-admin = المسؤولون
 community-section-members = الأعضاء
 community-owner = المالك

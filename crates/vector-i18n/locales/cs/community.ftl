@@ -117,6 +117,14 @@ community-unread-messages = Nepřečtené zprávy
 
 community-unread-mentions = Nepřečtené zmínky
 
+community-no-access-title = Zatím nemáte přístup
+community-no-access-text = Zatím tu nevidíte žádné kanály. Objeví se, až dostanete roli, která je zpřístupní.
+community-keys-wait-title = Odemykáme vaše kanály
+community-keys-wait-text = Byli jste vpuštěni. Kanály se objeví, jakmile jejich klíče dorazí do tohoto zařízení.
+community-no-channels-title = Zatím žádné kanály
+community-no-channels-wait = Tato komunita nemá žádné kanály. Objeví se tady, až někdo nějaký přidá.
+community-no-channels-create = Vytvořte první kanál, ať si lidé mají kde povídat.
+
 community-section-admin = Admin
 
 community-section-members = Členové

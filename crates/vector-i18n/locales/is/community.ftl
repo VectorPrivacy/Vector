@@ -113,6 +113,14 @@ community-unread-messages = Ólesin skilaboð
 
 community-unread-mentions = Minnst var á þig
 
+community-no-access-title = Enginn aðgangur enn
+community-no-access-text = Þú sérð engar rásir hér enn. Þær birtast þegar þú færð hlutverk sem opnar þær.
+community-keys-wait-title = Opna rásirnar þínar
+community-keys-wait-text = Þér hefur verið hleypt inn. Rásirnar birtast þegar lyklarnir að þeim berast í þetta tæki.
+community-no-channels-title = Engar rásir enn
+community-no-channels-wait = Engar rásir eru í þessu samfélagi. Þær birtast hér þegar einhver bætir við rás.
+community-no-channels-create = Búðu til fyrstu rásina svo fólk hafi stað til að spjalla.
+
 community-section-admin = Stjórnendur
 
 community-section-members = Meðlimir

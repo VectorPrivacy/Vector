@@ -205,7 +205,7 @@ pub async fn republish_if_unsent(client: &Client) {
     if !is_unsent() {
         return;
     }
-    if let Err(e) = publish_only(client).await {
+    if let Err(e) = crate::signer::unprompted(publish_only(client)).await {
         crate::log_warn!("[PinnedChats] republish failed: {e}");
     }
 }
