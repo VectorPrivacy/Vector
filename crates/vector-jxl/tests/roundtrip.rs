@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Noise, decode, picture};
-use vector_jxl::{Layout, encode_lossless};
+use vector_jxl::{Layout, encode_lossless, with_exif};
 
 fn check(w: usize, h: usize, layout: Layout, pixels: &[u8], what: &str) {
     let channels = if layout == Layout::Rgb { 3 } else { 4 };
@@ -90,4 +90,14 @@ fn a_wrong_size_is_refused() {
         encode_lossless(&[], vector_jxl::MAX_SIDE + 1, 1, Layout::Rgb, 1),
         Err(Error::Dimensions)
     );
+}
+
+#[test]
+fn a_picture_boxed_with_its_exif_still_decodes() {
+    let pixels = picture(3, 70, 40, 3, &mut Noise(5));
+    let codestream = encode_lossless(&pixels, 70, 40, Layout::Rgb, 1).expect("encodes");
+    let tiff = b"MM\0*\0\0\0\x08\0\0\0\0\0\0";
+    let file = with_exif(&codestream, tiff);
+    assert!(file.windows(tiff.len()).any(|w| w == tiff));
+    assert_eq!(decode(&file, Layout::Rgb), (70, 40, pixels));
 }

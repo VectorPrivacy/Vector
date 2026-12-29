@@ -6,6 +6,7 @@
 
 mod ans;
 mod bits;
+mod container;
 mod dense;
 mod entropy;
 mod frame;
@@ -14,6 +15,8 @@ mod simd;
 mod tree;
 mod vardct;
 mod weighted;
+
+pub use container::with_exif;
 
 /// Why a picture was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
