@@ -197,12 +197,13 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
         paused: false,
         held: false,
     };
+    let mut start = 0u64;
     // OpenH264 carries the first pictures while the hardware opens: those aren't what is measured.
     if hard {
         let (from, mut held, mut t) = (Instant::now(), 0f64, 0u64);
         while !s.on_hardware() && t < 90 {
             let b = Instant::now();
-            s.frame(&pics[t as usize % 30], w, h, t * 33_333, gate);
+            s.frame(&pics[t as usize % 30], w, h, from.elapsed().as_micros() as u64, gate);
             held = held.max(b.elapsed().as_secs_f64() * 1e3);
             t += 1;
             std::thread::sleep(Duration::from_millis(33));
@@ -215,9 +216,9 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
             }
         }
         s.want_key();
+        // A stream's times run on: a jump upsets an encoder's rate control.
+        start = from.elapsed().as_micros() as u64;
     }
-    // The warm-up's pictures were earlier than these.
-    let start = 10_000_000u64;
     let (mut sent, mut late) = (Vec::new(), Vec::new());
     let (own, all, t0) = (own_cpu(), all_cpu(), Instant::now());
     let mut blocked = 0f64;
