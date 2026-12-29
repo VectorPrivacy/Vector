@@ -356,8 +356,12 @@ impl TextInput {
         self
     }
 
-    fn fmt_shown(&self, window: &Window) -> bool {
+    pub(super) fn fmt_shown(&self, window: &Window) -> bool {
         let Some(_) = &self.fmt else { return false };
+        // The edit menu takes the bar's place.
+        if self.menu.is_some() || self.menu_picked.as_ref() == Some(&self.selected_range) {
+            return false;
+        }
         // A phone's keyboard may go on composing a word under the selection.
         (crate::touchsel::touch() || !self.is_selecting && self.marked_range.is_none()) && self.fmt_offered()
             && (self.focus_handle.is_focused(window)

@@ -45,6 +45,9 @@ pub struct Began {
 }
 
 impl Began {
+    /// Run by the first picture: a pane exactly at rest is not built, and would then be in the
+    /// second, which moves.
+    const SET_OFF: Duration = Duration::from_millis(1);
     /// The step from the first picture, which the time it took to draw doesn't lengthen.
     const FIRST: Duration = Duration::from_millis(17);
     /// Any other step up to this counts whole, and beyond it by half.
@@ -72,7 +75,7 @@ impl Began {
     fn step(&mut self, now: Instant, draw: u64, again: bool) {
         let Some((drawn, last)) = self.last else {
             if now.saturating_duration_since(self.at) < Self::UNSEEN {
-                self.at = now;
+                self.at = now.checked_sub(Self::SET_OFF).unwrap_or(now);
             }
             self.last = Some((draw, now));
             return;
@@ -397,21 +400,33 @@ mod tests {
         let mut b = Began::new(t);
         // Asked for 5 ms before it is drawn, then drawn twice before it is shown.
         b.step(t + ms(5), 1, false);
-        assert_eq!(drawn(&b, t + ms(5)), ms(0));
+        assert_eq!(drawn(&b, t + ms(5)), ms(1));
         b.step(t + ms(65), 2, true);
-        assert_eq!(drawn(&b, t + ms(65)), ms(0));
+        assert_eq!(drawn(&b, t + ms(65)), ms(1));
         // Shown 90 ms late: the next picture is one step on, wherever in its draw it is read.
         b.step(t + ms(155), 3, false);
         b.step(t + ms(158), 3, false);
-        assert_eq!(drawn(&b, t + ms(155)), ms(17));
+        assert_eq!(drawn(&b, t + ms(155)), ms(18));
         b.step(t + ms(171), 4, false);
-        assert_eq!(drawn(&b, t + ms(171)), ms(33));
+        assert_eq!(drawn(&b, t + ms(171)), ms(34));
         b.step(t + ms(271), 5, false);
-        assert_eq!(drawn(&b, t + ms(271)), ms(83));
+        assert_eq!(drawn(&b, t + ms(271)), ms(84));
         // Out of sight for a while before its first drawing: it ran on.
         let mut b = Began::new(t);
         b.step(t + ms(400), 9, false);
         assert_eq!(drawn(&b, t + ms(400)), ms(400));
+    }
+
+    #[test]
+    fn a_motion_has_left_its_start_by_its_first_picture() {
+        for (from, to) in [(0., 1.), (1., 0.)] {
+            let t = Instant::now();
+            let mut e = Eased::at(from);
+            e.go_at(to, t);
+            e.began.as_mut().unwrap().step(t, 1, false);
+            let v = e.value_at(t);
+            assert!(v != from && (v - from).abs() < 0.02, "{v}");
+        }
     }
 
     #[test]

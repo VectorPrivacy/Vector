@@ -577,7 +577,7 @@ impl Overlay {
         if self.chat.is_none() {
             return;
         }
-        let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: true, prompt: None, filters: None });
+        let paths = crate::pick::paths(cx, gpui::PathPromptOptions { files: true, directories: false, multiple: true, prompt: None, filters: None });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = paths.await else { return };
             let paths = cx.background_executor().spawn(async move { crate::picked::adopt(paths) }).await;

@@ -2,6 +2,9 @@
 //! A second launch with `dev:<command>` arguments hands them over like any link; each command
 //! writes its answer to `$TMPDIR/vector-devctl.json`.
 //!
+//! Launched with `VECTOR_BEHIND=1` the window takes no focus and there is no tray icon: use it for
+//! any test on a computer someone is using.
+//!
 //! - `dev:state`: screen, what's open, the Communities and their channels, and frame stats since
 //!   the last read (whole-window draws and their time, presents, `VectorApp::render` calls)
 //! - `dev:community:<id>` / `dev:channel:<id>` / `dev:chat:<id>`: open it

@@ -9,6 +9,25 @@ use std::sync::Mutex;
 use vector_core::presence::steam::{self, Installed, Running, Steam};
 use vector_core::presence::{Activity, publish::Playing};
 
+/// Under Gamescope (Steam Deck Game Mode): one window fills the screen, nothing draws a title
+/// bar, and there is no taskbar or tray to bring a hidden window back from.
+pub fn game_mode() -> bool {
+    static ON: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| cfg!(target_os = "linux") && std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some()); // i18n-exempt: environment name
+    *ON
+}
+
+/// Brings `window` to the front. Gamescope ignores activation requests and shows its newest
+/// window, so there it is mapped afresh.
+pub fn raise(window: &mut gpui::Window) {
+    if game_mode() {
+        window.hide_window();
+        window.show_window();
+    } else {
+        window.activate_window();
+    }
+}
+
 /// What was last sent: the AppID, and the player's SteamID64 when Steam names them.
 static SENT: Mutex<Option<(u32, Option<String>)>> = Mutex::new(None);
 
