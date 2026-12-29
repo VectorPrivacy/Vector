@@ -59,18 +59,18 @@ struct Stretch {
 
 /// Android's tally of moving frames against the display's fastest rate, to measure from.
 #[cfg(target_os = "android")]
-type FitMark = gpui_android::RateFit;
+type FitMark = gpui_platform::RateFit;
 #[cfg(not(target_os = "android"))]
 type FitMark = ();
 
 fn fit_mark() -> FitMark {
     #[cfg(target_os = "android")]
-    return gpui_android::rate_fit();
+    return gpui_platform::rate_fit();
 }
 
 fn fit_since(_mark: &FitMark) -> Option<String> {
     #[cfg(target_os = "android")]
-    return gpui_android::rate_fit().since(_mark).line();
+    return gpui_platform::rate_fit().since(_mark).line();
     #[cfg(not(target_os = "android"))]
     None
 }
@@ -693,7 +693,7 @@ impl VectorApp {
         let mem = crate::memprobe::mem();
         lines.push(format!("memory MB: {}", memory(&mem))); // i18n-exempt: diagnostic report
         #[cfg(target_os = "android")]
-        lines.extend(gpui_android::rate_fit().line());
+        lines.extend(gpui_platform::rate_fit().line());
         lines.push(String::new());
         lines.extend(session_lines());
         self.perf.report = Some(lines.join("\n").into());
