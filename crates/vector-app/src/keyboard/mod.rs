@@ -494,6 +494,7 @@ pub fn press_button(src: Src, window: &mut Window, cx: &mut App) {
         Src::Symbols => Key::Symbols,
         Src::Hide => return close(cx),
         Src::Word => Key::Word(1),
+        Src::Enter => Key::Enter,
         _ => return,
     };
     act(window, cx, |b, now| b.find(key).map_or(Vec::new(), |cap| b.press(src, cap, 0., now)));
@@ -503,9 +504,15 @@ pub fn step(dir: Dir, window: &mut Window, cx: &mut App) {
     act(window, cx, |b, _| b.step(dir));
 }
 
-/// Presses the ringed key; with no ring showing, takes the middle word.
+/// Presses the ringed key. With a ring for each thumb it takes the middle word, or the left one's
+/// key where no words are offered.
 pub fn press_ring(window: &mut Window, cx: &mut App) {
-    let ring = keyboard(cx).read(cx).board.ring.filter(|_| keyboard_nav(cx) == Nav::Ring);
+    let board = &keyboard(cx).read(cx).board;
+    let ring = match board.nav {
+        Nav::Ring => board.ring,
+        Nav::Sticks if board.secret() => board.aim[0],
+        _ => None,
+    };
     match ring {
         Some(cap) => press(Src::Ring, cap, 0., window, cx),
         None => press_button(Src::Word, window, cx),
@@ -520,10 +527,6 @@ pub fn release_ring(window: &mut Window, cx: &mut App) {
 /// A stick is choosing from a held key, or moving the caret.
 pub fn steered(cx: &App) -> bool {
     cx.try_global::<Shared>().is_some_and(|s| s.0.read(cx).board.steered())
-}
-
-fn keyboard_nav(cx: &App) -> Nav {
-    cx.try_global::<Shared>().map_or(Nav::None, |s| s.0.read(cx).board.nav)
 }
 
 // ---- in the window

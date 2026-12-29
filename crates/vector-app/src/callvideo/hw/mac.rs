@@ -140,6 +140,12 @@ mod tests {
     #[test]
     fn videotoolbox_reads_both_encoders_as_each_picture_arrives() {
         use super::super::Chip;
+        // A virtual Mac has no video hardware to lend: its calls keep to OpenH264.
+        if !Codec::H264.hardware() {
+            let (mut enc, mut au) = (vector_core::calls::h264::Encoder::new(VideoKind::Camera, (640, 360), 800, 30).unwrap(), Vec::new());
+            enc.encode(&picture(640, 360, 0), 0, &mut au).unwrap().unwrap();
+            return assert!(Chip::open(&au).is_none());
+        }
         for (w, h) in [(640, 360), (360, 640), (1280, 720), (1920, 1080), (854, 480)] {
             for hard in [true, false] {
                 let mut soft = vector_core::calls::h264::Encoder::new(VideoKind::Camera, (w, h), 1500, 30).unwrap();

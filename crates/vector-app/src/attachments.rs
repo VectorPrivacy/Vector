@@ -676,6 +676,9 @@ fn act(
     }
 }
 
+/// How strong a picture's blur shows while the picture is on its way.
+const LOADING_BLUR: f32 = 0.7;
+
 /// `ImageAttachment`: the picture at its fitted size, or its blur under a Spoiler veil.
 fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Option<AnyElement> {
     let meta = att
@@ -774,11 +777,13 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
                     .into_any_element(),
             )
         }
-        // Holds the size it will draw, so the row doesn't grow under the reader.
+        // Holds the size it will draw, so the row doesn't grow under the reader, and keeps the
+        // blur its download showed.
         Slot::Loading => Some(match meta {
             Some(i) => {
                 let (w, h) = within(ctx.content_w, media::fit(i.width, i.height));
-                div().w(px(w)).h(px(h)).into_any_element()
+                let blur = media.thumb(&i.thumbhash).map(|t| img(t).size_full().object_fit(gpui::ObjectFit::Fill).rounded(px(8.)).opacity(LOADING_BLUR));
+                div().w(px(w)).h(px(h)).children(blur).into_any_element()
             }
             None => div().into_any_element(),
         }),
@@ -815,7 +820,7 @@ fn blur(
     let downloading = phase == Phase::Downloading;
     let running = media.transfers.contains_key(&att.id);
     let opacity = if downloading {
-        if running { 0.7 } else { 0.8 }
+        if running { LOADING_BLUR } else { 0.8 }
     } else {
         0.6
     };

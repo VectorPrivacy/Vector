@@ -1900,6 +1900,9 @@ impl Render for LoginView {
         // The account takes the logo's place while there is no room for both.
         let pill_top = if head_shown { 51. + lock_h + 23. } else { 12. };
         let account_list = self.account_list(pill_top + 52., cx);
+        let pill = self.pill(cx);
+        // Over a keyboard the step has only the room under the account.
+        let stage_top = if pill.is_some() && !foot_shown { pill_top + 52. - 24. } else { 0. };
         let mut root = div()
             .size_full()
             .relative()
@@ -1950,7 +1953,7 @@ impl Render for LoginView {
         root.when(head_shown, |d| d.child(head(lock_w, lock_h)))
         .child(
             // .lg-stage: centred in the window.
-            div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().flex_col().items_center().justify_center().px(px(16.)).py(px(24.)).child(stage),
+            div().absolute().top(px(stage_top)).left_0().right_0().bottom(px(toggle_row)).flex().flex_col().items_center().justify_center().px(px(16.)).py(px(24.)).child(stage),
         )
         .when(foot_shown, |d| d.child(foot(wide, stacked, toggle_row, !self.busy)).child(bg_toggle(self.bg_hidden, stacked, vw).on_click(cx.listener(|this, _, _, cx| {
             this.bg_hidden = !this.bg_hidden;
@@ -1967,7 +1970,7 @@ impl Render for LoginView {
         }))
         .children(self.net_modal(vw <= 480., cx))
         .children(self.signer_qr(cx))
-        .children(self.pill(cx).map(|pill| div().absolute().top(px(pill_top)).left_0().right_0().px(px(24.)).flex().justify_center().child(pill)))
+        .children(pill.map(|pill| div().absolute().top(px(pill_top)).left_0().right_0().px(px(24.)).flex().justify_center().child(pill)))
         .when_some(self.popup.clone(), |root, p| {
             let entity = cx.entity();
             root.child(kit::popup(&p, move |yes, window, cx| {

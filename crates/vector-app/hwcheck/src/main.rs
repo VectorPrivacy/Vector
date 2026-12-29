@@ -1,5 +1,6 @@
 //! Call video through a machine's own codecs, then through OpenH264: what comes out, how good, how
-//! late and at what cost, with no app needed. `hard` or `soft` runs only the one.
+//! late and at what cost, with no app needed. `hard` or `soft` runs only the one, and `steps` after
+//! it only a screen's rate steps.
 //!
 //!     cp ../../Cargo.lock .
 //!     cargo run --release                                        (Windows; the Mac has its own timing test, in hw/mac.rs)
@@ -21,7 +22,7 @@ mod yuv;
 #[cfg(windows)]
 #[path = "../../src/capture/mf_enc.rs"]
 pub mod mf_enc;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "video"))]
 #[path = "../../src/capture/ff_enc.rs"]
 pub mod ff_enc;
 #[cfg(windows)]
@@ -30,7 +31,7 @@ mod capture {
         pub use crate::{Frame, mf_enc};
     }
 }
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "video"))]
 mod capture {
     pub mod replay {
         pub use crate::ff_enc;
@@ -196,12 +197,13 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
         paused: false,
         held: false,
     };
+    let mut start = 0u64;
     // OpenH264 carries the first pictures while the hardware opens: those aren't what is measured.
     if hard {
         let (from, mut held, mut t) = (Instant::now(), 0f64, 0u64);
         while !s.on_hardware() && t < 90 {
             let b = Instant::now();
-            s.frame(&pics[t as usize % 30], w, h, t * 33_333, gate);
+            s.frame(&pics[t as usize % 30], w, h, from.elapsed().as_micros() as u64, gate);
             held = held.max(b.elapsed().as_secs_f64() * 1e3);
             t += 1;
             std::thread::sleep(Duration::from_millis(33));
@@ -214,9 +216,9 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
             }
         }
         s.want_key();
+        // A stream's times run on: a jump upsets an encoder's rate control.
+        start = from.elapsed().as_micros() as u64;
     }
-    // The warm-up's pictures were earlier than these.
-    let start = 10_000_000u64;
     let (mut sent, mut late) = (Vec::new(), Vec::new());
     let (own, all, t0) = (own_cpu(), all_cpu(), Instant::now());
     let mut blocked = 0f64;
@@ -310,50 +312,68 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
     );
 }
 
-/// A screen's rate steps on the running encoder: what each comes to, and how it looks.
+/// A screen's rate steps on the running encoder, in real time: what each comes to, how it looks,
+/// and what broke its flow. The picture jumps as each begins, as a screen does when a window opens.
 fn steps((w, h): (usize, usize)) {
     let pics: Vec<_> = (0..60).map(|t| picture(w, h, t)).collect();
     let (gate, mut s) = (Gate { codec: Some(VideoCodec::H264), paused: false, held: false }, Sender::new(VideoKind::Screen));
     let rate = |kbps, fps| Rate { kbps, width: 0, height: 0, fps };
     s.start(15, 1500);
-    let (mut ts, mut dec) = (0u64, openh264::decoder::Decoder::new().unwrap());
-    for t in 0..60 {
+    let zero = Instant::now();
+    let now = || zero.elapsed().as_micros() as u64;
+    for pic in &pics {
         if s.on_hardware() {
             break;
         }
-        s.frame(&pics[t], w, h, ts, gate);
-        ts += 66_667;
+        s.frame(pic, w, h, now(), gate);
         std::thread::sleep(Duration::from_millis(50));
     }
-    let mut from = std::collections::HashMap::new();
-    for (kbps, fps, secs) in [(1500, 15, 3), (600, 8, 5), (2500, 30, 3), (6000, 60, 3)] {
+    let mut dec = openh264::decoder::Decoder::new().unwrap();
+    for (kbps, fps, secs) in [(1500, 15, 4), (600, 8, 6), (2500, 30, 4), (6000, 60, 4)] {
         s.set_rate(rate(kbps, fps));
-        let (mut sent, mut bytes, mut q) = (0, 0, Vec::new());
-        let n = fps as usize * secs;
-        for i in 0..n {
-            let t = i % pics.len();
-            from.insert(ts, t);
-            let mut out: Vec<_> = s.frame(&pics[t], w, h, ts, gate).into_iter().collect();
-            ts += 1_000_000 / u64::from(fps) + 1;
-            std::thread::sleep(Duration::from_millis(1000 / u64::from(fps)));
-            out.extend(s.poll());
-            for f in out {
-                sent += 1;
-                bytes += f.len();
-                let hd = VideoHeader::parse(&f[1..]).unwrap();
-                if let (Ok(Some(p)), Some(&t)) = (dec.decode(&f[1 + VIDEO_HEADER_LEN..]), from.get(&hd.ts_us))
-                    && p.dimensions() == (w, h)
-                {
-                    q.push(psnr(p.y().chunks(p.strides().0).take(h).flat_map(|r| r[..w].iter().copied()), pics[t][..w * h].iter().copied()));
-                }
+        let gap = 1_000_000 / u64::from(fps);
+        let (from, n) = (now(), u64::from(fps) * secs);
+        let (mut out, mut taken) = (Vec::new(), std::collections::HashMap::new());
+        let mut i = 0;
+        while i < n {
+            while now() < from + i * gap {
+                out.extend(s.poll());
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let ts = now();
+            taken.insert(ts, i as usize % pics.len());
+            out.extend(s.frame(&pics[i as usize % pics.len()], w, h, ts, gate));
+            // What came while the last was at the encoder is gone, as a capture would be.
+            i = (i + 1).max((now() - from) / gap);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        while let Some(f) = s.poll() {
+            out.push(f);
+        }
+        let (mut q, mut sizes, mut keys, mut undecoded) = (Vec::new(), Vec::new(), 0, 0);
+        for f in &out {
+            let hd = VideoHeader::parse(&f[1..]).unwrap();
+            keys += usize::from(hd.is_key());
+            let Ok(Some(p)) = dec.decode(&f[1 + VIDEO_HEADER_LEN..]) else {
+                undecoded += 1;
+                continue;
+            };
+            if sizes.last() != Some(&p.dimensions()) {
+                sizes.push(p.dimensions());
+            }
+            if let Some(&t) = taken.get(&hd.ts_us).filter(|_| p.dimensions() == (w, h)) {
+                q.push(psnr(p.y().chunks(p.strides().0).take(h).flat_map(|r| r[..w].iter().copied()), pics[t][..w * h].iter().copied()));
             }
         }
+        let bytes: usize = out.iter().map(Vec::len).sum();
         println!(
-            "STEP {w}x{h} asked {kbps} kbps at {fps}: {:.0} kbps, {sent}/{n} pictures, psnr med {:.1}{}",
+            "STEP {w}x{h} asked {kbps} kbps at {fps}: {:.0} kbps, {}/{n} pictures, psnr med {:.1}, {keys} keys, {undecoded} undecoded, sizes {sizes:?}{}",
             bytes as f64 * 8.0 / 1e3 / secs as f64,
+            out.len(),
             mid(&mut q, 0.5),
             if s.on_hardware() { ", in hardware" } else { "" }
         );
+        println!("  hundreds of bytes a picture: {}", out.iter().map(|f| (f.len() / 100).to_string()).collect::<Vec<_>>().join(" "));
     }
 }
 
@@ -465,7 +485,7 @@ fn decode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
 }
 
 /// An overlay recording's encoder, which on Linux is this app's own to open.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "video"))]
 fn record((w, h): (usize, usize), kbps: u32, fps: u32, n: usize) {
     let pics: Vec<_> = (0..n).map(|t| picture(w, h, t)).collect();
     let from = Instant::now();
@@ -522,6 +542,9 @@ fn main() {
     if hard {
         hw::register();
     }
+    if std::env::args().nth(2).as_deref() == Some("steps") {
+        return steps((1904, 1072));
+    }
     for (size, kbps) in [((640, 352), 800), ((352, 640), 800), ((1280, 720), 2000), ((1904, 1072), 4000)] {
         encode(size, kbps, 120, hard);
     }
@@ -529,7 +552,7 @@ fn main() {
     for (size, kbps) in [((640, 360), 800), ((360, 640), 800), ((1280, 720), 2000), ((1920, 1080), 4000)] {
         decode(size, kbps, 120, hard);
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", feature = "video"))]
     if hard {
         record((1280, 720), 5000, 30, 120);
         record((1920, 1080), 12000, 60, 240);

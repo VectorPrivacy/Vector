@@ -1,6 +1,7 @@
 //! MediaCodec, through the NDK: the phone's own H.264 encoder and decoder, fed and read a buffer
 //! at a time and never waited on.
 
+use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_void};
 use std::ptr::{self, NonNull};
 
@@ -327,6 +328,41 @@ struct Encoder {
     size: (usize, usize),
     /// SPS and PPS, which come once on their own: every keyframe needs them in front.
     headers: Vec<u8>,
+    clock: Clock,
+}
+
+/// The times pictures are given to the encoder with. It lets each cost what its bitrate comes to
+/// since the last, so after captures held back to pay for a big picture it would make one as big
+/// again: a gap longer than a slow camera's is closed up.
+struct Clock {
+    fps: u32,
+    /// The last picture's own time, and the one it was given.
+    last: Option<(u64, u64)>,
+    given: VecDeque<(u64, u64)>,
+}
+
+impl Clock {
+    fn new(fps: u32) -> Self {
+        Self { fps, last: None, given: VecDeque::new() }
+    }
+
+    fn give(&self, ts_us: u64) -> u64 {
+        let most = 1_500_000 / u64::from(self.fps.max(1));
+        self.last.map_or(ts_us, |(own, given)| given + ts_us.saturating_sub(own).clamp(1, most))
+    }
+
+    fn gave(&mut self, ts_us: u64, given: u64) {
+        self.last = Some((ts_us, given));
+        self.given.push_back((given, ts_us));
+    }
+
+    /// A finished picture's own time again.
+    fn own(&mut self, given: u64) -> u64 {
+        while self.given.front().is_some_and(|&(g, _)| g < given) {
+            self.given.pop_front();
+        }
+        self.given.pop_front().map_or(given, |(_, own)| own)
+    }
 }
 
 /// The least H.264 level that takes `size` at `fps`, as MediaCodecInfo names them.
@@ -364,7 +400,7 @@ fn open_encoder(_: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Opti
         let codec = Codec::start(true, &format)?;
         let layout = Layout::of(codec.input_format(), colour, size)?;
         log::info!("[video] {}x{} encodes in hardware, {layout:?}", size.0, size.1);
-        Some(Box::new(Encoder { codec, layout, size, headers: Vec::new() }) as Box<dyn Hardware>)
+        Some(Box::new(Encoder { codec, layout, size, headers: Vec::new(), clock: Clock::new(fps) }) as Box<dyn Hardware>)
     })
 }
 
@@ -403,8 +439,9 @@ impl Encoder {
 }
 
 impl Hardware for Encoder {
-    /// MediaCodec takes no new frame rate, and spreads its bitrate by the pictures' own times.
-    fn set_rate(&mut self, kbps: u32, _: u32) -> bool {
+    /// MediaCodec takes no new frame rate, and spreads its bitrate by the pictures' times.
+    fn set_rate(&mut self, kbps: u32, fps: u32) -> bool {
+        self.clock.fps = fps;
         self.set(c"video-bitrate", (kbps * 1000) as i32)
     }
 
@@ -414,7 +451,12 @@ impl Hardware for Encoder {
         if key && !self.set(c"request-sync", 0) {
             return Err(());
         }
-        self.codec.feed(5_000, ts_us, |buf| Self::fill(layout, size, pic, buf)).map_err(|e| log::warn!("[video] encoder: {e}"))
+        let at = self.clock.give(ts_us);
+        let fed = self.codec.feed(5_000, at, |buf| Self::fill(layout, size, pic, buf)).map_err(|e| log::warn!("[video] encoder: {e}"))?;
+        if fed {
+            self.clock.gave(ts_us, at);
+        }
+        Ok(fed)
     }
 
     fn pull(&mut self, out: &mut Vec<u8>) -> Result<Option<Coded>, ()> {
@@ -440,7 +482,7 @@ impl Hardware for Encoder {
             });
             match got.map_err(|e| log::warn!("[video] encoder: {e}"))? {
                 Some(None) => {}
-                Some(coded) => return Ok(coded),
+                Some(coded) => return Ok(coded.map(|c| Coded { ts_us: self.clock.own(c.ts_us), ..c })),
                 None => return Ok(None),
             }
         }
@@ -451,6 +493,8 @@ struct Decode {
     codec: Codec,
     size: (usize, usize),
     layout: Option<Layout>,
+    /// What the codec has no room for yet: some take in only a few before their first picture.
+    waiting: VecDeque<(Vec<u8>, u64)>,
 }
 
 pub fn decoder(size: (usize, usize)) -> Option<Box<dyn Decoder>> {
@@ -462,20 +506,34 @@ pub fn decoder(size: (usize, usize)) -> Option<Box<dyn Decoder>> {
     ];
     // Android refuses the whole format where the codec has no low-latency mode.
     let codec = [&asks[..], &asks[..3], &asks[..1]].into_iter().find_map(|a| Codec::start(false, &Format::video(size, a)?))?;
-    Some(Box::new(Decode { codec, size, layout: None }))
+    Some(Box::new(Decode { codec, size, layout: None, waiting: VecDeque::new() }))
+}
+
+impl Decode {
+    /// Gives the codec what is waiting, in order, as far as it has room.
+    fn feed(&mut self) -> Result<(), String> {
+        while let Some((au, ts_us)) = self.waiting.front() {
+            let fed = self.codec.feed(0, *ts_us, |buf| {
+                buf.get_mut(..au.len())?.copy_from_slice(au);
+                Some(au.len())
+            })?;
+            if !fed {
+                break;
+            }
+            self.waiting.pop_front();
+        }
+        Ok(())
+    }
 }
 
 impl Decoder for Decode {
     fn push(&mut self, au: &[u8], ts_us: u64, _: bool) -> Result<(), String> {
-        let fed = self.codec.feed(10_000, ts_us, |buf| {
-            buf.get_mut(..au.len())?.copy_from_slice(au);
-            Some(au.len())
-        })?;
-        // A picture left out breaks every one after it.
-        fed.then_some(()).ok_or_else(|| "it takes no more input".into()) // i18n-exempt: developer error
+        self.waiting.push_back((au.to_vec(), ts_us));
+        self.feed()
     }
 
     fn pull(&mut self) -> Result<Option<Shown>, String> {
+        self.feed()?;
         let (size @ (w, h), was) = (self.size, self.layout);
         let changed = std::cell::Cell::new(false);
         let got = self.codec.next(

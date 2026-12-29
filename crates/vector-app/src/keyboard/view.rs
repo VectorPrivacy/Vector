@@ -228,6 +228,7 @@ impl Keyboard {
             Key::Shift => crate::pad::L3,
             Key::Symbols => crate::pad::R3,
             Key::Hide => B,
+            Key::Enter => crate::pad::VIEW,
             Key::Word(1) if self.board.nav == Nav::Sticks && !self.offered.is_empty() => A,
             _ => return None,
         };
@@ -256,11 +257,14 @@ impl Keyboard {
         let at = Rect { x: at[0], y: at[1], w: at[2], h: at[3] };
         // Under the keys, as a shadow fills its own box too.
         let halo = placed(at).rounded(px(13.)).shadow(glow(color.opacity(0.4), 20.));
-        let ring = placed(at)
+        let line = div()
+            .absolute()
+            .inset_0()
             .rounded(px(13.))
             .border(px(if self.board.spec().key_h > 56. { 3. } else { 2. }))
             .border_color(color);
-        let ring = ring.children(tag.map(|t| {
+        // Beside the line and not in it: a border is painted over what its box holds.
+        let ring = placed(at).child(line).children(tag.map(|t| {
             div()
                 .absolute()
                 .top(px(-12.))

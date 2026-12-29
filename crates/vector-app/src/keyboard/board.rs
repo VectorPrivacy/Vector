@@ -21,9 +21,10 @@ pub enum Src {
     Symbols,
     Hide,
     Word,
+    Enter,
 }
 
-const SRCS: usize = 10;
+const SRCS: usize = 11;
 
 /// What the box is to be told.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -157,7 +158,8 @@ impl Board {
         if !same {
             self.deal.clear();
         }
-        if spec.mode != self.spec.mode {
+        let mode = spec.mode != self.spec.mode;
+        if mode {
             self.shift = Shift::Off;
         }
         let old = std::mem::replace(&mut self.laid, layout::lay(&spec, &self.deal));
@@ -177,7 +179,7 @@ impl Board {
         if let Some(cap) = self.pop.as_ref().and_then(|p| moved(p.cap)) {
             self.pop.as_mut().unwrap().cap = cap;
         }
-        if self.aim.contains(&None) {
+        if mode || self.aim.contains(&None) {
             self.home();
         }
     }
@@ -482,7 +484,7 @@ impl Board {
 }
 
 const SRC: [Src; SRCS] =
-    [Src::Pointer, Src::Left, Src::Right, Src::Ring, Src::Back, Src::Space, Src::Shift, Src::Symbols, Src::Hide, Src::Word];
+    [Src::Pointer, Src::Left, Src::Right, Src::Ring, Src::Back, Src::Space, Src::Shift, Src::Symbols, Src::Hide, Src::Word, Src::Enter];
 
 fn nearest(caps: &[Cap], p: [f32; 2]) -> Option<usize> {
     (0..caps.len()).min_by(|&a, &b| caps[a].at.away(p).total_cmp(&caps[b].at.away(p)))
@@ -685,6 +687,15 @@ mod tests {
             b.shuffle(false, |_| 0);
             assert_eq!(b.laid.caps, Board::new(spec(mode)).laid.caps);
         }
+    }
+
+    #[test]
+    fn a_pin_pad_starts_on_its_middle_whatever_was_open_before() {
+        let mut b = Board::new(spec(Mode::Text));
+        b.set(spec(Mode::Pin));
+        assert_eq!(b.aim[0], Some(key(&b, '5')));
+        b.set(spec(Mode::Secret));
+        assert_eq!(b.aim, [Some(key(&b, 'd')), Some(key(&b, 'k'))]);
     }
 
     #[test]

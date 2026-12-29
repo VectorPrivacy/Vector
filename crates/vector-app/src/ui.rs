@@ -353,6 +353,7 @@ pub struct VectorApp {
     /// The composer tiles' turning 3D models, kept apart from the chat's.
     tray_models: Rc<RefCell<crate::model3d::stage::Models>>,
     staged_seq: u64,
+    picks: crate::picks::Picks,
     /// The chat the composer's text and reply belong to, which a close leaving no chat open
     /// keeps until another opens.
     draft_owner: Option<SharedString>,
@@ -1459,6 +1460,7 @@ impl VectorApp {
             staged: Vec::new(),
             tray_models: Default::default(),
             staged_seq: 0,
+            picks: Default::default(),
             draft_owner: None,
             shared: None,
             send_shown: false,
@@ -14428,6 +14430,10 @@ impl VectorApp {
                     let at = if was != self.attach.is_some() { Some(web_time::Instant::now()) } else { at };
                     self.attach_turn.set((self.attach.is_some(), at));
                     let polls = self.offers_poll();
+                    let editing = matches!(self.mode, Mode::Edit { .. });
+                    if self.input.read(cx).editing != editing {
+                        self.input.update(cx, |i, _| i.editing = editing);
+                    }
                     match self.attach {
                         Some(o) => {
                             let mini = self.miniapps_view(window, cx);
@@ -15766,6 +15772,15 @@ impl VectorApp {
             crate::composer::Pasted::Clipboard => return self.paste_clipboard_files(window, cx),
             crate::composer::Pasted::Image { bytes, ext } => backend::pasted::hold(bytes.clone(), ext),
             crate::composer::Pasted::Held { bytes, name } => backend::pasted::hold_named(bytes.clone(), name),
+            crate::composer::Pasted::Picked { .. } if matches!(self.mode, Mode::Edit { .. }) => return,
+            crate::composer::Pasted::Picked { bytes, ext } => {
+                // A command's form or a new Forum post takes it as part of what's being written.
+                let writing = self.cmd_form.is_some() || matches!(self.thread_target(cx), Some(backend::community::Thread::Post { .. }));
+                if !writing && crate::picks::sends_at_once(bytes, ext) {
+                    return self.send_picked(bytes, ext, cx);
+                }
+                backend::pasted::hold(bytes.clone(), ext)
+            }
             // An edit can't carry a file: its words stay words.
             crate::composer::Pasted::LongText(text) if matches!(self.mode, Mode::Edit { .. }) => {
                 return self.input.update(cx, |i, cx| i.write(text, window, cx));
@@ -16110,6 +16125,44 @@ impl VectorApp {
             }
             return;
         }
+        self.dispatch_files(receiver, text, reply, files, thread, cx);
+    }
+
+    /// A keyboard's GIF or sticker goes out by itself, as the reply if one is being written.
+    /// What's typed or attached stays in the composer.
+    fn send_picked(&mut self, bytes: &[u8], ext: &str, cx: &mut Context<Self>) {
+        let Some(chat) = self.open.clone() else { return };
+        if self.picks.repeats(&chat, bytes, web_time::Instant::now()) {
+            return;
+        }
+        let reply = match &self.mode {
+            Mode::Reply { id, .. } => id.clone(),
+            _ => String::new(),
+        };
+        if !reply.is_empty() {
+            self.mode = Mode::Normal;
+        }
+        cx.notify();
+        if !self.live {
+            return;
+        }
+        vector_core::activity::message_sent(&chat);
+        let path = backend::pasted::hold(bytes.to_vec(), ext);
+        // Uncompressed: it leaves at once, an animation as it is.
+        let file = backend::outbox::Outgoing { path, name: String::new(), compress: false, keep_metadata: false, precompressed: None };
+        let thread = self.thread_target(cx);
+        self.dispatch_files(chat.to_string(), String::new(), reply, vec![(file, None)], thread, cx);
+    }
+
+    fn dispatch_files(
+        &mut self,
+        receiver: String,
+        text: String,
+        reply: String,
+        files: Vec<(backend::outbox::Outgoing, Option<crate::filepreview::Compressed>)>,
+        thread: Option<backend::community::Thread>,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn(async move |this, cx| {
             let mut out = Vec::with_capacity(files.len());
             for (mut o, wait) in files {
