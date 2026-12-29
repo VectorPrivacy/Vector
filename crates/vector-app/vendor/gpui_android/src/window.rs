@@ -369,7 +369,7 @@ impl WindowState {
         }
     }
 
-    /// Asks for the display's fastest rate while things move, or half of it once frames stop
+    /// Asks for the display's fastest rate while things move, or a slower one once frames stop
     /// fitting: an even 60 looks smoother than a 120 that keeps slipping.
     fn ask_rate(&self, took: Option<Duration>) {
         let fastest = self.platform.upgrade().map_or(60., |p| p.config.get().fastest_hz);
@@ -380,7 +380,7 @@ impl WindowState {
         if let Some(took) = took {
             rate.note(took, Duration::from_secs_f32(1. / fastest));
         }
-        let hz = if rate.half() { fastest / 2. } else { fastest };
+        let hz = if rate.half() { crate::pace::slower(fastest) } else { fastest };
         let now = Instant::now();
         if self.rate_asked.get().is_none_or(|(at, was)| was != hz || now - at > Duration::from_secs(1)) {
             self.rate_asked.set(Some((now, hz)));
