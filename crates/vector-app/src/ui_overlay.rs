@@ -749,8 +749,13 @@ impl VectorApp {
                 .max_by_key(|c| c.messages.last().map_or(c.created_at, |m| m.at))
                 .map(|c| c.id.clone())
         })?;
-        let space = store.community_of(&chat).map(|c| c.community_id.clone()).unwrap_or_default();
-        Some((space, chat))
+        drop(store);
+        Some((self.overlay_space_of(&chat), chat))
+    }
+
+    /// The rail space holding `chat`: its Community, else "" for Direct Messages.
+    pub(crate) fn overlay_space_of(&self, chat: &str) -> String {
+        self.store.borrow().community_of(chat).map(|c| c.community_id.clone()).unwrap_or_default()
     }
 
     /// The chats in a space: DMs newest first, or a Community's channels under their Categories.
@@ -2247,6 +2252,50 @@ mod tests {
         overlay.update_in(&mut cx, |o, window, cx| o.back(window, cx));
         assert!(overlay.read_with(&cx, |o, _| o.viewing.is_none() && o.is_open()));
         let _ = std::fs::remove_file(shot);
+    }
+
+    #[gpui::test]
+    fn the_rail_follows_a_chat_opened_from_a_notice(cx: &mut gpui::TestAppContext) {
+        let _app = hooks(cx);
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (space, channel) = store.communities.iter().find_map(|c| c.landing().map(|ch| (c.community_id.clone(), ch.channel_id.clone()))).unwrap();
+        let dm = store.chats.iter().find(|c| c.chat_type == vector_core::ChatType::DirectMessage).unwrap().id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        crate::overlay::set_app(app.downgrade());
+        let over = cx.add_window(|_, cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Quits));
+            o.set_open(true, window, cx);
+            o.act(Act::Chat(dm.clone()), window, cx);
+            assert_eq!(o.space, "");
+            o.act(Act::Chat(channel.clone()), window, cx);
+            assert_eq!(o.space, space);
+            o.act(Act::Chat(dm), window, cx);
+            assert_eq!(o.space, "");
+            o.set_open(false, window, cx);
+            o.push_toast(
+                crate::overlay::Toast {
+                    key: 1,
+                    npub: None,
+                    title: "".into(),
+                    body: "".into(),
+                    chat: Some(channel.clone()),
+                    msg: None,
+                    direct: false,
+                    kind: crate::overlay::ToastKind::Message,
+                    at: web_time::Instant::now(),
+                    file: None,
+                },
+                cx,
+            );
+            o.set_open(true, window, cx);
+            assert_eq!(o.chat.as_deref(), Some(channel.as_str()));
+            assert_eq!(o.space, space);
+        });
     }
 
     #[gpui::test]

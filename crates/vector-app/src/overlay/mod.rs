@@ -1422,6 +1422,10 @@ impl Overlay {
     }
 
     fn show_chat(&mut self, chat: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        // The rail and its list follow the chat, however it was reached.
+        if let (Some(chat), Some(app)) = (chat.as_deref(), app().and_then(|a| a.upgrade())) {
+            self.space = app.read(cx).overlay_space_of(chat);
+        }
         if self.chat == chat {
             return;
         }
