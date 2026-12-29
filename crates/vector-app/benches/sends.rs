@@ -1,4 +1,4 @@
-//! Compressed photo sends, JPEG q85 repacked as JPEG XL against lossy JPEG XL from the pixels:
+//! Compressed photo sends, JPEG q85 against lossy JPEG XL from the same pixels:
 //! `cargo bench --features bench --bench sends -- <files>`, best of three encodes each.
 
 use std::time::Instant;
@@ -24,7 +24,7 @@ fn main() {
             println!("{name}: does not decode");
             continue;
         };
-        let ((old, old_ext), o) = best(|| vector_app::bench::send_encode_jpeg_repack(&img).expect("encodes"));
+        let ((old, old_ext), o) = best(|| vector_app::bench::send_encode_jpeg(&img).expect("encodes"));
         let ((new, new_ext), n) = best(|| vector_app::bench::send_encode(&img).expect("encodes"));
         println!(
             "{name} {}x{}: {old_ext} {:6} KB {o:7.1} ms -> {new_ext} {:6} KB {n:7.1} ms ({:+.1}%)",

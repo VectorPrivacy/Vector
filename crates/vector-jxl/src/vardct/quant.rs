@@ -1,5 +1,6 @@
 //! The two scales chosen per picture, and each shape's multipliers at unit block scale.
 
+use super::profile::Profile;
 use super::shape::{SHAPES, Shape};
 
 /// Channels in the order the format numbers them.
@@ -9,9 +10,6 @@ pub(crate) const B: usize = 2;
 
 /// How much finer X is quantised than its weights say (`x_qm_scale` of 3).
 const X_SCALE: f32 = 1.25;
-/// And B, likewise.
-const B_SCALE: f32 = 1.15;
-
 /// The DC step of each channel is one over these.
 const INVERSE_DC: [f32; 3] = [4096.0, 512.0, 256.0];
 
@@ -24,6 +22,7 @@ pub(crate) struct Table {
 }
 
 pub(crate) struct Quant {
+    pub profile: &'static Profile,
     pub global_scale: u32,
     pub quant_dc: u32,
     pub distance: f32,
@@ -40,10 +39,10 @@ impl Quant {
     }
 
     /// The scales libjxl would choose for a butteraugli distance.
-    pub fn new(distance: f32) -> Self {
+    pub fn new(distance: f32, profile: &'static Profile) -> Self {
         let d = distance.clamp(0.05, 25.0);
         let dc_target = (0.5 * d).max(d.min(0.3 * (d / 0.3).powf(0.83)));
-        let dc = (1.095_924 * 1.5 / dc_target).min(50.0);
+        let dc = (1.095_924 * profile.dc / dc_target).min(50.0);
         let ac = 0.65 / d;
         // Scales are whole numbers around five, fine enough steps for blocks to differ.
         let global_scale = ((65536.0 * ac / 5.0) as u32)
@@ -53,7 +52,7 @@ impl Quant {
         let quant_dc = ((dc / scale + 0.5) as u32).clamp(1, 65536);
         let tables = SHAPES.map(|shape| {
             let multiply: [Vec<f32>; 3] = std::array::from_fn(|c| {
-                let finer = [X_SCALE, 1.0, B_SCALE][c];
+                let finer = [X_SCALE, 1.0, profile.blue][c];
                 let weights = shape.weights(c).into_iter();
                 weights.map(|w| w * finer * scale).collect()
             });
@@ -64,6 +63,7 @@ impl Quant {
             }
         });
         Self {
+            profile,
             global_scale,
             quant_dc,
             distance: d,

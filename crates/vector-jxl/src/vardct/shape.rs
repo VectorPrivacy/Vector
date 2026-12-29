@@ -9,14 +9,20 @@ pub(crate) enum Shape {
     Square32,
     Tall,
     Wide,
+    Two,
+    FourByEight,
+    EightByFour,
 }
 
-pub(crate) const SHAPES: [Shape; 5] = [
+pub(crate) const SHAPES: [Shape; 8] = [
     Shape::Square8,
     Shape::Square16,
     Shape::Square32,
     Shape::Tall,
     Shape::Wide,
+    Shape::Two,
+    Shape::FourByEight,
+    Shape::EightByFour,
 ];
 
 /// The most coefficients a shape has.
@@ -31,13 +37,16 @@ impl Shape {
             Shape::Square32 => 5,
             Shape::Tall => 6,
             Shape::Wide => 7,
+            Shape::Two => 2,
+            Shape::FourByEight => 12,
+            Shape::EightByFour => 13,
         }
     }
 
     /// Blocks across and down.
     pub fn blocks(self) -> (usize, usize) {
         match self {
-            Shape::Square8 => (1, 1),
+            Shape::Square8 | Shape::Two | Shape::FourByEight | Shape::EightByFour => (1, 1),
             Shape::Square16 => (2, 2),
             Shape::Square32 => (4, 4),
             Shape::Tall => (1, 2),
@@ -54,6 +63,12 @@ impl Shape {
     /// The distance bands its default weights are made from, for X, Y and B.
     fn bands(self) -> [&'static [f32]; 3] {
         match self {
+            Shape::Two => [&[], &[], &[]],
+            Shape::FourByEight | Shape::EightByFour => [
+                &[2_198.050_5, -0.962_696_2, -0.761_942_5, -0.655_114_05],
+                &[764.365_5, -0.926_302, -0.967_523, -0.278_452_9],
+                &[527.107_6, -1.459_438_6, -1.450_082_1, -1.584_372_3],
+            ],
             Shape::Square8 => [
                 &[3150.0, 0.0, -0.4, -0.4, -0.4, -2.0],
                 &[560.0, 0.0, -0.3, -0.3, -0.3, -0.3],
@@ -130,13 +145,42 @@ impl Shape {
 
     /// The default weights: what each coefficient is multiplied by before rounding, at unit scale.
     pub fn weights(self, channel: usize) -> Vec<f32> {
+        match self {
+            Shape::Two => {
+                let level = [
+                    [3840.0, 2560.0, 1280.0, 640.0, 480.0, 300.0],
+                    [960.0, 640.0, 320.0, 180.0, 140.0, 120.0],
+                    [640.0, 320.0, 128.0, 64.0, 32.0, 16.0],
+                ][channel];
+                (0..64)
+                    .map(|i: usize| {
+                        let (x, y) = (i % 8, i / 8);
+                        // Which of the three nested 2x2 splits, and whether on its diagonal.
+                        let ring = x.max(y).max(1).ilog2() as usize;
+                        let diagonal = x.min(y) >= 1 << ring;
+                        level[2 * ring + usize::from(diagonal)]
+                    })
+                    .collect()
+            }
+            // Made at the size of the pieces, each weight serving two rows.
+            Shape::FourByEight | Shape::EightByFour => {
+                let small = self.banded(channel, 4, 8);
+                (0..64).map(|i| small[i / 16 * 8 + i % 8]).collect()
+            }
+            _ => {
+                let (rows, columns) = self.layout();
+                self.banded(channel, rows, columns)
+            }
+        }
+    }
+
+    fn banded(self, channel: usize, rows: usize, columns: usize) -> Vec<f32> {
         let given = self.bands()[channel];
         let mut bands = given.to_vec();
         for i in 1..bands.len() {
             let v = bands[i];
             bands[i] = bands[i - 1] * if v > 0.0 { 1.0 + v } else { 1.0 / (1.0 - v) };
         }
-        let (rows, columns) = self.layout();
         let scale = (bands.len() - 1) as f32 / (std::f32::consts::SQRT_2 + 1e-6);
         (0..rows * columns)
             .map(|i| {

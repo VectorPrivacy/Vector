@@ -90,19 +90,19 @@ pub fn encode_lossy(
         width as usize,
         height as usize,
         distance,
+        !photographic(rgb, width as usize, height as usize),
         threads.max(1),
     ))
 }
 
-/// Whether [`encode_lossy`] does as well on these pixels as libjxl at effort 7: true of camera
-/// photos. Screenshots, drawings and lettering have flat areas and hard edges that call for
-/// transforms it does not have, so send those elsewhere.
-pub fn suits_lossy(rgb: &[u8], width: u32, height: u32) -> bool {
-    let stride = width as usize * 3;
-    if check(rgb, width, height, Layout::Rgb).is_err() || width < 8 || height < 8 {
+/// Whether these pixels look like a camera photo. Screenshots, drawings and lettering have flat
+/// areas or hard edges, and are coded with settings of their own.
+fn photographic(rgb: &[u8], width: usize, height: usize) -> bool {
+    let stride = width * 3;
+    if width < 8 || height < 8 {
         return false;
     }
-    let (across, down) = (width as usize / 8, height as usize / 8);
+    let (across, down) = (width / 8, height / 8);
     // Blocks of one colour, and blocks where neighbours jump most of the way from black to white.
     let (mut flat, mut hard) = (0usize, 0usize);
     for band in rgb.chunks_exact(8 * stride).take(down) {
@@ -137,4 +137,29 @@ fn check(pixels: &[u8], width: u32, height: u32, layout: Layout) -> Result<(), E
         return Err(Error::Length);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::photographic;
+
+    #[test]
+    fn only_grainy_soft_pictures_count_as_photos() {
+        let (w, h) = (320usize, 240usize);
+        let of = |f: &dyn Fn(usize, usize) -> u8| -> Vec<u8> {
+            (0..w * h).flat_map(|i| [f(i % w, i / w); 3]).collect()
+        };
+        let grain = |x: usize, y: usize| (x.wrapping_mul(2_654_435_761) ^ y * 40_503) >> 13;
+        let photo = of(&|x, y| (x / 2 + y / 3 + grain(x, y) % 24) as u8);
+        assert!(photographic(&photo, w, h));
+        assert!(!photographic(&of(&|_, _| 240), w, h), "a blank page");
+        let lettered = of(&|x, y| {
+            if y < 40 && x % 6 < 2 {
+                255
+            } else {
+                (x + y * 3) as u8 % 90
+            }
+        });
+        assert!(!photographic(&lettered, w, h), "lettering over a picture");
+    }
 }

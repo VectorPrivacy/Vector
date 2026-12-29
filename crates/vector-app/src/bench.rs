@@ -27,14 +27,8 @@ pub fn send_encode(img: &::image::DynamicImage) -> Option<(usize, &'static str)>
     crate::message::encode_photo(img).ok().map(|e| (e.bytes.len(), e.extension))
 }
 
-/// The fitted picture as JPEG q85, repacked losslessly as JPEG XL when smaller.
-pub fn send_encode_jpeg_repack(img: &::image::DynamicImage) -> Option<(usize, &'static str)> {
+/// The fitted picture as JPEG q85, the size a send is measured against.
+pub fn send_encode_jpeg(img: &::image::DynamicImage) -> Option<(usize, &'static str)> {
     let e = crate::shared::image::encode_decoded_auto(img, crate::shared::image::JPEG_QUALITY_STANDARD).ok()?;
-    if e.extension != "jpg" {
-        return Some((e.bytes.len(), e.extension));
-    }
-    Some(match crate::jxl::repack_jpeg(&e.bytes).filter(|j| j.len() < e.bytes.len()) {
-        Some(j) => (j.len(), "jxl"),
-        None => (e.bytes.len(), "jpg"),
-    })
+    Some((e.bytes.len(), e.extension))
 }

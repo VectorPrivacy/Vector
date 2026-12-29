@@ -3,10 +3,12 @@
 
 use super::aq::{self, Cells};
 use super::color::xyb;
+use super::profile::Small;
 use super::quant::{B, Quant, X, Y};
-use super::quantise::{CHROMA, LUMA, adjust, quantise, rebuild_luma, relaxed};
-use super::select::cost;
+use super::quantise::{adjust, quantise, rebuild_luma, relaxed};
+use super::select::{cost, pixel_cost};
 use super::shape::{MOST, SHAPES, Shape};
+use super::small::{self, SMALL_SHAPES};
 use super::transform;
 use crate::frame::GROUP_SIDE;
 use crate::simd::F8;
@@ -198,6 +200,10 @@ fn transform(sharp: &[Vec<f32>; 3], shape: Shape, bx: usize, by: usize, out: &mu
     for (plane, out) in sharp.iter().zip(out.chunks_exact_mut(rows * columns)) {
         let pixels = &plane[at..];
         match shape {
+            Shape::Two | Shape::FourByEight | Shape::EightByFour => {
+                let rows = std::array::from_fn(|row| F8::load(&pixels[row * STRIDE..]));
+                small::forward(shape, &rows, out);
+            }
             Shape::Square8 => transform::forward8(pixels, STRIDE, out),
             Shape::Square16 => transform::forward16(pixels, STRIDE, out),
             Shape::Square32 => transform::forward32(pixels, STRIDE, out),
@@ -205,6 +211,41 @@ fn transform(sharp: &[Vec<f32>; 3], shape: Shape, bx: usize, by: usize, out: &mu
             Shape::Wide => transform::forward16x8(pixels, STRIDE, out),
         }
     }
+}
+
+/// Tries the transforms that stay inside the block at `(x, y)` of the row of tiles, keeps the best,
+/// and returns what it costs as a share of the whole-block DCT's cost.
+#[inline(always)]
+fn refine(
+    quant: &Quant,
+    scratch: &mut Scratch,
+    group: &mut Group,
+    place: Place,
+    (x, y): (usize, usize),
+    weighed: &Small,
+) -> f32 {
+    let at = (place.top + y) * place.bw + x;
+    let qf = f32::from(group.scales[at]);
+    let keep = (y * BLOCKS + x) * SMALL;
+    let whole = &scratch.coefficients[keep..keep + SMALL];
+    let first = pixel_cost(whole, quant, (0, weighed), qf, place.ratios);
+    let mut best = (first, 0);
+    // A block with next to nothing in it has nothing to gain.
+    let worth = first > weighed.least;
+    for of in 1..if worth { SMALL_SHAPES.len() } else { 0 } {
+        let trial = &mut scratch.trial[..SMALL];
+        transform(&scratch.sharp, SMALL_SHAPES[of], x, place.top + y, trial);
+        let cost = pixel_cost(trial, quant, (of, weighed), qf, place.ratios);
+        if cost < best.0 {
+            best = (cost, of);
+            scratch.coefficients[keep..keep + SMALL].copy_from_slice(&scratch.trial[..SMALL]);
+        }
+    }
+    group.shapes[at] = SHAPES
+        .iter()
+        .position(|&s| s == SMALL_SHAPES[best.1])
+        .unwrap_or(0) as u8;
+    best.0 / first
 }
 
 /// One scale for all the blocks a shape covers, leaning to the finest any asked for.
@@ -338,6 +379,9 @@ fn choose(
             let qf = f32::from(group.scales[(top + y) * bw + x]);
             let block = &scratch.coefficients[at..at + SMALL];
             *cost8 = cost(block, quant, Shape::Square8, qf, ratios);
+            if let Some(weighed) = &quant.profile.small {
+                *cost8 *= refine(quant, scratch, group, place, (x, y), weighed);
+            }
         }
         let shape = Shape::Square16;
         let square = try_shape(
@@ -451,6 +495,7 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
         bh,
         quant.distance,
         &mut scratch.cells,
+        quant.profile,
         &mut scratch.field,
     );
     let scales: Vec<u8> = scratch.field[..bw * bh]
@@ -563,7 +608,8 @@ fn emit(
 
     // The finest scale any channel asks for serves the shape.
     let asked = shared_scale(&group.scales, bw, at, shape);
-    let mut thresholds = LUMA;
+    let chroma = quant.profile.chroma;
+    let mut thresholds = quant.profile.luma;
     let mut scale = adjust(
         plane(Y),
         &table.multiply[Y],
@@ -573,7 +619,7 @@ fn emit(
         &mut thresholds,
     );
     for c in [X, B] {
-        let mut unused = CHROMA;
+        let mut unused = chroma;
         scale = scale.max(adjust(
             plane(c),
             &table.multiply[c],
@@ -630,7 +676,7 @@ fn emit(
             &table.multiply[c],
             qf,
             shape,
-            &relaxed(CHROMA, shape),
+            &relaxed(chroma, shape),
             &mut q[..size],
         );
         keep(&q[..size], count, group, shape, channel);

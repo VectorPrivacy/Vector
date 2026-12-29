@@ -9,9 +9,6 @@ use crate::simd::F8;
 /// then the two mixed, then the highest.
 pub(crate) type Thresholds = [f32; 4];
 
-pub(crate) const LUMA: Thresholds = [0.5, 0.74, 0.74, 0.74];
-pub(crate) const CHROMA: Thresholds = [0.68, 0.7, 0.7, 0.7];
-
 /// Larger blocks keep a little more.
 pub(crate) fn relaxed(mut thresholds: Thresholds, shape: Shape) -> Thresholds {
     let (cx, cy) = shape.blocks();

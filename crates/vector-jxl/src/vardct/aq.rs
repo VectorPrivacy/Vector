@@ -1,6 +1,7 @@
 //! How finely each block is quantised, from how much its own detail would hide the error. The
 //! masking model and its constants are libjxl's (see LICENSE-libjxl).
 
+use super::profile::Profile;
 use crate::simd::{F8, log2};
 
 /// Luma offset before asking how steep the eye's response is there.
@@ -151,6 +152,7 @@ pub(crate) fn field(
     bh: usize,
     distance: f32,
     cells: &mut Cells,
+    profile: &Profile,
     field: &mut [f32],
 ) {
     contrast(planes, bw * 8, bh * 8, &mut cells.erosion);
@@ -171,7 +173,9 @@ pub(crate) fn field(
                 level += erode(&cells.erosion, across, down, x, y, &weights);
             }
             let at = (planes.border + by * 8) * planes.stride + planes.border + bx * 8;
-            let exponent = mask(level) + brightness(planes, at) + 0.6 * detail(planes, at);
+            let exponent = mask(level) 
+                + profile.brightness * brightness(planes, at)
+                + profile.detail * detail(planes, at);
             field[by * bw + bx] = exponent.exp() * follow + 0.48 * (1.0 - follow);
         }
     }

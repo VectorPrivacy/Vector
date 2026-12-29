@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Noise, decode, picture};
-use vector_jxl::{Layout, encode_lossy, suits_lossy};
+use vector_jxl::{Layout, encode_lossy};
 
 /// Encodes, checks the thread count changes nothing, decodes, and returns the mean error.
 fn error(w: usize, h: usize, pixels: &[u8], distance: f32, what: &str) -> f64 {
@@ -73,23 +73,33 @@ fn extreme_distances_decode() {
     }
 }
 
+/// Screens and lettering take the transforms inside a block: rules, dots, diagonals and
+/// corners at every phase must all come back.
 #[test]
-fn only_photo_like_pictures_suit_the_lossy_coder() {
-    let (w, h) = (320usize, 240usize);
-    let of = |f: &dyn Fn(usize, usize) -> u8| -> Vec<u8> {
-        (0..w * h).flat_map(|i| [f(i % w, i / w); 3]).collect()
-    };
-    let suits = |pixels: &[u8]| suits_lossy(pixels, w as u32, h as u32);
-    let mut noise = Noise(5);
-    let grain: Vec<u8> = (0..w * h).map(|_| (noise.next() % 24) as u8).collect();
-    assert!(suits(&of(&|x, y| (x / 2 + y / 3) as u8 + grain[y * w + x])));
-    assert!(!suits(&of(&|_, _| 240)), "a blank page");
-    assert!(
-        !suits(&of(&|x, y| if y < 40 && x % 6 < 2 {
-            255
-        } else {
-            (x + y * 3) as u8 % 90
-        })),
-        "lettering over a picture"
-    );
+fn drawn_pictures_stay_close() {
+    let (w, h) = (512usize, 384usize);
+    let mut noise = Noise(0xD1CE);
+    let marks: Vec<u64> = (0..w / 8 * h / 8).map(|_| noise.next()).collect();
+    let pixels: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            let (x, y) = (i % w, i / w);
+            let mark = marks[y / 8 * (w / 8) + x / 8];
+            let (dx, dy, at) = (x % 8, y % 8, (mark >> 8) as usize % 8);
+            let inked = match mark % 8 {
+                0 => dx == at,
+                1 => dy == at,
+                2 => (dx + dy) % 8 == at,
+                3 => dx < at && dy < at / 2 + 1,
+                4 => dx >= at && dy >= 8 - at / 2 - 1,
+                5 => (dx / 2 + dy / 2) % 2 == 0,
+                6 => mark >> (16 + dy * 6 + dx.min(5)) & 1 == 1,
+                _ => false,
+            };
+            if inked { [20, 30, 60] } else { [238, 236, 230] }
+        })
+        .collect();
+    let near = error(w, h, &pixels, 0.5, "drawn, near");
+    let far = error(w, h, &pixels, 2.0, "drawn, far");
+    assert!(near < 4.0, "{near}");
+    assert!(far < 12.0 && far > near, "{far} against {near}");
 }

@@ -5,10 +5,12 @@ mod color;
 mod group;
 mod lf;
 mod order;
+mod profile;
 mod quant;
 mod quantise;
 mod select;
 mod shape;
+mod small;
 mod tokens;
 mod transform;
 
@@ -30,9 +32,15 @@ pub(crate) fn encode(
     width: usize,
     height: usize,
     distance: f32,
+    drawn: bool,
     threads: usize,
 ) -> Vec<u8> {
-    let quant = Quant::new(distance);
+    let profile = if drawn {
+        &profile::DRAWN
+    } else {
+        &profile::CAMERA
+    };
+    let quant = Quant::new(distance, profile);
     let linear = color::linear_table();
     let source = Source {
         pixels,

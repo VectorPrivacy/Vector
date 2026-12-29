@@ -263,19 +263,30 @@ impl Code {
         }
     }
 
-    fn write(freq: &[u16; ALPHABET], w: &mut BitWriter) {
+    /// Declares a distribution. `shift` says how many of each frequency's low bits are sent; the
+    /// frequencies are already rounded to it.
+    fn write(freq: &[u16; ALPHABET], shift: u32, w: &mut BitWriter) {
         let used = freq.iter().rposition(|&f| f != 0).map_or(0, |i| i + 1);
-        if let Some(only) = freq.iter().position(|&f| u32::from(f) == TOTAL) {
+        let mut present = freq.iter().enumerate().filter(|&(_, &f)| f != 0);
+        if let (Some((first, &f)), second, None) = (present.next(), present.next(), present.next()) {
             w.put(1, 1); // simple
-            w.put(1, 0); // one symbol
-            put_varlen8(w, only as u32);
+            w.put(1, u64::from(second.is_some()));
+            put_varlen8(w, first as u32);
+            if let Some((second, _)) = second {
+                put_varlen8(w, second as u32);
+                w.put(PRECISION, u64::from(f));
+            }
             return;
         }
         w.put(1, 0);
         w.put(1, 0); // not flat
-        // Full precision: a shift of 13, as three ones then its low bits.
-        w.put(3, 0b111);
-        w.put(3, 14 - 8);
+        // The shift plus one, as its bit length in ones and then what is below the top bit.
+        let length = (shift + 1).ilog2();
+        w.put(length, (1 << length) - 1);
+        if length < 3 {
+            w.put(1, 0);
+        }
+        w.put(length, u64::from(shift + 1 - (1 << length)));
         let length = used.max(3);
         put_varlen8(w, length as u32 - 3);
         // The fixed code for each `log2(count) + 1`, zero for an absent symbol.
@@ -312,11 +323,58 @@ impl Code {
         for (i, &f) in freq[..length].iter().enumerate() {
             if i != omitted && f > 1 {
                 let code = f.ilog2();
-                let count = code.min(13 - ((PRECISION - code) >> 1));
+                let count = sent_bits(code, shift);
                 w.put(count, u64::from(f - (1 << code)) >> (code - count));
             }
         }
     }
+}
+
+/// How many of the bits below its top one a frequency of `1 << code` or more sends.
+fn sent_bits(code: u32, shift: u32) -> u32 {
+    (shift as i32 - ((PRECISION - code) >> 1) as i32).clamp(0, code as i32) as u32
+}
+
+/// The frequencies to declare for `counts` and the precision to declare them at: whichever
+/// makes the declaration and what it codes smallest together.
+fn fit(counts: &[u32; ALPHABET]) -> ([u16; ALPHABET], u32) {
+    let exact = normalise(counts);
+    if exact.iter().filter(|&&f| f != 0).count() <= 2 {
+        return (exact, 13);
+    }
+    let largest = exact.iter().map(|&f| f.checked_ilog2()).max().expect("symbols");
+    // The one the decoder is left to work out, which soaks up what the rounding sheds.
+    let omitted = exact
+        .iter()
+        .position(|&f| f.checked_ilog2() == largest)
+        .expect("one of them");
+    let mut best = (f32::MAX, exact, 13);
+    for shift in [13, 9, 7, 5, 3, 1] {
+        let mut freq = exact;
+        let mut others = 0;
+        for (i, f) in freq.iter_mut().enumerate() {
+            if i != omitted && *f > 1 {
+                let code = f.ilog2();
+                *f &= !((1u16 << (code - sent_bits(code, shift))) - 1);
+            }
+            if i != omitted {
+                others += *f;
+            }
+        }
+        freq[omitted] = TOTAL as u16 - others;
+        let mut header = BitWriter::default();
+        Code::write(&freq, shift, &mut header);
+        let mut bits = header.len() as f32;
+        for (&count, &f) in counts.iter().zip(&freq) {
+            if count != 0 {
+                bits += count as f32 * (PRECISION as f32 - log2(f32::from(f)));
+            }
+        }
+        if bits < best.0 {
+            best = (bits, freq, shift);
+        }
+    }
+    (best.1, best.2)
 }
 
 fn put_varlen8(w: &mut BitWriter, value: u32) {
@@ -335,13 +393,14 @@ pub(crate) struct Ans {
     map: Vec<u8>,
     log_alphabet: u32,
     freqs: Vec<[u16; ALPHABET]>,
+    shifts: Vec<u32>,
     codes: Vec<Code>,
 }
 
 impl Ans {
     pub fn new(histograms: &Histograms) -> Self {
         let (map, sums) = cluster(histograms);
-        let freqs: Vec<[u16; ALPHABET]> = sums.iter().map(normalise).collect();
+        let (freqs, shifts): (Vec<[u16; ALPHABET]>, Vec<u32>) = sums.iter().map(fit).unzip();
         let used = freqs
             .iter()
             .filter_map(|f| f.iter().rposition(|&f| f != 0))
@@ -354,6 +413,7 @@ impl Ans {
             map,
             log_alphabet,
             freqs,
+            shifts,
             codes,
         }
     }
@@ -369,8 +429,8 @@ impl Ans {
         for _ in &self.freqs {
             CONFIG.write(w, self.log_alphabet);
         }
-        for f in &self.freqs {
-            Code::write(f, w);
+        for (f, &shift) in self.freqs.iter().zip(&self.shifts) {
+            Code::write(f, shift, w);
         }
     }
 

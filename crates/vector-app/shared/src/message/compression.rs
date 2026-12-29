@@ -101,7 +101,7 @@ pub(crate) fn prepare_outbound_image(
     keep_metadata: bool,
     thumbhash_hint: Option<&str>,
 ) -> Result<CachedCompressedImage, String> {
-    use crate::shared::image::{reattach_exif_jpeg, JPEG_QUALITY_STANDARD, JPEG_QUALITY_HIGH};
+    use crate::shared::image::{reattach_exif_jpeg, JPEG_QUALITY_HIGH};
 
     let original_size = bytes.len() as u64;
 
@@ -185,20 +185,23 @@ pub(crate) fn prepare_outbound_image(
     let (out_bytes, out_ext): (Vec<u8>, &'static str) = if !compress && (extension.eq_ignore_ascii_case("png") || extension.eq_ignore_ascii_case("bmp")) {
         (crate::shared::image::encode_png(resized.to_rgba8().as_raw(), aw, ah)?, "png")
     } else {
-        let encoded = if compress && !keep_metadata {
+        let encoded = if compress {
             super::encode_photo(&resized)?
         } else {
-            let quality = if compress { JPEG_QUALITY_STANDARD } else { JPEG_QUALITY_HIGH };
-            crate::shared::image::encode_decoded_auto(&resized, quality)?
+            crate::shared::image::encode_decoded_auto(&resized, JPEG_QUALITY_HIGH)?
         };
         (encoded.bytes, encoded.extension)
     };
     let mut out_bytes = out_bytes;
 
-    // Keep + re-encode: carry the original EXIF onto the JPEG output. The source
-    // is read as its own container so TIFF/WebP photos keep their tags too.
-    if keep_metadata && out_ext == "jpg" {
-        out_bytes = reattach_exif_jpeg(out_bytes, &bytes, extension);
+    // Keep + re-encode: carry the original EXIF onto the output. The source is read as
+    // its own container so TIFF/WebP photos keep their tags too.
+    if keep_metadata {
+        out_bytes = match out_ext {
+            "jpg" => reattach_exif_jpeg(out_bytes, &bytes, extension),
+            "jxl" => crate::jxl::with_exif(out_bytes, &bytes, extension),
+            _ => out_bytes,
+        };
     }
 
     let compressed_size = out_bytes.len() as u64;

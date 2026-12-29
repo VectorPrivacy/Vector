@@ -54,14 +54,8 @@
     "name": "libjxl",
     "licence": "BSD-3-Clause",
     "url": "https://github.com/libjxl/libjxl",
-    "credit": "JPEG XL encoding, with the Highway, Brotli and skcms libraries it builds on.",
-    "texts": [
-      "crate:jpegxl-src/libjxl/LICENSE",
-      "crate:jpegxl-src/libjxl/PATENTS",
-      "crate:jpegxl-src/libjxl/third_party/highway/LICENSE-BSD3",
-      "crate:jpegxl-src/libjxl/third_party/brotli/LICENSE",
-      "crate:jpegxl-src/libjxl/third_party/skcms/LICENSE"
-    ],
+    "credit": "JPEG XL encoding is Vector's own, following libjxl's quantisation model and tables.",
+    "texts": ["../vector-jxl/LICENSE-libjxl"],
     "main": true
   },
   {
