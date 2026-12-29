@@ -237,6 +237,8 @@ pub struct Ctx<'a> {
     pub replying: Option<&'a str>,
     /// The message whose reaction menu is open.
     pub picker: Option<&'a str>,
+    /// The message whose context menu is open.
+    pub menu: Option<&'a str>,
     /// Why a send failed, by message.
     pub fail_reasons: &'a HashMap<String, String>,
     /// What the hover toolbar's delete offers, by message, once the backend has said.
@@ -871,6 +873,7 @@ fn row_shell(
     first: bool,
 ) -> AnyElement {
     let group: SharedString = format!("dmsg-{}", m.id).into();
+    let held = ctx.menu == Some(m.id.as_str());
     let swiped = ctx.swiped.filter(|(id, _)| *id == m.id).map(|(_, s)| s);
     if swiped.is_some() {
         gpui::keyed_volatile();
@@ -934,6 +937,12 @@ fn row_shell(
                 })
                 .when(failed, |d| {
                     d.bg(crate::theme::ta(crate::theme::DANGER, 0.1)).border_color(c(DANGER))
+                })
+                // Last, to show over every other wash: it says which message the menu acts on.
+                .when(held, |d| match () {
+                    _ if failed => d.bg(crate::theme::ta(crate::theme::DANGER, 0.22)),
+                    _ if pinged => d.bg(c(PRIMARY).opacity(0.24)),
+                    _ => d.bg(white_a(0.1)).border_color(white_a(0.5)),
                 })
                 .child(gutter)
                 .child(body)

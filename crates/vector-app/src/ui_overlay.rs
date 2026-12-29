@@ -1285,6 +1285,7 @@ impl VectorApp {
             touch: held,
             replying,
             picker: None,
+            menu: None,
             fail_reasons: &empty_f,
             delete_meta: &delete_meta,
             media: &self.media,

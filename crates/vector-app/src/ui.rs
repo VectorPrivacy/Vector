@@ -2778,6 +2778,30 @@ impl VectorApp {
         cx.notify_motion(me);
     }
 
+    /// The message the open context menu acts on.
+    fn menu_message(&self) -> Option<&str> {
+        let (_, items, acts) = self.menu.as_ref()?;
+        // A submenu holds only its own rows: the menu under it names the message.
+        let acts = match items.first() {
+            Some(i) if i.kind == kit::MenuKind::Back => &self.menu_trail.first()?.1,
+            _ => acts,
+        };
+        acts.iter().find_map(|a| match a {
+            MenuAct::Msg(id, _) => Some(id.as_str()),
+            _ => None,
+        })
+    }
+
+    /// Opens or closes the menu, redrawing the message it marks.
+    fn swap_menu(&mut self, menu: Option<(gpui::Point<gpui::Pixels>, Vec<kit::MenuItem>, Vec<MenuAct>)>, cx: &mut Context<Self>) {
+        let was = self.menu_message().map(str::to_owned);
+        self.menu = menu;
+        if self.menu_message() != was.as_deref() {
+            crate::pane::notify_keyed(&self.panes.timeline, cx);
+        }
+        self.notify_menu(cx);
+    }
+
     fn on_menu(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some((at, items, mut acts)) = self.menu.take() else {
             return;
@@ -10915,10 +10939,7 @@ impl VectorApp {
                     kit::safe_size(window).height,
                     move |_, cx| {
                         close
-                            .update(cx, |app, cx| {
-                                app.menu = None;
-                                app.notify_menu(cx);
-                            })
+                            .update(cx, |app, cx| app.swap_menu(None, cx))
                             .ok();
                     },
                 )
@@ -13902,6 +13923,7 @@ impl VectorApp {
         let app = cx.entity().downgrade();
         let (app_sized, slim_w, sized_w) = (app.clone(), self.is_slim, timeline_w);
         let scroller = self.timeline.clone();
+        let menu = self.menu_message().map(str::to_owned);
         let cursor = (self.timeline_ring && self.timeline_focus.is_focused(window)).then(|| self.cursor_message(store, &id)).flatten();
         let row_rows = rows.clone();
         let (rows_media, rows_jumped) = (media.clone(), jumped.clone());
@@ -13933,6 +13955,7 @@ impl VectorApp {
                     touch: false,
                     replying: replying.as_deref(),
                     picker: picker.as_deref(),
+                    menu: menu.as_deref(),
                     fail_reasons: &fail_reasons,
                     delete_meta: &delete_meta,
                     media: &rows_media,
@@ -14029,6 +14052,7 @@ impl VectorApp {
                         }
                         // Hover redraws only the rows it shows on: the one under the pointer and its streak's head.
                         key = (id.is_some() && ctx.hovered == id) as u64 | ((ctx.hover_head == Some(*index)) as u64) << 1;
+                        key |= ((id.is_some() && ctx.menu == id) as u64) << 63;
                         // A lit thread line redraws its rows without renaming them, which would drop the hover.
                         key |= lit_key(comment.and_then(|(_, lit)| lit));
                         if let Some(m) = chat.messages.get(*index) {
@@ -16945,8 +16969,7 @@ impl VectorApp {
     ) {
         self.menu_trail.clear();
         let (items, acts) = rows.into_iter().unzip();
-        self.menu = Some((at, items, acts));
-        self.notify_menu(cx);
+        self.swap_menu(Some((at, items, acts)), cx);
     }
 
     /// `notifyMenuItems`: the level and mute submenus for a Community, a channel or a DM.
