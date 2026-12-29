@@ -263,7 +263,7 @@ impl VectorApp {
                     Some(cid) => a.open_community_to(cid, Some(chat.clone()), window, cx),
                     None => a.open_chat(chat.clone().into(), window, cx),
                 }
-                window.activate_window();
+                crate::steam::raise(window);
             });
             let _ = app;
         });
@@ -1595,7 +1595,7 @@ impl VectorApp {
             with_main(cx, None, move |a, window, cx| {
                 a.on_call(act, window, cx);
                 if a.popup.is_some() || a.screen_pick.is_some() {
-                    window.activate_window();
+                    crate::steam::raise(window);
                 }
             })
         });

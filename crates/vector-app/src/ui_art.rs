@@ -106,7 +106,7 @@ impl VectorApp {
     }
 
     fn choose_art(&mut self, art: Art, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,

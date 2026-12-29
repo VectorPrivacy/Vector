@@ -222,7 +222,7 @@ pub fn dev_press(which: &str) -> bool {
 
 /// Whether the tray can take the window now: on, and a host showing the icon.
 pub fn ready() -> bool {
-    enabled() && STATE.with(|s| s.borrow().backend.as_ref().is_some_and(|b| b.shown()))
+    !crate::steam::game_mode() && enabled() && STATE.with(|s| s.borrow().backend.as_ref().is_some_and(|b| b.shown()))
 }
 
 /// The window's close: into the tray when it can take it, else the window really closes.
@@ -281,7 +281,7 @@ pub fn show(window: &mut Window, cx: &mut App) {
         window.show_window();
         set_hidden(false);
     } else {
-        window.activate_window();
+        crate::steam::raise(window);
     }
 }
 

@@ -43,6 +43,7 @@ mod backend;
 #[cfg(test)]
 mod voice_opus_tests;
 mod badge;
+mod pick;
 mod botform;
 mod botui;
 mod badgecard;
@@ -476,8 +477,10 @@ pub fn run() {
         miniapp::attach(cx);
         log::info!("launched: opening the window");
         let min = size(px(385.), px(575.));
-        let remember = fixtures.is_none() && !args.sized;
-        let (window_bounds, display_id) = if remember {
+        let remember = fixtures.is_none() && !args.sized && !steam::game_mode();
+        let (window_bounds, display_id) = if steam::game_mode() && !args.sized {
+            (WindowBounds::Fullscreen(Bounds::centered(None, size(px(args.size.0), px(args.size.1)), cx)), None)
+        } else if remember {
             winstate::restore(size(px(args.size.0), px(args.size.1)), min, cx)
         } else {
             (WindowBounds::Windowed(Bounds::centered(None, size(px(args.size.0), px(args.size.1)), cx)), None)
