@@ -55,22 +55,22 @@ function Launch($label) {
 foreach ($kind in 'setup', 'msi') {
   "=== $kind $arch"
   $c = Install old $kind
-  if ($c -ne 0 -and $c -ne 3010) { $fail += "$kind 20 install exit $c" }
-  $app = Find-App
-  if (-not $app) { $fail += "$kind 20 left no app"; continue }
-  $was = (Get-FileHash $app).Hash
-  "20 installed at $app version $((Get-Item $app).VersionInfo.ProductVersion)"
-  Launch "$kind-20"
-
-  $c = Install new $kind
-  if ($c -ne 0 -and $c -ne 3010) { $fail += "$kind 21 upgrade exit $c" }
+  if ($c -ne 0 -and $c -ne 3010) { $fail += "$kind 21 install exit $c" }
   $app = Find-App
   if (-not $app) { $fail += "$kind 21 left no app"; continue }
-  $v = (Get-Item $app).VersionInfo.ProductVersion
-  "21 installed at $app version $v"
-  if ((Get-FileHash $app).Hash -eq $was) { $fail += "$kind 21 did not replace the app" }
-  if ($v -notmatch '0\.6\.0\D+21') { $fail += "$kind version is $v" }
+  $was = (Get-FileHash $app).Hash
+  "21 installed at $app version $((Get-Item $app).VersionInfo.ProductVersion)"
   Launch "$kind-21"
+
+  $c = Install new $kind
+  if ($c -ne 0 -and $c -ne 3010) { $fail += "$kind 22 upgrade exit $c" }
+  $app = Find-App
+  if (-not $app) { $fail += "$kind 22 left no app"; continue }
+  $v = (Get-Item $app).VersionInfo.ProductVersion
+  "22 installed at $app version $v"
+  if ((Get-FileHash $app).Hash -eq $was) { $fail += "$kind 22 did not replace the app" }
+  if ($v -notmatch '0\.6\.0\D+22') { $fail += "$kind version is $v" }
+  Launch "$kind-22"
 
   if ($kind -eq 'setup') {
     # The window a double-click shows, which silent mode never draws.
