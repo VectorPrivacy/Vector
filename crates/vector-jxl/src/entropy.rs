@@ -133,6 +133,20 @@ impl PrefixCode {
         Self { lengths, codes }
     }
 
+    /// Keeps the codewords of the first `head` symbols within `limit` bits. The rest, at least two
+    /// in use, share one branch, so that their rarity costs the head almost nothing.
+    pub fn branched(counts: &[u64], head: usize, limit: u32) -> Self {
+        let mut first = counts[..head].to_vec();
+        first.push(counts[head..].iter().sum());
+        let mut lengths = code_lengths(&first, limit);
+        let branch = lengths.pop().expect("the branch");
+        let used = counts.iter().rposition(|&c| c > 0).map_or(head, |i| i + 1);
+        let rest = code_lengths(&counts[head..used], MAX_CODE_LENGTH - u32::from(branch));
+        lengths.extend(rest.iter().map(|&l| if l == 0 { 0 } else { branch + l }));
+        let codes = canonical_codes(&lengths);
+        Self { lengths, codes }
+    }
+
     #[inline(always)]
     pub fn put(&self, w: &mut BitWriter, symbol: u32) {
         w.put(
@@ -251,7 +265,7 @@ pub(crate) fn write_codes(
     write_prefix_codes(w, config, codes);
 }
 
-fn write_prefix_codes(w: &mut BitWriter, config: UintConfig, codes: &[PrefixCode]) {
+pub(crate) fn write_prefix_codes(w: &mut BitWriter, config: UintConfig, codes: &[PrefixCode]) {
     w.put(1, 1); // prefix codes
     for _ in codes {
         config.write(w, MAX_CODE_LENGTH);

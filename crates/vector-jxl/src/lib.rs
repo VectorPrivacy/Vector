@@ -9,6 +9,7 @@ mod bits;
 mod container;
 mod dense;
 mod entropy;
+mod fast;
 mod frame;
 mod par;
 mod simd;
@@ -67,6 +68,24 @@ pub fn encode_lossless(
 ) -> Result<Vec<u8>, Error> {
     check(pixels, width, height, layout)?;
     Ok(dense::encode(
+        pixels,
+        width as usize,
+        height as usize,
+        layout,
+        threads.max(1),
+    ))
+}
+
+/// As [`encode_lossless`], many times faster for a larger file.
+pub fn encode_lossless_fast(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    layout: Layout,
+    threads: usize,
+) -> Result<Vec<u8>, Error> {
+    check(pixels, width, height, layout)?;
+    Ok(fast::encode(
         pixels,
         width as usize,
         height as usize,

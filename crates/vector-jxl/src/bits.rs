@@ -65,6 +65,11 @@ impl BitWriter {
         self.put(n, 0);
     }
 
+    /// The whole words written, and the bits still held.
+    pub fn into_parts(self) -> (Vec<u8>, u64, u32) {
+        (self.out, self.held, self.bits)
+    }
+
     /// The bytes written, zero padded to a whole one.
     pub fn finish(mut self) -> Vec<u8> {
         self.align();
