@@ -13788,6 +13788,7 @@ dependencies = [
  "vector-i18n",
  "vector-installer",
  "vector-jpeg",
+ "vector-jxl",
  "vector-ocr",
  "vector-push",
  "vector-rav1d",
@@ -14022,6 +14023,10 @@ dependencies = [
  "jpeg-decoder",
  "memchr",
 ]
+
+[[package]]
+name = "vector-jxl"
+version = "0.1.0"
 
 [[package]]
 name = "vector-ocr"
