@@ -21,7 +21,6 @@ use crate::par::parallel;
 use group::{Group, Scratch, Source};
 use lf::{LfGroup, Tree};
 use quant::Quant;
-use shape::Shape;
 use tokens::{AC_CONTEXTS, BLOCK_CONTEXTS};
 
 /// Groups along an LF group's side.
@@ -124,21 +123,16 @@ pub(crate) fn encode(
     }
     let lf_codes = Ans::new(&histograms);
 
-    let mut used = [[0u32; 64]; 3];
+    let mut used = order::Used::default();
     for group in &done {
-        for (total, part) in used.iter_mut().flatten().zip(group.used.iter().flatten()) {
-            *total += part;
-        }
+        used.add(&group.used);
     }
-    let natural: [u16; 64] = std::array::from_fn(|i| quant.table(Shape::Square8).order[i]);
-    let squares = done.iter().map(|g| g.squares).sum();
-    let fitted = order::fit(&used, squares, &natural);
-    let orders = fitted.unwrap_or([natural; 3]);
+    let orders = order::Orders::fit(&used);
     let (tokens, counts) = parallel(
         groups,
         threads,
         || Histograms::new(AC_CONTEXTS),
-        |histograms, g| tokens::tokenise(&done[g], &quant, &orders, histograms),
+        |histograms, g| tokens::tokenise(&done[g], &orders, histograms),
     );
     let mut histograms = Histograms::new(AC_CONTEXTS);
     for part in &counts {
@@ -168,13 +162,12 @@ pub(crate) fn encode(
     let write_hf = |w: &mut BitWriter| {
         w.put(1, 1); // default quantisation weights
         w.put(group_bits, 0); // one set of AC codes
-        match &fitted {
-            Some(orders) => {
-                w.put(2, 3);
-                w.put(13, 1); // for the 8x8 transform alone
-                order::write(orders, &natural, w);
-            }
-            None => w.put(2, 2),
+        if orders.used == 0 {
+            w.put(2, 2);
+        } else {
+            w.put(2, 3);
+            w.put(13, u64::from(orders.used));
+            orders.write(w);
         }
         ac_codes.write_header(w);
     };

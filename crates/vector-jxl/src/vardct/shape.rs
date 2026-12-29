@@ -28,7 +28,31 @@ pub(crate) const SHAPES: [Shape; 8] = [
 /// The most coefficients a shape has.
 pub(crate) const MOST: usize = 32 * 32;
 
+/// The format shares one coefficient order among shapes of a kind: whole 8x8, the shapes inside
+/// one block, 16x16, 32x32 and the rectangles. Each entry is a kind's number there, a shape of it,
+/// and where its positions start among all of them.
+pub(crate) const KINDS: [(u32, Shape, usize); 5] = [
+    (0, Shape::Square8, 0),
+    (1, Shape::Two, 64),
+    (2, Shape::Square16, 128),
+    (3, Shape::Square32, 384),
+    (4, Shape::Tall, 1408),
+];
+/// The positions of all the kinds together.
+pub(crate) const POSITIONS: usize = 1536;
+
 impl Shape {
+    /// Which of [`KINDS`] this is.
+    pub fn kind(self) -> usize {
+        match self {
+            Shape::Square8 => 0,
+            Shape::Two | Shape::FourByEight | Shape::EightByFour => 1,
+            Shape::Square16 => 2,
+            Shape::Square32 => 3,
+            Shape::Tall | Shape::Wide => 4,
+        }
+    }
+
     /// The number the format knows the transform by.
     pub fn code(self) -> u8 {
         match self {

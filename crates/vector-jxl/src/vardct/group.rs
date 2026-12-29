@@ -3,11 +3,12 @@
 
 use super::aq::{self, Cells};
 use super::color::xyb;
+use super::order::Used;
 use super::profile::Small;
 use super::quant::{B, Quant, X, Y};
 use super::quantise::{adjust, quantise, rebuild_luma, relaxed};
 use super::select::{cost, pixel_cost};
-use super::shape::{MOST, SHAPES, Shape};
+use super::shape::{KINDS, MOST, SHAPES, Shape};
 use super::small::{self, SMALL_SHAPES};
 use super::transform;
 use crate::frame::GROUP_SIDE;
@@ -53,8 +54,7 @@ pub(crate) struct Group {
     pub values: Vec<u32>,
     /// How many of each channel's 8x8 blocks have a coefficient at each position, and how many
     /// such blocks there are.
-    pub used: [[u32; 64]; 3],
-    pub squares: usize,
+    pub used: Used,
 }
 
 /// Working memory one thread reuses from group to group.
@@ -514,8 +514,7 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
         b_from_y: vec![0; tiles],
         counts: Vec::with_capacity(bw * bh * 3),
         values: Vec::with_capacity(bw * bh * 24),
-        used: [[0; 64]; 3],
-        squares: 0,
+        used: Used::default(),
     };
     for top in (0..bh).step_by(TILE) {
         let rows = TILE.min(bh - top);
@@ -687,8 +686,9 @@ fn emit(
 #[inline(always)]
 fn keep(q: &[i32], count: u32, group: &mut Group, shape: Shape, channel: usize) {
     group.counts.push(count as u16);
-    let square = shape == Shape::Square8;
-    group.squares += usize::from(square && channel == 0);
+    let kind = shape.kind();
+    group.used.shapes[kind] += usize::from(channel == 0);
+    let used = &mut group.used.positions[channel][KINDS[kind].2..];
     let mut left = count;
     for (chunk, values) in q.as_chunks::<8>().0.iter().enumerate() {
         if left == 0 {
@@ -704,9 +704,7 @@ fn keep(q: &[i32], count: u32, group: &mut Group, shape: Shape, channel: usize) 
                 group
                     .values
                     .push((i as u32) << 16 | u32::from(value as u16));
-                if square {
-                    group.used[channel][i] += 1;
-                }
+                used[i] += 1;
                 left -= 1;
             }
         }

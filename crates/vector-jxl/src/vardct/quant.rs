@@ -18,7 +18,6 @@ pub(crate) struct Table {
     pub multiply: [Vec<f32>; 3],
     /// For Y alone, which chroma is predicted from as the decoder will rebuild it.
     pub luma_step: Vec<f32>,
-    pub order: Vec<u16>,
 }
 
 pub(crate) struct Quant {
@@ -58,7 +57,6 @@ impl Quant {
             });
             Table {
                 luma_step: multiply[Y].iter().map(|m| 1.0 / m).collect(),
-                order: shape.natural_order(),
                 multiply,
             }
         });

@@ -2,8 +2,8 @@
 //! nonzeros are left and how far along the block is (annex I.5).
 
 use super::group::{Group, SKIP};
-use super::quant::Quant;
-use super::shape::{MOST, SHAPES, Shape};
+use super::order::Orders;
+use super::shape::{MOST, SHAPES};
 use crate::ans::{Histograms, Token};
 use crate::tree::pack_signed;
 
@@ -39,13 +39,9 @@ const REMAINING: [u16; 64] = {
     t
 };
 
-/// The order each channel's 8x8 blocks are sent in; channels as Y, X, B.
-pub(crate) type Orders = [[u16; 64]; 3];
-
 /// The group's AC tokens, each block's channels in turn, counted into `histograms`.
 pub(crate) fn tokenise(
     group: &Group,
-    quant: &Quant,
     orders: &Orders,
     histograms: &mut Histograms,
 ) -> Vec<Token> {
@@ -94,11 +90,7 @@ pub(crate) fn tokenise(
                 for &v in own.clone() {
                     dense[(v >> 16) as usize] = v as u16 as i16;
                 }
-                let order: &[u16] = if shape == Shape::Square8 {
-                    &orders[c]
-                } else {
-                    &quant.table(shape).order
-                };
+                let order: &[u16] = &orders.fitted[shape.kind()][c];
                 let base = BLOCK_CONTEXTS * NONZERO_BUCKETS + ZERO_CONTEXTS * block_context;
                 let mut left = count;
                 let mut previous = usize::from(count as usize <= blocks * 4);
