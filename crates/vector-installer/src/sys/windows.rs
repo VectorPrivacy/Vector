@@ -146,6 +146,14 @@ fn same_path(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().to_lowercase().replace('/', "\\") == b.to_string_lossy().to_lowercase().replace('/', "\\")
 }
 
+pub fn installed_by(dir: &Path) -> Option<super::Installer> {
+    // Short names and junctions spell one folder several ways.
+    let real = |p: &str| std::fs::canonicalize(unquote(p)).map_or_else(|_| p.to_string(), |c| c.display().to_string());
+    let record = |name: &str| get(PRODUCT_KEY, name).map(|p| real(&p));
+    let program_files = ["ProgramW6432", "ProgramFiles"].iter().filter_map(std::env::var_os).any(|p| dir.starts_with(p));
+    super::installer_of(&real(&dir.display().to_string()), record("").as_deref(), record("InstallDir").as_deref(), program_files)
+}
+
 /// Processes whose image is `exe`.
 fn processes_of(exe: &Path) -> Vec<(u32, HANDLE)> {
     let mut out = Vec::new();
