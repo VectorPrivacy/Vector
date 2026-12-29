@@ -38,7 +38,7 @@ Release builds apply these at startup (`crates/vector-app/src/harden.rs`). Build
 
 | Platform | Protection |
 |---|---|
-| macOS | Debuggers and memory tools cannot attach (`PT_DENY_ATTACH`) |
+| macOS | A debugger cannot attach (`PT_DENY_ATTACH`). Apple's `vmmap` and `heap` still can |
 | Linux | Core dumps off (`RLIMIT_CORE=0`) |
 
 Linux does not block memory reads: the call that does it (`PR_SET_DUMPABLE`) also makes the desktop portal refuse file pickers and screen sharing. Windows, Android and the web have no process hardening. Where the distribution sets Yama `ptrace_scope`, other programs of the same user still cannot attach.
@@ -50,7 +50,7 @@ Linux does not block memory reads: the call that does it (`PR_SET_DUMPABLE`) als
 - **Info-stealers and automated memory scanners** — no known key patterns, signatures, or structural fingerprints exist in memory. Generic scanning tools find nothing actionable.
 - **Forensic imaging tools** — without a Vector-specific extraction module, standard forensic suites cannot identify key material among the vault's random data.
 - **Memory dump analysis** — a raw memory dump contains 128 arrays of random values. Even with the derivation algorithm (open source), extracting keys requires brute-forcing ASLR-dependent addresses — a computationally expensive search with no shortcuts.
-- **Memory capture** — Linux suppresses core dumps and macOS refuses attachment. Linux memory reads are covered only by the system's own `ptrace` policy.
+- **Memory capture** — Linux suppresses core dumps and macOS refuses a debugger. Linux memory reads are covered only by the system's own `ptrace` policy.
 - **Swap file / hibernation** — if pages are swapped to disk under memory pressure (possible on all platforms since mlock is not used), key shares exist as individual `usize` values indistinguishable from random data. An attacker with a swap file would face the same brute-force as a memory dump.
 
 ### Resistant to (requires significant effort)
