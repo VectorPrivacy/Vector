@@ -10,6 +10,7 @@ pub enum Key {
     Shift,
     Symbols,
     Emoji,
+    Paste,
     Hide,
     Shuffle,
     /// The nth suggested word.
@@ -34,6 +35,12 @@ impl Rect {
         let dx = (self.x - p[0]).max(p[0] - self.x - self.w).max(0.);
         let dy = (self.y - p[1]).max(p[1] - self.y - self.h).max(0.);
         dx.hypot(dy)
+    }
+
+    /// How far `p` is from its middle in sizes of itself: under a half within, whatever its shape.
+    pub fn off(&self, p: [f32; 2]) -> f32 {
+        let m = self.mid();
+        ((p[0] - m[0]).abs() / self.w).max((p[1] - m[1]).abs() / self.h)
     }
 }
 
@@ -175,6 +182,7 @@ pub fn lay(spec: &Spec, deal: &[char]) -> Laid {
         } else {
             left.push((Key::Emoji, 1.2));
         }
+        left.push((Key::Paste, 1.2));
         let right = [(Key::Hide, 1.2), (Key::Enter, 1.8)];
         if split {
             let side = inner * SIDE;
@@ -195,7 +203,7 @@ pub fn lay(spec: &Spec, deal: &[char]) -> Laid {
             if !secret {
                 left.push((Key::Char(','), 1.));
             }
-            left.push((Key::Space, 4.6));
+            left.push((Key::Space, 3.6));
             if !secret {
                 left.push((Key::Char('.'), 1.));
             }
@@ -241,6 +249,11 @@ pub fn alternates(c: char, hint: Option<char>) -> Vec<char> {
         _ => "",
     };
     hint.into_iter().chain(more.chars()).collect()
+}
+
+/// The key an accented letter is typed from.
+pub fn base(c: char) -> char {
+    if c.is_ascii() { c } else { ('a'..='z').find(|&k| alternates(k, None).contains(&c)).unwrap_or(c) }
 }
 
 /// `c` shifted; ß stays, as it has no single capital people type.

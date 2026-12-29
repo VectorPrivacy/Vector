@@ -37,6 +37,7 @@ pub enum Out {
     Right,
     Word(u8),
     Emoji,
+    Paste,
     Hide,
 }
 
@@ -84,6 +85,19 @@ struct Hold {
     steered: Option<Instant>,
 }
 
+/// How a stick came to its key.
+#[derive(Clone, Copy, Default)]
+struct Thumb {
+    since: Option<Instant>,
+    /// The furthest it tilted there.
+    far: f32,
+    typed: bool,
+    /// The key it sprang back from, and when.
+    slipped: Option<(usize, Instant)>,
+    /// Its trigger is on the way down, until then at most.
+    still: Option<Instant>,
+}
+
 pub struct Pop {
     pub src: Src,
     pub cap: usize,
@@ -98,6 +112,15 @@ const REPEAT: Duration = Duration::from_millis(70);
 const REPEAT_WORD: Duration = Duration::from_millis(210);
 const LETTERS_BEFORE_WORDS: u32 = 14;
 const DEAD: f32 = 0.14;
+/// What a stick's key is worth to it over the others, in sizes of a key, and what the likeliest
+/// next letter is. Together under a half less a fair margin, so no key's middle is ever taken.
+const GRIP: f32 = 0.32;
+const LIKELY: f32 = 0.2;
+/// A trigger on its way down holds the aim for this long: squeezing it nudges the thumb.
+const STILL: Duration = Duration::from_millis(150);
+/// A key pointed at for `RESTED` is still the one meant for `SLIP` after the thumb lets go.
+const SLIP: Duration = Duration::from_millis(90);
+const RESTED: Duration = Duration::from_millis(60);
 
 pub struct Board {
     spec: Spec,
@@ -113,6 +136,11 @@ pub struct Board {
     pub aim: [Option<usize>; 2],
     /// Where each stick stands.
     tilt: [[f32; 2]; 2],
+    thumbs: [Thumb; 2],
+    /// The sticks show nothing until both have been let go.
+    pub resting: bool,
+    /// How likely each letter is next, 0..1.
+    likely: Vec<(char, f32)>,
     holds: [Option<Hold>; SRCS],
     /// Keys let go too soon to have been seen down.
     fading: Vec<(usize, Instant)>,
@@ -133,6 +161,9 @@ impl Board {
             ring: None,
             aim: [None; 2],
             tilt: [[0.; 2]; 2],
+            thumbs: Default::default(),
+            resting: false,
+            likely: Vec::new(),
             holds: Default::default(),
             fading: Vec::new(),
             pop: None,
@@ -160,6 +191,7 @@ impl Board {
         }
         let mode = spec.mode != self.spec.mode;
         if mode {
+            self.likely.clear();
             self.shift = Shift::Off;
         }
         let old = std::mem::replace(&mut self.laid, layout::lay(&spec, &self.deal));
@@ -170,6 +202,7 @@ impl Board {
             nearest(&self.laid.caps, [m[0] * scale[0], m[1] * scale[1]])
         };
         self.hover = None;
+        self.thumbs = Default::default();
         self.ring = self.ring.and_then(moved);
         self.aim = self.aim.map(|a| a.and_then(moved));
         for h in self.holds.iter_mut().flatten() {
@@ -275,6 +308,11 @@ impl Board {
         {
             out.extend([Out::Back, Out::Type(p.options[p.picked])]);
         }
+        if let Src::Left | Src::Right = src {
+            let hand = self.thumb(src as usize - Src::Left as usize);
+            let t = &mut self.thumbs[hand];
+            *t = Thumb { typed: true, still: None, slipped: None, ..*t };
+        }
         let next = self.holdable(&c).then_some(now + HOLD);
         self.holds[src as usize] =
             Some(Hold { cap, key: c.key, upper: self.shift != Shift::Off, at: now, long: false, next, repeats: 0, from: [None; 2], x, steps: 0, steered: None });
@@ -290,6 +328,7 @@ impl Board {
             Key::Enter => out.push(Out::Enter),
             Key::Word(i) => out.push(Out::Word(i)),
             Key::Emoji => out.push(Out::Emoji),
+            Key::Paste => out.push(Out::Paste),
             Key::Shift => self.shift = if self.shift == Shift::Off { Shift::Once } else { Shift::Off },
             Key::Symbols | Key::Hide | Key::Shuffle => {}
         }
@@ -314,8 +353,8 @@ impl Board {
         }
         // The sticks may have moved while they were steering or their key was held.
         if self.nav == Nav::Sticks {
-            self.aim(0);
-            self.aim(self.thumb(1));
+            self.aim(0, now);
+            self.aim(self.thumb(1), now);
         }
         (Some(h.key), out)
     }
@@ -329,12 +368,17 @@ impl Board {
 
     /// When [`Board::tick`] next has something to do.
     pub fn due(&self) -> Option<Instant> {
-        self.holds.iter().flatten().filter_map(|h| h.next).chain(self.fading.iter().map(|f| f.1)).min()
+        self.holds.iter().flatten().filter_map(|h| h.next).chain(self.fading.iter().map(|f| f.1)).chain(self.thumbs.iter().filter_map(|t| t.still)).min()
     }
 
     pub fn tick(&mut self, now: Instant) -> Vec<Out> {
         let mut out = Vec::new();
         self.fading.retain(|f| f.1 > now);
+        for hand in 0..2 {
+            if self.thumbs[hand].still.is_some_and(|t| t <= now) {
+                self.ease(hand, now);
+            }
+        }
         for i in 0..SRCS {
             let Some(h) = self.holds[i].as_mut().filter(|h| h.next.is_some_and(|n| n <= now)) else { continue };
             h.next = None;
@@ -404,7 +448,8 @@ impl Board {
     pub fn stick(&mut self, hand: usize, x: f32, y: f32, now: Instant) -> Vec<Out> {
         let hand = self.thumb(hand);
         self.tilt[hand] = [x, y];
-        if x.hypot(y) > DEAD && self.nav != Nav::Sticks {
+        self.resting &= self.tilt.iter().any(|t| t[0].hypot(t[1]) > DEAD);
+        if x.hypot(y) > DEAD && self.nav != Nav::Sticks && !self.resting {
             self.nav = Nav::Sticks;
         }
         if self.steered() {
@@ -420,24 +465,76 @@ impl Board {
             let key = h.key;
             return self.steer(key, by.signum() as i32);
         }
-        self.aim(hand);
+        self.aim(hand, now);
         Vec::new()
     }
 
-    fn aim(&mut self, hand: usize) {
+    fn aim(&mut self, hand: usize, now: Instant) {
         let [x, y] = self.tilt[hand];
         // Latched: the key under a held trigger stays the one being pressed.
         let held = |src: Src| self.holds[src as usize].is_some();
         let latched = if self.spec.mode == Mode::Pin { held(Src::Left) || held(Src::Right) } else { held([Src::Left, Src::Right][hand]) };
-        if !latched
-            && let Some(p) = self.point(hand, x, y)
-        {
-            let caps = &self.laid.caps;
-            // A little past the edge still counts, or a trembling thumb flickers between two.
-            if self.aim[hand].is_none_or(|i| caps[i].at.away(p) >= self.spec.key_h * 0.1) {
-                self.aim[hand] = nearest_in_rows(caps, p);
-            }
+        if latched || self.thumbs[hand].still.is_some() {
+            return;
         }
+        let Some(p) = self.point(hand, x, y) else { return };
+        let len = x.hypot(y);
+        let was = self.aim[hand];
+        self.aim[hand] = self.meant(p, was);
+        let t = &mut self.thumbs[hand];
+        if self.aim[hand] == was {
+            t.far = t.far.max(len);
+            return;
+        }
+        let fresh = |s: &(usize, Instant)| now < s.1 + SLIP;
+        let rested = !t.typed && t.since.is_some_and(|s| now >= s + RESTED);
+        let slipped = if len >= t.far * 0.8 {
+            None
+        } else {
+            t.slipped.filter(fresh).or(was.filter(|_| rested).map(|i| (i, now)))
+        };
+        *t = Thumb { since: Some(now), far: len, slipped, ..Default::default() };
+    }
+
+    /// The key a thumb at `p` means, `was` being its last.
+    fn meant(&self, p: [f32; 2], was: Option<usize>) -> Option<usize> {
+        let likely = |k: Key| match k {
+            Key::Char(c) if !self.likely.is_empty() => self.likely.iter().filter(|l| layout::base(l.0) == c).map(|l| l.1).fold(0., f32::max),
+            _ => 0.,
+        };
+        let far = |i: usize| {
+            let c = &self.laid.caps[i];
+            // A wide key is held by as much of itself as a letter is.
+            let grip = if was == Some(i) { GRIP * (2.2 * self.spec.key_h / c.at.w).min(1.) } else { 0. };
+            c.at.off(p) - grip - LIKELY * likely(c.key)
+        };
+        (0..self.laid.caps.len()).filter(|&i| self.laid.caps[i].row.is_some()).min_by(|&a, &b| far(a).total_cmp(&far(b)))
+    }
+
+    /// Letters that would carry on the word get slightly larger targets, unseen. Never in a secret,
+    /// where the aim would tell of what was typed.
+    pub fn expect(&mut self, letters: Vec<(char, f32)>) {
+        self.likely = if self.secret() { Vec::new() } else { letters };
+    }
+
+    /// Its trigger started down: the key aimed at is chosen, whatever the squeeze does to the stick.
+    pub fn steady(&mut self, hand: usize, now: Instant) {
+        let hand = self.thumb(hand);
+        self.thumbs[hand].still = Some(now + STILL);
+    }
+
+    /// The trigger was let go, or rests half pulled.
+    pub fn ease(&mut self, hand: usize, now: Instant) {
+        let hand = self.thumb(hand);
+        if self.thumbs[hand].still.take().is_some() && self.nav == Nav::Sticks {
+            self.aim(hand, now);
+        }
+    }
+
+    /// The key a trigger presses now.
+    pub fn chosen(&self, hand: usize, now: Instant) -> Option<usize> {
+        let hand = self.thumb(hand);
+        self.thumbs[hand].slipped.filter(|s| now < s.1 + SLIP).map(|s| s.0).or(self.aim[hand])
     }
 
     /// Where on the keys a stick points: its rest is the home key, its rim the edges of its half.
@@ -449,11 +546,11 @@ impl Board {
         let len = x.hypot(y);
         // The round gate stretched to a square, so a diagonal reaches the corners.
         let k = if len < DEAD { 0. } else { len / x.abs().max(y.abs()) };
-        let q = [(x * k * 1.18).clamp(-1., 1.), (y * k * 1.3).clamp(-1., 1.)];
+        let q = [(x * k * 1.08).clamp(-1., 1.), (y * k * 1.08).clamp(-1., 1.)];
         let w = self.laid.width;
         let [lo, hi] = match (self.spec.mode, hand) {
             (Mode::Pin, _) => [caps.iter().map(|c| c.at.mid()[0]).fold(w, f32::min), caps.iter().map(|c| c.at.mid()[0]).fold(0., f32::max)],
-            (_, 0) => [w * 0.05, w * if self.spec.split { 0.36 } else { 0.46 }],
+            (_, 0) => [w * 0.05, w * if self.spec.split { 0.36 } else { 0.5 }],
             _ => [w * if self.spec.split { 0.64 } else { 0.54 }, w * 0.95],
         };
         let go = |home: f32, lo: f32, hi: f32, q: f32| home + if q < 0. { (home - lo) * q } else { (hi - home) * q };
@@ -488,10 +585,6 @@ const SRC: [Src; SRCS] =
 
 fn nearest(caps: &[Cap], p: [f32; 2]) -> Option<usize> {
     (0..caps.len()).min_by(|&a, &b| caps[a].at.away(p).total_cmp(&caps[b].at.away(p)))
-}
-
-fn nearest_in_rows(caps: &[Cap], p: [f32; 2]) -> Option<usize> {
-    (0..caps.len()).filter(|&i| caps[i].row.is_some()).min_by(|&a, &b| caps[a].at.away(p).total_cmp(&caps[b].at.away(p)))
 }
 
 /// The key beside `from`; sideways wraps round its row.
@@ -580,6 +673,92 @@ mod tests {
                     assert!(seen.contains(&i), "{letters:?} split {split}: {:?}", c.key);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_slow_thumb_reaches_every_letter_too() {
+        for split in [false, true] {
+            let mut b = Board::new(Spec { split, ..spec(Mode::Text) });
+            let mut seen = std::collections::HashSet::new();
+            for (hand, turn) in (0..2).flat_map(|h| (0..72).map(move |t| (h, t as f32 * 5f32.to_radians()))) {
+                // A worn stick stops short of its rim.
+                for len in 0..=46 {
+                    let len = len as f32 / 50.;
+                    b.stick(hand, turn.cos() * len, turn.sin() * len, Instant::now());
+                    seen.insert(b.aim[hand].unwrap());
+                }
+                b.stick(hand, 0., 0., Instant::now());
+            }
+            for (i, c) in b.laid.caps.iter().enumerate().filter(|(_, c)| c.row.is_some()) {
+                assert!(seen.contains(&i), "split {split}: {:?}", c.key);
+            }
+        }
+    }
+
+    #[test]
+    fn a_squeeze_does_not_move_the_aim() {
+        let mut b = Board::new(spec(Mode::Text));
+        let t = Instant::now();
+        b.stick(0, -1., 0., t);
+        b.steady(0, after(t, 200));
+        b.stick(0, -0.3, 0.4, after(t, 220));
+        assert_eq!(b.chosen(0, after(t, 230)), Some(key(&b, 'a')));
+        // Rested on and never pressed, it lets the stick go on.
+        assert_eq!(b.due(), Some(after(t, 350)));
+        b.tick(after(t, 350));
+        assert_ne!(b.aim[0], Some(key(&b, 'a')));
+        assert!(b.due().is_none());
+    }
+
+    #[test]
+    fn letting_go_just_before_the_press_still_types_the_key() {
+        let mut b = Board::new(spec(Mode::Text));
+        let t = Instant::now();
+        b.stick(0, -1., 0., t);
+        b.stick(0, -0.5, 0., after(t, 200));
+        b.stick(0, 0., 0., after(t, 215));
+        assert_eq!(b.chosen(0, after(t, 260)), Some(key(&b, 'a')));
+        assert_eq!(b.chosen(0, after(t, 400)), Some(key(&b, 'd')));
+        // One already typed was let go on purpose, and one flicked to from rest is meant.
+        b.stick(0, -1., 0., after(t, 500));
+        b.press(Src::Left, b.aim[0].unwrap(), 0., after(t, 600));
+        b.release(Src::Left, after(t, 650));
+        b.stick(0, 0., 0., after(t, 660));
+        assert_eq!(b.chosen(0, after(t, 670)), Some(key(&b, 'd')));
+        b.stick(0, -1., 0., after(t, 900));
+        assert_eq!(b.chosen(0, after(t, 901)), Some(key(&b, 'a')));
+    }
+
+    #[test]
+    fn a_likely_letter_is_easier_but_none_is_out_of_reach() {
+        let mut b = Board::new(spec(Mode::Text));
+        let p = b.point(0, -0.205, 0.).unwrap();
+        let (s, d) = (key(&b, 's'), key(&b, 'd'));
+        assert_eq!(b.meant(p, None), Some(s));
+        b.expect(vec![('ð', 1.)]);
+        assert_eq!(b.meant(p, None), Some(d), "ð is typed from d");
+        for was in 0..b.laid.caps.len() {
+            b.expect(('a'..='z').map(|c| (c, if Some(was) == b.find(Key::Char(c)) { 1. } else { 0. })).collect());
+            for (i, c) in b.laid.caps.iter().enumerate().filter(|(_, c)| c.row.is_some()) {
+                assert_eq!(b.meant(c.at.mid(), Some(was)), Some(i), "{:?} beside {:?}", c.key, b.laid.caps[was].key);
+            }
+        }
+        let mut b = Board::new(spec(Mode::Secret));
+        b.expect(vec![('d', 1.)]);
+        assert!(b.likely.is_empty());
+    }
+
+    #[test]
+    fn a_trembling_thumb_stays_on_its_key() {
+        let mut b = Board::new(spec(Mode::Text));
+        let t = Instant::now();
+        b.stick(0, -0.45, 0., t);
+        let on = b.aim[0];
+        for i in 0..40 {
+            let by = if i % 2 == 0 { 0.05 } else { -0.05 };
+            b.stick(0, -0.45 + by, by, after(t, i * 8));
+            assert_eq!(b.aim[0], on);
         }
     }
 

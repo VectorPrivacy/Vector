@@ -116,6 +116,40 @@ impl Words {
         }
         out
     }
+
+    /// How well each letter would carry on the word at the end of `before`, 0..1: from the words
+    /// that start so, and where those are few, from what follows its last letters in any word.
+    pub fn letters(&self, before: &str) -> Vec<(char, f32)> {
+        /// Uses that make a start of a word well known, and a vocabulary.
+        const KNOWN: f32 = 8.;
+        const FLUENT: f32 = 150.;
+        let low = partial(before).to_lowercase();
+        let tail = low.char_indices().rev().nth(1).map_or(&*low, |(i, _)| &low[i..]);
+        let (mut starts, mut within) = (HashMap::<char, f32>::new(), HashMap::<char, f32>::new());
+        let mut all = 0.;
+        for (w, _, uses) in &self.all {
+            let uses = *uses as f32;
+            all += uses;
+            if let Some(c) = w.strip_prefix(&*low).and_then(|r| r.chars().next()) {
+                *starts.entry(c).or_default() += uses;
+            }
+            if !tail.is_empty() {
+                for (i, t) in w.match_indices(tail) {
+                    if let Some(c) = w[i + t.len()..].chars().next() {
+                        *within.entry(c).or_default() += uses;
+                    }
+                }
+            }
+        }
+        let (known, seen) = (starts.values().sum::<f32>(), within.values().sum::<f32>());
+        let mut out: HashMap<char, f32> = starts.into_iter().map(|(c, n)| (c, n / (known + KNOWN))).collect();
+        for (c, n) in within {
+            *out.entry(c).or_default() += n / seen * KNOWN / (known + KNOWN);
+        }
+        let most = out.values().copied().fold(0., f32::max);
+        let trust = all / (all + FLUENT);
+        out.into_iter().map(|(c, p)| (c, (p / most).sqrt() * trust)).collect()
+    }
 }
 
 /// The word being typed at the end of `before`.
@@ -144,6 +178,18 @@ mod tests {
         assert_eq!(w.suggest("To")[0], "Tomato");
         assert!(w.suggest("zz").is_empty());
         assert_eq!(w.suggest("")[0], "see", "what messages open with");
+    }
+
+    #[test]
+    fn letters_that_fit_the_word_are_likelier() {
+        let texts = std::iter::repeat_n("the then there hello help tomorrow", 40);
+        let w = Words::learn(texts.map(|t| (t, true)));
+        let of = |before: &str, c: char| w.letters(before).iter().find(|l| l.0 == c).map_or(0., |l| l.1);
+        assert!(of("oh th", 'e') > 0.8 && of("oh th", 'w') == 0.);
+        assert!(of("he", 'l') > of("he", 'r'));
+        assert!(of("zzthe", 'r') > 0., "an unknown word still has likely letters");
+        assert!(Words::default().letters("th").is_empty());
+        assert!(Words::learn([("the then", true)].into_iter()).letters("th").iter().all(|l| l.1 < 0.2), "too few words to go by");
     }
 
     #[test]

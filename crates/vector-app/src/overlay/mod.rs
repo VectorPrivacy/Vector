@@ -403,15 +403,21 @@ pub(crate) fn key_caps(key: Key) -> Vec<SharedString> {
 
 /// The overlay over `label`'s game, and the window it is drawn in.
 pub fn over(label: &str, cx: &mut App) -> Option<(gpui::AnyWindowHandle, gpui::Entity<Overlay>)> {
-    for window in cx.windows() {
-        let found = window.downcast::<Overlay>().and_then(|h| h.entity(cx).ok());
-        #[cfg(target_os = "macos")]
-        let found = found.or_else(|| crate::miniapp::overlay_of(window, cx));
-        if let Some(o) = found.filter(|o| o.read(cx).game.label == label) {
-            return Some((window, o));
-        }
-    }
-    None
+    cx.windows().into_iter().find_map(|window| Some((window, within(window, cx).filter(|o| o.read(cx).game.label == label)?)))
+}
+
+/// The overlay drawn in `window`, which must not be updating.
+fn within(window: gpui::AnyWindowHandle, cx: &mut App) -> Option<gpui::Entity<Overlay>> {
+    let found = window.downcast::<Overlay>().and_then(|h| h.entity(cx).ok());
+    #[cfg(target_os = "macos")]
+    let found = found.or_else(|| crate::miniapp::overlay_of(window, cx));
+    found
+}
+
+/// The on-screen keyboard's emoji key: whether `window` holds an overlay to open its panel in.
+pub fn emoji(window: gpui::AnyWindowHandle, cx: &mut App) -> bool {
+    let Some(o) = within(window, cx) else { return false };
+    window.update(cx, |_, window, cx| o.update(cx, |o, cx| o.act(Act::QuickEmoji, window, cx))).is_ok()
 }
 
 /// Dev: every overlay sends `text` into `chat` from its composer, as Enter does.

@@ -28,6 +28,8 @@ const OVERDRAW: f32 = 2. * (CELL + GAP);
 const KAOMOJI_RECENTS: usize = 18;
 const GIF_PAGE: usize = 12;
 const GIF_GAP: f32 = 6.;
+/// Two columns across the panel's 400px, less its 8px sides, 4px scrollbar room and the gap.
+const GIF_SIDE: f32 = (400. - 16. - 4. - GIF_GAP) / 2.;
 const GIF_TRENDING_TTL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 const GIF_SEARCHES: usize = 10;
 /// A pack grid's row stride, thumb and hover box (`pack-canvas.js`).
@@ -109,7 +111,7 @@ impl Default for Gifs {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Section {
     Results,
     Recents,
@@ -265,7 +267,7 @@ enum Item {
     Dead(usize),
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mode {
     Emoji,
     Gif,
@@ -419,7 +421,13 @@ pub struct EmojiPicker {
     /// The rail's marker: the tab it left, the tab it shows, and when it moved.
     marker: (Option<Section>, Option<Section>, Option<web_time::Instant>),
     rail_drag: RailDrag,
+    ring: ring::Ring,
 }
+
+#[path = "pickerring.rs"]
+mod ring;
+pub use ring::open as open_panel;
+use ring::{Spot, ringed};
 
 #[path = "packcreator.rs"]
 mod creator;
@@ -468,10 +476,12 @@ impl EmojiPicker {
             let text = input.read(cx).text().to_string();
             if this.mode == Mode::Gif {
                 this.gif_search_later(text, cx);
+                this.ring_home();
                 return;
             }
             this.query = text.trim().to_string();
             this.rebuild_top();
+            this.ring_home();
             cx.notify();
         })
         .detach();
@@ -508,6 +518,7 @@ impl EmojiPicker {
             rail_chase: false,
             marker: (None, None, None),
             rail_drag: RailDrag::default(),
+            ring: Default::default(),
         };
         this.rebuild();
         this
@@ -535,6 +546,8 @@ impl EmojiPicker {
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.unseen = false;
         window.move_focus(Some(&self.search.read(cx).focus_handle(cx)), cx);
+        self.ring_opened(window, cx);
+        cx.notify();
     }
 
     pub fn set_usage(&mut self, used: HashMap<String, f64>, cx: &mut Context<Self>) {
@@ -871,8 +884,7 @@ impl EmojiPicker {
     }
 
     fn gif_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        // Two columns across the panel's 400px, less its 8px sides, 4px scrollbar room and the gap.
-        let side = (400. - 16. - 4. - GIF_GAP) / 2.;
+        let side = GIF_SIDE;
         let device = (side * window.scale_factor()).round() as u32;
         let pitch = side + GIF_GAP;
         let skeleton = |i: usize| {
@@ -911,7 +923,7 @@ impl EmojiPicker {
             self.gifs.fav_open = false;
             self.gif_veil();
         }
-        let tile = !self.gifs.fav_open && self.gifs.query.is_empty() && crate::gifstar::count() > 0;
+        let tile = self.gif_tile();
         if tile != self.gifs.tile_was {
             self.gifs.tile_was = tile;
             self.gif_veil();
@@ -964,10 +976,12 @@ impl EmojiPicker {
                 }
                 let mut cells = Vec::with_capacity(items.len() + GIF_PAGE);
                 if !folder && self.gifs.query.is_empty() && crate::gifstar::count() > 0 {
-                    cells.push(self.gif_folder_tile(side, cx));
+                    let el = self.gif_folder_tile(side, cx);
+                    cells.push(self.gif_ringed(el, 0));
                 }
                 for gif in items {
-                    cells.push(self.gif_cell(gif, side, cx));
+                    let el = self.gif_cell(gif, side, cx);
+                    cells.push(self.gif_ringed(el, cells.len()));
                 }
                 if folder {
                     return self.gif_frame(grid(cells).into_any_element(), true, window, cx);
@@ -987,6 +1001,14 @@ impl EmojiPicker {
             }
         };
         self.gif_frame(content, false, window, cx)
+    }
+
+    fn gif_ringed(&self, el: AnyElement, i: usize) -> AnyElement {
+        if self.ring.at != Some(Spot::Gif(i)) {
+            return el;
+        }
+        let edge = div().absolute().inset_0().rounded(px(8.)).border_2().border_color(c(crate::theme::ACCENT));
+        div().relative().child(el).child(edge).into_any_element()
     }
 
     /// The scrolling grid, under the folder's back bar while it is open.
@@ -1017,10 +1039,7 @@ impl EmojiPicker {
                         .hover(|s| s.bg(white_a(0.1)))
                         .tip(t::picker_gifs_back())
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.gif_veil();
-                            this.gifs.fav_open = false;
-                            this.gifs.scroll.set_offset(gpui::point(px(0.), px(0.)));
-                            cx.notify();
+                            this.gif_folder(false, cx)
                         }))
                         .child(svg().path("icons/chevron-left.svg").size(px(16.)).text_color(white_a(0.8))),
                 )
@@ -1080,10 +1099,7 @@ impl EmojiPicker {
             .active(|s| s.border_color(c(PRIMARY)).opacity(0.8))
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| {
-                this.gif_veil();
-                this.gifs.fav_open = true;
-                this.gifs.scroll.set_offset(gpui::point(px(0.), px(0.)));
-                cx.notify();
+                this.gif_folder(true, cx)
             }))
             .children(still.map(|i| {
                 img(i).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover)
@@ -1213,6 +1229,9 @@ impl EmojiPicker {
 
     /// Enter in the search: the first result, or the first recent.
     fn pick_first(&mut self, cx: &mut Context<Self>) {
+        if self.ring.at.is_some() {
+            return self.ring_press(cx);
+        }
         match self.mode {
             Mode::Emoji => {
                 let first = self.items.iter().find_map(|i| match i {
@@ -1254,7 +1273,8 @@ impl EmojiPicker {
         }
     }
 
-    fn kaomoji_item(&self, k: &'static Kaomoji, cx: &mut Context<Self>) -> AnyElement {
+    fn kaomoji_item(&self, k: &'static Kaomoji, spot: Spot, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.ring.at == Some(spot);
         div()
             .id(SharedString::from(format!("kao-{}", k.face)))
             .px(px(10.))
@@ -1274,16 +1294,28 @@ impl EmojiPicker {
                 this.pick_kaomoji(k.face, ev.modifiers().shift, cx)
             }))
             .child(k.face)
+            .relative()
+            .when(on, |d| d.child(ringed(div().absolute().inset_0().rounded(px(8.)), true)))
             .into_any_element()
     }
 
     fn kaomoji_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let items = |this: &Self, faces: Vec<&'static Kaomoji>, cx: &mut Context<Self>| {
+        let drawn = self.ring.faces.clone();
+        drawn.borrow_mut().clear();
+        let items = |this: &Self, group: usize, faces: Vec<&'static Kaomoji>, cx: &mut Context<Self>| {
+            let drawn = drawn.clone();
             div()
                 .flex()
                 .flex_wrap()
                 .gap(px(6.))
-                .children(faces.into_iter().map(|k| this.kaomoji_item(k, cx)))
+                .on_children_prepainted(move |at, _, _| {
+                    let mut drawn = drawn.borrow_mut();
+                    if drawn.len() <= group {
+                        drawn.resize(group + 1, Vec::new());
+                    }
+                    drawn[group] = at;
+                })
+                .children(faces.into_iter().enumerate().map(|(i, k)| this.kaomoji_item(k, Spot::Face(group, i), cx)))
         };
         let header = |icon: Option<&'static str>, title: SharedString| {
             div()
@@ -1317,14 +1349,10 @@ impl EmojiPicker {
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(px(14.))
             .line_height(px(14. * 1.3));
-        let recents: Vec<_> = self
-            .kaomoji_recents
-            .iter()
-            .filter_map(|f| emoji::kaomoji(f))
-            .collect();
+        let mut faces = self.faces().into_iter().enumerate();
         let mut strip = None;
         if !self.query.is_empty() {
-            let hits = emoji::search_kaomoji(&self.query);
+            let hits = faces.next().map(|f| f.1).unwrap_or_default();
             list = list.child(if hits.is_empty() {
                 div()
                     .py(px(24.))
@@ -1336,21 +1364,22 @@ impl EmojiPicker {
                     .text_color(white_a(0.5))
                     .child(t::picker_kaomoji_none(&*self.query))
             } else {
-                items(self, hits, cx)
+                items(self, 0, hits, cx)
             });
         } else {
-            let shift = usize::from(!recents.is_empty());
-            if !recents.is_empty() {
+            let shift = faces.len() - emoji::KAOMOJI.len();
+            if shift > 0 && let Some((g, recents)) = faces.next() {
                 list = list.child(
                     div()
                         .child(header(Some("icons/clock.svg"), t::picker_recently_used()))
-                        .child(items(self, recents, cx)),
+                        .child(items(self, g, recents, cx)),
                 );
             }
-            for cat in emoji::KAOMOJI {
+            for (cat, (g, faces)) in emoji::KAOMOJI.iter().zip(faces) {
                 list = list.child(div().child(header(None, cat.name.into())).child(items(
                     self,
-                    cat.items.iter().collect(),
+                    g,
+                    faces,
                     cx,
                 )));
             }
@@ -1601,6 +1630,7 @@ impl EmojiPicker {
         if let Some((s, rel, offset_in_item)) = anchor {
             self.restore(s, rel, offset_in_item);
         }
+        self.ring_rebuilt();
     }
 
     /// A rebuild that starts at the top: a new search shows its first match.
@@ -1995,6 +2025,7 @@ impl EmojiPicker {
         cells: &[Rc<PackEmoji>],
         cols: usize,
         last: bool,
+        ring: Option<usize>,
         media: &MediaRef,
         picker: gpui::WeakEntity<Self>,
     ) -> AnyElement {
@@ -2004,7 +2035,7 @@ impl EmojiPicker {
             .flex()
             .gap(px(GAP))
             .when(last, |d| d.h(px(PACK_ROW + 3.)).pb(px(3.)));
-        for e in cells {
+        for (i, e) in cells.iter().enumerate() {
             let group: SharedString = format!("pick-c-{}", e.code).into();
             let state = media
                 .as_ref()
@@ -2020,7 +2051,7 @@ impl EmojiPicker {
                     .items_center()
                     .justify_center()
                     .child(
-                        div()
+                        ringed(div(), ring == Some(i))
                             .id(group.clone())
                             .tip(format!(":{}:", e.code))
                             .group(group.clone())
@@ -2066,6 +2097,7 @@ impl EmojiPicker {
         cells: &[Cell],
         cols: usize,
         last: bool,
+        ring: Option<usize>,
         media: &MediaRef,
         picker: gpui::WeakEntity<Self>,
     ) -> AnyElement {
@@ -2074,7 +2106,7 @@ impl EmojiPicker {
             .flex()
             .gap(px(GAP))
             .pb(px(if last { 3. } else { GAP }));
-        for cell in cells {
+        for (i, cell) in cells.iter().enumerate() {
             let e = match cell {
                 Cell::Stock(e) => *e,
                 Cell::Custom(e) => {
@@ -2086,7 +2118,7 @@ impl EmojiPicker {
                     let e = e.clone();
                     row = row.child(
                         div().flex_1().min_w_0().h(px(CELL)).child(
-                            div()
+                            ringed(div(), ring == Some(i))
                                 .id(group.clone())
                                 .tip(format!(":{}:", e.code))
                                 .size(px(CELL))
@@ -2134,7 +2166,7 @@ impl EmojiPicker {
             let emoji = e.emoji;
             row = row.child(
                 div().flex_1().min_w_0().h(px(CELL)).child(
-                    div()
+                    ringed(div(), ring == Some(i))
                         .id(group.clone())
                         .aria_label(emoji::name_of(e))
                         .tip(if e.shortcode.is_empty() {
@@ -2188,6 +2220,11 @@ fn thumb_of(state: Option<crate::media::Custom>, size: f32) -> AnyElement {
 }
 
 /// The active tab's marker at `level` of its pop: 35% to full height about its middle, faded in.
+/// Around a tab, apart from it: one that is on is as green as the ring.
+fn tab_ring() -> gpui::Div {
+    div().absolute().inset(px(-4.)).rounded(px(9.)).border_2().border_color(c(crate::theme::ACCENT))
+}
+
 fn rail_marker(level: f32) -> impl IntoElement {
     let h = 28. * (0.35 + 0.65 * level);
     div()
@@ -2250,6 +2287,8 @@ impl Render for EmojiPicker {
                         .hover(|s| s.text_color(white_a(0.8)))
                 })
                 .on_click(cx.listener(move |this, _, _, cx| this.set_mode(mode, cx)))
+                .relative()
+                .when(self.ring.at == Some(Spot::Tab(mode)), |d| d.child(tab_ring()))
                 .child(label)
         };
         let search = div()
@@ -2341,6 +2380,7 @@ impl Render for EmojiPicker {
                     d.border_1().border_dashed().border_color(white_a(0.18))
                 })
                 .when(on > 0., |d| d.child(rail_marker(on)))
+                .when(s.is_some_and(|s| self.ring.at == Some(Spot::Rail(s))), |d| d.child(tab_ring()))
                 .on_click(cx.listener(move |this, _, window, cx| match s {
                     Some(s) => this.go(s, cx),
                     None if this.creator.is_none() => this.open_creator(None, window, cx),
@@ -2466,6 +2506,7 @@ impl Render for EmojiPicker {
                         },
                     ))
                     .child(face)
+                    .when(self.ring.at == Some(Spot::Rail(s)), |d| d.child(tab_ring()))
                     .children(marker)
             }))
             .child(
@@ -2482,6 +2523,11 @@ impl Render for EmojiPicker {
         let media = self.media.clone();
         let dead_of = cx.entity().downgrade();
         let header_of = cx.entity().downgrade();
+        let at = self.ring.at;
+        let ring = move |i: usize| match at {
+            Some(Spot::Cell(item, col)) if item == i => Some(col),
+            _ => None,
+        };
         let grid = list(self.list.clone(), move |i, _, cx| match &items[i] {
             Item::Header(s) => {
                 let s = *s;
@@ -2492,7 +2538,7 @@ impl Render for EmojiPicker {
             Item::Row { cells, last } if cells.iter().all(|c| matches!(c, Cell::Stock(_))) => {
                 use std::hash::{Hash, Hasher};
                 let mut h = std::collections::hash_map::DefaultHasher::new();
-                (cols, *last).hash(&mut h);
+                (cols, *last, ring(i)).hash(&mut h);
                 for cell in cells.iter() {
                     if let Cell::Stock(e) = cell {
                         e.emoji.hash(&mut h);
@@ -2504,15 +2550,15 @@ impl Render for EmojiPicker {
                     h.finish(),
                     gpui::StyleRefinement::default().w_full().h(px(CELL + if last { 3. } else { GAP })),
                     move |_, _| match &items[i] {
-                        Item::Row { cells, .. } => Self::row(cells, cols, last, &media, me),
+                        Item::Row { cells, .. } => Self::row(cells, cols, last, ring(i), &media, me),
                         _ => div().into_any_element(),
                     },
                 )
                 .into_any_element()
             }
-            Item::Row { cells, last } => Self::row(cells, cols, *last, &media, me.clone()),
+            Item::Row { cells, last } => Self::row(cells, cols, *last, ring(i), &media, me.clone()),
             Item::PackRow { cells, last } => {
-                let row = Self::pack_row(cells, cols, *last, &media, me.clone());
+                let row = Self::pack_row(cells, cols, *last, ring(i), &media, me.clone());
                 if let Some((m, live)) = &media {
                     crate::media::pump(m, me.clone(), *live, cx);
                 }
@@ -2590,6 +2636,11 @@ impl Render for EmojiPicker {
                     cx.emit(Dismissed)
                 }
             }))
+            .on_mouse_move(cx.listener(|this, _, _, cx| {
+                if !crate::pad::in_use() {
+                    this.ring_off(cx);
+                }
+            }))
             .on_drop(cx.listener(|this, _: &PackDrag, _, cx| this.drop_pack(cx)))
             .child(search)
             .child(body)
@@ -2647,5 +2698,70 @@ mod tests {
         picker.update_in(cx, |p, window, cx| p.show(window, cx));
         cx.simulate_click(outside, Default::default());
         assert_eq!(gone.get(), 1);
+    }
+
+    #[gpui::test]
+    fn a_controller_s_ring_starts_on_the_first_recent_and_picks(cx: &mut gpui::TestAppContext) {
+        use crate::keyboard::Dir;
+        let (picker, cx) = cx.add_window_view(|_, cx| EmojiPicker::new(cx));
+        let got = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let into = got.clone();
+        let _watch = cx.update(|_, cx| cx.subscribe(&picker, move |_, Picked(e, _): &Picked, _| into.borrow_mut().push(e.clone())));
+        picker.update_in(cx, |p, window, cx| {
+            p.show(window, cx);
+            assert!(p.ring.at.is_none(), "no controller, no ring");
+            p.ring_step(Dir::Down, cx);
+        });
+        cx.run_until_parked();
+        // The recents land after the panel opens, and the ring is still on the first of them.
+        picker.update(cx, |p, cx| {
+            p.ring_home();
+            p.set_usage([("\u{1F600}".to_string(), 5.), ("\u{1F44D}".to_string(), 9.)].into_iter().collect(), cx);
+            p.ring_press(cx);
+            p.ring_step(Dir::Right, cx);
+            p.ring_press(cx);
+            for _ in 0..COLS {
+                p.ring_step(Dir::Right, cx);
+            }
+            assert_eq!(p.ring.at, Some(Spot::Cell(1, p.cols - 1)), "a row's end");
+            for _ in 0..p.cols {
+                p.ring_step(Dir::Left, cx);
+            }
+            assert_eq!(p.ring.at, Some(Spot::Rail(Section::Recents)));
+            p.ring_step(Dir::Down, cx);
+            p.ring_press(cx);
+            let all = p.starts.iter().find(|s| s.0 == Section::All).unwrap().1;
+            assert_eq!(p.ring.at, Some(Spot::Cell(all + 1, 0)));
+            for _ in 0..all {
+                p.ring_step(Dir::Up, cx);
+            }
+            assert_eq!(p.ring.at, Some(Spot::Tab(Mode::Emoji)));
+            p.ring_step(Dir::Down, cx);
+            assert_eq!(p.ring.at, Some(Spot::Cell(1, 0)));
+        });
+        cx.run_until_parked();
+        assert_eq!(*got.borrow(), ["\u{1F44D}", "\u{1F600}"]);
+    }
+
+    #[gpui::test]
+    fn the_ring_walks_kaomoji_by_where_they_are(cx: &mut gpui::TestAppContext) {
+        use crate::keyboard::Dir;
+        let (picker, cx) = cx.add_window_view(|_, cx| EmojiPicker::new(cx));
+        picker.update(cx, |p, cx| {
+            p.set_mode(Mode::Kaomoji, cx);
+            p.ring_step(Dir::Down, cx);
+        });
+        cx.run_until_parked();
+        picker.update(cx, |p, cx| {
+            assert_eq!(p.ring.at, Some(Spot::Face(0, 0)));
+            p.ring_step(Dir::Right, cx);
+            assert_eq!(p.ring.at, Some(Spot::Face(0, 1)));
+            p.ring_step(Dir::Down, cx);
+            assert!(!matches!(p.ring.at, Some(Spot::Face(0, 0 | 1))));
+            for _ in 0..200 {
+                p.ring_step(Dir::Down, cx);
+            }
+            assert!(matches!(p.ring.at, Some(Spot::Face(g, _)) if g == p.faces().len() - 1), "reaches the end");
+        });
     }
 }
