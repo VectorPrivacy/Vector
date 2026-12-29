@@ -3,21 +3,33 @@
 mod common;
 
 use common::{Noise, decode, picture};
-use vector_jxl::{Layout, encode_lossy};
+use vector_jxl::{Layout, encode_lossy, encode_lossy_fast};
 
-/// Encodes, checks the thread count changes nothing, decodes, and returns the mean error.
+type Encode = fn(&[u8], u32, u32, f32, usize) -> Result<Vec<u8>, vector_jxl::Error>;
+
+/// Encodes both ways, checks the thread count changes nothing, decodes, and returns the mean error
+/// of the searched mode, which the fast one must stay near.
 fn error(w: usize, h: usize, pixels: &[u8], distance: f32, what: &str) -> f64 {
-    let file = encode_lossy(pixels, w as u32, h as u32, distance, 1).expect("encodes");
-    let threaded = encode_lossy(pixels, w as u32, h as u32, distance, 7).expect("encodes");
-    assert_eq!(file, threaded, "{what}: output depends on the thread count");
-    let (dw, dh, back) = decode(&file, Layout::Rgb);
-    assert_eq!((dw, dh), (w, h), "{what}");
-    let sum: u64 = back
-        .iter()
-        .zip(pixels)
-        .map(|(&a, &b)| u64::from(a.abs_diff(b)))
-        .sum();
-    sum as f64 / pixels.len() as f64
+    let error_of = |encode: Encode, what: &str| {
+        let file = encode(pixels, w as u32, h as u32, distance, 1).expect("encodes");
+        let threaded = encode(pixels, w as u32, h as u32, distance, 7).expect("encodes");
+        assert_eq!(file, threaded, "{what}: output depends on the thread count");
+        let (dw, dh, back) = decode(&file, Layout::Rgb);
+        assert_eq!((dw, dh), (w, h), "{what}");
+        let sum: u64 = back
+            .iter()
+            .zip(pixels)
+            .map(|(&a, &b)| u64::from(a.abs_diff(b)))
+            .sum();
+        sum as f64 / pixels.len() as f64
+    };
+    let searched = error_of(encode_lossy, what);
+    let fast = error_of(encode_lossy_fast, &format!("{what}, fast"));
+    assert!(
+        fast < searched * 1.5 + 1.0,
+        "{what}: fast {fast} against {searched}"
+    );
+    searched
 }
 
 #[test]
