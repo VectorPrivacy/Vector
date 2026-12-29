@@ -445,7 +445,7 @@ fn step(cx: &mut App) {
         let dt = p.ticking.map_or(Duration::from_millis(8), |was| now - was);
         let out = p.mapper.frame(dt, now, [f32::from(size.width), f32::from(size.height)]);
         p.ticking = p.mapper.moving().then_some(now);
-        if out.contains(&Out::Move) {
+        if out.contains(&Out::Move) && !hosted(target) {
             cx.notify();
         }
         out
@@ -458,8 +458,23 @@ fn step(cx: &mut App) {
 
 /// Dispatched with nothing borrowed: a listener may reach back into any view.
 fn send(out: Vec<Out>, target: AnyWindowHandle, cx: &mut App) {
+    let moved = out.contains(&Out::Move);
     for o in out {
         target.update(cx, |_, window, cx| one(o, window, cx)).ok();
+    }
+    if moved && hosted(target) {
+        target.update(cx, |_, window, cx| cursor(cx).read(cx).host(window)).ok();
+    }
+}
+
+/// Whether the pointer over `window` is drawn by the process showing it, not in its scene.
+fn hosted(window: AnyWindowHandle) -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::miniapp::overlay::hosts_cursor(window);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        false
     }
 }
 
@@ -538,15 +553,46 @@ fn show_keyboard(window: &mut Window, cx: &mut App) {
     });
 }
 
+impl Pointer {
+    fn size(&self) -> f32 {
+        if self.held.is_some() { SIZE - 4. } else { SIZE }
+    }
+
+    /// Out of the way while the on-screen keyboard is up.
+    fn resting(&self, window: &Window) -> bool {
+        self.typing.is_some() || crate::keyboard::is_open(window)
+    }
+
+    /// Hands the pointer to the host drawing it over `window`, if one does.
+    fn host(&self, window: &Window) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            let k = gpui::ui_zoom() * window.scale_factor();
+            let [x, y] = self.mapper.at;
+            let at = (self.shown && !self.resting(window)).then(|| [x, y, self.size(), 2.].map(|v| v * k));
+            crate::miniapp::overlay::cursor(window.window_handle(), at)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = window;
+            false
+        }
+    }
+}
+
 impl Render for Pointer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.shown || self.target != Some(window.window_handle()) {
+        if self.target != Some(window.window_handle()) {
+            return div().into_any_element();
+        }
+        let hosted = self.host(window);
+        if !self.shown {
             return div().into_any_element();
         }
         let this = cx.entity().downgrade();
         let [x, y] = self.mapper.at;
-        let size = if self.held.is_some() { SIZE - 4. } else { SIZE };
-        let resting = self.typing.is_some() || crate::keyboard::is_open(window);
+        let size = self.size();
+        let drawn = !hosted && !self.resting(window);
         // The real mouse takes over: a move that is not where the controller put the pointer.
         let watch = canvas(
             |_, _, _| {},
@@ -575,7 +621,7 @@ impl Render for Pointer {
                 .inset_0()
                 .keep_ltr()
                 .child(watch.size_0())
-                .children((!resting).then(|| {
+                .children(drawn.then(|| {
                     div()
                         .absolute()
                         .left(px(x - size / 2.))

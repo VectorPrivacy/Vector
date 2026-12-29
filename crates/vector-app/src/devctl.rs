@@ -279,6 +279,8 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         }
         "pin" => app.dev_pin(rest, window, cx),
         "raise" => window.activate_window(),
+        // A change somewhere in the app, as relays and presence make all day.
+        "notify" => cx.notify(),
         "minimize" => window.minimize_window(),
         "hide" => crate::tray::hide(window, cx),
         "show" => crate::tray::show(window, cx),

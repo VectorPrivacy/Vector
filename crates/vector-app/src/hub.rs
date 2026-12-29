@@ -4,6 +4,7 @@
 
 use crate::kit::Tipped as _;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::rc::Rc;
 use web_time::Instant;
@@ -31,6 +32,10 @@ const CARD_TALL: f32 = 179.;
 const CARD_WHY_TALL: f32 = 204.;
 /// Under this width a card's foot has no room for "members" beside Join: the count stands alone.
 const CARD_TIGHT: f32 = 260.;
+/// A shelf's title row, without and with its page arrows, and the room under it.
+const SHELF_HEAD: f32 = 20.;
+const SHELF_HEAD_ARROWS: f32 = 28.;
+const SHELF_GAP: f32 = 12.;
 /// New for this long after listing.
 const FRESH_SECS: u64 = 14 * 86_400;
 /// The spotlight turns this often while nothing holds it.
@@ -652,7 +657,7 @@ fn join_control(joining: bool, joined: bool, l: &Listing, key: &str, on: &OnAct,
     .into_any_element()
 }
 
-/// What one card shows, owned, for [`card`] to build from only when it has to.
+/// What one card shows, owned, for its build to run only when this changes.
 struct Face {
     l: Listing,
     desc: String,
@@ -665,33 +670,55 @@ struct Face {
     tight: bool,
 }
 
-/// A card as a keyed subtree: a scroll or a hover elsewhere replays it. Any notify of the page
-/// builds it again, so the key only has to tell apart what a move alone could show stale.
-fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &'static str, width: Option<f32>, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct) -> AnyElement {
-    use std::hash::{Hash, Hasher};
-    let face = Face {
+impl Hash for Face {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        let Face { l, desc, why, fresh, wash, joining, joined, copied, tight } = self;
+        (l, desc, why, fresh, joining, joined, copied, tight).hash(h);
+        wash.map(|w| [w.h, w.s, w.l, w.a].map(f32::to_bits)).hash(h);
+    }
+}
+
+fn face(h: &Hub, l: &Listing, why: Option<SharedString>, grid: bool, tr: &dyn Fn(&Listing) -> Option<String>) -> Face {
+    Face {
         desc: tr(l).unwrap_or_else(|| l.description.clone()),
         fresh: h.fresh(l),
         wash: h.wash.get(&l.id).copied(),
         joining: h.joining == Some(l.id),
         joined: h.joined(l),
         copied: h.copied_at(l.id),
+        tight: grid && h.tight.get(),
         why,
         l: l.clone(),
-        tight: width.is_none() && h.tight.get(),
-    };
-    let mut seen = std::hash::DefaultHasher::new();
-    (&face.l.name, &face.desc, &face.why, face.joining, face.joined, face.copied, face.tight).hash(&mut seen);
-    let mut style = gpui::StyleRefinement::default().h(px(if face.why.is_some() { CARD_WHY_TALL } else { CARD_TALL }));
+    }
+}
+
+fn seen(v: impl Hash) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    v.hash(&mut h);
+    h.finish()
+}
+
+fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &'static str, width: Option<f32>, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct) -> AnyElement {
+    card_of(face(h, l, why, width.is_none(), tr), key, width, on)
+}
+
+/// A card as a pure keyed subtree: scrolls, hovers elsewhere and changes elsewhere in the app
+/// replay it, so its key is everything it reads.
+fn card_of(face: Face, key: &'static str, width: Option<f32>, on: &OnAct) -> AnyElement {
+    let mut style = gpui::StyleRefinement::default().h(px(face.tall()));
     style = match width {
         Some(w) => style.w(px(w)).flex_shrink_0(),
         None => style.w_full(),
     };
     let on = on.clone();
-    gpui::keyed(SharedString::from(format!("hub-card-{key}-{}", face.l.id)), seen.finish(), style, move |_, _| face.draw(key, &on)).into_any_element()
+    gpui::keyed(SharedString::from(format!("hub-card-{key}-{}", face.l.id)), seen(&face), style, move |_, _| face.draw(key, &on)).pure().into_any_element()
 }
 
 impl Face {
+    fn tall(&self) -> f32 {
+        if self.why.is_some() { CARD_WHY_TALL } else { CARD_TALL }
+    }
+
     fn draw(self, key: &str, on: &OnAct) -> AnyElement {
         let Face { l, desc, why, fresh, wash, joining, joined, copied, tight } = self;
         let id = l.id;
@@ -1354,21 +1381,27 @@ fn shelf(h: &Hub, key: &'static str, title: SharedString, sub: Option<SharedStri
     }
     let pages = total.div_ceil(cols);
     let page = h.pages.get(key).copied().unwrap_or(0).min(pages - 1);
-    let items = list.into_iter().skip(page * cols).take(cols).map(|(l, why)| card(h, l, why, key, None, tr, on)).collect();
-    Some(
+    let faces: Vec<Face> = list.into_iter().skip(page * cols).take(cols).map(|(l, why)| face(h, l, why, true, tr)).collect();
+    let (turn, fwd) = (h.turn, h.paged_fwd);
+    let head = if pages > 1 { SHELF_HEAD_ARROWS } else { SHELF_HEAD };
+    let tall = head + SHELF_GAP + faces.iter().map(Face::tall).fold(0., f32::max);
+    let key_of = seen((&faces, &title, &sub, total, page, pages, cols, turn, fwd));
+    let style = gpui::StyleRefinement::default().w_full().h(px(tall)).mt(px(18.)).mb(px(26.));
+    let on = on.clone();
+    let shelf = gpui::keyed(SharedString::from(format!("hub-shelf-kept-{key}")), key_of, style, move |_, _| {
+        let items = faces.into_iter().map(|f| card_of(f, key, None, &on)).collect();
         div()
-            .mt(px(18.))
-            .mb(px(26.))
-            .child(shelf_head(key, title, sub, total, page, pages, see, on, false))
+            .child(shelf_head(key, title, sub, total, page, pages, see, &on, false).h(px(head)).mb(px(SHELF_GAP)))
             .child(crate::kit::rise(
-                SharedString::from(format!("hub-shelf-{key}-{page}-{}", h.turn)),
+                SharedString::from(format!("hub-shelf-{key}-{page}-{turn}")),
                 grid(items, cols),
                 260,
-                (if h.paged_fwd { 18. } else { -18. }, 0., 1.),
+                (if fwd { 18. } else { -18. }, 0., 1.),
                 crate::kit::bezier(0.22, 1., 0.36, 1.),
             ))
-            .into_any_element(),
-    )
+            .into_any_element()
+    });
+    Some(shelf.pure().into_any_element())
 }
 
 fn shelf_key(cat: &str) -> &'static str {

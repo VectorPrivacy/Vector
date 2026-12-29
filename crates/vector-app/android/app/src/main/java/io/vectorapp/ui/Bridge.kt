@@ -96,6 +96,7 @@ object Bridge {
     @JvmStatic external fun nativeConfiguration(density: Float, dark: Boolean, keyboard: Boolean)
     @JvmStatic external fun nativeRefresh(hz: Float, fastest: Float)
     /** 1 started, 2 resumed, 3 paused, 4 stopped, 5 destroyed. */
+    @JvmStatic external fun nativePowerSave(on: Boolean)
     @JvmStatic external fun nativeLifecycle(phase: Int)
     @JvmStatic external fun nativeFocus(focused: Boolean)
     /** A view hides all of GPUI's window: it draws one frame per call, off the screen, until told false. */

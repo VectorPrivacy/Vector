@@ -28,6 +28,7 @@ mod banner;
 mod clock;
 mod fitcache;
 mod float;
+mod harden;
 mod audio;
 mod audit;
 mod autolock;
@@ -367,6 +368,7 @@ pub fn setup_fonts() -> Vec<std::borrow::Cow<'static, [u8]>> {
 
 #[cfg(not(target_family = "wasm"))]
 pub fn run() {
+    harden::apply();
     #[cfg(feature = "alloc-owners")]
     bigalloc::start();
     trim::cap_arenas();

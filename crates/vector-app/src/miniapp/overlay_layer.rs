@@ -37,6 +37,8 @@ pub struct Layer {
     /// The app waits for this frame to show before it writes the next.
     owed: Cell<bool>,
     open: Rc<Cell<bool>>,
+    /// The controller's pointer: `[x, y, diameter, border]` in device pixels.
+    pointer: Cell<Option<[f32; 4]>>,
     keys: RefCell<Vec<(String, u8)>>,
     clicks: Cell<(Option<Instant>, f64, f64, u8)>,
     replay: RefCell<Option<(Arc<Replay>, glib::SourceId)>>,
@@ -103,6 +105,7 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
         frame: RefCell::new(None),
         owed: Cell::new(false),
         open: Rc::new(Cell::new(false)),
+        pointer: Cell::new(None),
         keys: RefCell::new(vec![(crate::keys::BACKQUOTE.into(), wire::SHIFT)]),
         clicks: Cell::new((None, 0., 0., 0)),
         replay: RefCell::new(None),
@@ -273,6 +276,20 @@ impl Layer {
             cr.clip();
             let _ = cr.set_source_surface(&f.surface, 0., 0.);
             let _ = cr.paint();
+            let _ = cr.restore();
+        }
+        // A move can trail the overlay's close.
+        if let Some([x, y, d, border]) = self.pointer.get().filter(|_| self.open.get()) {
+            let k = 1. / f64::from(a.scale_factor().max(1));
+            let [x, y, d, border] = [x, y, d, border].map(|v| f64::from(v) * k);
+            let _ = cr.save();
+            cr.new_path();
+            cr.arc(x, y, (d - border) / 2., 0., std::f64::consts::TAU);
+            cr.set_source_rgba(0., 0., 0., 0.45);
+            let _ = cr.fill_preserve();
+            cr.set_line_width(border);
+            cr.set_source_rgb(1., 1., 1.);
+            let _ = cr.stroke();
             let _ = cr.restore();
         }
         if self.owed.replace(false) {
@@ -463,6 +480,20 @@ impl Layer {
         }
     }
 
+    /// Moves the controller's pointer, repainting only where it was and where it is.
+    pub fn point(&self, at: Option<[f32; 4]>) {
+        let was = self.pointer.replace(at);
+        if was == at {
+            return;
+        }
+        let s = self.surface.scale_factor().max(1) as f32;
+        for [x, y, d, _] in [was, at].into_iter().flatten() {
+            let r = d / 2. + 1.;
+            let side = (2. * r / s).ceil() as i32 + 1;
+            self.surface.queue_draw_area(((x - r) / s).floor() as i32, ((y - r) / s).floor() as i32, side, side);
+        }
+    }
+
     /// Open: the overlay takes every press and the keyboard. Closed: the game has both.
     pub fn input(self: &Rc<Self>, open: bool) {
         self.open.set(open);
@@ -484,6 +515,7 @@ impl Layer {
             }
             self.surface.grab_focus();
         } else {
+            self.point(None);
             self.drop_sink();
             if let Some(seat) = self.top.borrow().as_ref().and_then(|t| t.display().default_seat()) {
                 seat.ungrab();

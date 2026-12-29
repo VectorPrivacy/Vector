@@ -16,7 +16,8 @@ impl Resampler {
 
     /// Appends the resampled block to `out`.
     pub fn process(&mut self, input: &[f32], out: &mut Vec<f32>) {
-        if input.is_empty() {
+        // A source of no rate never advances, and would be read for ever.
+        if input.is_empty() || self.step <= 0.0 {
             return;
         }
         let prev = self.prev;
@@ -39,6 +40,13 @@ impl Resampler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_source_with_no_rate_gives_nothing() {
+        let mut out = vec![];
+        Resampler::new(0, 48_000).process(&[0.5; 8], &mut out);
+        assert!(out.is_empty());
+    }
 
     #[test]
     fn a_ramp_stays_a_ramp_across_block_boundaries() {

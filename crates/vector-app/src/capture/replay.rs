@@ -998,12 +998,18 @@ mod tests {
     #[test]
     fn a_clip_is_a_playable_mp4() {
         let rep = Replay::new(Spec { secs: 5, max: (320, 240), fps: 30, kbps: 600 });
-        for t in 0..45 {
+        // A loaded machine can take seconds to open an encoder, so feed it until a clip is held.
+        let held_us = || {
+            let r = rep.ring.lock().unwrap();
+            r.frames.back().map_or(0, |b| b.at_us - r.frames[0].at_us)
+        };
+        let began = Instant::now();
+        let mut t = 0;
+        while held_us() < 1_200_000 && began.elapsed() < Duration::from_secs(60) {
             rep.push_bgra(picture(320, 240, t), 320, 240, 320 * 4);
-            std::thread::sleep(std::time::Duration::from_millis(34));
+            std::thread::sleep(Duration::from_millis(34));
+            t += 1;
         }
-        // The encoder drains its queue.
-        std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(rep.held() > 0, "frames were encoded");
         let dir = std::env::temp_dir().join(format!("vector-replay-{}", std::process::id()));
         let path = dir.join("clip.mp4");

@@ -9,7 +9,7 @@ use futures::channel::oneshot;
 use gpui::{
     Action, AnyWindowHandle, AppLifecyclePhase, BackgroundExecutor, ClipboardItem, CursorStyle,
     DummyKeyboardMapper, ForegroundExecutor, Keymap, Menu, MenuItem, PathPromptOptions, Platform,
-    PlatformDisplay, PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem,
+    PlatformDisplay, PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem, PowerMode,
     PlatformWindow, PriorityQueueReceiver, Result, RunnableVariant, Task, ThermalState,
     WindowAppearance, WindowParams, px, size,
 };
@@ -31,6 +31,7 @@ pub(crate) struct Config {
     pub dark: bool,
     pub refresh_hz: f32,
     pub fastest_hz: f32,
+    pub power_save: bool,
 }
 
 pub struct AndroidPlatform(Rc<PlatformState>);
@@ -57,6 +58,7 @@ pub(crate) struct PlatformState {
     app_lifecycle: CallbackSlot<Box<dyn FnMut(AppLifecyclePhase)>>,
     memory_warning: CallbackSlot<Box<dyn FnMut()>>,
     displays_changed: CallbackSlot<Box<dyn FnMut()>>,
+    power_changed: CallbackSlot<Box<dyn FnMut()>>,
 }
 
 struct AndroidKeyboardLayout;
@@ -89,6 +91,7 @@ impl AndroidPlatform {
                 dark: false,
                 refresh_hz: 60.,
                 fastest_hz: 60.,
+                power_save: false,
             }),
             insets: Cell::new(([0.; 4], 0.)),
             surface: RefCell::new(None),
@@ -103,6 +106,7 @@ impl AndroidPlatform {
             app_lifecycle: CallbackSlot::default(),
             memory_warning: CallbackSlot::default(),
             displays_changed: CallbackSlot::default(),
+            power_changed: CallbackSlot::default(),
         }))
     }
 }
@@ -171,6 +175,14 @@ impl PlatformState {
                 config.fastest_hz = fastest.max(config.refresh_hz);
                 self.config.set(config);
                 self.displays_changed.with(|callback| callback());
+            }
+            Event::PowerSave(on) => {
+                let mut config = self.config.get();
+                if config.power_save != on {
+                    config.power_save = on;
+                    self.config.set(config);
+                    self.power_changed.with(|callback| callback());
+                }
             }
             Event::Touch { id, phase, x, y, pressure, time } => {
                 if let Some(window) = &window {
@@ -579,6 +591,14 @@ impl Platform for AndroidPlatform {
     }
 
     fn on_keyboard_layout_change(&self, _callback: Box<dyn FnMut()>) {}
+
+    fn power_mode(&self) -> PowerMode {
+        if self.0.config.get().power_save { PowerMode::LowPower } else { PowerMode::Balanced }
+    }
+
+    fn on_power_mode_change(&self, callback: Box<dyn FnMut()>) {
+        self.0.power_changed.set(callback);
+    }
 
     fn thermal_state(&self) -> ThermalState {
         ThermalState::Nominal

@@ -21,6 +21,8 @@ pub(crate) enum Event {
     Configuration { density: f32, dark: bool },
     /// The display's rate now, and the fastest it has at this resolution.
     Refresh { hz: f32, fastest: f32 },
+    /// Battery Saver turned on or off.
+    PowerSave(bool),
     Touch { id: i32, phase: i32, x: f32, y: f32, pressure: f32, time: Instant },
     Key { down: bool, key_code: i32, unicode: u32, base: u32, meta: i32, repeat: i32 },
     Lifecycle(i32),
@@ -298,6 +300,15 @@ pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeRefresh<'l>(
     fastest: jfloat,
 ) {
     push(Event::Refresh { hz, fastest });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativePowerSave<'l>(
+    _env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    on: jboolean,
+) {
+    push(Event::PowerSave(on != 0));
 }
 
 #[unsafe(no_mangle)]

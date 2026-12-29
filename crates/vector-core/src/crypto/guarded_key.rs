@@ -48,8 +48,8 @@
 //!
 //!   **Source code + a clean, complete dump**: recoverable, as any in-process secret is.
 //!   A dump carries the image base, so the layout is one derivation away. The defence
-//!   here is the anti-debug layer (PT_DENY_ATTACH, PR_SET_DUMPABLE, DACL), which stops
-//!   the dump being taken.
+//!   here is the process hardening the client applies (vector-app's `harden.rs`), which
+//!   stops the dump being taken where the platform allows.
 
 use std::sync::atomic::{fence, AtomicUsize, Ordering};
 use rand::RngCore;

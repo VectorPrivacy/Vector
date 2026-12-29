@@ -1879,6 +1879,43 @@ impl FramePacer {
     }
 }
 
+/// The frame rate every window aims for: the person's pick, else the display's own.
+pub mod frame_target {
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    use std::time::Duration;
+
+    static CHOSEN: AtomicU32 = AtomicU32::new(0);
+    /// Nothing limits frames below this.
+    const FLOOR: f32 = 30.;
+
+    /// A rate picked by hand in frames a second; 0 follows the display.
+    pub fn set(hz: u32) {
+        CHOSEN.store(hz, Relaxed);
+    }
+
+    /// The pick set, 0 for none.
+    pub fn chosen() -> u32 {
+        CHOSEN.load(Relaxed)
+    }
+
+    /// The rate to aim for on a display whose fastest is `top`. A pick wins; without one,
+    /// saving power takes half of the fastest, whatever rate the system left the display at.
+    pub fn ceiling(chosen: u32, saving: bool, top: f32) -> f32 {
+        let want = match chosen {
+            0 if saving => top / 2.,
+            0 => top,
+            hz => hz as f32,
+        };
+        want.max(FLOOR).min(top)
+    }
+
+    /// The least time between frames, where the aim is under the display's fastest.
+    pub fn interval(chosen: u32, saving: bool, top: f32) -> Option<Duration> {
+        let rate = ceiling(chosen, saving, top);
+        (rate < top - 1.).then(|| Duration::from_secs_f32(1. / rate))
+    }
+}
+
 fn minimum_frame_interval(
     should_throttle: bool,
     inactive_without_high_rate_input: bool,
@@ -2488,7 +2525,15 @@ impl Window {
                 let _hitch = hitch::frame();
 
                 let power_state = handle
-                    .update(&mut cx, |_, _, cx| (cx.thermal_state(), cx.power_mode()))
+                    .update(&mut cx, |_, window, cx| {
+                        let power_mode = cx.power_mode();
+                        // The display is asked only when something limits the rate.
+                        let top = (frame_target::chosen() > 0 || power_mode == crate::PowerMode::LowPower)
+                            .then(|| window.display(cx).and_then(|d| d.fastest_interval()))
+                            .flatten()
+                            .map_or(60., |d| 1. / d.as_secs_f32());
+                        (cx.thermal_state(), power_mode, top)
+                    })
                     .with_context(|| {
                         format!(
                             "reading power state for frame request for window {:?}",
@@ -2512,17 +2557,23 @@ impl Window {
                 let should_throttle = !request_frame_options.require_presentation;
                 let inactive_without_high_rate_input =
                     should_throttle && !active.get() && !high_rate_input;
-                let (thermal_state, power_mode) =
-                    power_state.unwrap_or((ThermalState::Nominal, crate::PowerMode::Unknown));
+                let (thermal_state, power_mode, top) =
+                    power_state.unwrap_or((ThermalState::Nominal, crate::PowerMode::Unknown, 60.));
+                // A window with no low-power limit of its own keeps its rate while saving.
+                let saving = power_mode == crate::PowerMode::LowPower && low_power_frame_interval.is_some();
+                let aimed = should_throttle
+                    .then(|| frame_target::interval(frame_target::chosen(), saving, top))
+                    .flatten();
                 let min_frame_interval = minimum_frame_interval(
                     should_throttle,
                     inactive_without_high_rate_input,
                     inactive_frame_interval,
-                    low_power_frame_interval,
+                    None,
                     thermal_frame_interval,
                     thermal_state,
                     power_mode,
-                );
+                )
+                .max(aimed);
 
                 let now = Instant::now();
                 // Idle display-link ticks must neither consume a frame slot nor
@@ -2553,9 +2604,7 @@ impl Window {
                             && inactive_frame_interval == min_frame_interval
                         {
                             profiler::journal::FrameSkipReason::InactiveFrameRateLimit
-                        } else if power_mode == crate::PowerMode::LowPower
-                            && low_power_frame_interval == min_frame_interval
-                        {
+                        } else if aimed == min_frame_interval {
                             profiler::journal::FrameSkipReason::LowPowerFrameRateLimit
                         } else {
                             profiler::journal::FrameSkipReason::ThermalFrameRateLimit

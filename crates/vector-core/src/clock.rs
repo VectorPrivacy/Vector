@@ -105,7 +105,7 @@ pub fn describe_span(secs: u64) -> String {
         0..=89 => (secs, "second"),
         90..=5_399 => ((secs + 30) / 60, "minute"),
         5_400..=172_799 => ((secs + 1_800) / 3_600, "hour"),
-        _ => ((secs + 43_200) / 86_400, "day"),
+        _ => (secs.saturating_add(43_200) / 86_400, "day"),
     };
     format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
 }
