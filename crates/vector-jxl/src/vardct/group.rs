@@ -15,16 +15,16 @@ use crate::frame::GROUP_SIDE;
 use crate::simd::F8;
 
 /// Pixels read beyond each edge, for the sharpening filter.
-const BORDER: usize = 2;
-const STRIDE: usize = GROUP_SIDE + 16;
-const BLOCKS: usize = GROUP_SIDE / 8;
+pub(super) const BORDER: usize = 2;
+pub(super) const STRIDE: usize = GROUP_SIDE + 16;
+pub(super) const BLOCKS: usize = GROUP_SIDE / 8;
 /// Blocks along the side of the tiles that chroma prediction is chosen for.
-const TILE: usize = 8;
-const COLOUR_FACTOR: f32 = 84.0;
+pub(super) const TILE: usize = 8;
+pub(super) const COLOUR_FACTOR: f32 = 84.0;
 /// Marks a block that an earlier one's shape covers.
 pub(crate) const SKIP: u8 = 255;
 /// The coefficients of one 8x8 block's three channels.
-const SMALL: usize = 3 * 64;
+pub(super) const SMALL: usize = 3 * 64;
 
 /// Where a group sits and the picture it is cut from.
 pub(crate) struct Source<'a> {
@@ -60,13 +60,13 @@ pub(crate) struct Group {
 /// Working memory one thread reuses from group to group.
 pub(crate) struct Scratch {
     /// X, Y and B with their borders.
-    raw: [Vec<f32>; 3],
+    pub(super) raw: [Vec<f32>; 3],
     /// The same, sharpened, a whole number of blocks each way.
-    sharp: [Vec<f32>; 3],
+    pub(super) sharp: [Vec<f32>; 3],
     cells: Cells,
     field: Vec<f32>,
     /// One row of tiles' coefficients: every 8x8 block's, then those of the larger shapes chosen.
-    coefficients: Vec<f32>,
+    pub(super) coefficients: Vec<f32>,
     /// Where the shape starting at each block of the row of tiles has its coefficients.
     offsets: Vec<usize>,
     /// Coefficients of the shapes being compared.
@@ -480,7 +480,14 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
     let (full_w, full_h) = (bw * 8, bh * 8);
     convert(src, x0, y0, full_w, full_h, &mut scratch.raw);
     for c in 0..3 {
-        sharpen(&scratch.raw[c], full_w, full_h, &mut scratch.sharp[c]);
+        if quant.profile.flat.is_none() {
+            sharpen(&scratch.raw[c], full_w, full_h, &mut scratch.sharp[c]);
+        } else {
+            for y in 0..full_h {
+                let from = &scratch.raw[c][(y + BORDER) * STRIDE + BORDER..][..full_w];
+                scratch.sharp[c][y * STRIDE..][..full_w].copy_from_slice(from);
+            }
+        }
     }
 
     let planes = aq::Planes {
@@ -489,15 +496,19 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
         stride: STRIDE,
         border: BORDER,
     };
-    aq::field(
-        &planes,
-        bw,
-        bh,
-        quant.distance,
-        &mut scratch.cells,
-        quant.profile,
-        &mut scratch.field,
-    );
+    let flat = quant.profile.flat;
+    match flat {
+        Some(level) => scratch.field.fill(level),
+        None => aq::field(
+            &planes,
+            bw,
+            bh,
+            quant.distance,
+            &mut scratch.cells,
+            quant.profile,
+            &mut scratch.field,
+        ),
+    }
     let scales: Vec<u8> = scratch.field[..bw * bh]
         .iter()
         .map(|&f| (f * quant.per_block + 0.5).clamp(1.0, 255.0) as u8)
@@ -536,7 +547,7 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
             let (x, b) = fit_chroma(blocks.map(|at| &coefficients[at..at + SMALL]), quant);
             (group.x_from_y[tile], group.b_from_y[tile]) = (x as u8, b as u8);
             let ratios = ratios(x, b);
-            for ry in (0..rows).step_by(4) {
+            for ry in (0..if flat.is_some() { 0 } else { rows }).step_by(4) {
                 for rx in (tx * TILE..((tx + 1) * TILE).min(bw)).step_by(4) {
                     choose(
                         quant,
@@ -609,24 +620,27 @@ fn emit(
     let asked = shared_scale(&group.scales, bw, at, shape);
     let chroma = quant.profile.chroma;
     let mut thresholds = quant.profile.luma;
-    let mut scale = adjust(
-        plane(Y),
-        &table.multiply[Y],
-        asked,
-        Y,
-        shape,
-        &mut thresholds,
-    );
-    for c in [X, B] {
-        let mut unused = chroma;
-        scale = scale.max(adjust(
-            plane(c),
-            &table.multiply[c],
+    let mut scale = asked;
+    if quant.profile.flat.is_none() {
+        scale = adjust(
+            plane(Y),
+            &table.multiply[Y],
             asked,
-            c,
+            Y,
             shape,
-            &mut unused,
-        ));
+            &mut thresholds,
+        );
+        for c in [X, B] {
+            let mut unused = chroma;
+            scale = scale.max(adjust(
+                plane(c),
+                &table.multiply[c],
+                asked,
+                c,
+                shape,
+                &mut unused,
+            ));
+        }
     }
     group.scales[at] = scale as u8;
     let qf = scale as f32;
@@ -743,8 +757,71 @@ pub(crate) fn encode(
 ) -> Group {
     #[cfg(target_arch = "x86_64")]
     if std::arch::is_x86_feature_detected!("avx2") {
+        if let Some(level) = quant.profile.flat {
+            // SAFETY: the processor was just found to have AVX2, the only thing the call needs.
+            return unsafe { super::fast::group(src, quant, level, x0, y0, scratch) };
+        }
         // SAFETY: the processor was just found to have AVX2, the only thing the call needs.
         return unsafe { encode_avx2(src, quant, x0, y0, scratch) };
     }
     encode_impl(src, quant, x0, y0, scratch)
+}
+
+#[cfg(all(test, target_arch = "x86_64"))]
+mod tests {
+    use super::*;
+    use crate::vardct::{color, profile};
+
+    /// The fast mode's own kernel must keep what the portable one keeps.
+    #[test]
+    #[allow(unsafe_code)]
+    fn the_vector_group_matches_the_portable_one() {
+        if !std::arch::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let linear = color::linear_table();
+        let mut seed = 11u32;
+        for (w, h) in [(1, 1), (9, 7), (256, 256), (300, 261), (61, 200)] {
+            for spread in [3u32, 40, 256] {
+                let pixels: Vec<u8> = (0..w * h * 3)
+                    .map(|i| {
+                        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        ((i / 3 % w) as u32 / 2 + (seed >> 16) % spread) as u8
+                    })
+                    .collect();
+                let source = Source {
+                    pixels: &pixels,
+                    width: w,
+                    height: h,
+                    linear: &linear,
+                };
+                for distance in [0.3, 1.0, 6.0] {
+                    let quant = Quant::new(distance, &profile::FAST);
+                    for x0 in (0..w).step_by(GROUP_SIDE) {
+                        let want = encode_impl(&source, &quant, x0, 0, &mut Scratch::new());
+                        // SAFETY: the processor has AVX2.
+                        let got = unsafe {
+                            super::super::fast::group(
+                                &source,
+                                &quant,
+                                profile::FAST.flat.expect("the fast mode is flat"),
+                                x0,
+                                0,
+                                &mut Scratch::new(),
+                            )
+                        };
+                        let what = format!("{w}x{h} at {distance}, spread {spread}");
+                        assert_eq!(got.dc, want.dc, "{what}");
+                        assert_eq!(got.scales, want.scales, "{what}");
+                        assert_eq!(got.x_from_y, want.x_from_y, "{what}");
+                        assert_eq!(got.b_from_y, want.b_from_y, "{what}");
+                        assert_eq!(got.counts, want.counts, "{what}");
+                        assert_eq!(got.values, want.values, "{what}");
+                        assert_eq!(got.used.shapes, want.used.shapes, "{what}");
+                        assert_eq!(got.used.positions, want.used.positions, "{what}");
+                    }
+                }
+            }
+        }
+    }
 }

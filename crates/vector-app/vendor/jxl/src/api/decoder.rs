@@ -7,8 +7,8 @@ use super::box_parser::{BoxParser, CodestreamInput};
 use super::codestream_parser::{CodestreamParser, FrameStartInfo};
 use super::{
     Event, JxlAuxBox, JxlAuxBoxType, JxlBasicInfo, JxlBitstreamInput, JxlColorProfile,
-    JxlDecoderOptions, JxlFrameHeader, JxlOutputBuffer, JxlParallelRunner, JxlParallelRunnerFun,
-    JxlPixelFormat,
+    JxlDataFormat, JxlDecoderOptions, JxlFrameHeader, JxlOutputBuffer, JxlParallelRunner,
+    JxlParallelRunnerFun, JxlPixelFormat,
 };
 use crate::error::{Error, Result};
 
@@ -155,6 +155,20 @@ impl JxlDecoder {
             return Err(Error::ApiUsageError(
                 "cannot set pixel format before BasicInfo",
             ));
+        }
+        // The render pipeline assumes these, and panics without them.
+        let depth_fits = |f: &JxlDataFormat| match f {
+            JxlDataFormat::U8 { bit_depth } => (1..=8).contains(bit_depth),
+            JxlDataFormat::U16 { bit_depth, .. } => (1..=16).contains(bit_depth),
+            JxlDataFormat::F16 { .. } | JxlDataFormat::F32 { .. } => true,
+        };
+        let mut asked = pixel_format
+            .color_data_format
+            .iter()
+            .chain(pixel_format.extra_channel_format.iter().flatten())
+            .peekable();
+        if asked.peek().is_none() || !asked.all(depth_fits) {
+            return Err(Error::ApiUsageError("unusable pixel format"));
         }
         let frame_header_was_decoded = self
             .codestream_parser

@@ -598,11 +598,7 @@ mod neon {
 
     /// Eight samples as two words of bits, and a mask of the zero residuals.
     #[inline(always)]
-    fn half(
-        row: &[i16],
-        above: &[i16],
-        code: &Code,
-    ) -> ([u64; 2], [u32; 2], u32, [uint16x8_t; 2]) {
+    fn half(row: &[i16], above: &[i16], code: &Code) -> ([u64; 2], [u32; 2], u32, [uint16x8_t; 2]) {
         // SAFETY: every intrinsic here is NEON, which is part of this target.
         unsafe {
             let (west, here) = (samples(&row[..8]), samples(&row[1..9]));
@@ -612,8 +608,7 @@ mod neon {
             let high = vmaxq_s16(west, north);
             let guess = vmaxq_s16(low, vminq_s16(high, gradient));
             let r = vsubq_s16(here, guess);
-            let value =
-                vreinterpretq_u16_s16(veorq_s16(vshlq_n_s16(r, 1), vshrq_n_s16(r, 15)));
+            let value = vreinterpretq_u16_s16(veorq_s16(vshlq_n_s16(r, 1), vshrq_n_s16(r, 15)));
             const WEIGHTS: [u16; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
             let zero = vceqzq_u16(value);
             let zeros = u32::from(vaddvq_u16(vandq_u16(zero, vld1q_u16(WEIGHTS.as_ptr()))));
@@ -684,7 +679,10 @@ mod neon {
                     let orange = vsubq_s16(r, b);
                     let t = vaddq_s16(b, vshrq_n_s16(orange, 1));
                     let green = vsubq_s16(g, t);
-                    vst1q_s16(y.as_mut_ptr().add(at * 8), vaddq_s16(t, vshrq_n_s16(green, 1)));
+                    vst1q_s16(
+                        y.as_mut_ptr().add(at * 8),
+                        vaddq_s16(t, vshrq_n_s16(green, 1)),
+                    );
                     vst1q_s16(co.as_mut_ptr().add(at * 8), orange);
                     vst1q_s16(cg.as_mut_ptr().add(at * 8), green);
                 }
@@ -757,13 +755,7 @@ fn group_with<S>(
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-fn group_avx2(
-    planes: &mut Planes,
-    picture: &Picture,
-    g: usize,
-    codes: &[Code],
-    sink: &mut Sink,
-) {
+fn group_avx2(planes: &mut Planes, picture: &Picture, g: usize, codes: &[Code], sink: &mut Sink) {
     group_with(
         planes,
         picture,

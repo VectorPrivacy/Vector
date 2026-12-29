@@ -82,11 +82,13 @@ impl LowMemoryRenderPipelinePerThread {
             .iter()
             .map(|stage_cfgs| stage_cfgs.iter().map(RowBufferConfig::allocate).collect())
             .collect::<Result<_>>()?;
+        // A group is saved with its borders, which can pass the chunk size.
+        let row = 2 * p.shared.chunk_size;
         self.save_scratch = Some([
-            RowBuffer::new(DataTypeTag::F32, 0, 0, 0, p.shared.chunk_size)?,
-            RowBuffer::new(DataTypeTag::F32, 0, 0, 0, p.shared.chunk_size)?,
-            RowBuffer::new(DataTypeTag::F32, 0, 0, 0, p.shared.chunk_size)?,
-            RowBuffer::new(DataTypeTag::F32, 0, 0, 0, p.shared.chunk_size)?,
+            RowBuffer::new(DataTypeTag::F32, 0, 0, 0, row)?,
+            RowBuffer::new(DataTypeTag::F32, 0, 0, 0, row)?,
+            RowBuffer::new(DataTypeTag::F32, 0, 0, 0, row)?,
+            RowBuffer::new(DataTypeTag::F32, 0, 0, 0, row)?,
         ]);
         self.local_states = p
             .shared

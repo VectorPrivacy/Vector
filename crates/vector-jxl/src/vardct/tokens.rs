@@ -40,11 +40,7 @@ const REMAINING: [u16; 64] = {
 };
 
 /// The group's AC tokens, each block's channels in turn, counted into `histograms`.
-pub(crate) fn tokenise(
-    group: &Group,
-    orders: &Orders,
-    histograms: &mut Histograms,
-) -> Vec<Token> {
+pub(crate) fn tokenise(group: &Group, orders: &Orders, histograms: &mut Histograms) -> Vec<Token> {
     let (bw, bh) = (group.bw, group.bh);
     let mut tokens = Vec::with_capacity(group.values.len() * 2 + bw * bh * 3);
     // What each block predicts its neighbours' counts to be.
