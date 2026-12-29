@@ -1,0 +1,13 @@
+[package]
+name = "vector-jxl"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "A JPEG XL encoder in pure Rust, with no dependencies."
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+# Tests only: a second implementation to check every encoded picture against.
+jxl = { path = "../vector-app/vendor/jxl" }

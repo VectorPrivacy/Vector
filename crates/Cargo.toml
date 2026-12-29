@@ -1,5 +1,5 @@
 [workspace]
-members = ["vector-argon2id",
+members = ["vector-argon2id", "vector-jxl",
     "vector-tags", "vector-calls", "vector-core", "vector-cli", "concord-cli", "vector-agent", "vector-sdk", "vector-media", "vector-push", "vector-pusher", "vector-lab"]
 # Vendored crates (patched in from the client) are packages of their own, not members.
 exclude = ["vendor", "vector-app"]
@@ -40,3 +40,6 @@ cpufeatures = { path = "vendor/cpufeatures" }
 nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
 nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
 nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+
+[profile.dev.package.vector-jxl]
+opt-level = 3
