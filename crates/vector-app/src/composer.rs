@@ -12,11 +12,13 @@ use gpui::{
     WrappedLine, actions, div, fill, point, prelude::*, px, relative, size,
 };
 use unicode_segmentation::*;
+use zeroize::Zeroizing;
 
 use gpui::Hsla;
 
 use crate::theme::*;
 
+use crate::fieldtext::FieldText;
 use crate::hidetags::Hidden;
 
 #[path = "fmtbar.rs"]
@@ -99,7 +101,7 @@ const DRAG_EDGE: Pixels = px(4.);
 
 pub struct TextInput {
     focus_handle: FocusHandle,
-    content: SharedString,
+    content: FieldText,
     placeholder: SharedString,
     /// Re-resolved when the language changes; `placeholder` is the fallback.
     placeholder_src: Option<(fn() -> SharedString, std::cell::RefCell<(u64, SharedString)>)>,
@@ -108,7 +110,7 @@ pub struct TextInput {
     marked_range: Option<Range<usize>>,
     last_layout: Option<Layout>,
     /// The content `last_layout` was drawn for.
-    last_content: SharedString,
+    last_content: FieldText,
     last_bounds: Option<Bounds<Pixels>>,
     /// Where this frame drew the selection's edges, for a finger's handles: their bottoms, the
     /// line height and the field's visible box.
@@ -177,8 +179,8 @@ pub struct TextInput {
     /// The decorated spans drawn on a chip, in display offsets: (range, fill, radius, side pad).
     chips: std::cell::RefCell<Vec<(Range<usize>, Hsla, f32, f32)>>,
     /// Earlier states for Undo, and what Undo took back for Redo.
-    undo: Vec<(SharedString, Range<usize>)>,
-    redo: Vec<(SharedString, Range<usize>)>,
+    undo: Vec<(FieldText, Range<usize>)>,
+    redo: Vec<(FieldText, Range<usize>)>,
     /// The last edit was typing a word character, and when.
     typed: Option<web_time::Instant>,
     /// The open undo step that the next keystroke may join.
@@ -1430,7 +1432,7 @@ impl TextInput {
         let word = self
             .spell
             .as_ref()
-            .filter(|s| s.text == self.content)
+            .filter(|s| *s.text == *self.content)
             .and_then(|s| s.words.iter().find(|r| r.start <= at && at <= r.end).cloned());
         if let Some(word) = word {
             if self.selected_range != word {
@@ -1682,6 +1684,12 @@ impl TextInput {
 
     /// What a paste brings: a picture or files go to the composer's attachments, text is typed.
     fn paste_item(&mut self, item: Option<gpui::ClipboardItem>, window: &mut Window, cx: &mut Context<Self>) {
+        let item = match item {
+            Some(item) if self.secret() && item.entries().iter().any(|e| matches!(e, gpui::ClipboardEntry::String(_))) => {
+                return self.write(&secret_paste(item), window, cx);
+            }
+            item => item,
+        };
         if item.as_ref().and_then(|i| i.text()).is_none() {
             for entry in item.iter().flat_map(|i| i.entries()) {
                 match entry {
@@ -1939,7 +1947,7 @@ impl TextInput {
         self.run = None;
     }
 
-    fn restore(&mut self, (content, sel): (SharedString, Range<usize>), window: &Window, cx: &mut Context<Self>) {
+    fn restore(&mut self, (content, sel): (FieldText, Range<usize>), window: &Window, cx: &mut Context<Self>) {
         self.content = content;
         self.selected_range = sel.start.min(self.content.len())..sel.end.min(self.content.len());
         self.selection_reversed = false;
@@ -1955,7 +1963,7 @@ impl TextInput {
     fn undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(sp) = self.spell.as_mut()
             && let Some((after, word)) = sp.corrected.take()
-            && after == self.content
+            && *after == *self.content
         {
             sp.kept.insert(word);
         }
@@ -2050,12 +2058,12 @@ impl TextInput {
         }
         let (text, sel) = crate::marks::toggle(&self.content, self.selected_range.clone(), mark);
         self.remember(None);
-        self.restore((text.into(), sel), window, cx);
+        self.restore((FieldText::of(self.secret(), &text), sel), window, cx);
     }
 
     fn reset(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.forget();
-        self.content = "".into();
+        self.content = FieldText::default();
         self.selected_range = 0..0;
         self.selection_reversed = false;
         self.marked_range = None;
@@ -2222,9 +2230,9 @@ impl EntityInputHandler for TextInput {
         let mut caret = self.settled(wrote.end);
         if let Some(keeps) = self.keeps {
             let kept = keeps(&self.content);
-            if kept != self.content.as_ref() {
+            if kept != *self.content {
                 caret = keeps(&self.content[..caret]).len().min(kept.len());
-                self.content = kept.into();
+                self.content = FieldText::of(self.secret(), &kept);
             }
         }
         self.selected_range = caret..caret;
@@ -2384,7 +2392,7 @@ impl TextInput {
         } else {
             let subs = self.subs();
             if subs.is_empty() {
-                (content, style.color)
+                (content.shared(), style.color)
             } else {
                 let mut text = String::with_capacity(content.len());
                 let mut at = 0;
@@ -2671,7 +2679,7 @@ impl Element for TextElement {
             let under = |at| o + layout.position(at) + point(px(0.), line_height);
             (under(start), under(end), line_height, field)
         });
-        let spelling = match input.spell.as_ref().filter(|s| s.text == input.content && !input.look.masked) {
+        let spelling = match input.spell.as_ref().filter(|s| *s.text == *input.content && !input.look.masked) {
             Some(sp) => sp
                 .words
                 .iter()
@@ -2949,7 +2957,7 @@ impl Render for TextInput {
                     }
                 }))
             })
-            .when(!self.look.masked, |d| d.aria_value(self.content.clone()))
+            .when(!self.look.masked, |d| d.aria_value(self.content.shared()))
             .flex()
             .key_context("TextInput")
             .track_focus(&self.focus_handle(cx))
@@ -3061,6 +3069,28 @@ fn flatten(text: &str) -> std::borrow::Cow<'_, str> {
     text.replace("\r\n", " ").replace(is_break, " ").into()
 }
 
+/// A pasted password or key as one line, the clipboard's own copy wiped.
+fn secret_paste(item: gpui::ClipboardItem) -> Zeroizing<String> {
+    let parts: Vec<Zeroizing<String>> = item
+        .into_entries()
+        .filter_map(|e| match e {
+            gpui::ClipboardEntry::String(s) => Some(Zeroizing::new(s.into_text())),
+            _ => None,
+        })
+        .collect();
+    let mut out = Zeroizing::new(String::with_capacity(parts.iter().map(|p| p.len()).sum()));
+    for part in &parts {
+        let mut chars = part.chars().peekable();
+        while let Some(ch) = chars.next() {
+            if ch == '\r' && chars.peek() == Some(&'\n') {
+                continue;
+            }
+            out.push(if is_break(ch) { ' ' } else { ch });
+        }
+    }
+    out
+}
+
 /// Only line breaks: a keyboard's Return, not text.
 fn is_breaks(text: &str) -> bool {
     !text.is_empty() && text.chars().all(is_break)
@@ -3123,14 +3153,14 @@ impl TextInput {
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle().tab_stop(true),
-            content: "".into(),
+            content: FieldText::default(),
             placeholder: placeholder.into(),
             placeholder_src: None,
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
             last_layout: None,
-            last_content: SharedString::default(),
+            last_content: FieldText::default(),
             last_bounds: None,
             sel_ends: None,
             hscroll: Default::default(),
@@ -3201,10 +3231,10 @@ impl TextInput {
     fn spell_follow(&mut self, cx: &mut Context<Self>) {
         let caret = self.cursor_offset();
         let Some(sp) = self.spell.as_mut() else { return };
-        let changed = sp.text != self.content;
+        let changed = *sp.text != *self.content;
         if changed {
             sp.words = carry_words(&sp.text, &self.content, &sp.words);
-            sp.text = self.content.clone();
+            sp.text = self.content.shared();
         }
         if !changed && !sp.held.is_some_and(|at| at != caret) {
             return;
@@ -3276,10 +3306,10 @@ impl TextInput {
         self.typed = None;
         self.run = None;
         let caret = self.selected_range.end + fix.len() - original.len();
-        self.content = format!("{}{}{}", &self.content[..word.start], fix, &self.content[word.end..]).into();
+        self.content = FieldText::join(self.secret(), &self.content[..word.start], &fix, &self.content[word.end..]);
         self.selected_range = caret..caret;
         if let Some(sp) = self.spell.as_mut() {
-            sp.corrected = Some((self.content.clone(), original));
+            sp.corrected = Some((self.content.shared(), original));
         }
     }
 
@@ -3293,7 +3323,7 @@ impl TextInput {
         sp.due = None;
         sp.waiting = false;
         sp.held = None;
-        sp.text = self.content.clone();
+        sp.text = self.content.shared();
         if masked {
             sp.words.clear();
             return;
@@ -3353,8 +3383,8 @@ impl TextInput {
             return Default::default();
         }
         let mut cache = self.code.borrow_mut();
-        if cache.0 != self.content {
-            *cache = (self.content.clone(), std::rc::Rc::new(Fenced::of(&self.content)));
+        if *cache.0 != *self.content {
+            *cache = (self.content.shared(), std::rc::Rc::new(Fenced::of(&self.content)));
         }
         cache.1.clone()
     }
@@ -3365,8 +3395,8 @@ impl TextInput {
             return Default::default();
         }
         let mut cache = self.hidden.borrow_mut();
-        if cache.0 != self.content {
-            *cache = (self.content.clone(), std::rc::Rc::new(Hidden::of(&self.content)));
+        if *cache.0 != *self.content {
+            *cache = (self.content.shared(), std::rc::Rc::new(Hidden::of(&self.content)));
         }
         cache.1.clone()
     }
@@ -3384,11 +3414,11 @@ impl TextInput {
     }
 
     /// Writes `new` over `range`, leaving hidden tags paired. The new text and where `new` ends.
-    fn spliced(&self, range: &Range<usize>, new: &str) -> (SharedString, Range<usize>) {
+    fn spliced(&self, range: &Range<usize>, new: &str) -> (FieldText, Range<usize>) {
         let hidden = self.hidden();
         if hidden.is_empty() {
-            let text = format!("{}{new}{}", &self.content[..range.start], &self.content[range.end..]);
-            return (text.into(), range.start..range.start + new.len());
+            let text = FieldText::join(self.secret(), &self.content[..range.start], new, &self.content[range.end..]);
+            return (text, range.start..range.start + new.len());
         }
         let view = hidden.to_view(range.start)..hidden.to_view(range.end);
         let text = hidden.replace(&self.content, view.clone(), new);
@@ -3396,7 +3426,7 @@ impl TextInput {
         // Tags typed or pasted in read as nothing once paired.
         let end = after.to_view(text.len()) - (hidden.to_view(self.content.len()) - view.end);
         let wrote = if new.is_empty() { after.span(end..end) } else { after.span(view.start.min(end)..end) };
-        (text.into(), wrote)
+        (FieldText::of(self.secret(), &text), wrote)
     }
 
     fn subs(&self) -> std::rc::Rc<[Sub]> {
@@ -3408,7 +3438,7 @@ impl TextInput {
         // Names can change under the same text, so a draft holding an npub or our link resolves each time.
         let npubs_named = self.npub_label.is_some() && self.content.contains("@npub1");
         let links_named = (self.npub_label.is_some() || self.link_label.is_some()) && self.content.contains("vectorapp.io/");
-        if cache.0 != self.content || npubs_named || links_named {
+        if *cache.0 != *self.content || npubs_named || links_named {
             let mut found: Vec<Found> = Vec::new();
             // Where `found` holds times, by their start.
             let mut timed: Vec<usize> = Vec::new();
@@ -3496,7 +3526,7 @@ impl TextInput {
                     icon,
                 });
             }
-            *cache = (if settled { self.content.clone() } else { SharedString::default() }, subs.into());
+            *cache = (if settled { self.content.shared() } else { SharedString::default() }, subs.into());
         }
         cache.1.clone()
     }
@@ -3765,7 +3795,7 @@ impl TextInput {
 
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.forget();
-        self.content = text.to_string().into();
+        self.content = FieldText::of(self.secret(), text);
         self.selected_range = self.content.len()..self.content.len();
         self.marked_range = None;
         self.reveal = true;
@@ -3776,7 +3806,7 @@ impl TextInput {
     pub fn set_translation(&mut self, text: &str, cx: &mut Context<Self>) {
         self.set_text(text, cx);
         if let Some(sp) = self.spell.as_mut() {
-            sp.foreign = Some(self.content.clone());
+            sp.foreign = Some(self.content.shared());
         }
     }
 
@@ -4647,7 +4677,7 @@ mod enter_tests {
         cx.run_until_parked();
         input.update(cx, |i, _| {
             let sp = i.spell.as_mut().unwrap();
-            (sp.text, sp.words) = (i.content.clone(), vec![2..10]);
+            (sp.text, sp.words) = (i.content.shared(), vec![2..10]);
         });
         let at = input.read_with(cx, |i, _| i.point_for_test(5));
         let shown = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| input.read(cx).fmt_shown(window));
@@ -4718,5 +4748,97 @@ mod enter_tests {
                 assert_eq!(i.selection_for_test(), "né");
             })
         });
+    }
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::*;
+    use gpui::EntityInputHandler;
+
+    fn masked(cx: &mut gpui::TestAppContext) -> (gpui::Entity<TextInput>, &mut gpui::VisualTestContext) {
+        cx.add_window_view(|_, cx| TextInput::new("", cx).with_look(Look { masked: true, secret: true, ..Look::default() }))
+    }
+
+    #[gpui::test]
+    fn a_password_field_still_edits_undoes_and_takes_a_paste(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (input, cx) = masked(cx);
+        cx.update(|window, cx| {
+            input.update(cx, |i, cx| {
+                i.write("correct horse", window, cx);
+                i.replace_text_in_range(None, "!", window, cx);
+                assert_eq!(i.text(), "correct horse!");
+                i.undo(&Undo, window, cx);
+                assert_eq!(i.text(), "correct horse");
+                i.redo(&Redo, window, cx);
+                assert_eq!(i.text(), "correct horse!");
+                i.clear(window, cx);
+                assert!(i.undo.is_empty() && i.redo.is_empty());
+                i.paste_item(Some(ClipboardItem::new_string("battery\r\nstaple\n".into())), window, cx);
+                assert_eq!(i.text(), "battery staple ");
+            });
+        });
+    }
+
+    /// Every place `secret` (given XORed with `MASK`, so the test holds no copy) sits in this
+    /// process's writable memory.
+    #[cfg(target_os = "linux")]
+    fn copies(secret: &[u8]) -> usize {
+        use std::os::unix::fs::FileExt as _;
+        let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
+        let mem = std::fs::File::open("/proc/self/mem").unwrap();
+        let mut buf = vec![0u8; 1 << 20];
+        let own = buf.as_ptr() as usize..buf.as_ptr() as usize + buf.len();
+        let mut found = 0;
+        for line in maps.lines() {
+            let mut parts = line.split_whitespace();
+            let (Some(range), Some(perms)) = (parts.next(), parts.next()) else { continue };
+            if !perms.starts_with("rw") {
+                continue;
+            }
+            let (start, end) = range.split_once('-').unwrap();
+            let (mut at, end) = (usize::from_str_radix(start, 16).unwrap(), usize::from_str_radix(end, 16).unwrap());
+            while at < end {
+                let want = buf.len().min(end - at);
+                let Ok(read) = mem.read_at(&mut buf[..want], at as u64) else { break };
+                for (i, window) in buf[..read].windows(secret.len()).enumerate() {
+                    if window.iter().zip(secret).all(|(a, b)| a ^ MASK == *b) && !own.contains(&(at + i)) {
+                        found += 1;
+                    }
+                }
+                buf[..read].fill(0);
+                // Overlap, so a copy across two reads is still seen.
+                at += if read > secret.len() { read - secret.len() + 1 } else { want };
+            }
+        }
+        found
+    }
+
+    #[cfg(target_os = "linux")]
+    const MASK: u8 = 0x5a;
+
+    #[cfg(target_os = "linux")]
+    #[gpui::test]
+    fn a_cleared_password_field_leaves_no_copy_in_memory(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = masked(cx);
+        let mut secret = Zeroizing::new(String::with_capacity(32));
+        for byte in rand::random::<[u8; 16]>() {
+            secret.push(char::from(b'a' + (byte >> 4)));
+            secret.push(char::from(b'a' + (byte & 15)));
+        }
+        let hidden: Vec<u8> = secret.bytes().map(|b| b ^ MASK).collect();
+        cx.update(|window, cx| {
+            input.update(cx, |i, cx| {
+                i.replace_text_in_range(None, &secret[..20], window, cx);
+                i.replace_text_in_range(None, &secret[20..], window, cx);
+            });
+        });
+        drop(secret);
+        cx.run_until_parked();
+        assert!(copies(&hidden[..20]) > 0, "the field holds it while it is typed");
+        cx.update(|window, cx| input.update(cx, |i, cx| i.clear(window, cx)));
+        cx.run_until_parked();
+        assert_eq!(copies(&hidden[..20]), 0);
     }
 }

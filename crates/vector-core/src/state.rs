@@ -6,7 +6,7 @@
 use nostr_sdk::prelude::*;
 use std::sync::RwLock;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::Mutex;
 
 use crate::chat::{Chat, ChatType};
@@ -172,8 +172,54 @@ pub fn set_blossom_servers(servers: Vec<String>) {
     *owner.0.lock().unwrap() = Some(servers);
 }
 
-pub static MNEMONIC_SEED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-pub static PENDING_NSEC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// Set while a new sign-in's key, held in [`MY_SECRET_KEY`], still waits for its security step
+/// to store it.
+pub static KEY_AWAITS_COMMIT: AtomicBool = AtomicBool::new(false);
+
+/// A new account's recovery phrase until that step, kept as its BIP-39 entropy in the vault.
+pub static PENDING_SEED: crate::crypto::GuardedKey = crate::crypto::GuardedKey::empty();
+static PENDING_SEED_LEN: AtomicUsize = AtomicUsize::new(0);
+
+/// An English phrase written into one buffer, so no shorter copy of it is left behind.
+pub fn phrase_of(mnemonic: &bip39::Mnemonic) -> zeroize::Zeroizing<String> {
+    // 24 words of at most 8 letters and a space each.
+    let mut out = zeroize::Zeroizing::new(String::with_capacity(24 * 9));
+    for word in mnemonic.words() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+/// Holds `phrase` for the security step. False, holding nothing, when it isn't an English phrase.
+pub fn set_pending_seed(phrase: &str) -> bool {
+    clear_pending_seed();
+    let Ok(mnemonic) = bip39::Mnemonic::parse_in(bip39::Language::English, phrase) else {
+        return false;
+    };
+    let (mut entropy, len) = mnemonic.to_entropy_array();
+    let mut block = [0u8; 32];
+    block[..len].copy_from_slice(&entropy[..len]);
+    PENDING_SEED.set(block, &[&MY_SECRET_KEY, &ENCRYPTION_KEY]);
+    PENDING_SEED_LEN.store(len, Ordering::Release);
+    zeroize::Zeroize::zeroize(&mut block);
+    zeroize::Zeroize::zeroize(&mut entropy);
+    true
+}
+
+pub fn pending_seed() -> Option<zeroize::Zeroizing<String>> {
+    let len = PENDING_SEED_LEN.load(Ordering::Acquire);
+    PENDING_SEED
+        .with_key(|block| bip39::Mnemonic::from_entropy(&block[..len]).ok().map(|m| phrase_of(&m)))
+        .flatten()
+}
+
+pub fn clear_pending_seed() {
+    PENDING_SEED.clear(&[&MY_SECRET_KEY, &ENCRYPTION_KEY]);
+    PENDING_SEED_LEN.store(0, Ordering::Release);
+}
 
 /// Staged bunker metadata between `connect_bunker` / `start_nostrconnect_session`
 /// and the subsequent encryption-flow commit. URL is wrapped in `Zeroizing`
@@ -2763,5 +2809,24 @@ mod tests {
         assert_eq!(cache.len(), 0, "cache should be empty after clear");
         assert!(!cache.contains(&[1u8; 32]), "cleared historical should not be found");
         assert!(!cache.contains(&[2u8; 32]), "cleared pending should not be found");
+    }
+}
+
+#[cfg(test)]
+mod pending_seed_tests {
+    use super::*;
+
+    #[test]
+    fn a_pending_seed_comes_back_word_for_word_and_then_not_at_all() {
+        let _guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        for words in [12, 24] {
+            let phrase = bip39::Mnemonic::generate(words).unwrap().to_string();
+            assert!(set_pending_seed(&phrase));
+            assert_eq!(pending_seed().as_deref(), Some(&phrase));
+        }
+        clear_pending_seed();
+        assert!(pending_seed().is_none());
+        assert!(!set_pending_seed("not a phrase at all"));
+        assert!(pending_seed().is_none());
     }
 }

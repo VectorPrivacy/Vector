@@ -7,7 +7,7 @@ use web_time::Instant;
 use crate::kit::Tipped as _;
 use gpui::{AnimationExt, AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, KeyDownEvent, MouseButton, ObjectFit, ParentElement, Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px, svg};
 use crate::pic::img;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 #[path = "loginnet.rs"]
 mod loginnet;
@@ -112,7 +112,7 @@ pub struct LoginView {
     key: Entity<TextInput>,
     password: Entity<TextInput>,
     reveal: bool,
-    pin: String,
+    pin: Zeroizing<String>,
     pin_focus: FocusHandle,
     /// Unlocking a stored account rather than setting up a new one.
     unlock: bool,
@@ -219,7 +219,7 @@ impl LoginView {
             key,
             password,
             reveal: false,
-            pin: String::new(),
+            pin: Zeroizing::default(),
             pin_focus: cx.focus_handle(),
             unlock: false,
             cred: Cred::Choose,
@@ -680,7 +680,7 @@ impl LoginView {
             Step::Encrypt if matches!(self.cred, Cred::Pin | Cred::Password) => {
                 self.cred = Cred::Choose;
                 self.first = None;
-                self.pin.clear();
+                self.pin.zeroize();
                 self.wrong = None;
                 cx.notify();
             }
@@ -769,7 +769,7 @@ impl LoginView {
     }
 
     fn import_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let key = self.key.read(cx).text().trim().to_string();
+        let key = Zeroizing::new(self.key.read(cx).text().trim().to_string());
         if key.is_empty() {
             return;
         }
@@ -1017,7 +1017,7 @@ impl LoginView {
     fn start_credential(&mut self, cred: Cred, window: &mut Window, cx: &mut Context<Self>) {
         self.cred = cred;
         self.first = None;
-        self.pin.clear();
+        self.pin.zeroize();
         self.wrong = None;
         let title = match (cred, self.unlock) {
             (Cred::Biometric, _) => t::login_biometric_unlock(),
@@ -1198,7 +1198,7 @@ impl LoginView {
             }
         }
         if self.pin.len() == 6 {
-            let pin = Zeroizing::new(std::mem::take(&mut self.pin));
+            let pin = std::mem::take(&mut self.pin);
             self.credential_entered(pin, window, cx);
         }
         cx.notify();
@@ -1209,10 +1209,10 @@ impl LoginView {
         if self.busy || self.cred != Cred::Pin {
             return;
         }
-        self.pin.clear();
+        self.pin.zeroize();
         self.pin.extend(digits.chars().filter_map(crate::scan::ascii_digit).take(6));
         if self.pin.len() == 6 {
-            let pin = Zeroizing::new(std::mem::take(&mut self.pin));
+            let pin = std::mem::take(&mut self.pin);
             self.credential_entered(pin, window, cx);
         }
         cx.notify();
