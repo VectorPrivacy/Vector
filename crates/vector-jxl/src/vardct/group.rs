@@ -80,6 +80,9 @@ struct Emitted {
     rest: [f32; MOST],
 }
 
+/// A 16x16 cheaper than this share of its four 8x8 blocks is taken as it is.
+const CLEAR: f32 = 0.9;
+
 /// Room in `trial` for two tall, two wide, one 16x16 and one 32x32 shape.
 const TALL_AT: usize = 0;
 const WIDE_AT: usize = TALL_AT + 2 * 2 * SMALL;
@@ -331,9 +334,21 @@ fn choose(
             let block = &scratch.coefficients[at..at + SMALL];
             *cost8 = cost(block, quant, Shape::Square8, qf, ratios);
         }
-        let mut tall = [0.0f32; 2];
-        let mut wide = [0.0f32; 2];
-        for i in 0..2 {
+        let shape = Shape::Square16;
+        let square = try_shape(
+            quant,
+            scratch,
+            &group.scales,
+            place,
+            shape,
+            (x, y),
+            SQUARE16_AT,
+        );
+        // Where the large square clearly wins, the rectangles between are not worth their trials.
+        let unsure = square > CLEAR * small.iter().sum::<f32>();
+        let mut tall = [f32::MAX; 2];
+        let mut wide = [f32::MAX; 2];
+        for i in 0..if unsure { 2 } else { 0 } {
             let into = TALL_AT + i * 2 * SMALL;
             tall[i] = try_shape(
                 quant,
@@ -355,15 +370,6 @@ fn choose(
                 into,
             );
         }
-        let square = try_shape(
-            quant,
-            scratch,
-            &group.scales,
-            place,
-            Shape::Square16,
-            (x, y),
-            SQUARE16_AT,
-        );
 
         let columns = [small[0] + small[2], small[1] + small[3]];
         let lines = [small[0] + small[1], small[2] + small[3]];
