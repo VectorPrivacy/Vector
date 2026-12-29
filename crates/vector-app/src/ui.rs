@@ -22946,8 +22946,8 @@ impl VectorApp {
             typing_own_text: presence.typing_own.clone(),
             typing_own: {
                 let own = cx.new(|cx| {
-                    let mut t = TextInput::localised(t::doing_own_hint, cx).assisted().max_chars(vector_core::activity::OWN_MAX).with_look(settings_search_look(false));
-                    t.set_text(&presence.typing_own, cx);
+                    let mut t = TextInput::localised(t::doing_own_hint, cx).assisted().max_chars(vector_core::activity::OWN_MAX).keeps(vector_core::activity::plain).with_look(settings_search_look(false));
+                    t.set_text(&vector_core::activity::plain(&presence.typing_own), cx);
                     t
                 });
                 cx.subscribe(&own, |app, input, _: &crate::composer::InputChanged, cx| {

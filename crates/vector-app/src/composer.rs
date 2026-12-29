@@ -140,6 +140,8 @@ pub struct TextInput {
     twemoji: bool,
     /// Typing and pasting stop at this many characters.
     max_chars: Option<usize>,
+    /// What typed or pasted text is reduced to. It must only ever remove.
+    keeps: Option<fn(&str) -> String>,
     /// The emoji drawn as art, for the content they were found in.
     subs: std::cell::RefCell<(SharedString, std::rc::Rc<[Sub]>)>,
     /// The time labels on screen: the language they are in, and when the next one reads differently.
@@ -2095,7 +2097,14 @@ impl EntityInputHandler for TextInput {
 
         let (text, wrote) = self.spliced(&range, new_text);
         self.content = text;
-        let caret = self.settled(wrote.end);
+        let mut caret = self.settled(wrote.end);
+        if let Some(keeps) = self.keeps {
+            let kept = keeps(&self.content);
+            if kept != self.content.as_ref() {
+                caret = keeps(&self.content[..caret]).len().min(kept.len());
+                self.content = kept.into();
+            }
+        }
         self.selected_range = caret..caret;
         self.selection_reversed = false;
         let composing = self.marked_range.take().is_some();
@@ -3010,6 +3019,7 @@ impl TextInput {
             editing: false,
             twemoji: false,
             max_chars: None,
+            keeps: None,
             subs: Default::default(),
             times: Default::default(),
             time_tick: None,
@@ -3545,6 +3555,11 @@ impl TextInput {
 
     pub fn max_chars(mut self, n: usize) -> Self {
         self.max_chars = Some(n);
+        self
+    }
+
+    pub fn keeps(mut self, keeps: fn(&str) -> String) -> Self {
+        self.keeps = Some(keeps);
         self
     }
 
