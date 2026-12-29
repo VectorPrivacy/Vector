@@ -94,6 +94,9 @@ pub fn text_presses() -> u64 {
     TEXT_PRESSES.with(|n| n.get())
 }
 
+/// How close inside a field's edge a selecting drag starts to scroll it.
+const DRAG_EDGE: Pixels = px(4.);
+
 pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
@@ -122,6 +125,12 @@ pub struct TextInput {
     /// The keyboard's height and the caret when the page last scrolled the caret clear of it.
     clear_of: std::cell::Cell<(Pixels, usize)>,
     is_selecting: bool,
+    /// Where the pointer selecting text was last seen.
+    drag_at: Point<Pixels>,
+    /// When the text last scrolled after it, while it is held past an edge.
+    drag_tick: Option<web_time::Instant>,
+    /// A word the right-click picked for its menu: nobody selected it to style it.
+    menu_picked: Option<Range<usize>>,
     /// The right-click edit menu, open at this window point.
     menu: Option<Point<Pixels>>,
     /// The edit menu is drawn above everything, for a field inside a floating card.
@@ -1223,6 +1232,7 @@ impl TextInput {
         pressed_text_field();
         self.is_selecting = true;
         self.menu = None;
+        self.menu_picked = None;
         if crate::touchsel::touch() {
             // One selection at a time under the finger.
             crate::select::clear();
@@ -1421,6 +1431,9 @@ impl TextInput {
             .filter(|s| s.text == self.content)
             .and_then(|s| s.words.iter().find(|r| r.start <= at && at <= r.end).cloned());
         if let Some(word) = word {
+            if self.selected_range != word {
+                self.menu_picked = Some(word.clone());
+            }
             // A misspelled word is picked whole, as WebKit does, so a guess replaces it.
             let guesses = crate::spell::backend().guesses(&self.content, word.clone()).into_iter().take(SPELL_GUESSES).collect();
             self.selected_range = word.clone();
@@ -1528,6 +1541,113 @@ impl TextInput {
         }
     }
 
+    /// A pointer selecting text, followed wherever it goes.
+    fn drag_to(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_selecting {
+            return;
+        }
+        // The release can be lost to another window.
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.is_selecting = false;
+            return cx.notify();
+        }
+        self.drag_at = event.position;
+        self.drag_select(px(0.), window, cx);
+        if self.drag_tick.is_none() && self.drag_push().is_some() {
+            self.drag_tick = Some(web_time::Instant::now());
+            Self::drag_frame(window, cx);
+        }
+    }
+
+    /// The box the text shows in.
+    fn drag_view(&self) -> Option<Bounds<Pixels>> {
+        if self.multiline.is_some() {
+            return Some(self.scroll.bounds());
+        }
+        let mut view = self.last_bounds?;
+        view.origin.x += self.hscroll.get();
+        view.size.width -= self.hscroll.get();
+        Some(view)
+    }
+
+    /// How far past an edge the pointer is (negative: the top or left), and how much text is
+    /// still out of view that way. A multiline field scrolls down, a one-line one sideways.
+    fn drag_push(&self) -> Option<(Pixels, Pixels)> {
+        let view = self.drag_view()?;
+        let (at, lo, hi, scrolled, max) = if self.multiline.is_some() {
+            (self.drag_at.y, view.top(), view.bottom(), -self.scroll.offset().y, self.scroll.max_offset().y)
+        } else {
+            let text = self.last_layout.as_ref()?.first_width();
+            let sx = self.hscroll.get();
+            (self.drag_at.x, view.left(), view.right(), sx, text - (view.size.width - px(2.)))
+        };
+        let (lo, hi) = (lo + DRAG_EDGE, hi - DRAG_EDGE);
+        if at < lo && scrolled > px(0.5) {
+            Some((at - lo, scrolled))
+        } else if at > hi && max - scrolled > px(0.5) {
+            Some((at - hi, max - scrolled))
+        } else {
+            None
+        }
+    }
+
+    /// Selects to the pointer. While there is more text past the edge it is held beyond, that
+    /// is the line at the edge; `moved` is what has scrolled since the text was last drawn.
+    fn drag_select(&mut self, moved: Pixels, window: &Window, cx: &mut Context<Self>) {
+        let mut at = self.drag_at;
+        let held = self.drag_push().is_some() || moved != px(0.);
+        if held && let Some(view) = self.drag_view() {
+            at.y = at.y.min(view.bottom() - px(1.)).max(view.top() + px(1.));
+            if self.multiline.is_some() {
+                at.y += moved;
+            } else {
+                at.x = at.x.min(view.right() - px(2.)).max(view.left()) + moved;
+            }
+        }
+        self.select_to(self.index_for_mouse_position(at), window, cx);
+        // The drag sets the pace; snapping the caret's line into view would jump ahead of it.
+        if held {
+            self.reveal = false;
+        }
+    }
+
+    /// Scrolls toward a held pointer for `dt` seconds, faster the further out it is. Whether
+    /// there is more to go.
+    fn drag_scroll(&mut self, dt: f32, window: &Window, cx: &mut Context<Self>) -> bool {
+        if !self.is_selecting {
+            return false;
+        }
+        let Some((past, room)) = self.drag_push() else { return false };
+        let speed = (60. + f32::from(past).abs() * 12.).min(2400.);
+        let step = px(speed * dt).min(room);
+        let step = if past < px(0.) { -step } else { step };
+        if self.multiline.is_some() {
+            let mut offset = self.scroll.offset();
+            offset.y -= step;
+            self.scroll.set_offset(offset);
+        } else {
+            self.hscroll.set(self.hscroll.get() + step);
+        }
+        self.drag_select(step, window, cx);
+        true
+    }
+
+    fn drag_frame(window: &Window, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        window.on_next_frame(move |window, cx| {
+            this.update(cx, |this, cx| {
+                let Some(last) = this.drag_tick.take() else { return };
+                let now = web_time::Instant::now();
+                // A stalled frame must not leap.
+                if this.drag_scroll((now - last).as_secs_f32().min(0.05), window, cx) {
+                    this.drag_tick = Some(now);
+                    Self::drag_frame(window, cx);
+                }
+            })
+            .ok();
+        });
+    }
+
     fn show_character_palette(
         &mut self,
         _: &ShowCharacterPalette,
@@ -1626,6 +1746,7 @@ impl TextInput {
 
     fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
         self.marked_range = None;
+        self.menu_picked = None;
         let offset = self.settled(offset);
         self.selected_range = offset..offset;
         self.selection_reversed = false;
@@ -1663,6 +1784,7 @@ impl TextInput {
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
         // An edit goes to the composing word while there is one, not to the selection.
         self.marked_range = None;
+        self.menu_picked = None;
         self.reveal = true;
         if self.selection_reversed {
             self.selected_range.start = offset
@@ -2628,6 +2750,15 @@ impl Element for TextElement {
             ElementInputHandler::new(bounds, self.input.clone()),
             cx,
         );
+        if !crate::touchsel::touch() {
+            // Heard outside the field too, where a selecting drag goes to scroll it.
+            let input = self.input.downgrade();
+            window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Bubble {
+                    input.update(cx, |input, cx| input.drag_to(e, window, cx)).ok();
+                }
+            });
+        }
         let field = bounds;
         let bounds = prepaint.text;
         let bleed = if prepaint.blocks.is_empty() { px(0.) } else { CODE_BLEED };
@@ -2876,7 +3007,8 @@ impl Render for TextInput {
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_move(cx.listener(Self::on_mouse_move))
+            // A finger selects by its handles, and drags past the field to scroll the page.
+            .when(crate::touchsel::touch(), |d| d.on_mouse_move(cx.listener(Self::on_mouse_move)))
             .on_action(cx.listener(Self::send))
             .on_action(cx.listener(Self::cancel))
             // The clip widens by a code panel's bleed; the text stays where it was.
@@ -3000,6 +3132,9 @@ impl TextInput {
             reveal: false,
             clear_of: Default::default(),
             is_selecting: false,
+            drag_at: Point::default(),
+            drag_tick: None,
+            menu_picked: None,
             menu: None,
             lift_menu: false,
             look: Look::default(),
@@ -4416,6 +4551,98 @@ mod enter_tests {
         cx.update(|window, cx| input.update(cx, |i, cx| i.submit(window, cx)));
         assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "");
         crate::backend::device::set("send_on_enter", "true");
+    }
+
+    #[gpui::test]
+    fn a_selection_dragged_past_the_edge_scrolls_the_field(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)));
+        cx.simulate_resize(gpui::size(px(400.), px(300.)));
+        let text = (0..40).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+        input.update(cx, |i, cx| i.set_text(&text, cx));
+        cx.update(|window, cx| input.update(cx, |i, cx| i.move_to(0, window, cx)));
+        cx.run_until_parked();
+        // The caret's reveal scrolls as it paints; the press needs the frame after.
+        input.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        let view = input.read_with(cx, |i, _| i.scroll.bounds());
+        let press = view.origin + point(px(1.), px(5.));
+        let none = gpui::Modifiers::none();
+        cx.simulate_mouse_down(press, MouseButton::Left, none);
+        cx.simulate_mouse_move(point(px(200.), view.bottom() + px(30.)), MouseButton::Left, none);
+        cx.run_until_parked();
+        let scroll_frames = |cx: &mut gpui::VisualTestContext, frames: usize| {
+            for _ in 0..frames {
+                cx.update(|window, cx| input.update(cx, |i, cx| i.drag_scroll(0.016, window, cx)));
+                cx.run_until_parked();
+            }
+        };
+        let first = input.read_with(cx, |i, _| (i.scroll.offset().y, i.selected_range.end));
+        assert!(first.1 < text.len(), "the line at the edge, not the whole text");
+        scroll_frames(cx, 10);
+        let later = input.read_with(cx, |i, _| (i.scroll.offset().y, i.selected_range.end));
+        assert!(later.0 < first.0 && later.1 > first.1, "{first:?} {later:?}");
+        scroll_frames(cx, 400);
+        input.read_with(cx, |i, _| {
+            assert_eq!(i.selected_range, 0..text.len());
+            assert_eq!(i.scroll.offset().y, -i.scroll.max_offset().y);
+        });
+        // And back up past the top.
+        cx.simulate_mouse_move(point(px(1.), view.top() - px(30.)), MouseButton::Left, none);
+        scroll_frames(cx, 400);
+        input.read_with(cx, |i, _| {
+            assert_eq!(i.scroll.offset().y, px(0.));
+            assert_eq!(i.selected_range, 0..0);
+        });
+        cx.simulate_mouse_up(point(px(1.), view.top() - px(30.)), MouseButton::Left, none);
+        cx.simulate_mouse_move(point(px(200.), view.bottom() + px(30.)), None, none);
+        scroll_frames(cx, 10);
+        input.read_with(cx, |i, _| assert_eq!((i.scroll.offset().y, i.selected_range.clone()), (px(0.), 0..0)));
+    }
+
+    #[gpui::test]
+    fn a_selection_dragged_past_a_one_line_field_scrolls_it(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx));
+        cx.simulate_resize(gpui::size(px(200.), px(100.)));
+        let text = "word ".repeat(80);
+        input.update(cx, |i, cx| i.set_text(&text, cx));
+        cx.update(|window, cx| input.update(cx, |i, cx| i.move_to(0, window, cx)));
+        cx.run_until_parked();
+        let view = input.read_with(cx, |i, _| i.last_bounds.unwrap());
+        let y = view.center().y;
+        let none = gpui::Modifiers::none();
+        cx.simulate_mouse_down(point(view.left() + px(1.), y), MouseButton::Left, none);
+        cx.simulate_mouse_move(point(px(230.), y), MouseButton::Left, none);
+        cx.run_until_parked();
+        let first = input.read_with(cx, |i, _| i.selected_range.end);
+        for _ in 0..600 {
+            cx.update(|window, cx| input.update(cx, |i, cx| i.drag_scroll(0.016, window, cx)));
+            cx.run_until_parked();
+        }
+        let last = input.read_with(cx, |i, _| i.selected_range.end);
+        assert!(first < last, "{first} {last}");
+        assert_eq!(last, text.len());
+    }
+
+    #[gpui::test]
+    fn the_spelling_menus_pick_opens_no_format_bar(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).spellchecked().format_bar());
+        cx.simulate_resize(gpui::size(px(400.), px(300.)));
+        cx.update(|window, cx| window.focus(&input.focus_handle(cx), cx));
+        input.update(cx, |i, cx| i.set_text("a mispeled word", cx));
+        cx.run_until_parked();
+        input.update(cx, |i, _| {
+            let sp = i.spell.as_mut().unwrap();
+            (sp.text, sp.words) = (i.content.clone(), vec![2..10]);
+        });
+        let at = input.read_with(cx, |i, _| i.point_for_test(5));
+        let shown = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| input.read(cx).fmt_shown(window));
+        cx.simulate_mouse_down(at, MouseButton::Right, gpui::Modifiers::none());
+        assert_eq!(input.read_with(cx, |i, _| i.selected_range.clone()), 2..10);
+        assert!(!shown(cx), "not behind the menu");
+        input.update(cx, |i, _| i.menu = None);
+        assert!(!shown(cx), "nor once it closes");
+        cx.update(|window, cx| input.update(cx, |i, cx| i.select_all(&SelectAll, window, cx)));
+        assert!(shown(cx), "a selection made on purpose still has it");
     }
 
     #[gpui::test]
