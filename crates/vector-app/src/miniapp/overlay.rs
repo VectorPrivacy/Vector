@@ -192,6 +192,22 @@ thread_local! {
     static SAVES: RefCell<HashMap<u64, oneshot::Sender<Result<u32, String>>>> = RefCell::new(HashMap::new());
 }
 
+/// Whether `window` is an overlay whose host draws the controller's pointer.
+pub fn hosts_cursor(window: gpui::AnyWindowHandle) -> bool {
+    label_of(window).is_some()
+}
+
+/// Places the pointer over `window`, if its host draws it.
+pub fn cursor(window: gpui::AnyWindowHandle, at: Option<[f32; 4]>) -> bool {
+    let Some(label) = label_of(window) else { return false };
+    send(&ToHost::Cursor { label, at });
+    true
+}
+
+fn label_of(window: gpui::AnyWindowHandle) -> Option<String> {
+    LIVE.with(|l| l.borrow().iter().find(|(_, live)| gpui::AnyWindowHandle::from(live.handle) == window).map(|(label, _)| label.clone()))
+}
+
 /// Puts an overlay over each game in `games` and takes it off the ones that closed: whether any is up.
 pub fn sync(games: Vec<Game>, cx: &mut App) -> bool {
     listen(cx);

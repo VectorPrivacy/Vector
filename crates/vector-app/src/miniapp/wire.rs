@@ -44,6 +44,9 @@ pub enum ToHost {
     OverlayFrame { label: String, size: (u32, u32), scale: f32, damage: [u32; 4], ink: [u32; 4] },
     /// Open takes all input; closed, the game does.
     OverlayInput { label: String, open: bool },
+    /// The controller's pointer as `[x, y, diameter, border]` in device pixels, drawn by the host:
+    /// moving it then costs no overlay frame.
+    Cursor { label: String, at: Option<[f32; 4]> },
     /// Instant replay: `None` stops it and frees its memory.
     Replay { label: String, spec: Option<ReplaySpec> },
     /// The replay as an MP4 at `path`; a PNG of the game at `path`.
@@ -74,6 +77,7 @@ impl ToHost {
             | ToHost::OverlayFrame { label, .. }
             | ToHost::OverlayInput { label, .. }
             | ToHost::OverlayGone { label }
+            | ToHost::Cursor { label, .. }
             | ToHost::Replay { label, .. }
             | ToHost::SaveClip { label, .. }
             | ToHost::Screenshot { label, .. }
