@@ -176,7 +176,7 @@ fn verify(raw: &str, trusted: &PublicKey) -> Result<(Index, u64, PublicKey), Str
 pub async fn refresh() -> Result<Arc<Index>, String> {
     let dir = DIR.get().ok_or_else(|| crate::t::language_pack_unsaved().to_string())?.clone();
     let trusted = trusted();
-    let fetched = match from_release(test_base().map_or_else(|| INDEX_URL.to_string(), |b| format!("{b}/{INDEX_FILE}"))).await.and_then(|raw| verify(&raw, &trusted).map(|v| (v, raw))) {
+    let fetched = match from_release(vector_core::net::current_copy(&test_base().map_or_else(|| INDEX_URL.to_string(), |b| format!("{b}/{INDEX_FILE}")))).await.and_then(|raw| verify(&raw, &trusted).map(|v| (v, raw))) {
         Ok(v) => v,
         Err(e) if test_base().is_some() => return Err(e),
         Err(e) => {
