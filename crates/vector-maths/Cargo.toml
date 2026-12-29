@@ -1,0 +1,12 @@
+[package]
+name = "vector-maths"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "LaTeX maths typesetting: source in, positioned glyphs and rules out. No renderer attached."
+publish = false
+
+[dependencies]
+brotli-decompressor = "5"
+
+[dev-dependencies]

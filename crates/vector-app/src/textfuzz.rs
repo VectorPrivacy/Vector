@@ -10,7 +10,7 @@ pub(crate) const TOKENS: &[&str] = &[
     "a", "Z", "0", "9", " ", "  ", "\n", "\n\n", "\r\n", "\t", "\u{0}", "*", "**", "_", "__", "~", "~~", "`", "```", "```rust\n",
     "||", "> ", ">", "<", "</", "<b>", "</b>", "<br>", "&amp;", "&#x", "&", "#", "# ", "## ", "- ", "* ", "1. ", "[", "]", "(", ")",
     "](", "!", "![", ":", "::", ":smile:", ":grin:", ":a", "@", "@everyone", "#{", "}", "{", "\\", "/", "//", "http://", "https://",
-    "www.", ".com", "example.com/", "?q=", "#frag", "nostr:", "npub1", "nprofile1", "note1", "nevent1", "naddr1", "lnbc1",
+    "$", "$$", "\\(", "\\)", "\\[", "\\frac{", "x^2", "\\begin{matrix}", "www.", ".com", "example.com/", "?q=", "#frag", "nostr:", "npub1", "nprofile1", "note1", "nevent1", "naddr1", "lnbc1",
     "vector://", "https://vectorapp.io/", "/invite/", "go.vectorapp.io/", "bitcoin:", "pivx:", "D", "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
     "qpzry9x8gf2tvdw0s3jn54khce6mua7l", "é", "e\u{301}", "ß", "İ", "東京", "で", "カフェ", "見つけました", "。", "、", "「", "」",
     "中文", "한국어", "😀", "👍🏽", "👨\u{200d}👩\u{200d}👧", "🇯🇵", "1\u{fe0f}\u{20e3}", "\u{fe0f}", "\u{200d}", "\u{200b}",

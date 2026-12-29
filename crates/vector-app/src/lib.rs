@@ -147,6 +147,7 @@ mod licences;
 mod login;
 mod logoutguard;
 mod markdown;
+mod maths;
 mod marks;
 mod fontcheck;
 mod lang;

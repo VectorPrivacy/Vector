@@ -12,6 +12,8 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::emoji;
 use crate::inline::{Atom, Kind, Look};
+use crate::maths::Typeset;
+use vector_maths::delimit;
 
 pub const MONO: &str = if cfg!(target_os = "macos") {
     "Menlo" // i18n-exempt: font name
@@ -97,6 +99,10 @@ enum Swap {
     Spoiler(String),
     Shrug,
     Time(i64, char),
+    /// A formula and the source it came from.
+    Maths(Typeset, String),
+    /// Source that reads as maths but doesn't typeset: shown as written.
+    Raw(String),
 }
 
 /// Source lines rewritten so CommonMark reads them as Marked's configuration does, with
@@ -106,7 +112,13 @@ fn prepare(src: &str, swaps: &mut Vec<Swap>) -> Vec<(bool, String)> {
     let mut fence: Option<String> = None;
     let mut prev_blank = true;
     let mut prev_quote = false;
-    for line in src.split('\n') {
+    let mut lines = src.split('\n').peekable();
+    while let Some(line) = lines.next() {
+        let joined = match fence {
+            None => gather_display(line, &mut lines),
+            Some(_) => None,
+        };
+        let line = joined.as_deref().unwrap_or(line);
         let trimmed = line.trim_start_matches(' ');
         let indent = line.len() - trimmed.len();
         if let Some(f) = &fence {
@@ -180,6 +192,32 @@ fn prepare(src: &str, swaps: &mut Vec<Swap>) -> Vec<(bool, String)> {
     chunks
 }
 
+/// A `$$` left open on its line, joined with the lines up to the one that closes it, so the
+/// formula is read whole. A blank line, or too much of it, means it never was one.
+fn gather_display<'a>(line: &'a str, rest: &mut std::iter::Peekable<std::str::Split<'a, char>>) -> Option<String> {
+    if line.matches("$$").count() % 2 == 0 || line.contains('`') || line.trim_start().starts_with("~~~") {
+        return None;
+    }
+    let quoted = line.trim_start().starts_with('>');
+    let mut ahead = rest.clone();
+    let mut joined = line.to_string();
+    let mut taken = 0;
+    for next in ahead.by_ref() {
+        let next = if quoted { next.trim_start().trim_start_matches('>') } else { next };
+        taken += 1;
+        if next.trim().is_empty() || joined.len() + next.len() > vector_maths::MAX_SOURCE {
+            return None;
+        }
+        joined.push('\n');
+        joined.push_str(next);
+        if next.contains("$$") {
+            rest.nth(taken - 1);
+            return Some(joined);
+        }
+    }
+    None
+}
+
 fn push_line(chunks: &mut Vec<(bool, String)>, sub: bool, line: String) {
     match chunks.last_mut() {
         Some((false, s)) if !sub => {
@@ -201,7 +239,39 @@ fn veil_of(kind: &Kind) -> Option<(u32, bool)> {
     }
 }
 
-/// Spoilers and shrugs outside code spans become markers.
+/// Where a spoiler's words stop: the first `|` outside a formula, whose bars are its own.
+fn spoiler_end(inner: &str) -> Option<usize> {
+    let mut i = 0;
+    let mut before = Some('|');
+    while i < inner.len() {
+        let rest = &inner[i..];
+        if rest.starts_with(['$', '\\'])
+            && let Some(f) = delimit::formula(rest, before)
+        {
+            i += f.len;
+            before = Some('$');
+            continue;
+        }
+        let c = rest.chars().next()?;
+        if c == '|' {
+            return Some(i);
+        }
+        before = Some(c);
+        i += c.len_utf8();
+    }
+    None
+}
+
+/// Colour edges are not part of the formula they fall in.
+fn typeset(body: &str, display: bool) -> Option<Typeset> {
+    if body.contains(crate::textcolor::is_sentinel) {
+        Typeset::new(&body.replace(crate::textcolor::is_sentinel, ""), display)
+    } else {
+        Typeset::new(body, display)
+    }
+}
+
+/// Spoilers, shrugs, times and formulas outside code spans become markers.
 fn swap_inline(line: &str, swaps: &mut Vec<Swap>) -> String {
     let mut out = String::with_capacity(line.len());
     let b = line.as_bytes();
@@ -221,8 +291,36 @@ fn swap_inline(line: &str, swaps: &mut Vec<Swap>) -> String {
             continue;
         }
         let rest = &line[i..];
+        // A link's `$` belongs to its address.
+        if rest.starts_with("http://") || rest.starts_with("https://") {
+            let end = rest.find(|c: char| c.is_whitespace() || matches!(c, '<' | '`' | '|')).unwrap_or(rest.len());
+            out.push_str(&rest[..end]);
+            i += end;
+            continue;
+        }
+        if matches!(b[i], b'$' | b'\\')
+            && let Some(found) = delimit::formula(rest, line[..i].chars().next_back())
+        {
+            let formulas = swaps.iter().filter(|s| matches!(s, Swap::Maths(..))).count();
+            let typeset = (formulas < crate::maths::MAX_PER_MESSAGE as usize).then(|| typeset(found.body, found.display)).flatten();
+            if typeset.is_some() || delimit::looks_like_maths(found.body) {
+                out.push(marker(swaps.len()));
+                let source = rest[..found.len].to_string();
+                swaps.push(match typeset {
+                    Some(t) => Swap::Maths(t, source),
+                    None => Swap::Raw(source),
+                });
+                i += found.len;
+                continue;
+            }
+        }
+        if b[i] == b'\\' && matches!(b.get(i + 1), Some(b'$' | b'\\')) {
+            out.push_str(&rest[..2]);
+            i += 2;
+            continue;
+        }
         if let Some(inner) = rest.strip_prefix("||") {
-            if let Some(end) = inner.find('|') {
+            if let Some(end) = spoiler_end(inner) {
                 if end > 0 && inner[end..].starts_with("||") {
                     out.push(marker(swaps.len()));
                     swaps.push(Swap::Spoiler(inner[..end].to_string()));
@@ -498,6 +596,18 @@ impl Builder<'_> {
                     let hint = crate::texttime::hint(unix, style, self.ctx.now);
                     self.styled(&text, Kind::Time(hint.into()));
                 }
+                Swap::Raw(source) => self.styled(source, Kind::Plain),
+                Swap::Maths(typeset, source) => {
+                    let kind = match self.link() {
+                        Some(url) => Kind::Link(url),
+                        None => Kind::Plain,
+                    };
+                    self.maths(typeset.clone(), source, kind);
+                    if source.starts_with("$$") || source.starts_with("\\[") {
+                        rest = rest[i + ch.len_utf8()..].trim_start();
+                        continue;
+                    }
+                }
                 Swap::Spoiler(s) => {
                     let id = self.spoilers;
                     self.spoilers += 1;
@@ -506,11 +616,102 @@ impl Builder<'_> {
                         revealed: self.ctx.revealed.contains(&id),
                     };
                     let s = s.clone();
-                    self.emoji_text(&s, kind);
+                    self.spoiled(&s, kind);
                 }
             }
             rest = &rest[i + ch.len_utf8()..];
         }
+    }
+
+    /// A spoiler's words, any formulas among them typeset under the same cover.
+    fn spoiled(&mut self, s: &str, kind: Kind) {
+        let (mut at, mut shown, mut before) = (0, 0, None);
+        let mut formulas = 0;
+        while at < s.len() {
+            let rest = &s[at..];
+            if rest.starts_with(['$', '\\'])
+                && formulas < crate::maths::MAX_PER_MESSAGE
+                && let Some(f) = delimit::formula(rest, before)
+                && let Some(t) = typeset(f.body, f.display)
+            {
+                self.emoji_text(&s[shown..at], kind.clone());
+                self.maths(t, &rest[..f.len], kind.clone());
+                formulas += 1;
+                at += f.len;
+                shown = at;
+                before = Some('$');
+                continue;
+            }
+            let Some(c) = rest.chars().next() else { break };
+            before = Some(c);
+            at += c.len_utf8();
+        }
+        self.emoji_text(&s[shown..], kind);
+    }
+
+    /// A formula's runs as atoms, painted by any colour span it sits in or holds.
+    fn maths(&mut self, typeset: Typeset, source: &str, kind: Kind) {
+        let mut look = self.look();
+        if matches!(kind, Kind::Link(_)) {
+            look.color = crate::theme::c(crate::theme::PRIMARY);
+        }
+        // Edges inside the formula colour all of it: it can't be cut at one.
+        let edges: Vec<_> = source.chars().filter_map(crate::textcolor::edge).collect();
+        if let Some(tc) = &mut self.tc {
+            tc.active.extend(edges.iter().filter_map(|e| match e {
+                crate::textcolor::Edge::Open(n) => Some(*n),
+                crate::textcolor::Edge::Shut(_) => None,
+            }));
+        }
+        let colors = self.maths_colors(typeset.glyphs(), &kind);
+        if let Some(tc) = &mut self.tc {
+            for e in &edges {
+                if let crate::textcolor::Edge::Shut(n) = e
+                    && let Some(k) = tc.active.iter().rposition(|x| x == n)
+                {
+                    tc.active.remove(k);
+                }
+            }
+        }
+        let source = source.replace(crate::textcolor::is_sentinel, "");
+        self.atoms.extend(typeset.atoms(&source, &look, &kind, colors.as_deref()));
+    }
+
+    /// `painted` for a formula of `glyphs` glyphs, each taking its place in the span.
+    fn maths_colors(&mut self, glyphs: usize, kind: &Kind) -> Option<Vec<Hsla>> {
+        let tc = self.tc.as_mut()?;
+        let top = *tc.active.iter().max().filter(|_| *kind == Kind::Plain)?;
+        let Some(palettes) = &tc.palettes else {
+            for &i in &tc.active {
+                tc.first.entry(i).or_insert(tc.seen);
+            }
+            tc.seen += glyphs;
+            for &i in &tc.active {
+                tc.last.insert(i, tc.seen);
+            }
+            tc.painting.insert(top);
+            return None;
+        };
+        let start = tc.first.get(&top).copied().unwrap_or(0);
+        let from = tc.glyph;
+        tc.glyph += glyphs;
+        let palette = palettes.get(&top)?;
+        Some((from..from + glyphs).map(|g| palette.at(g.saturating_sub(start))).collect())
+    }
+
+    /// Markers that landed in code, back as the source they stood for.
+    fn restored<'t>(&self, t: &'t str) -> std::borrow::Cow<'t, str> {
+        let held = |c: char| {
+            let i = (c as u32).checked_sub(MARK)? as usize;
+            match self.swaps.get(i)? {
+                Swap::Maths(_, source) | Swap::Raw(source) => Some(source.as_str()),
+                _ => None,
+            }
+        };
+        if !t.chars().any(|c| held(c).is_some()) {
+            return t.into();
+        }
+        t.chars().map(|c| held(c).map_or_else(|| c.to_string(), str::to_string)).collect::<String>().into()
     }
 
     /// Plain prose: bare http(s) URLs become links (`linkifyUrls`).
@@ -930,13 +1131,19 @@ impl Builder<'_> {
             Event::End(tag) => self.end(tag),
             Event::Text(t) => {
                 let t = untilde(&t);
-                if let Some((_, code)) = &mut self.code {
-                    code.push_str(&t);
+                if self.code.is_some() {
+                    let t = self.restored(&t).into_owned();
+                    if let Some((_, code)) = &mut self.code {
+                        code.push_str(&t);
+                    }
                 } else {
                     self.text(&t);
                 }
             }
-            Event::Code(t) => self.code_span(&t),
+            Event::Code(t) => {
+                let t = self.restored(&t).into_owned();
+                self.code_span(&t)
+            }
             Event::InlineHtml(h) => self.inline_html(&h),
             Event::Html(h) => self.html_block(&h),
             Event::SoftBreak | Event::HardBreak => {
@@ -1804,6 +2011,7 @@ pub mod cache {
                     std::mem::size_of_val(a)
                         + match a {
                             super::Atom::Text { text, .. } => text.len(),
+                            super::Atom::Maths(m) => m.bytes(),
                             _ => 0,
                         }
                 })

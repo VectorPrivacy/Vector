@@ -202,6 +202,8 @@ pub enum Atom {
     Break,
     /// `.mention.go-link`: a Vector link as the place it names, one unbreakable box.
     Pill(Rc<Pill>),
+    /// A run of a LaTeX formula.
+    Maths(Rc<crate::maths::Run>),
 }
 
 pub struct Pill {
@@ -517,6 +519,13 @@ pub struct Laid {
     size: Size<Pixels>,
 }
 
+#[cfg(test)]
+impl Laid {
+    pub(crate) fn size(&self) -> Size<Pixels> {
+        self.size
+    }
+}
+
 /// A breakable unit: a span of one atom that ends where a line may break.
 struct Seg {
     atom: usize,
@@ -732,6 +741,33 @@ fn segments(atoms: &[Atom], window: &Window) -> Vec<Seg> {
                     hard: false,
                 });
             }
+            Atom::Maths(m) => {
+                // A formula breaks after its relations and operators, their space hanging
+                // as a word's does.
+                if !m.first()
+                    && let Some(last) = segs.last_mut()
+                {
+                    let last: &mut Seg = last;
+                    last.tail += m.space();
+                    last.hang += m.space();
+                    last.brk = true;
+                }
+                let spoiler = veiled(atom);
+                let pad = |other: Option<&Atom>| match spoiler {
+                    Some((id, _)) if other.and_then(veiled).is_none_or(|v| v.0 != id) => m.kind.pad(),
+                    _ => 0.,
+                };
+                segs.push(Seg {
+                    atom: i,
+                    range: 0..0,
+                    width: m.width(),
+                    hang: 0.,
+                    lead: pad(i.checked_sub(1).map(|j| &atoms[j])),
+                    tail: pad(atoms.get(i + 1)),
+                    brk: false,
+                    hard: false,
+                });
+            }
             Atom::Ring(_) => {
                 if let Some(last) = segs.last_mut() {
                     last.brk = true;
@@ -800,6 +836,20 @@ fn segments(atoms: &[Atom], window: &Window) -> Vec<Seg> {
                     segs.last_mut().unwrap().tail = if close { pad } else { 0. };
                 }
             }
+        }
+    }
+    // A display formula has its lines to itself.
+    for k in 0..segs.len() {
+        let Atom::Maths(m) = &atoms[segs[k].atom] else { continue };
+        let (display, last) = m.display();
+        if !display {
+            continue;
+        }
+        if m.first() && k > 0 {
+            (segs[k - 1].brk, segs[k - 1].hard) = (true, true);
+        }
+        if last && k + 1 < segs.len() {
+            (segs[k].brk, segs[k].hard) = (true, true);
         }
     }
     // A text atom that opens with a space lets the previous segment break, and so does a join
@@ -899,6 +949,15 @@ pub(crate) fn layout(atoms: &[Atom], base: &Look, width: f32, ltr: bool, window:
 fn layout_upto(atoms: &[Atom], base: &Look, width: f32, limit: usize, ltr: bool, window: &Window) -> Laid {
     let _face = gpui::force_text_face(needs_arabic_face(atoms));
     let mut segs = segments(atoms, window);
+    // A run wider than the whole line is scaled down to it. Narrower than this is a
+    // min-content probe, not a line.
+    if width.is_finite() && width > 40. {
+        for s in &mut segs {
+            if matches!(atoms[s.atom], Atom::Maths(_)) {
+                s.width = s.width.min(width - s.lead - (s.tail - s.hang));
+            }
+        }
+    }
     let mut cache = ShapeCache::new();
     let mut lines: Vec<Vec<Placed>> = vec![Vec::new()];
     let mut x = 0f32;
@@ -1022,6 +1081,11 @@ fn layout_upto(atoms: &[Atom], base: &Look, width: f32, limit: usize, ltr: bool,
                 Atom::Image { size, drop, .. } => {
                     above = above.max(size - drop + sink);
                     below = below.max(drop - sink);
+                }
+                Atom::Maths(m) => {
+                    let (a, b) = m.extent(m.fit(p.width));
+                    above = above.max(a);
+                    below = below.max(b);
                 }
                 Atom::Ring(_) => {
                     above = above.max(RING - RING_DROP);
@@ -1338,6 +1402,7 @@ fn spoken(atoms: &[Atom]) -> String {
         match atom {
             Atom::Text { text, .. } => out.push_str(text),
             Atom::Image { alt, .. } => out.push_str(alt),
+            Atom::Maths(m) => out.push_str(&m.alt),
             Atom::Break => out.push('\n'),
             Atom::Pill(pill) => {
                 for part in &pill.parts {
@@ -1647,6 +1712,12 @@ impl Element for Inline {
                         el.prepaint_as_root(origin, sz.map(Into::into), window, cx);
                         images.push(el);
                     }
+                    Atom::Maths(m) => {
+                        let at = bounds.origin + point(px(p.x + p.lead), px(line.baseline));
+                        if let Some(target) = m.kind.target("").filter(|t| !matches!(t, Target::Spoiler(_)) && self.takes(t)) {
+                            hits.push((window.insert_hitbox(m.bounds(at, m.fit(p.width)), HitboxBehavior::Normal), target));
+                        }
+                    }
                     Atom::Break | Atom::Gap(_) => {}
                 }
                 k += 1;
@@ -1767,6 +1838,24 @@ impl Element for Inline {
                 k += 1;
             }
             for p in &line.items {
+                if let Atom::Maths(m) = &self.atoms[p.atom] {
+                    // Under a closed spoiler the cover is all there is.
+                    if !matches!(veiled(&self.atoms[p.atom]), Some((_, false))) {
+                        let at = bounds.origin + point(px(p.x + p.lead), px(line.baseline));
+                        let fit = m.fit(p.width);
+                        let opacity = veiled(&self.atoms[p.atom])
+                            .and_then(|(id, _)| {
+                                let open = revealing(self.select.as_ref()?.msg, id)?;
+                                let run = veil_runs(&self.atoms, &line.items).into_iter().find(|r| r.id == id)?;
+                                let rect = self.veil_box(line, &run, window);
+                                let middle = at + point(px(m.width() * fit / 2.), px(0.));
+                                Some(open.cleared(Bounds::new(bounds.origin + rect.origin, rect.size), middle))
+                            })
+                            .unwrap_or(1.);
+                        m.paint(at, fit, hot, opacity, window, cx);
+                    }
+                    continue;
+                }
                 let Atom::Text { text, look, kind } = &self.atoms[p.atom] else {
                     continue;
                 };
@@ -2008,6 +2097,10 @@ fn veiled(a: &Atom) -> Option<(u32, bool)> {
     match a {
         Atom::Text { kind: Kind::Spoiler { id, revealed }, .. } => Some((*id, *revealed)),
         Atom::Image { veil, .. } => *veil,
+        Atom::Maths(m) => match m.kind {
+            Kind::Spoiler { id, revealed } => Some((id, revealed)),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -2052,9 +2145,16 @@ impl Inline {
             .fold((f32::MAX, f32::MIN), |(x0, x1), p| (x0.min(p.x), x1.max(p.x + p.lead + p.width + p.tail)));
         let (mut top, mut bottom) = (line.baseline - m.ascent - 2., line.baseline + m.descent + 2.);
         for p in &line.items[run.items.clone()] {
-            if let Atom::Image { size, drop, .. } = &self.atoms[p.atom] {
-                let at = line.baseline - line.sink + drop - size;
-                (top, bottom) = (top.min(at), bottom.max(at + size));
+            match &self.atoms[p.atom] {
+                Atom::Image { size, drop, .. } => {
+                    let at = line.baseline - line.sink + drop - size;
+                    (top, bottom) = (top.min(at), bottom.max(at + size));
+                }
+                Atom::Maths(m) => {
+                    let (a, b) = m.extent(m.fit(p.width));
+                    (top, bottom) = (top.min(line.baseline - a), bottom.max(line.baseline + b));
+                }
+                _ => {}
             }
         }
         Bounds::new(point(px(x0), px(top)), size(px(x1 - x0), px(bottom - top)))
@@ -2083,11 +2183,22 @@ impl Inline {
                         pictures.push(crate::veil::Piece::Picture { image, x: p.x - left, y, size: *size });
                     }
                 }
+                Atom::Maths(_) => p.width.to_bits().hash(&mut h),
                 _ => {}
             }
         }
         let key = h.finish();
         let build = |window: &Window| {
+            // Dust for a formula is that of stand-in letters as wide as it, never its own shapes.
+            let look = self.veil_look(line, run);
+            let filler: Vec<(String, f32)> = line.items[run.items.clone()]
+                .iter()
+                .filter(|p| matches!(self.atoms[p.atom], Atom::Maths(_)))
+                .map(|p| {
+                    let letters = (p.width / (look.size * 0.5)).round().clamp(1., 200.) as usize;
+                    (crate::veil::STAND_INS.chars().cycle().skip(p.atom % 11).take(letters).collect(), p.x + p.lead - left)
+                })
+                .collect();
             let words: Vec<_> = line.items[run.items.clone()]
                 .iter()
                 .filter_map(|p| match &self.atoms[p.atom] {
@@ -2098,8 +2209,13 @@ impl Inline {
                     _ => None,
                 })
                 .collect();
+            let filled: Vec<_> = filler.iter().map(|(text, x)| (shape(text, look, look.color, window), text, *x, line.baseline - top)).collect();
             let mut pieces = pictures;
             pieces.extend(words.iter().map(|(line, text, look, x, baseline)| {
+                let stand_ins = shape(crate::veil::STAND_INS, look, look.color, window);
+                crate::veil::Piece::Text { line, text, stand_ins, x: *x, baseline: *baseline, size: look.size }
+            }));
+            pieces.extend(filled.iter().map(|(line, text, x, baseline)| {
                 let stand_ins = shape(crate::veil::STAND_INS, look, look.color, window);
                 crate::veil::Piece::Text { line, text, stand_ins, x: *x, baseline: *baseline, size: look.size }
             }));
@@ -2191,6 +2307,8 @@ fn bidi(atoms: &[Atom], ltr: bool) -> Option<Bidi> {
             Atom::Text { text: t, .. } => text.push_str(t),
             Atom::Break => text.push('\n'),
             Atom::Gap(_) => {}
+            // A formula reads left to right wherever it sits.
+            Atom::Maths(_) => text.push('a'),
             _ => text.push('\u{FFFC}'),
         }
     }
@@ -2324,6 +2442,7 @@ fn atom_len(a: &Atom) -> usize {
     match a {
         Atom::Text { text, .. } => text.len(),
         Atom::Image { alt, .. } => alt.len(),
+        Atom::Maths(m) => m.alt.len(),
         Atom::Pill(p) => p.parts.iter().map(|p| if let Part::Text { text, .. } = p { text.len() } else { 0 }).sum(),
         Atom::Break => 1,
         Atom::Gap(_) | Atom::Ring(_) => 0,
@@ -2353,6 +2472,7 @@ pub(crate) fn plain(atoms: &[Atom]) -> String {
         match a {
             Atom::Text { text, .. } => out.push_str(text),
             Atom::Image { alt, .. } => out.push_str(alt),
+            Atom::Maths(m) => out.push_str(&m.alt),
             Atom::Pill(p) => {
                 for part in &p.parts {
                     if let Part::Text { text, .. } = part {
@@ -2418,6 +2538,8 @@ pub(crate) fn rects(atoms: &[Atom], laid: &Laid, picked: Range<usize>, window: &
         for p in &line.items {
             let (a0, a1) = match &atoms[p.atom] {
                 Atom::Text { .. } => (starts[p.atom] + p.range.start, starts[p.atom] + p.range.end),
+                // A formula's later runs light up with its first.
+                Atom::Maths(m) if !m.first() => (starts[p.atom].saturating_sub(1), starts[p.atom]),
                 a => (starts[p.atom], starts[p.atom] + atom_len(a)),
             };
             let (lo, hi) = (picked.start.max(a0), picked.end.min(a1));

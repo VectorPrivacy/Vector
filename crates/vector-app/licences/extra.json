@@ -67,6 +67,15 @@
     "main": true
   },
   {
+    "name": "Latin Modern Math",
+    "version": "1.959",
+    "licence": "GUST Font License",
+    "url": "https://www.gust.org.pl/projects/e-foundry/lm-math",
+    "credit": "Copyright 2012-2014 B. Jackowski, P. Strzelczyk and P. Pianowski (on behalf of TeX users groups). Vector ships a subset, renamed Vector Maths, to draw LaTeX maths.",
+    "texts": ["texts/GUST-Font-License.txt"],
+    "main": true
+  },
+  {
     "name": "Twemoji",
     "version": "17.0.2",
     "licence": "CC-BY-4.0",
