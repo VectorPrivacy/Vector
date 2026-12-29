@@ -13,7 +13,7 @@
 
 use std::collections::VecDeque;
 use std::os::raw::{c_int, c_void};
-use std::sync::mpsc::{sync_channel, Receiver, TryRecvError};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TryRecvError};
 
 use openh264::encoder::{BitRate, Encoder as Inner, EncoderConfig, FrameRate, FrameType, QpRange, RateControlMode, UsageType, VuiConfig};
 use openh264::formats::YUVSlices;
@@ -192,12 +192,25 @@ struct Chip {
 
 /// Reads a new encoder's pictures back until enough of them, one with some detail in it, match
 /// what went in: phones ship encoders that open and then give green or sheared pictures, and a
-/// camera's first ones are black, which proves nothing.
+/// camera's first ones are black, which proves nothing. Those up to the detail are held for the
+/// answer; the rest go out while a thread of its own reads them, which takes a phone too long.
 struct Proof {
-    dec: openh264::decoder::Decoder,
     want: VecDeque<(u64, Means)>,
     seen: u32,
-    detail: bool,
+    stage: Stage,
+}
+
+enum Stage {
+    First(Reader),
+    Rest { to: SyncSender<(Vec<u8>, Means)>, answer: Receiver<bool> },
+}
+
+struct Reader(openh264::decoder::Decoder);
+
+impl Reader {
+    fn matches(&mut self, au: &[u8], want: &Means) -> bool {
+        decode_means(&mut self.0, au).is_some_and(|got| alike(&got, want))
+    }
 }
 
 impl Proof {
@@ -208,19 +221,52 @@ impl Proof {
     const PICTURES: u32 = 90;
 
     fn new() -> Option<Self> {
-        Some(Self { dec: openh264::decoder::Decoder::new().ok()?, want: VecDeque::new(), seen: 0, detail: false })
+        let dec = openh264::decoder::Decoder::new().ok()?;
+        Some(Self { want: VecDeque::new(), seen: 0, stage: Stage::First(Reader(dec)) })
     }
 
     /// None while there is more to see; then whether the encoder can be trusted.
     fn check(&mut self, ts_us: u64, au: &[u8]) -> Option<bool> {
-        let Some((ts, want)) = self.want.pop_front() else { return Some(false) };
-        let got = decode_means(&mut self.dec, au);
+        let Some((_, want)) = self.want.pop_front().filter(|(ts, _)| *ts == ts_us) else { return Some(false) };
         self.seen += 1;
-        if ts != ts_us || !got.is_some_and(|got| alike(&got, &want)) {
-            return Some(false);
+        match &mut self.stage {
+            Stage::First(reader) => {
+                if !reader.matches(au, &want) {
+                    return Some(false);
+                }
+                if self.seen >= Self::PICTURES {
+                    return Some(true);
+                }
+                if detailed(&want) {
+                    let (to, from) = sync_channel::<(Vec<u8>, Means)>(Self::ENOUGH as usize);
+                    let (tell, answer) = sync_channel(1);
+                    let Stage::First(mut reader) = std::mem::replace(&mut self.stage, Stage::Rest { to, answer }) else { return Some(false) };
+                    self.seen = 0;
+                    let read = move || {
+                        let good = from.iter().take(Self::ENOUGH as usize).all(|(au, want)| reader.matches(&au, &want));
+                        let _ = tell.send(good);
+                    };
+                    if std::thread::Builder::new().name("video-proof".into()).spawn(read).is_err() {
+                        return Some(true);
+                    }
+                }
+                None
+            }
+            Stage::Rest { to, .. } => {
+                if self.seen <= Self::ENOUGH {
+                    let _ = to.try_send((au.to_vec(), want));
+                }
+                self.answer()
+            }
         }
-        self.detail |= detailed(&want);
-        (self.seen >= if self.detail { Self::ENOUGH } else { Self::PICTURES }).then_some(true)
+    }
+
+    /// What the thread has found, if it is done.
+    fn answer(&self) -> Option<bool> {
+        match &self.stage {
+            Stage::First(_) => None,
+            Stage::Rest { answer, .. } => answer.try_recv().ok(),
+        }
     }
 }
 
@@ -889,7 +935,9 @@ impl Sender {
             self.sharpened &= key || len < budget(spec.kbps, false) / 8;
         }
         // A keyframe's floor stands unless it left room to spare.
-        let over = if hardware || enc.floor >= SHRINK_FLOOR { (len.saturating_sub(1) / allowed).min(2) } else { 0 };
+        // Hardware has no floor to tell a sudden change on screen, which costs one big picture, from
+        // a screen it can't afford: only several running count.
+        let over = if hardware { usize::from(len > allowed) } else if enc.floor >= SHRINK_FLOOR { (len.saturating_sub(1) / allowed).min(2) } else { 0 };
         let cheap = enc.floor == 0 && len < allowed / 4;
         enc.floor_after(len, allowed);
         // A sharp picture is paid for like any keyframe: what moves next is not made to wait for it.
@@ -1218,6 +1266,58 @@ mod tests {
         assert!(sent.len() > 3);
         let (_, sent) = until(&mut s, t, |s| s.frames > 0 && !s.waiting() || s.seq > 40);
         assert!(!sent.is_empty());
+    }
+
+    /// Hardware that gives each picture as many bytes as its first one says.
+    struct Priced {
+        inner: Fake,
+    }
+
+    impl Hardware for Priced {
+        fn set_rate(&mut self, _: u32, _: u32) -> bool {
+            true
+        }
+
+        fn push(&mut self, pic: &[u8], ts_us: u64, key: bool) -> Result<bool, ()> {
+            let big = pic[0] == 255;
+            let pushed = self.inner.push(pic, ts_us, key);
+            if big {
+                // Filler: a decoder passes over it.
+                let (au, _) = self.inner.queue.back_mut().unwrap();
+                au.extend_from_slice(&[0, 0, 0, 1, 12]);
+                au.resize(au.len() + 90_000, 0xFF);
+                au.push(0x80);
+            }
+            pushed
+        }
+
+        fn pull(&mut self, out: &mut Vec<u8>) -> Result<Option<Coded>, ()> {
+            self.inner.pull(out)
+        }
+    }
+
+    /// A 600 kbps screen whose pictures are big where `big` says: the furthest it shrank.
+    fn shrunk_by(big: impl Fn(usize) -> bool) -> u32 {
+        let mut s = Sender::new(VideoKind::Screen);
+        s.start(8, 600);
+        let inner = Encoder::new(VideoKind::Screen, (640, 352), 600, 8).unwrap();
+        let fake = Fake { inner, queue: VecDeque::new(), fault: Fault::None };
+        s.enc = Some(Encoder::on_chip(Box::new(Priced { inner: fake }), (640, 352), 600, 8));
+        let mut most = 0;
+        for t in 0..24 {
+            let mut pic = moving(640, 352, t);
+            pic[0] = if big(t) { 255 } else { 0 };
+            // Far enough apart for one big picture to be paid for.
+            s.frame(&pic, 640, 352, t as u64 * 900_000, H264);
+            most = most.max(s.shrunk);
+        }
+        most
+    }
+
+    #[test]
+    fn a_window_opening_does_not_shrink_a_screen_hardware_sends() {
+        assert_eq!(shrunk_by(|t| t % 8 == 5), 0);
+        assert!(shrunk_by(|t| t > 5) > 0, "a screen it can't afford does");
     }
 
     #[test]
