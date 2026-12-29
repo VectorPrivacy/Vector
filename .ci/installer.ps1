@@ -80,8 +80,8 @@ foreach ($kind in 'setup', 'msi') {
     if ($p.HasExited) { $fail += "setup window exited early with $($p.ExitCode)" }
     Stop-Process -Name 'Vector*' -Force -ErrorAction SilentlyContinue
     Start-Sleep 3
-    $u = Join-Path (Split-Path $app) 'uninstall.exe'
-    if (Test-Path $u) { "uninstall exit $(Run $u '/S')"; Start-Sleep 20 } else { "no uninstall.exe: $(Get-ChildItem (Split-Path $app) -Name)" }
+    "uninstall exit $(Run $app '--uninstall /S')"
+    Start-Sleep 20
   } else {
     $f = (Get-Item "new\*.msi").FullName
     $c = Run 'msiexec' "/x `"$f`" /qn /norestart"
