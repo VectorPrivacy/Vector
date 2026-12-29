@@ -131,6 +131,7 @@ pub fn notify_alone(pane: &Entity<Pane>, cx: &mut gpui::App) {
 }
 
 /// Redraw `pane` for a change its keyed rows carry in their keys: the rest replay.
+#[track_caller]
 pub fn notify_keyed(pane: &Entity<Pane>, cx: &mut gpui::App) {
     cx.notify_motion(pane.entity_id());
 }
