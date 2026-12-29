@@ -113,7 +113,7 @@ pub(crate) struct WindowState {
     /// When the last frame ended, and how long it took.
     pace: RefCell<crate::pace::Pace>,
     /// Whether motion fits the display's fastest rate, and what was last asked of Android.
-    rate: RefCell<crate::pace::Pace>,
+    rate: RefCell<crate::pace::Rate>,
     rate_asked: Cell<Option<(Instant, f32)>>,
     /// A finger landed or lifted since the last frame: the next one is not paced.
     touched: Cell<bool>,
@@ -304,7 +304,7 @@ impl AndroidWindow {
             again: Cell::new(false),
             last_frame: Cell::new(None),
             pace: RefCell::new(crate::pace::Pace::new()),
-            rate: RefCell::new(crate::pace::Pace::new()),
+            rate: RefCell::new(crate::pace::Rate::new()),
             rate_asked: Cell::new(None),
             touched: Cell::new(false),
             drawn_at: Cell::new(0),
@@ -387,9 +387,9 @@ impl WindowState {
         if let Some(took) = took {
             rate.note(took, Duration::from_secs_f32(1. / fastest));
         }
-        let hz = if rate.half() { crate::pace::slower(fastest) } else { fastest };
+        let hz = if rate.slow() { crate::pace::slower(fastest) } else { fastest };
         if let Some(took) = took {
-            FIT.lock().unwrap_or_else(|e| e.into_inner()).note(took, fastest, !rate.half());
+            FIT.lock().unwrap_or_else(|e| e.into_inner()).note(took, fastest, !rate.slow());
         }
         let now = Instant::now();
         if self.rate_asked.get().is_none_or(|(at, was)| was != hz || now - at > Duration::from_secs(1)) {
@@ -485,6 +485,8 @@ impl WindowState {
         self.last_frame.set(Some((Instant::now(), took)));
         if moving {
             self.ask_rate(Some(took));
+        } else {
+            self.rate.borrow_mut().settle();
         }
         if moving && STEADY.load(Ordering::Relaxed) {
             let mut pace = self.pace.borrow_mut();
