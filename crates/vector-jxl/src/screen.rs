@@ -245,7 +245,13 @@ fn context(places: &[u16], at: usize, x: usize, width: usize) -> usize {
 }
 
 /// Codes a group's places; `multiplier` is the width the decoder measures short distances by.
-fn tokenise(places: &[u16], width: usize, multiplier: usize, coded: &mut Coded, counts: &mut Histograms) {
+fn tokenise(
+    places: &[u16],
+    width: usize,
+    multiplier: usize,
+    coded: &mut Coded,
+    counts: &mut Histograms,
+) {
     let near = near_codes(multiplier);
     let n = places.len();
     let mut finder = Finder {
@@ -262,13 +268,21 @@ fn tokenise(places: &[u16], width: usize, multiplier: usize, coded: &mut Coded, 
             if next.0 <= length + 1 {
                 break;
             }
-            coded.value(counts, context(places, at, at % width, width), u32::from(places[at]));
+            coded.value(
+                counts,
+                context(places, at, at % width, width),
+                u32::from(places[at]),
+            );
             at += 1;
             (length, distance) = next;
             finder.add(places, at);
         }
         if length == 0 {
-            coded.value(counts, context(places, at, at % width, width), u32::from(places[at]));
+            coded.value(
+                counts,
+                context(places, at, at % width, width),
+                u32::from(places[at]),
+            );
             at += 1;
             continue;
         }
@@ -315,10 +329,19 @@ pub(crate) fn encode(
     let mut table = Coded::default();
     let mut totals = Histograms::new(CONTEXTS + 1);
     let rows: Vec<u16> = (0..channels)
-        .flat_map(|c| palette.colours.iter().map(move |v| u16::from(v.to_le_bytes()[c])))
+        .flat_map(|c| {
+            palette
+                .colours
+                .iter()
+                .map(move |v| u16::from(v.to_le_bytes()[c]))
+        })
         .collect();
     for (at, &v) in rows.iter().enumerate() {
-        table.value(&mut totals, context(&rows, at, at % count, count), u32::from(v));
+        table.value(
+            &mut totals,
+            context(&rows, at, at % count, count),
+            u32::from(v),
+        );
     }
 
     let (coded, counts) = parallel(
