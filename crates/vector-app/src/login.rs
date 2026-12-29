@@ -1893,14 +1893,16 @@ impl Render for LoginView {
         // An on-screen keyboard leaves no room for the footer, nor on a phone held sideways the logo.
         let keyboard = window.insets().ime.bottom;
         let foot_shown = keyboard <= px(0.);
-        let head_shown = foot_shown || window.viewport_size().height - keyboard >= px(400.);
+        let room = window.viewport_size().height - keyboard;
+        let head_shown = room >= px(400.);
         let toggle_row = if stacked && foot_shown { 34. } else { 0. };
         let aggro = self.wrong.is_some();
         let stage = self.stage(window, cx);
         // The account takes the logo's place while there is no room for both.
         let pill_top = if head_shown { 51. + lock_h + 23. } else { 12. };
         let account_list = self.account_list(pill_top + 52., cx);
-        let pill = self.pill(cx);
+        // Sideways, a keyboard leaves only the step itself.
+        let pill = self.pill(cx).filter(|_| foot_shown || room >= px(230.));
         // Over a keyboard the step has only the room under the account.
         let stage_top = if pill.is_some() && !foot_shown { pill_top + 52. - 24. } else { 0. };
         let mut root = div()
