@@ -272,19 +272,19 @@ fn type_with(pad: Pad, target: AnyWindowHandle, cx: &mut App) -> bool {
     let mut typing = match this.read(cx).typing {
         Some(typing) => typing,
         None => {
-            let out = this.update(cx, |p, cx| {
-                p.show(false);
-                cx.notify();
-                p.mapper.adopt(Pad::default())
-            });
+            let out = this.update(cx, |p, _| p.mapper.adopt(Pad::default()));
             send(out, target, cx);
             target.update(cx, |_, window, cx| crate::keyboard::taken_by(pad.kind, window, cx)).ok();
             Typing::begin(pad)
         }
     };
     target.update(cx, |_, window, cx| typing.change(pad, window, cx)).ok();
-    let begin = this.update(cx, |p, _| {
-        p.typing = Some(typing);
+    let begin = this.update(cx, |p, cx| {
+        // Still the controller's turn, so hints keep its names while the ring is away.
+        if p.typing.replace(typing).is_none() || (!p.shown && pad.active()) {
+            p.show(true);
+            cx.notify();
+        }
         let begin = p.ticking.is_none() && typing.moving();
         if begin {
             p.ticking = Some(Instant::now());
@@ -523,6 +523,7 @@ impl Render for Pointer {
         let this = cx.entity().downgrade();
         let [x, y] = self.mapper.at;
         let size = if self.held.is_some() { SIZE - 4. } else { SIZE };
+        let resting = self.typing.is_some();
         // The real mouse takes over: a move that is not where the controller put the pointer.
         let watch = canvas(
             |_, _, _| {},
@@ -551,7 +552,7 @@ impl Render for Pointer {
                 .inset_0()
                 .keep_ltr()
                 .child(watch.size_0())
-                .child(
+                .children((!resting).then(|| {
                     div()
                         .absolute()
                         .left(px(x - size / 2.))
@@ -560,8 +561,8 @@ impl Render for Pointer {
                         .rounded_full()
                         .border_2()
                         .border_color(c(0xffffff))
-                        .bg(gpui::black().opacity(0.45)),
-                ),
+                        .bg(gpui::black().opacity(0.45))
+                })),
         )
         .with_priority(1000)
         .into_any_element()
