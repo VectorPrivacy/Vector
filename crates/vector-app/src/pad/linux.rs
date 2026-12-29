@@ -41,6 +41,8 @@ const KEY_RECORD: u16 = 167;
 const SONY: u16 = 0x054c;
 const NINTENDO: u16 = 0x057e;
 const VALVE: u16 = 0x28de;
+/// The Steam Deck's own controls, which the kernel offers while Steam isn't running.
+const DECK: u16 = 0x1205;
 
 /// `_IOW('E', 0x90, int)`: this process alone receives the device's events.
 const EVIOCGRAB: u32 = 0x4004_4590;
@@ -139,9 +141,10 @@ impl State {
     fn pad(&self) -> Pad {
         let mut buttons = self.keys;
         for (code, low, high) in [(ABS_HAT0X, LEFT, RIGHT), (ABS_HAT0Y, UP, DOWN)] {
-            match self.axes[code as usize].0.signum() {
-                -1 => buttons |= low,
-                1 => buttons |= high,
+            // A D-pad's range is -1..1: the Deck has its left trackpad on these axes instead.
+            match self.axes[code as usize] {
+                (-1, _, 1) => buttons |= low,
+                (1, _, 1) => buttons |= high,
                 _ => {}
             }
         }
@@ -169,6 +172,25 @@ struct Device {
     state: State,
 }
 
+/// Whether this computer is a Steam Deck. Steam says so only to what it launches itself.
+fn on_deck() -> bool {
+    static DECK: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var_os("SteamDeck").is_some() // i18n-exempt: environment names
+            || std::fs::read_to_string("/sys/class/dmi/id/product_name").is_ok_and(|n| matches!(n.trim(), "Jupiter" | "Galileo")) // i18n-exempt: Valve's names for the LCD and OLED Deck
+    });
+    *DECK
+}
+
+/// Whose names a device's buttons go by. Steam's own virtual pad looks like an Xbox one.
+fn kind_of(vendor: u16, product: u16, on_deck: bool) -> Kind {
+    match vendor {
+        SONY => Kind::PlayStation,
+        NINTENDO => Kind::Nintendo,
+        VALVE if on_deck || product == DECK => Kind::Deck,
+        _ => Kind::Xbox,
+    }
+}
+
 /// The device at `path` if it is a controller: it has a stick and an A button.
 fn open(path: PathBuf) -> Option<Device> {
     let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(&path).ok()?;
@@ -182,13 +204,7 @@ fn open(path: PathBuf) -> Option<Device> {
     }
     let mut id = [0u16; 4];
     ioctl(&file, 0x02, &mut id);
-    // Steam's own virtual pad looks like an Xbox one, so a Deck is known by its environment.
-    let kind = match id[1] {
-        SONY => Kind::PlayStation,
-        NINTENDO => Kind::Nintendo,
-        VALVE if std::env::var_os("SteamDeck").is_some() => Kind::Deck, // i18n-exempt: environment names
-        _ => Kind::Xbox,
-    };
+    let kind = kind_of(id[1], id[2], on_deck());
     let share = bit(&keys, KEY_RECORD) || (kind == Kind::Nintendo && bit(&keys, BTN_Z));
     let mut state = State { kind, share, north_is_top: matches!(id[1], SONY | NINTENDO), has_rx: bit(&abs, ABS_RX), ..State::default() };
     for code in 0..state.axes.len() as u16 {
@@ -340,7 +356,38 @@ mod tests {
         for code in [ABS_Z, ABS_RZ] {
             s.axes[code as usize] = (0, 0, 255);
         }
+        for code in [ABS_HAT0X, ABS_HAT0Y] {
+            s.axes[code as usize] = (0, -1, 1);
+        }
         s
+    }
+
+    #[test]
+    fn a_deck_without_steam_reads_as_itself() {
+        let mut s = xbox();
+        s.kind = Kind::Deck;
+        for code in [ABS_HAT0X, ABS_HAT0Y] {
+            s.axes[code as usize] = (0, -32767, 32767);
+        }
+        for code in [ABS_HAT2X, ABS_HAT2Y] {
+            s.axes[code as usize] = (0, 0, 32767);
+        }
+        s.set_axis(ABS_HAT0X, -20000);
+        s.set_axis(ABS_HAT0Y, 1);
+        assert!(!s.pad().active(), "a thumb on the trackpad is no D-pad");
+        s.set_key(0x220, true);
+        s.set_axis(ABS_HAT2Y, 32767);
+        let p = s.pad();
+        assert_eq!((p.buttons, p.lt, p.rt), (UP, 1., 0.));
+    }
+
+    #[test]
+    fn a_deck_is_known_with_and_without_steam() {
+        assert_eq!(kind_of(VALVE, 0x11ff, true), Kind::Deck);
+        assert_eq!(kind_of(VALVE, DECK, false), Kind::Deck);
+        assert_eq!(kind_of(VALVE, 0x11ff, false), Kind::Xbox);
+        assert_eq!(kind_of(SONY, 0x0ce6, true), Kind::PlayStation);
+        assert_eq!(kind_of(0x045e, 0x0b12, true), Kind::Xbox);
     }
 
     #[test]

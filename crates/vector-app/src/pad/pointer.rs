@@ -504,13 +504,8 @@ fn input(e: PlatformInput, window: &mut Window, cx: &mut App) {
     window.dispatch_event(e.as_platform(gpui::ui_zoom()), cx);
 }
 
-/// Under Steam its own keyboard, which types into the focused window; elsewhere Vector's.
+/// Vector's own keyboard, under Steam too: Steam's is still on Steam + X.
 fn show_keyboard(window: &mut Window, cx: &mut App) {
-    let steam = ["SteamDeck", "SteamGameId", "GAMESCOPE_WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some()); // i18n-exempt: environment names
-    if steam {
-        cx.open_url("steam://open/keyboard"); // i18n-exempt: Steam's address
-        return;
-    }
     let kind = cursor(cx).read(cx).pad.kind;
     window.defer(cx, move |window, cx| crate::keyboard::open(Some(kind), window, cx));
 }
