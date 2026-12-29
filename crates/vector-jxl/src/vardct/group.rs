@@ -13,6 +13,9 @@ use crate::simd::F8;
 const BORDER: usize = 2;
 const STRIDE: usize = GROUP_SIDE + 16;
 const BLOCKS: usize = GROUP_SIDE / 8;
+/// Blocks along the side of the tiles that chroma prediction is chosen for.
+const TILE: usize = 8;
+const COLOUR_FACTOR: f32 = 84.0;
 
 /// Block contexts: luma has its own, the two chroma channels share one.
 pub(crate) const BLOCK_CONTEXTS: usize = 2;
@@ -63,6 +66,9 @@ pub(crate) struct Group {
     pub dc: [Vec<i32>; 3],
     /// The AC scale of each block.
     pub scales: Vec<u8>,
+    /// How much of the luma X and B are predicted by in each 64x64 tile, in 84ths.
+    pub x_from_y: Vec<u8>,
+    pub b_from_y: Vec<u8>,
     /// Which AC coefficients of each block are not zero, for Y, X and B in turn.
     masks: Vec<u64>,
     /// Those coefficients, by position, in the same order.
@@ -82,6 +88,8 @@ pub(crate) struct Scratch {
     sharp: [Vec<f32>; 3],
     cells: Cells,
     field: Vec<f32>,
+    /// One row of tiles' coefficients: X, Y and B of every block in turn.
+    coefficients: Vec<[[F8; 8]; 3]>,
 }
 
 impl Scratch {
@@ -92,6 +100,7 @@ impl Scratch {
             sharp: std::array::from_fn(|_| plane()),
             cells: Cells::new(),
             field: vec![0.0; BLOCKS * BLOCKS],
+            coefficients: vec![[[F8([0.0; 8]); 8]; 3]; TILE * BLOCKS],
         }
     }
 }
@@ -294,6 +303,37 @@ fn keep(q: &[i32; 64], group: &mut Group, channel: usize) {
     }
 }
 
+/// The least-squares share of luma in each chroma channel over a tile's AC coefficients,
+/// weighted as they will be quantised and leaning towards the default when there is little to go on.
+#[inline(always)]
+fn fit_chroma<'a>(blocks: impl Iterator<Item = &'a [[F8; 8]; 3]>, quant: &Quant) -> (i8, i8) {
+    const LEAN: f32 = 1.0;
+    let zero = F8([0.0; 8]);
+    // Products with luma, and luma squared, under X's weights and under B's.
+    let [mut xy, mut xx, mut by, mut bb] = [zero; 4];
+    for block in blocks {
+        for u in 0..8 {
+            let weigh = |c: usize| F8::load(&quant.ac[c][u * 8..]);
+            let (mx, mb) = (weigh(X), weigh(B));
+            let mut luma = block[Y][u];
+            let (mut x, mut b) = (block[X][u], block[B][u] - block[Y][u]);
+            if u == 0 {
+                (luma.0[0], x.0[0], b.0[0]) = (0.0, 0.0, 0.0);
+            }
+            let (lx, lb) = (luma * mx, luma * mb);
+            xy = xy + x * mx * lx;
+            xx = xx + lx * lx;
+            by = by + b * mb * lb;
+            bb = bb + lb * lb;
+        }
+    }
+    let fit = |products: F8, squares: F8| {
+        let ratio = products.0.iter().sum::<f32>() / (squares.0.iter().sum::<f32>() + LEAN);
+        (ratio * COLOUR_FACTOR).round().clamp(-127.0, 127.0) as i8
+    };
+    (fit(xy, xx), fit(by, bb))
+}
+
 /// The group's AC tokens, each block's channels in turn, counted into `histograms`.
 pub(crate) fn tokenise(group: &Group, orders: &Orders, histograms: &mut Histograms) -> Vec<Token> {
     let (bw, bh) = (group.bw, group.bh);
@@ -395,6 +435,8 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
         bh,
         dc: std::array::from_fn(|_| vec![0; bw * bh]),
         scales,
+        x_from_y: vec![0; bw.div_ceil(TILE) * bh.div_ceil(TILE)],
+        b_from_y: vec![0; bw.div_ceil(TILE) * bh.div_ceil(TILE)],
         masks: Vec::with_capacity(bw * bh * 3),
         values: Vec::with_capacity(bw * bh * 24),
         used: [[0; 64]; 3],
@@ -405,18 +447,36 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
     }
     let mut q = [[0i32; 64]; 3];
     for by in 0..bh {
+        if by % TILE == 0 {
+            // Transform a row of tiles, then fit each tile's chroma prediction.
+            let rows = TILE.min(bh - by);
+            for ty in 0..rows {
+                for bx in 0..bw {
+                    let at = (by + ty) * 8 * STRIDE + bx * 8;
+                    for c in [X, Y, B] {
+                        let block = &mut scratch.coefficients[ty * BLOCKS + bx][c];
+                        *block =
+                            std::array::from_fn(|r| F8::load(&scratch.sharp[c][at + r * STRIDE..]));
+                        forward(block);
+                    }
+                }
+            }
+            for tx in 0..bw.div_ceil(TILE) {
+                let tile = by / TILE * bw.div_ceil(TILE) + tx;
+                let blocks = (0..rows).flat_map(|ty| {
+                    let row = &scratch.coefficients[ty * BLOCKS..];
+                    row[tx * TILE..((tx + 1) * TILE).min(bw)].iter()
+                });
+                let (x, b) = fit_chroma(blocks, quant);
+                (group.x_from_y[tile], group.b_from_y[tile]) = (x as u8, b as u8);
+            }
+        }
         for bx in 0..bw {
             let index = by * bw + bx;
-            let block = |c: usize| -> [F8; 8] {
-                let at = by * 8 * STRIDE + bx * 8;
-                let mut rows: [F8; 8] =
-                    std::array::from_fn(|r| F8::load(&scratch.sharp[c][at + r * STRIDE..]));
-                forward(&mut rows);
-                rows
-            };
-            let luma = block(Y);
-            let chroma = block(X);
-            let mut blue = block(B);
+            let tile = by / TILE * bw.div_ceil(TILE) + bx / TILE;
+            let x_ratio = f32::from(group.x_from_y[tile] as i8) / COLOUR_FACTOR;
+            let b_ratio = 1.0 + f32::from(group.b_from_y[tile] as i8) / COLOUR_FACTOR;
+            let [mut chroma, luma, mut blue] = scratch.coefficients[by % TILE * BLOCKS + bx];
 
             // The finest scale any channel asks for serves the block.
             let asked = i32::from(group.scales[index]);
@@ -434,17 +494,19 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
             let luma_dc = round(luma[0].0[0] * quant.dc[Y]);
             group.dc[Y][index] = luma_dc;
 
-            let flat = [0.58, 0.62, 0.62, 0.62];
-            quantise(&chroma, &quant.ac[X], qf, &flat, &mut q[X]);
+            // X and B are coded as what is left after predicting them from the luma the
+            // decoder will have. Their DC takes a fixed prediction instead.
             group.dc[X][index] = round(chroma[0].0[0] * quant.dc[X]);
-
-            // B is coded as what is left after the luma the decoder will have.
             group.dc[B][index] = round(blue[0].0[0] * quant.dc[B] - luma_dc as f32 * 0.5);
             for u in 0..8 {
-                for v in 0..8 {
-                    blue[u].0[v] -= rebuild_luma(q[Y][u * 8 + v]) * inverse_luma[u * 8 + v] * step;
-                }
+                let rebuilt = F8(std::array::from_fn(|v| rebuild_luma(q[Y][u * 8 + v])))
+                    * F8::load(&inverse_luma[u * 8..])
+                    * step;
+                chroma[u] = chroma[u] - rebuilt * x_ratio;
+                blue[u] = blue[u] - rebuilt * b_ratio;
             }
+            let flat = [0.58, 0.62, 0.62, 0.62];
+            quantise(&chroma, &quant.ac[X], qf, &flat, &mut q[X]);
             quantise(&blue, &quant.ac[B], qf, &flat, &mut q[B]);
 
             for (channel, c) in [Y, X, B].into_iter().enumerate() {

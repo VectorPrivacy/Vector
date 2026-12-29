@@ -12,7 +12,7 @@ use crate::ans::{Ans, Histograms};
 use crate::bits::BitWriter;
 use crate::frame::{GROUP_SIDE, finish, xyb_header};
 use crate::par::parallel;
-use group::{AC_CONTEXTS, BLOCK_CONTEXTS, Scratch, Source};
+use group::{AC_CONTEXTS, BLOCK_CONTEXTS, Group, Scratch, Source};
 use lf::{LfGroup, Tree};
 use quant::Quant;
 
@@ -63,16 +63,26 @@ pub(crate) fn encode(
                     }
                 }
             }
-            let mut scales = vec![0; bw * bh];
-            for gy in 0..bh.div_ceil(side) {
-                for gx in 0..bw.div_ceil(side) {
-                    let g = (y0 / side + gy) * across + x0 / side + gx;
-                    let w = (bw - gx * side).min(side);
-                    for (row, line) in done[g].scales.chunks_exact(w).enumerate() {
-                        scales[(gy * side + row) * bw + gx * side..][..w].copy_from_slice(line);
+            // Everything per block or per tile, stitched from the groups' own rows.
+            let gather = |unit: usize, part: &dyn Fn(&Group) -> &[u8]| {
+                let (w, h) = (bw.div_ceil(unit), bh.div_ceil(unit));
+                let mut all = vec![0u8; w * h];
+                let side = side / unit;
+                for gy in 0..h.div_ceil(side) {
+                    for gx in 0..w.div_ceil(side) {
+                        let g = (y0 * 8 / GROUP_SIDE + gy) * across + x0 * 8 / GROUP_SIDE + gx;
+                        let row = (w - gx * side).min(side);
+                        for (y, line) in part(&done[g]).chunks_exact(row).enumerate() {
+                            all[(gy * side + y) * w + gx * side..][..row].copy_from_slice(line);
+                        }
                     }
                 }
-            }
+                all
+            };
+            let scales = gather(1, &|g| &g.scales);
+            let signed = |v: Vec<u8>| v.into_iter().map(|v| v as i8).collect::<Vec<i8>>();
+            let x_from_y = signed(gather(8, &|g| &g.x_from_y));
+            let b_from_y = signed(gather(8, &|g| &g.b_from_y));
             // The order the format sends them in: Y first.
             let [x, y, b] = dc;
             LfGroup {
@@ -80,6 +90,8 @@ pub(crate) fn encode(
                 bh,
                 dc: [y, x, b],
                 scales,
+                x_from_y,
+                b_from_y,
             }
         })
         .collect();
