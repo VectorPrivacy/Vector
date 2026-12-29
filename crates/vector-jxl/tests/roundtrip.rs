@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Noise, decode, picture};
-use vector_jxl::{Layout, encode_lossless, with_exif};
+use vector_jxl::{Layout, encode_lossless, encode_lossless_fast, with_exif};
 
 fn check(w: usize, h: usize, layout: Layout, pixels: &[u8], what: &str) {
     let channels = if layout == Layout::Rgb { 3 } else { 4 };
@@ -16,6 +16,15 @@ fn check(w: usize, h: usize, layout: Layout, pixels: &[u8], what: &str) {
     if back != pixels {
         let at = back.iter().zip(pixels).position(|(a, b)| a != b);
         panic!("{what}: first differing byte at {at:?}");
+    }
+    let fast = encode_lossless_fast(pixels, w as u32, h as u32, layout, 1).expect("encodes");
+    let threaded = encode_lossless_fast(pixels, w as u32, h as u32, layout, 7).expect("encodes");
+    assert_eq!(fast, threaded, "{what}: fast output depends on the thread count");
+    let (dw, dh, back) = decode(&fast, layout);
+    assert_eq!((dw, dh), (w, h), "{what} fast");
+    if back != pixels {
+        let at = back.iter().zip(pixels).position(|(a, b)| a != b);
+        panic!("{what} fast: first differing byte at {at:?}");
     }
 }
 
