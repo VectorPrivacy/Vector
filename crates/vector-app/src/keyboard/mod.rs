@@ -735,6 +735,8 @@ pub fn catch(glass: bool, window: &mut Window, cx: &mut App) -> impl IntoElement
     FIELD.with_borrow_mut(|f| {
         if f.as_ref().is_some_and(|f| f.0 == id && !f.1.is_focused(window)) {
             *f = None;
+            // The secret it was picked for is no longer being asked for.
+            PICKED.set(None);
         }
     });
     if on {
@@ -996,6 +998,22 @@ mod tests {
         cx.run_until_parked();
         assert!(!cx.update(|window, _| is_open(window) || window.own_keyboard()));
         assert!(cx.update(|window, _| window.has_platform_input_handler()));
+    }
+
+    #[gpui::test]
+    fn a_phones_pick_lasts_only_while_its_box_has_focus(cx: &mut TestAppContext) {
+        crate::touchsel::force_touch();
+        let (page, cx) = page(cx, |t| t.with_look(crate::composer::Look { masked: true, ..Default::default() }));
+        cx.update(|window, cx| pick(true, window, cx));
+        cx.run_until_parked();
+        assert!(PICKED.get().is_some());
+        cx.update(|window, cx| {
+            window.blur(cx);
+            window.refresh();
+        });
+        cx.run_until_parked();
+        assert!(PICKED.get().is_none());
+        drop(page);
     }
 
     #[gpui::test]
