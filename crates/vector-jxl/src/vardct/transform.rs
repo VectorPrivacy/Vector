@@ -37,7 +37,9 @@ use factors::*;
 /// odd outputs back together (Lee's recursion).
 macro_rules! dct {
     ($name:ident, $half:ident, $factors:ident, $n:literal) => {
+        // At the shortest length the middle loop has nothing to do.
         #[inline(always)]
+        #[allow(clippy::reversed_empty_ranges)]
         fn $name(x: &mut [F8; $n]) {
             const H: usize = $n / 2;
             let mut even = [F8([0.0; 8]); H];

@@ -120,7 +120,7 @@ fn planes(pixels: &[u8], step: usize, rows: &mut [[i16; GROUP_SIDE + 1]; 4]) {
     }
     if step == 4 {
         transform!(4);
-        for (px, a) in pixels.chunks_exact(4).zip(&mut a[1..=n]) {
+        for (px, a) in pixels.as_chunks::<4>().0.iter().zip(&mut a[1..=n]) {
             *a = px[3] as i16;
         }
     } else {
@@ -272,7 +272,7 @@ fn repeats(residuals: &[u16], from: usize, value: u16) -> usize {
     let want = u64::from(value) * EACH;
     let mask = u64::from(VALUE_MASK) * EACH;
     let mut i = from;
-    for chunk in residuals[from..].chunks_exact(4) {
+    for chunk in residuals[from..].as_chunks::<4>().0 {
         let four = chunk
             .iter()
             .rev()
@@ -363,7 +363,12 @@ impl Sink for Count {
 /// Every word's whole code, its length in the low byte and its bits above.
 fn word_codes(codes: &[PrefixCode]) -> Vec<u32> {
     let mut table = vec![0u32; codes.len() << CONTEXT_SHIFT];
-    for (entries, code) in table.chunks_exact_mut(1 << CONTEXT_SHIFT).zip(codes) {
+    for (entries, code) in table
+        .as_chunks_mut::<{ 1 << CONTEXT_SHIFT }>()
+        .0
+        .iter_mut()
+        .zip(codes)
+    {
         for (value, entry) in entries.iter_mut().enumerate() {
             let (token, n, extra) = CONFIG.split(value as u32);
             let length = code
@@ -393,7 +398,7 @@ impl Sink for Write<'_> {
     #[inline(always)]
     fn four(&mut self, words: &[u16; 4]) {
         // At most 24 bits each, so two go at once.
-        for pair in words.chunks_exact(2) {
+        for pair in words.as_chunks::<2>().0 {
             let (a, b) = (
                 self.words[usize::from(pair[0])],
                 self.words[usize::from(pair[1])],

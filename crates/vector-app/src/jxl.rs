@@ -40,6 +40,7 @@ unsafe extern "C" {
     fn JxlColorEncodingSetToSRGB(color: *mut ColorEncoding, is_gray: i32);
     fn JxlEncoderSetColorEncoding(enc: *mut c_void, color: *const ColorEncoding) -> JxlEncoderStatus;
     fn JxlEncoderSetFrameLossless(settings: *mut c_void, lossless: i32) -> JxlEncoderStatus;
+    fn JxlEncoderSetFrameDistance(settings: *mut c_void, distance: f32) -> JxlEncoderStatus;
     fn JxlEncoderAddImageFrame(
         settings: *const c_void,
         format: *const PixelFormat,
@@ -354,11 +355,52 @@ pub fn lossless(pixels: &[u8], width: u32, height: u32, alpha: bool) -> Option<V
 /// repacked, about 13% smaller.
 const PHOTO_DISTANCE: f32 = 1.2;
 
-/// 8-bit sRGB RGB pixels as lossy JPEG XL at [`PHOTO_DISTANCE`].
+/// 8-bit sRGB RGB pixels as lossy JPEG XL at [`PHOTO_DISTANCE`]. Camera photos go to the
+/// in-house coder, several times quicker at the same size and quality.
 pub fn photo(rgb: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    if width == 0 || height == 0 || rgb.len() != width as usize * height as usize * 3 {
+        return None;
+    }
+    if !vector_jxl::suits_lossy(rgb, width, height) {
+        return photo_libjxl(rgb, width, height);
+    }
     // Four is as far as libjxl goes here too: a send shouldn't take the whole machine.
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     vector_jxl::encode_lossy(rgb, width, height, PHOTO_DISTANCE, threads).ok()
+}
+
+/// libjxl at effort 7, for the pictures the in-house coder does worse on.
+fn photo_libjxl(rgb: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    let e = Encoder::new()?;
+    // SAFETY: the structs are libjxl's own layouts, initialised by libjxl before use; `rgb`
+    // outlives the call that copies it.
+    unsafe {
+        let mut info = std::mem::MaybeUninit::<BasicInfo>::zeroed();
+        JxlEncoderInitBasicInfo(info.as_mut_ptr());
+        let mut info = info.assume_init();
+        info.xsize = width;
+        info.ysize = height;
+        info.bits_per_sample = 8;
+        info.uses_original_profile = 0;
+        info.num_color_channels = 3;
+        if JxlEncoderSetBasicInfo(e.enc, &info) != SUCCESS {
+            return None;
+        }
+        let mut color = ColorEncoding([0; 256]);
+        JxlColorEncodingSetToSRGB(&mut color, 0);
+        if JxlEncoderSetColorEncoding(e.enc, &color) != SUCCESS {
+            return None;
+        }
+        let settings = e.settings(7)?;
+        if JxlEncoderSetFrameDistance(settings, PHOTO_DISTANCE) != SUCCESS {
+            return None;
+        }
+        let format = PixelFormat { num_channels: 3, data_type: TYPE_UINT8, endianness: 0, align: 0 };
+        if JxlEncoderAddImageFrame(settings, &format, rgb.as_ptr().cast(), rgb.len()) != SUCCESS {
+            return None;
+        }
+    }
+    e.finish(rgb.len() / 16)
 }
 
 /// A still PNG with no metadata to keep, as lossless JPEG XL.

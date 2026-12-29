@@ -10,6 +10,7 @@ macro_rules! lanewise {
         impl std::ops::$trait for F8 {
             type Output = F8;
             #[inline(always)]
+            #[allow(clippy::assign_op_pattern)]
             fn $name(mut self, other: F8) -> F8 {
                 for i in 0..8 {
                     self.0[i] = self.0[i] $op other.0[i];
@@ -20,6 +21,7 @@ macro_rules! lanewise {
         impl std::ops::$trait<f32> for F8 {
             type Output = F8;
             #[inline(always)]
+            #[allow(clippy::assign_op_pattern)]
             fn $name(mut self, other: f32) -> F8 {
                 for i in 0..8 {
                     self.0[i] = self.0[i] $op other;

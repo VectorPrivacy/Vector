@@ -121,7 +121,12 @@ fn convert(src: &Source, x0: usize, y0: usize, w: usize, h: usize, planes: &mut 
         let first = x0.saturating_sub(BORDER);
         let lead = BORDER - (x0 - first);
         let count = (x0 + w + BORDER).min(src.width) - first;
-        for (i, p) in line[first * 3..][..count * 3].chunks_exact(3).enumerate() {
+        for (i, p) in line[first * 3..][..count * 3]
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .enumerate()
+        {
             for c in 0..3 {
                 linear[c][lead + i] = src.linear[p[c] as usize];
             }
@@ -150,7 +155,7 @@ fn convert(src: &Source, x0: usize, y0: usize, w: usize, h: usize, planes: &mut 
 fn sharpen(raw: &[f32], w: usize, h: usize, out: &mut [f32]) {
     // Centre, then by distance: beside, diagonal, two along, knight's move, two diagonal.
     const K: [f32; 5] = [
-        -0.094_958_156,
+        -0.094_958_16,
         -0.041_031_725,
         0.013_710_005,
         0.006_510_206,
@@ -639,7 +644,7 @@ fn keep(q: &[i32], count: u32, group: &mut Group, shape: Shape, channel: usize) 
     let square = shape == Shape::Square8;
     group.squares += usize::from(square && channel == 0);
     let mut left = count;
-    for (chunk, values) in q.chunks_exact(8).enumerate() {
+    for (chunk, values) in q.as_chunks::<8>().0.iter().enumerate() {
         if left == 0 {
             break;
         }

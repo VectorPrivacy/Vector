@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Noise, decode, picture};
-use vector_jxl::{Layout, encode_lossy};
+use vector_jxl::{Layout, encode_lossy, suits_lossy};
 
 /// Encodes, checks the thread count changes nothing, decodes, and returns the mean error.
 fn error(w: usize, h: usize, pixels: &[u8], distance: f32, what: &str) -> f64 {
@@ -71,4 +71,25 @@ fn extreme_distances_decode() {
     for distance in [0.01, 0.1, 8.0, 25.0, 1000.0] {
         error(300, 200, &pixels, distance, &format!("noise at {distance}"));
     }
+}
+
+#[test]
+fn only_photo_like_pictures_suit_the_lossy_coder() {
+    let (w, h) = (320usize, 240usize);
+    let of = |f: &dyn Fn(usize, usize) -> u8| -> Vec<u8> {
+        (0..w * h).flat_map(|i| [f(i % w, i / w); 3]).collect()
+    };
+    let suits = |pixels: &[u8]| suits_lossy(pixels, w as u32, h as u32);
+    let mut noise = Noise(5);
+    let grain: Vec<u8> = (0..w * h).map(|_| (noise.next() % 24) as u8).collect();
+    assert!(suits(&of(&|x, y| (x / 2 + y / 3) as u8 + grain[y * w + x])));
+    assert!(!suits(&of(&|_, _| 240)), "a blank page");
+    assert!(
+        !suits(&of(&|x, y| if y < 40 && x % 6 < 2 {
+            255
+        } else {
+            (x + y * 3) as u8 % 90
+        })),
+        "lettering over a picture"
+    );
 }

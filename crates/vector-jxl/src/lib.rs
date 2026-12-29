@@ -90,6 +90,38 @@ pub fn encode_lossy(
     ))
 }
 
+/// Whether [`encode_lossy`] does as well on these pixels as libjxl at effort 7: true of camera
+/// photos. Screenshots, drawings and lettering have flat areas and hard edges that call for
+/// transforms it does not have, so send those elsewhere.
+pub fn suits_lossy(rgb: &[u8], width: u32, height: u32) -> bool {
+    let stride = width as usize * 3;
+    if check(rgb, width, height, Layout::Rgb).is_err() || width < 8 || height < 8 {
+        return false;
+    }
+    let (across, down) = (width as usize / 8, height as usize / 8);
+    // Blocks of one colour, and blocks where neighbours jump most of the way from black to white.
+    let (mut flat, mut hard) = (0usize, 0usize);
+    for band in rgb.chunks_exact(8 * stride).take(down) {
+        for x in 0..across {
+            let row = |y: usize| &band[y * stride + x * 24..][..24];
+            let first = row(0);
+            let mut one_colour = true;
+            let mut step = 0;
+            for y in 0..8 {
+                let row = row(y);
+                one_colour &= row.as_chunks::<3>().0.iter().all(|p| p == &first[..3]);
+                for i in 0..7 {
+                    step = step.max(row[i * 3 + 1].abs_diff(row[i * 3 + 4]));
+                }
+            }
+            flat += usize::from(one_colour);
+            hard += usize::from(step > 160);
+        }
+    }
+    let blocks = across * down;
+    flat * 20 <= blocks && hard * 100 <= blocks * 3
+}
+
 fn check(pixels: &[u8], width: u32, height: u32, layout: Layout) -> Result<(), Error> {
     if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
         return Err(Error::Dimensions);

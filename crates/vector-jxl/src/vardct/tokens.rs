@@ -74,7 +74,7 @@ pub(crate) fn tokenise(
                     (None, None) => 32,
                     (None, Some(a)) => a,
                     (Some(l), None) => l,
-                    (Some(l), Some(a)) => (l + a + 1) / 2,
+                    (Some(l), Some(a)) => (l + a).div_ceil(2),
                 };
                 let share = (count + blocks as u32 - 1) >> log_blocks;
                 for row in nearby[c][at..].chunks_mut(bw).take(cy) {
