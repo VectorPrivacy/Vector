@@ -2945,6 +2945,7 @@ impl EventEmitter<RecallUp> for TextInput {}
 pub enum Pasted {
     Image { bytes: Vec<u8>, ext: &'static str },
     /// A GIF, sticker or other picture picked on the keyboard.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Picked { bytes: Vec<u8>, ext: &'static str },
     Paths(Vec<std::path::PathBuf>),
     /// A file copied under Private Clipboard, straight from memory.
