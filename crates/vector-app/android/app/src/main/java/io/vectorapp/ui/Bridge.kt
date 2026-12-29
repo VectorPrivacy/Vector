@@ -105,6 +105,8 @@ object Bridge {
     @JvmStatic external fun nativeOpenUrl(url: String)
     /** The keyboard's copy of the focused field after its edit number `serial`; -1 is no composing region. */
     @JvmStatic external fun nativeImeState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int)
+    /** A GIF or sticker picked on the keyboard, for the focused field. */
+    @JvmStatic external fun nativeImePicture(bytes: ByteArray, mime: String)
     @JvmStatic external fun nativeImeAction(action: Int)
     /** The picker for `id` closed: its files' cached copies, or null when cancelled. */
     @JvmStatic external fun nativePicked(id: Int, paths: Array<String>?)

@@ -828,6 +828,11 @@ impl WindowState {
         self.schedule_frame();
     }
 
+    pub(crate) fn handle_ime_picture(&self, picture: gpui::Image) {
+        self.input_handler.with(|handler| handler.paste(gpui::ClipboardItem::new_image(&picture)));
+        self.schedule_frame();
+    }
+
     /// Sends GPUI's field to the keyboard when it differs from the keyboard's copy.
     fn sync_field(&self) {
         let now = self.input_handler.with(Field::read).flatten();

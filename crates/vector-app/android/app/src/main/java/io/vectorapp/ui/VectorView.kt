@@ -24,7 +24,10 @@ import android.view.accessibility.AccessibilityNodeProvider
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 /**
  * The surface GPUI draws into, and the keyboard's way into GPUI's text fields: the keyboard edits
@@ -240,11 +243,42 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
             7 -> EditorInfo.IME_ACTION_SEND
             else -> EditorInfo.IME_ACTION_NONE
         }
+        // Offers the keyboard's GIFs and stickers, and its recent screenshots.
+        if (options and 1024 != 0) info.contentMimeTypes = PICTURES
         info.initialSelStart = Selection.getSelectionStart(field)
         info.initialSelEnd = Selection.getSelectionEnd(field)
         // A keyboard shifts its first letter by this, before it asks the connection anything.
         info.initialCapsMode = TextUtils.getCapsMode(field, maxOf(info.initialSelStart, 0), info.inputType)
         return KeyboardConnection(this)
+    }
+
+    /** Reads a picture the keyboard hands over into memory, for the field it was picked in. */
+    fun receive(content: InputContentInfo, flags: Int): Boolean {
+        val description = content.description
+        val mime = PICTURES.firstOrNull { description.hasMimeType(it) } ?: return false
+        val granted = flags and InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION != 0
+        if (granted && runCatching { content.requestPermission() }.isFailure) return false
+        val into = field
+        val resolver = context.contentResolver
+        // Off the main thread: a keyboard may still be fetching the file it names.
+        Thread {
+            val bytes = runCatching { resolver.openInputStream(content.contentUri)?.use(::readPicture) }.getOrNull()
+            if (granted) content.releasePermission()
+            if (bytes != null) post { if (into === field) Bridge.nativeImePicture(bytes, mime) }
+        }.start()
+        return true
+    }
+
+    /** Null past what a keyboard's GIF or sticker could weigh. */
+    private fun readPicture(input: InputStream): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val chunk = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(chunk)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > PICTURE_LIMIT) return null
+            out.write(chunk, 0, n)
+        }
     }
 
     fun showKeyboard() {
@@ -361,6 +395,9 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     }
 }
 
+private val PICTURES = arrayOf("image/gif", "image/webp", "image/png", "image/jpeg")
+private const val PICTURE_LIMIT = 64 * 1024 * 1024
+
 /** The keyboard's editor over [VectorView.field]: the platform's own, reporting each edit. */
 class KeyboardConnection(private val view: VectorView) : BaseInputConnection(view, true) {
     private val field = view.field
@@ -404,6 +441,9 @@ class KeyboardConnection(private val view: VectorView) : BaseInputConnection(vie
         edit(super.deleteSurroundingTextInCodePoints(beforeLength, afterLength))
 
     override fun setSelection(start: Int, end: Int) = edit(super.setSelection(start, end))
+
+    override fun commitContent(inputContentInfo: InputContentInfo, flags: Int, opts: Bundle?) =
+        field === view.field && view.receive(inputContentInfo, flags)
 
     override fun performEditorAction(actionCode: Int): Boolean {
         // The word still being composed is part of what is submitted.

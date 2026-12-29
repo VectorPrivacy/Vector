@@ -133,7 +133,7 @@ pub struct TextInput {
     /// Enter submits this multiline field rather than breaking the line.
     enter_submits: bool,
     /// A paste too long to send as words is handed over as [`Pasted::LongText`].
-    long_paste_as_file: bool,
+    takes_files: bool,
     /// Draws stock emoji as Twemoji art, as the rich composer does.
     twemoji: bool,
     /// Typing and pasting stop at this many characters.
@@ -1581,7 +1581,7 @@ impl TextInput {
         if let Some(text) = item.and_then(|item| item.text()) {
             let text = if self.multiline.is_some() {
                 let text = text.replace("\r\n", "\n");
-                if self.long_paste_as_file && !vector_core::event_size::text_fits(&text) {
+                if self.takes_files && !vector_core::event_size::text_fits(&text) {
                     cx.emit(Pasted::LongText(text));
                     return;
                 }
@@ -1955,6 +1955,7 @@ impl EntityInputHandler for TextInput {
                 (false, false) => A::Done,
             },
             secret,
+            pictures: self.takes_files,
             ..Default::default()
         }
     }
@@ -2987,7 +2988,7 @@ impl TextInput {
             clear_on_submit: true,
             submit_empty: false,
             enter_submits: false,
-            long_paste_as_file: false,
+            takes_files: false,
             twemoji: false,
             max_chars: None,
             subs: Default::default(),
@@ -3507,8 +3508,8 @@ impl TextInput {
         self
     }
 
-    pub fn long_paste_as_file(mut self) -> Self {
-        self.long_paste_as_file = true;
+    pub fn takes_files(mut self) -> Self {
+        self.takes_files = true;
         self
     }
 

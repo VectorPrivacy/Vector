@@ -102,7 +102,7 @@ pub(crate) fn apply(handler: &mut PlatformInputHandler, old: &Field, new: &Field
 }
 
 /// The configuration in one int for the bridge: bit 0 autocorrect, bit 1 suggestions, bits 2-3
-/// capitalisation, bits 4-7 the action key, bit 8 a number pad, bit 9 a secret.
+/// capitalisation, bits 4-7 the action key, bit 8 a number pad, bit 9 a secret, bit 10 pictures.
 pub(crate) fn options(config: &TextInputConfiguration) -> i32 {
     let caps = match config.autocapitalize {
         Autocapitalize::None => 0,
@@ -120,7 +120,7 @@ pub(crate) fn options(config: &TextInputConfiguration) -> i32 {
         TextInputAction::Search => 6,
         TextInputAction::Send => 7,
     };
-    let kind = (config.number_pad as i32) << 8 | (config.secret as i32) << 9;
+    let kind = (config.number_pad as i32) << 8 | (config.secret as i32) << 9 | (config.pictures as i32) << 10;
     config.autocorrect as i32 | (config.suggestions as i32) << 1 | caps << 2 | action << 4 | kind
 }
 
