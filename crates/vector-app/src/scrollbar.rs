@@ -207,7 +207,13 @@ pub fn render(bar: &Bar, window: &mut Window, on: OnEv) -> AnyElement {
         .when(!bar.shown, |d| d.invisible())
         .child(
             gpui::canvas(
-                move |b, _, _| probe.set(Some(b)),
+                move |b, window, _| {
+                    // The handle was placed from the last frame's track: a resized one needs another,
+                    // or a stale handle stays over whatever now sits below.
+                    if probe.replace(Some(b)).is_none_or(|was| was.size.height != b.size.height) {
+                        window.request_animation_frame();
+                    }
+                },
                 move |b, _, window, _| {
                     // Held, the thumb follows the pointer anywhere until it lets go.
                     if !dragging {
