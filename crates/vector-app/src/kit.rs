@@ -101,6 +101,17 @@ pub fn spaced(text: impl AsRef<str>, spacing: f32) -> gpui::Div {
     letters(div().flex().flex_shrink_0().spoken(SharedString::from(text.to_string())), row)
 }
 
+/// A small grid two across, in explicit rows: a wrapping box sized to an exact fit drops to one
+/// column when a fractional scale rounds its cells up.
+pub fn two_across<E: IntoElement>(cells: impl Iterator<Item = E>, gap: f32) -> gpui::Div {
+    let mut cells = cells;
+    let mut grid = div().flex().flex_col().gap(px(gap));
+    while let Some(first) = cells.next() {
+        grid = grid.child(div().flex().flex_shrink_0().gap(px(gap)).child(first).children(cells.next()));
+    }
+    grid
+}
+
 /// [`spaced`] that wraps between words, as a block of spaced text does.
 pub fn spaced_wrap(text: impl AsRef<str>, spacing: f32) -> gpui::Div {
     let text = text.as_ref();
