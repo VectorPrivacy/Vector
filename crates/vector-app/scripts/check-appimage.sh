@@ -10,7 +10,7 @@ distro=${2:-archlinux:latest}
 docker run --rm -v "$image:/Vector.AppImage:ro" "$distro" bash -c '
   set -e
   pacman -Syu --noconfirm --needed --disable-sandbox xorg-server-xvfb dbus mesa vulkan-swrast \
-    vulkan-icd-loader libxkbcommon-x11 alsa-lib glib2 >/tmp/pacman.log 2>&1 || { tail -20 /tmp/pacman.log; exit 1; }
+    vulkan-icd-loader libxkbcommon-x11 alsa-lib glib2 fontconfig fribidi harfbuzz >/tmp/pacman.log 2>&1 || { tail -20 /tmp/pacman.log; exit 1; }
   # The bundled WebKitGTK must find every part a page needs for its sound.
   cd /tmp && /Vector.AppImage --appimage-extract >/dev/null
   lib=/tmp/squashfs-root/usr/vector-webkit/lib
