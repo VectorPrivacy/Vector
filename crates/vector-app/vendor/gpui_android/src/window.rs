@@ -195,6 +195,13 @@ thread_local! {
     static FRAME_WINDOW: RefCell<Weak<WindowState>> = const { RefCell::new(Weak::new()) };
 }
 
+static FIT: std::sync::Mutex<crate::pace::RateFit> = std::sync::Mutex::new(crate::pace::RateFit::new());
+
+/// Frames of motion since launch against the display's fastest rate.
+pub fn rate_fit() -> crate::pace::RateFit {
+    *FIT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Wakes the looper for a frame that should not wait for vsync.
 static FRAME_WAKE: OnceLock<OwnedFd> = OnceLock::new();
 
@@ -381,6 +388,9 @@ impl WindowState {
             rate.note(took, Duration::from_secs_f32(1. / fastest));
         }
         let hz = if rate.half() { crate::pace::slower(fastest) } else { fastest };
+        if let Some(took) = took {
+            FIT.lock().unwrap_or_else(|e| e.into_inner()).note(took, fastest, !rate.half());
+        }
         let now = Instant::now();
         if self.rate_asked.get().is_none_or(|(at, was)| was != hz || now - at > Duration::from_secs(1)) {
             self.rate_asked.set(Some((now, hz)));

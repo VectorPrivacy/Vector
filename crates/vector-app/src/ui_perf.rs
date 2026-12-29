@@ -53,6 +53,26 @@ struct Stretch {
     parts: [f64; 3],
     /// Mean per frame, in whole targets: what each kind of primitive covers, and what was redrawn.
     fill: [f64; 7],
+    /// How often its moving frames fit a fast display.
+    fit: Option<String>,
+}
+
+/// Android's tally of moving frames against the display's fastest rate, to measure from.
+#[cfg(target_os = "android")]
+type FitMark = gpui_android::RateFit;
+#[cfg(not(target_os = "android"))]
+type FitMark = ();
+
+fn fit_mark() -> FitMark {
+    #[cfg(target_os = "android")]
+    return gpui_android::rate_fit();
+}
+
+fn fit_since(_mark: &FitMark) -> Option<String> {
+    #[cfg(target_os = "android")]
+    return gpui_android::rate_fit().since(_mark).line();
+    #[cfg(not(target_os = "android"))]
+    None
 }
 
 fn q(v: &[u32], at: f64) -> f64 {
@@ -60,15 +80,15 @@ fn q(v: &[u32], at: f64) -> f64 {
 }
 
 /// Starts a stretch: what was drawn before it is dropped.
-fn begin() -> Instant {
+fn begin() -> (Instant, FitMark) {
     let _ = gpui::draw_stats::micros_take();
     let _ = gpui::draw_stats::uploads_take();
     let _ = gpui::draw_stats::present_parts_take();
     let _ = gpui::draw_stats::fill_take();
-    Instant::now()
+    (Instant::now(), fit_mark())
 }
 
-fn measure(name: &'static str, from: Instant, budget: f64) -> Stretch {
+fn measure(name: &'static str, (from, fit): (Instant, FitMark), budget: f64) -> Stretch {
     let (mut draw, mut present, gap) = gpui::draw_stats::micros_take();
     let mut gap: Vec<u32> = gap.into_iter().filter(|us| *us < 100_000).collect();
     draw.sort_unstable();
@@ -93,6 +113,7 @@ fn measure(name: &'static str, from: Instant, budget: f64) -> Stretch {
             sums.map(|d| if n == 0 { 0. } else { d.as_secs_f64() * 1e3 / f64::from(n) })
         },
         fill: gpui::draw_stats::fill_take().1,
+        fit: fit_since(&fit),
     }
 }
 
@@ -623,6 +644,9 @@ impl VectorApp {
                     "  fill/frame in screens: quads {:.2}, shadows {:.2}, glyphs {:.2}, pictures {:.2}, paths {:.2}, blurs {:.2}; redrawn {:.0}%", // i18n-exempt: diagnostic report
                     f[0], f[1], f[2], f[3], f[4], f[5], f[6] * 100.
                 ));
+                if let Some(fit) = &s.fit {
+                    lines.push(format!("  {fit}")); // i18n-exempt: diagnostic report
+                }
             }
             if !skipped.is_empty() {
                 lines.push(format!("skipped (nothing quiet to open, or a wide window): {}", skipped.join(", "))); // i18n-exempt: diagnostic report
@@ -668,6 +692,8 @@ impl VectorApp {
         let mut lines = self.perf_header(window, cx);
         let mem = crate::memprobe::mem();
         lines.push(format!("memory MB: {}", memory(&mem))); // i18n-exempt: diagnostic report
+        #[cfg(target_os = "android")]
+        lines.extend(gpui_android::rate_fit().line());
         lines.push(String::new());
         lines.extend(session_lines());
         self.perf.report = Some(lines.join("\n").into());

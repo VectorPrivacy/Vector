@@ -13,6 +13,67 @@ const UP_LATE: u32 = 3;
 /// A return that fails this soon doubles what the next one asks for.
 const FAILED: Duration = Duration::from_secs(5);
 const MOST_BACKOFF: u32 = 8;
+/// Shares of the period a frame must be made in: to stay at a rate, and to come back to it.
+const STAY: f32 = 0.95;
+const COME_BACK: f32 = 0.8;
+
+/// How often frames of motion fit the display's fastest rate, for the performance report.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RateFit {
+    /// The fastest rate judged against.
+    pub fastest: f32,
+    pub frames: u64,
+    /// Frames quick enough to stay at that rate, and to go back to it.
+    pub stay: u64,
+    pub come_back: u64,
+    /// Frames after which that rate was asked for, not the slower one.
+    pub asked: u64,
+}
+
+impl RateFit {
+    pub const fn new() -> Self {
+        Self { fastest: 0., frames: 0, stay: 0, come_back: 0, asked: 0 }
+    }
+
+    pub(crate) fn note(&mut self, took: Duration, fastest: f32, asked_fastest: bool) {
+        let period = Duration::from_secs_f32(1. / fastest);
+        self.fastest = fastest;
+        self.frames += 1;
+        self.stay += (took <= period.mul_f32(STAY)) as u64;
+        self.come_back += (took <= period.mul_f32(COME_BACK)) as u64;
+        self.asked += asked_fastest as u64;
+    }
+
+    /// The frames counted after `earlier`.
+    pub fn since(&self, earlier: &Self) -> Self {
+        Self {
+            fastest: self.fastest,
+            frames: self.frames - earlier.frames,
+            stay: self.stay - earlier.stay,
+            come_back: self.come_back - earlier.come_back,
+            asked: self.asked - earlier.asked,
+        }
+    }
+
+    /// The report's line; none before a frame of motion on a fast display.
+    pub fn line(&self) -> Option<String> {
+        if self.frames == 0 {
+            return None;
+        }
+        let share = |n: u64| 100. * n as f64 / self.frames as f64;
+        let ms = |of: f32| 1000. * of / self.fastest;
+        Some(format!(
+            "{:.0} Hz fit, {} moving frames: {:.0}% under {:.1} ms, {:.0}% under {:.1} ms; asked for it on {:.0}%",
+            self.fastest,
+            self.frames,
+            share(self.stay),
+            ms(STAY),
+            share(self.come_back),
+            ms(COME_BACK),
+            share(self.asked)
+        ))
+    }
+}
 
 /// The display rate to ask for when the fastest doesn't fit: half of it, but never under 60,
 /// since half of a 90 Hz screen is 45.
@@ -43,7 +104,7 @@ impl Pace {
     /// True when the pace changed.
     pub(crate) fn note(&mut self, took: Duration, vsync: Duration) -> bool {
         // To come back a frame needs room to spare, not merely to fit.
-        let budget = vsync.mul_f32(if self.half { 0.8 } else { 0.95 });
+        let budget = vsync.mul_f32(if self.half { COME_BACK } else { STAY });
         self.seen += 1;
         self.late += (took > budget) as u32;
         if self.half {
@@ -87,6 +148,18 @@ mod tests {
         for (fastest, slow) in [(90., 60.), (120., 60.), (144., 72.), (165., 82.5)] {
             assert_eq!(slower(fastest), slow);
         }
+    }
+
+    #[test]
+    fn the_fit_counts_frames_against_both_budgets() {
+        let mut fit = RateFit::new();
+        assert_eq!(fit.line(), None);
+        fit.note(Duration::from_millis(6), 120., true);
+        let before = fit;
+        fit.note(Duration::from_micros(7_500), 120., false);
+        fit.note(Duration::from_millis(9), 120., false);
+        assert_eq!((fit.frames, fit.stay, fit.come_back, fit.asked), (3, 2, 1, 1));
+        assert_eq!(fit.since(&before).line().unwrap(), "120 Hz fit, 2 moving frames: 50% under 7.9 ms, 0% under 6.7 ms; asked for it on 0%");
     }
 
     #[test]
