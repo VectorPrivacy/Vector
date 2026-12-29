@@ -625,7 +625,7 @@ pub fn steered(cx: &App) -> bool {
 // ---- in the window
 
 /// Under a PIN or password: the way to the keyboard for someone not signed in yet.
-pub fn offer(window: &Window) -> Option<gpui::AnyElement> {
+pub fn offer(focus: FocusHandle, what: Field, window: &Window) -> Option<gpui::AnyElement> {
     use gpui::prelude::*;
     if !SECRETS_HERE {
         return None;
@@ -653,7 +653,20 @@ pub fn offer(window: &Window) -> Option<gpui::AnyElement> {
             .hover(|d| d.bg(crate::theme::white_a(0.06)).text_color(crate::theme::c(0xffffff)))
             // The box keeps its focus: it is what the keyboard types into.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(move |_, window, cx| if phone() { pick(!up, window, cx) } else if up { close(cx) } else { open(None, window, cx) })
+            .on_click(move |_, window, cx| {
+                // It types into this box, which a press elsewhere may have left.
+                if !focus.is_focused(window) {
+                    window.focus(&focus, cx);
+                    FIELD.with_borrow_mut(|f| *f = Some((window.window_handle().window_id(), focus.clone(), what.clone())));
+                }
+                if phone() {
+                    pick(!up, window, cx)
+                } else if up {
+                    close(cx)
+                } else {
+                    open(None, window, cx)
+                }
+            })
             .child(gpui::svg().path("icons/keyboard.svg").size(px(17.)).flex_none().text_color(crate::theme::c(0xb2b2b2)))
             .child(label)
             .into_any_element(),
@@ -662,8 +675,8 @@ pub fn offer(window: &Window) -> Option<gpui::AnyElement> {
 
 /// The same under a phone's other PINs and passwords, where a password this keyboard has no
 /// letters for must still find its way in.
-pub fn offer_phone(window: &Window) -> Option<gpui::AnyElement> {
-    if phone() { offer(window) } else { None }
+pub fn offer_phone(focus: FocusHandle, what: Field, window: &Window) -> Option<gpui::AnyElement> {
+    if phone() { offer(focus, what, window) } else { None }
 }
 
 /// A phone's secret is typed here from now on, or with the phone's keyboard.
@@ -829,6 +842,7 @@ mod tests {
     struct Page {
         input: Entity<TextInput>,
         outside: usize,
+        offers: bool,
     }
 
     impl Render for Page {
@@ -837,6 +851,7 @@ mod tests {
                 .size_full()
                 .child(catch(false, window, cx))
                 .child(div().w(px(300.)).h(px(40.)).child(self.input.clone()).on_mouse_down_out(cx.listener(|p, _, _, _| p.outside += 1)))
+                .children(self.offers.then(|| div().debug_selector(|| "offer".into()).children(offer(self.input.focus_handle(cx), Field::Text(self.input.downgrade()), window))))
                 .child(keyboard(cx))
         }
     }
@@ -847,7 +862,7 @@ mod tests {
         cx.update(crate::composer::bind_keys);
         OPEN.set(None);
         FIELD.with_borrow_mut(|f| *f = None);
-        let (page, cx) = cx.add_window_view(|_, cx| Page { input: cx.new(|cx| build(TextInput::new("", cx))), outside: 0 });
+        let (page, cx) = cx.add_window_view(|_, cx| Page { input: cx.new(|cx| build(TextInput::new("", cx))), outside: 0, offers: false });
         cx.update(|window, cx| {
             let focus = page.read(cx).input.focus_handle(cx);
             window.focus(&focus, cx);
@@ -996,6 +1011,33 @@ mod tests {
         cx.run_until_parked();
         assert!(!cx.update(|window, _| is_open(window) || window.own_keyboard()));
         assert!(cx.update(|window, _| window.has_platform_input_handler()));
+    }
+
+    #[gpui::test]
+    fn the_link_under_a_secret_opens_onto_its_box(cx: &mut TestAppContext) {
+        for touch in [false, true] {
+            if touch {
+                crate::touchsel::force_touch();
+            }
+            PICKED.set(None);
+            let (page, cx) = page(cx, |t| t.with_look(crate::composer::Look { masked: true, ..Default::default() }));
+            page.update(cx, |p, cx| {
+                p.offers = true;
+                cx.notify();
+            });
+            cx.update(|window, cx| window.blur(cx));
+            cx.run_until_parked();
+            let at = cx.debug_bounds("offer").unwrap();
+            cx.simulate_click(point(at.left() + px(40.), at.bottom() - px(10.)), Modifiers::default());
+            cx.run_until_parked();
+            assert!(cx.update(|window, cx| is_open(window) && page.read(cx).input.focus_handle(cx).is_focused(window)));
+            cx.update(|_, cx| assert_eq!(keyboard(cx).read(cx).board.spec().mode, Mode::Secret));
+            click(Key::Char('a'), cx);
+            assert_eq!(text(&page, cx), "a");
+            cx.update(|_, cx| close(cx));
+            cx.run_until_parked();
+        }
+        PICKED.set(None);
     }
 
     #[gpui::test]

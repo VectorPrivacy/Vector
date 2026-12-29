@@ -1846,7 +1846,7 @@ impl LoginView {
                     );
                 }
                 block = block.child(crate::pininput::field(row, self.pin_focus.clone(), cx.entity(), crate::pininput::Digits { read: |v: &Self| &v.pin, edit: Self::pin_edit }));
-                block = block.children(crate::keyboard::offer(window));
+                block = block.children(crate::keyboard::offer(self.pin_focus.clone(), crate::keyboard::Field::Digits, window));
             }
             Cred::Password => {
                 block = block.child(self.field(
@@ -1856,7 +1856,7 @@ impl LoginView {
                     |this, w, cx| this.submit_password(w, cx),
                     cx,
                 ));
-                block = block.children(crate::keyboard::offer(window));
+                block = block.children(crate::keyboard::offer(self.password.focus_handle(cx), crate::keyboard::Field::Text(self.password.downgrade()), window));
             }
             Cred::Choose | Cred::Biometric => {}
         }
@@ -1910,7 +1910,11 @@ impl Render for LoginView {
             .relative()
             .font_family(RUBIK)
             .text_color(c(0xffffff))
-            .bg(c(APP_BG));
+            .bg(c(APP_BG))
+            // A click on nothing leaves the box ready to type into. A tap still puts a phone's keyboard away.
+            .when(matches!(self.cred, Cred::Pin | Cred::Password) && !crate::touchsel::touch(), |d| {
+                d.on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            });
 
         // .lg-art: fades with the Background toggle.
         let fade = self.bg_flip.map_or(1., |t| (t.elapsed().as_secs_f32() / BG_FADE).min(1.));
