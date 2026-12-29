@@ -47,7 +47,7 @@ impl Histograms {
             self.0[t.context()][CONFIG.split(t.value()).0 as usize] += 1;
         }
     }
-
+}
 
 /// `count * log2(count)` summed, subtracted from the total's: the bits an ideal code spends.
 fn entropy_bits(h: &[u32; ALPHABET]) -> f32 {
