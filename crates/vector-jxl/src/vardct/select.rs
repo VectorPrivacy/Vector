@@ -17,8 +17,8 @@ const ZERO: f32 = 0.6;
 pub(crate) fn caution(shape: Shape) -> f32 {
     match shape {
         Shape::Square8 => 1.0,
-        Shape::Tall | Shape::Wide => 1.05,
-        Shape::Square16 => 1.1,
+        Shape::Tall | Shape::Wide => 1.13,
+        Shape::Square16 => 0.98,
         Shape::Square32 => 1.15,
     }
 }

@@ -171,7 +171,7 @@ pub(crate) fn field(
                 level += erode(&cells.erosion, across, down, x, y, &weights);
             }
             let at = (planes.border + by * 8) * planes.stride + planes.border + bx * 8;
-            let exponent = mask(level) + brightness(planes, at) + detail(planes, at);
+            let exponent = mask(level) + brightness(planes, at) + 0.6 * detail(planes, at);
             field[by * bw + bx] = exponent.exp() * follow + 0.48 * (1.0 - follow);
         }
     }

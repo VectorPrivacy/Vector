@@ -9,6 +9,8 @@ pub(crate) const B: usize = 2;
 
 /// How much finer X is quantised than its weights say (`x_qm_scale` of 3).
 const X_SCALE: f32 = 1.25;
+/// And B, likewise.
+const B_SCALE: f32 = 1.15;
 
 /// The DC step of each channel is one over these.
 const INVERSE_DC: [f32; 3] = [4096.0, 512.0, 256.0];
@@ -42,7 +44,7 @@ impl Quant {
         let d = distance.clamp(0.05, 25.0);
         let dc_target = (0.5 * d).max(d.min(0.3 * (d / 0.3).powf(0.83)));
         let dc = (1.095_924 * 1.5 / dc_target).min(50.0);
-        let ac = 0.765 / d;
+        let ac = 0.65 / d;
         // Scales are whole numbers around five, fine enough steps for blocks to differ.
         let global_scale = ((65536.0 * ac / 5.0) as u32)
             .min((dc * 4096.0 * 1.6) as u32)
@@ -51,7 +53,7 @@ impl Quant {
         let quant_dc = ((dc / scale + 0.5) as u32).clamp(1, 65536);
         let tables = SHAPES.map(|shape| {
             let multiply: [Vec<f32>; 3] = std::array::from_fn(|c| {
-                let finer = if c == X { X_SCALE } else { 1.0 };
+                let finer = [X_SCALE, 1.0, B_SCALE][c];
                 let weights = shape.weights(c).into_iter();
                 weights.map(|w| w * finer * scale).collect()
             });
