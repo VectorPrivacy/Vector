@@ -6,7 +6,7 @@ use crate::bridge;
 use crate::display::AndroidDisplay;
 use crate::keys;
 use crate::platform::PlatformState;
-use crate::text_input::{self, Field};
+use crate::text_input::{self, Field, History};
 use crate::CallbackSlot;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use gpui::{
@@ -137,6 +137,7 @@ pub(crate) struct WindowState {
     input_handler: CallbackSlot<PlatformInputHandler>,
     /// The field as the keyboard's copy last stood, when both sides agreed.
     field: RefCell<Option<Field>>,
+    history: RefCell<History>,
     ime_serial: Cell<i32>,
     /// The first serial of the field typed in now: an older edit was meant for the one before.
     ime_since: Cell<i32>,
@@ -309,6 +310,7 @@ impl AndroidWindow {
             frames: RefCell::new(FrameStats::default()),
             input_handler: CallbackSlot::default(),
             field: RefCell::new(None),
+            history: Default::default(),
             ime_serial: Cell::new(0),
             ime_since: Cell::new(0),
             field_moved: Cell::new(false),
@@ -807,25 +809,44 @@ impl WindowState {
         );
     }
 
-    pub(crate) fn handle_ime_state(&self, edited: Field, serial: i32) {
+    pub(crate) fn handle_ime_state(&self, edited: Field, serial: i32, seen: i32) {
         if serial.wrapping_sub(self.ime_since.get()) < 0 {
             return;
         }
         self.ime_serial.set(serial);
+        let held = self.history.borrow_mut().typed(seen, &edited);
         let before = self.field.borrow().clone();
         let Some(before) = before else {
             self.sync_field();
             return;
         };
-        self.input_handler.with(|handler| text_input::apply(handler, &before, &edited));
-        let now = self.input_handler.with(Field::read).flatten();
-        if let Some(now) = &now
-            && *now != edited
-        {
-            now.send(serial);
+        if seen != self.history.borrow().revision() {
+            log::warn!("gpui_android: keyboard edit {} states behind", self.history.borrow().revision().wrapping_sub(seen));
+            self.input_handler.with(|handler| {
+                if let Some(held) = &held
+                    && let Some(now) = Field::read(handler)
+                    && let Some((range, text)) = text_input::rebase(&held.text, &edited.text, &now)
+                {
+                    handler.replace_text_in_range(Some(range), &text);
+                }
+            });
+            self.sync_field();
+        } else {
+            self.input_handler.with(|handler| text_input::apply(handler, &before, &edited));
+            let now = self.input_handler.with(Field::read).flatten();
+            if let Some(now) = &now
+                && *now != edited
+            {
+                self.send_field(now);
+            }
+            self.field.replace(now);
         }
-        self.field.replace(now);
         self.schedule_frame();
+    }
+
+    fn send_field(&self, field: &Field) {
+        let revision = self.history.borrow_mut().send(field);
+        field.send(revision);
     }
 
     pub(crate) fn handle_ime_picture(&self, picture: gpui::Image) {
@@ -839,7 +860,7 @@ impl WindowState {
         let changed = *self.field.borrow() != now;
         if changed {
             if let Some(now) = &now {
-                now.send(self.ime_serial.get());
+                self.send_field(now);
             }
             self.field.replace(now);
         }
@@ -1243,7 +1264,7 @@ impl PlatformWindow for AndroidWindow {
             // hand-off between fields keeps one focused throughout and never comes here.
             TextInputStateChange::FocusLost => {
                 self.0.field.replace(None);
-                Field::default().send(self.0.ime_serial.get());
+                self.0.send_field(&Field::default());
                 self.0.keyboard_due.set(false);
                 bridge::show_keyboard(false);
             }

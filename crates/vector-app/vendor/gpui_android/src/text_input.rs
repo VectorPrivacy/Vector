@@ -1,10 +1,12 @@
 //! The soft keyboard's side of a text field. Kotlin keeps a copy of the focused field that its
 //! `InputConnection` edits, the way Android keyboards expect; after each edit it reports the
 //! copy's new state, and the difference from the last state becomes one replacement in GPUI.
-//! GPUI's state is then sent back, so the copy never drifts from the real field.
+//! Whatever GPUI changes itself is sent back under a new revision. An edit that names an older
+//! one was typed before the keyboard saw it, so only what was typed carries over.
 
 use crate::bridge;
 use gpui::{Autocapitalize, PlatformInputHandler, TextInputAction, TextInputConfiguration};
+use std::{collections::VecDeque, ops::Range};
 
 /// A field in UTF-16 code units, as both sides index it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -40,29 +42,89 @@ impl Field {
         Self { selection: (a.min(b), a.max(b)), composing, text }
     }
 
-    pub fn send(&self, serial: i32) {
+    pub fn send(&self, revision: i32) {
         let (cs, ce) = self.composing.map_or((-1, -1), |(s, e)| (s as i32, e as i32));
         bridge::set_text_state(
             &String::from_utf16_lossy(&self.text),
             (self.selection.0 as i32, self.selection.1 as i32),
             (cs, ce),
-            serial,
+            revision,
         );
     }
 }
 
+/// How far back an edit can name the state it was made on.
+const KEPT: usize = 8;
+
+/// The states the keyboard's copy has held.
+#[derive(Default)]
+pub(crate) struct History {
+    revision: i32,
+    sent: VecDeque<(i32, Field)>,
+    /// The keyboard's last edit, and the revision it was made on.
+    typed: Option<(i32, Field)>,
+}
+
+impl History {
+    pub fn revision(&self) -> i32 {
+        self.revision
+    }
+
+    /// Numbers a state on its way to the keyboard.
+    pub fn send(&mut self, field: &Field) -> i32 {
+        self.revision = self.revision.wrapping_add(1);
+        if self.sent.len() == KEPT {
+            self.sent.pop_front();
+        }
+        self.sent.push_back((self.revision, field.clone()));
+        self.revision
+    }
+
+    /// Notes an edit made on `seen`, and returns what the copy held before it.
+    pub fn typed(&mut self, seen: i32, edited: &Field) -> Option<Field> {
+        let before = match self.typed.replace((seen, edited.clone())) {
+            Some((on, field)) if on == seen => Some(field),
+            _ => None,
+        };
+        before.or_else(|| self.sent.iter().find(|(r, _)| *r == seen).map(|(_, f)| f.clone()))
+    }
+}
+
+/// An edit from `base` to `edited`, carried over to `now`, which changed meanwhile: typed text
+/// goes in at the caret; a replacement applies only where what it replaced is still before it.
+pub(crate) fn rebase(base: &[u16], edited: &[u16], now: &Field) -> Option<(Range<usize>, String)> {
+    let (old, new) = changed(base, edited);
+    if new.is_empty() && old.is_empty() {
+        return None;
+    }
+    let text = String::from_utf16_lossy(&edited[new]);
+    let (start, end) = now.selection;
+    let removed = &base[old];
+    if removed.is_empty() {
+        return Some((start..end, text));
+    }
+    (start == end && now.text[..start].ends_with(removed)).then(|| (start - removed.len()..start, text))
+}
+
 /// What changed from `old` to `new`: the replaced range in `old` and its replacement's range
 /// in `new`.
-pub(crate) fn changed(old: &[u16], new: &[u16]) -> (std::ops::Range<usize>, std::ops::Range<usize>) {
-    let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+pub(crate) fn changed(old: &[u16], new: &[u16]) -> (Range<usize>, Range<usize>) {
+    let mut prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    // Neither end may part an emoji's two halves.
+    if prefix > 0 && (0xD800..0xDC00).contains(&old[prefix - 1]) {
+        prefix -= 1;
+    }
     let room = old.len().min(new.len()) - prefix;
-    let suffix = old
+    let mut suffix = old
         .iter()
         .rev()
         .zip(new.iter().rev())
         .take(room)
         .take_while(|(a, b)| a == b)
         .count();
+    if suffix > 0 && (0xDC00..0xE000).contains(&old[old.len() - suffix]) {
+        suffix -= 1;
+    }
     (prefix..old.len() - suffix, prefix..new.len() - suffix)
 }
 
@@ -170,6 +232,50 @@ mod tests {
         assert_eq!(marked_span(&text, &text, (0, 5)), (0, 5));
         // A letter typed onto it widens to the change.
         assert_eq!(marked_span(&u("bravo x"), &u("bravoz x"), (0, 6)), (0, 6));
+    }
+
+    fn field(text: &str) -> Field {
+        let end = u(text).len();
+        Field { text: u(text), selection: (end, end), composing: None }
+    }
+
+    fn typed_over(base: &str, edited: &str, now: &str) -> Option<String> {
+        let now = field(now);
+        rebase(&u(base), &u(edited), &now).map(|(range, text)| {
+            let mut out = now.text.clone();
+            out.splice(range, u(&text));
+            String::from_utf16(&out).unwrap()
+        })
+    }
+
+    #[test]
+    fn a_late_edit_never_brings_back_what_was_sent() {
+        assert_eq!(typed_over("see you", "see you", ""), None);
+        assert_eq!(typed_over("see you", "see you!", "").as_deref(), Some("!"));
+        assert_eq!(typed_over("see yuo", "see you", ""), None);
+        assert_eq!(typed_over("see you", "see yo", ""), None);
+    }
+
+    #[test]
+    fn a_late_correction_applies_where_its_word_still_is() {
+        assert_eq!(typed_over("teh", "the", "so teh").as_deref(), Some("so the"));
+        assert_eq!(typed_over("helo", "hel", "helo").as_deref(), Some("hel"));
+    }
+
+    #[test]
+    fn an_edit_finds_the_state_it_was_made_on() {
+        let mut history = History::default();
+        let first = history.send(&field("hello"));
+        let second = history.send(&field(""));
+        assert_eq!(history.typed(first, &field("hello!")), Some(field("hello")));
+        assert_eq!(history.typed(first, &field("hello!?")), Some(field("hello!")));
+        assert_eq!(history.typed(second, &field("a")), Some(field("")));
+    }
+
+    #[test]
+    fn a_change_never_parts_an_emoji() {
+        assert_eq!(changed(&u("\u{1F600}"), &u("\u{1F602}\u{1F600}")), (0..0, 0..2));
+        assert_eq!(changed(&u("\u{1F600}"), &u("\u{1F602}")), (0..2, 0..2));
     }
 
     #[test]

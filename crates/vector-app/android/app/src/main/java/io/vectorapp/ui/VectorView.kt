@@ -23,6 +23,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
@@ -40,6 +42,9 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private val imm = context.getSystemService(InputMethodManager::class.java)
     private var options = 0
     private var serial = 0
+    private var revision = 0
+    /** The keyboard's request to be told of every change. */
+    var monitor: Int? = null
     private var reported: List<Any>? = null
     private val composing = UnderlineSpan()
     private val access = context.getSystemService(AccessibilityManager::class.java)
@@ -213,6 +218,7 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
 
     override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
         if (!editing) return null
+        monitor = null
         val action = options shr 4 and 0xF
         var type = InputType.TYPE_CLASS_TEXT
         if (options and 1 != 0) type = type or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
@@ -358,9 +364,9 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
 
     private var fresh = false
 
-    /** GPUI's field. One that predates the keyboard's latest edit is skipped: GPUI answers that edit too. */
-    fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int) {
-        if (serial - this.serial < 0) return
+    /** GPUI's field. It wins over edits GPUI has not heard yet: those come back rebased on it. */
+    fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, revision: Int) {
+        this.revision = revision
         val changed = fresh || field.toString() != text
         // A keyboard mid-word holds its own idea of the text, which only a restart resets. Not one
         // whose own key made the change: it knows.
@@ -373,7 +379,24 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
             field.setSpan(composing, compStart, compEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE or Spanned.SPAN_COMPOSING)
         }
         reported = state()
-        if (restart) imm.restartInput(this) else imm.updateSelection(this, selStart, selEnd, compStart, compEnd)
+        if (restart) {
+            imm.restartInput(this)
+        } else {
+            imm.updateSelection(this, selStart, selEnd, compStart, compEnd)
+            tellMonitor()
+        }
+    }
+
+    fun extracted(of: CharSequence) = ExtractedText().apply {
+        text = of.toString()
+        selectionStart = Selection.getSelectionStart(of)
+        selectionEnd = Selection.getSelectionEnd(of)
+        partialStartOffset = -1
+        partialEndOffset = -1
+    }
+
+    private fun tellMonitor() {
+        monitor?.let { imm.updateExtractedText(this, it, extracted(field)) }
     }
 
     private fun state(): List<Any> = listOf(
@@ -391,7 +414,8 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         reported = now
         deleting = false
         serial += 1
-        Bridge.nativeImeState(now[0] as String, now[1] as Int, now[2] as Int, now[3] as Int, now[4] as Int, serial)
+        Bridge.nativeImeState(now[0] as String, now[1] as Int, now[2] as Int, now[3] as Int, now[4] as Int, serial, revision)
+        tellMonitor()
     }
 }
 
@@ -404,6 +428,12 @@ class KeyboardConnection(private val view: VectorView) : BaseInputConnection(vie
     private var batch = 0
 
     override fun getEditable() = field
+
+    // The base connection answers null, and some keyboards then trust their own memory of the text.
+    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText {
+        if (flags and InputConnection.GET_EXTRACTED_TEXT_MONITOR != 0) view.monitor = request?.token
+        return view.extracted(field)
+    }
 
     private fun report() {
         if (field === view.field) view.edited()
