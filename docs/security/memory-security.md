@@ -34,20 +34,16 @@ Increasing either dimension does not improve security against the primary attack
 
 ## Platform Hardening
 
-In release builds, Vector applies platform-specific protections at startup to prevent external processes from reading its memory or attaching debuggers.
+Release builds apply these at startup (`crates/vector-app/src/harden.rs`). Builds that carry a measuring feature stay open to profilers.
 
-### macOS
-- Debugger attachment and `task_for_pid` blocked via `ptrace(PT_DENY_ATTACH)`
+| Platform | Protection |
+|---|---|
+| macOS | Debuggers and memory tools cannot attach (`PT_DENY_ATTACH`) |
+| Android | No attach, memory reads or core dumps (`PR_SET_DUMPABLE=0`) |
+| Windows | Memory read, write and handle duplication denied on the process (DACL) |
+| Linux | Core dumps off (`RLIMIT_CORE=0`) |
 
-### Linux / Android
-- `/proc/pid/mem` access, `ptrace` attachment, and core dumps blocked via `prctl(PR_SET_DUMPABLE, 0)`
-
-### Windows
-- Debugger detection at startup
-- Unsigned DLL injection blocked via process mitigation policy (Microsoft-signed only)
-- `ReadProcessMemory` blocked by stripping `PROCESS_VM_READ` from the process DACL
-
-All protections are release-only — debug builds remain debuggable.
+Linux does not block memory reads: the call that does it (`PR_SET_DUMPABLE`) also makes the desktop portal refuse file pickers and screen sharing. Where the distribution sets Yama `ptrace_scope`, other programs of the same user still cannot attach.
 
 ## Threat Model
 
@@ -56,7 +52,7 @@ All protections are release-only — debug builds remain debuggable.
 - **Info-stealers and automated memory scanners** — no known key patterns, signatures, or structural fingerprints exist in memory. Generic scanning tools find nothing actionable.
 - **Forensic imaging tools** — without a Vector-specific extraction module, standard forensic suites cannot identify key material among the vault's random data.
 - **Memory dump analysis** — a raw memory dump contains 128 arrays of random values. Even with the derivation algorithm (open source), extracting keys requires brute-forcing ASLR-dependent addresses — a computationally expensive search with no shortcuts.
-- **Core dump exposure** — on Linux/Android, `PR_SET_DUMPABLE=0` suppresses core dumps, preventing key material from being written to disk on crash. On macOS, `PT_DENY_ATTACH` prevents third-party memory capture. On Windows, the DACL blocks external memory reads.
+- **Memory capture** — Android and Linux suppress core dumps, macOS refuses attachment, and the Windows DACL blocks external memory reads. Linux memory reads are covered only by the system's own `ptrace` policy.
 - **Swap file / hibernation** — if pages are swapped to disk under memory pressure (possible on all platforms since mlock is not used), key shares exist as individual `usize` values indistinguishable from random data. An attacker with a swap file would face the same brute-force as a memory dump.
 
 ### Resistant to (requires significant effort)
