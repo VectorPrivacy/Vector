@@ -181,6 +181,7 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
     out.push(cat(
 "performance", t::settings_page_performance, "speedometer",
         vec![
+            fresh("frame-rate", t::settings_section_frame_rate, "0.6", t::settings_section_frame_rate_keys),
             fresh("tradeoffs", t::settings_section_tradeoffs, "0.6", t::settings_section_tradeoffs_keys),
             // The benchmark and the session's hitch report (`ui_perf.rs`).
             anchor("performance", t::settings_section_performance, t::settings_section_performance_keys),
@@ -466,6 +467,7 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "notifPrivacy" => (t::settings_help_notif_privacy(), t::settings_help_notif_privacy_text()),
         "clock" => (t::settings_help_clock(), t::settings_help_clock_text()),
         "keepMedia" => (t::settings_help_keep_media(), t::settings_help_keep_media_text()),
+        "perfFrameRate" => (t::settings_help_frame_rate(), t::settings_help_frame_rate_text()),
         "perfPictures" => (t::settings_help_perf_pictures(), t::settings_help_perf_pictures_text()),
         "perfAnimations" => (t::settings_help_perf_animations(), t::settings_help_perf_animations_text()),
         "perfRest" => (t::settings_help_perf_rest(), t::settings_help_perf_rest_text()),
@@ -611,6 +613,8 @@ pub const THEMES: [Theme; 7] = [
 
 pub struct Settings {
     pub cat: &'static str,
+    /// The fastest rate of the screen Settings opened on.
+    pub screen_hz: u32,
     /// Which of the Keybinds page's tabs is open.
     pub tab: &'static str,
     /// The chat box itself, under the composer's settings, to try them in.
@@ -2280,6 +2284,33 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
         );
     }
     col.into_any_element()
+}
+
+/// The picks up to what this screen shows, by its fastest rate.
+fn frame_rates(top: u32) -> &'static [crate::kit::Choice] {
+    use crate::kit::{Choice, choices, interned};
+    let key = match crate::tradeoffs::rates(top).count() {
+        0..=2 => "perf-frames-60",
+        3 => "perf-frames-90",
+        4 => "perf-frames-120",
+        5 => "perf-frames-144",
+        6 => "perf-frames-165",
+        _ => "perf-frames-240",
+    };
+    choices(key, || {
+        std::iter::once(Choice { value: "auto", label: interned(&t::settings_frame_rate_auto()) })
+            .chain(crate::tradeoffs::rates(top).map(|r| Choice {
+                value: interned(&r.to_string()),
+                label: interned(&t::settings_frame_rate_fps(r)),
+            }))
+            .collect()
+    })
+}
+
+fn frame_rate_block(s: &Settings, on: &OnAct) -> AnyElement {
+    let value = crate::tradeoffs::get(crate::tradeoffs::FRAMES);
+    let select = dropdown("perf-frames", frame_rates(s.screen_hz), value, s, on);
+    div().child(line("perf-frames", t::settings_frame_rate(), Some("perfFrameRate"), select, on)).into_any_element()
 }
 
 fn tradeoffs_block(s: &Settings, on: &OnAct) -> AnyElement {
@@ -5585,6 +5616,7 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
         "routing" => crate::routing::block(&s.net, s.phone, on),
         "blocked" => blocked_block(s, on),
         "tradeoffs" => tradeoffs_block(s, on),
+        "frame-rate" => frame_rate_block(s, on),
         KEYBOARD => keybinds_block(s, on),
         CONTROLLER => s.pad_panel.clone().into_any_element(),
         "overlay" => overlay_block(s, on),

@@ -1176,6 +1176,7 @@ dependencies = [
  "rand_core 0.6.4",
  "serde",
  "unicode-normalization",
+ "zeroize",
 ]
 
 [[package]]
@@ -13667,7 +13668,7 @@ version = "0.1.0"
 
 [[package]]
 name = "vector-app"
-version = "0.6.0-23"
+version = "0.6.0-24"
 dependencies = [
  "anyhow",
  "arboard",

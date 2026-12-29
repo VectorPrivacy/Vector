@@ -75,7 +75,7 @@ pub fn cancel() {
 /// failed sign-in can be tried again.
 pub async fn finish(add: Option<(Option<String>, Option<serde_json::Value>)>) -> Result<super::account::Imported, String> {
     let bundle = service::received().ok_or("Nothing has arrived to sign in with")?; // i18n-exempt: matched by the transfer screen
-    let nsec = bundle.nsec.clone();
+    let nsec = Zeroizing::new(bundle.nsec.clone());
     let seed = bundle.seed.clone().map(Zeroizing::new);
     drop(bundle);
     if let Some((kind, opts)) = add {
@@ -83,7 +83,9 @@ pub async fn finish(add: Option<(Option<String>, Option<serde_json::Value>)>) ->
     }
     let imported = super::account::import(nsec).await?;
     if matches!(imported, super::account::Imported::Staged(_)) {
-        *vector_core::state::MNEMONIC_SEED.lock().unwrap_or_else(|e| e.into_inner()) = seed.map(|s| s.to_string());
+        if let Some(seed) = &seed {
+            vector_core::state::set_pending_seed(seed);
+        }
         super::account::connect().await;
     }
     service::forget_received();

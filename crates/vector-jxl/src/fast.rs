@@ -945,7 +945,7 @@ pub(crate) fn encode(
             used,
         };
         group(&mut Planes::empty(), &picture, 0, &codes, &mut sink);
-        return assemble(width, height, layout, &[sink.finish().1]);
+        return assemble(width, height, layout, 1, &[sink.finish().1]);
     }
     let lf_groups = width.div_ceil(LF_GROUP_SIDE) * height.div_ceil(LF_GROUP_SIDE);
     let mut sections = Vec::with_capacity(2 + lf_groups + groups);
@@ -975,7 +975,7 @@ pub(crate) fn encode(
         },
     );
     sections.extend(coded);
-    assemble(width, height, layout, &sections)
+    assemble(width, height, layout, 1, &sections)
 }
 
 #[cfg(test)]

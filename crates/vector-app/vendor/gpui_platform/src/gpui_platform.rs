@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 /// Android: an even half rate while motion can't hold the display's.
 #[cfg(target_os = "android")]
-pub use gpui_android::set_steady_pace;
+pub use gpui_android::{RateFit, rate_fit, set_steady_pace};
 
 #[cfg(target_os = "android")]
 pub use gpui_android::hardware_keyboard;

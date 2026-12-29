@@ -5,6 +5,8 @@ use crate::bits::BitWriter;
 
 pub(crate) const GROUP_SIDE: usize = 256;
 pub(crate) const LF_GROUP_SIDE: usize = 2048;
+/// An LF group is eight groups a side.
+pub(crate) const LF_GROUP_SIDE_SHIFT: u32 = 3;
 
 fn size(w: &mut BitWriter, width: usize, height: usize) {
     let side = |w: &mut BitWriter, side: usize| {
@@ -52,6 +54,7 @@ pub(crate) fn assemble(
     width: usize,
     height: usize,
     layout: Layout,
+    group_shift: u32,
     sections: &[Vec<u8>],
 ) -> Vec<u8> {
     let body: usize = sections.iter().map(Vec::len).sum();
@@ -67,7 +70,7 @@ pub(crate) fn assemble(
     if alpha {
         w.put(2, 0);
     }
-    w.put(2, 1); // 256-pixel groups
+    w.put(2, u64::from(group_shift)); // groups of 128 << this
     w.put(2, 0); // one pass
     w.put(1, 0); // whole canvas
     w.put(2, 0); // replace

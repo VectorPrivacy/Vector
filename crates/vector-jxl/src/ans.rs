@@ -33,6 +33,28 @@ impl Token {
     }
 }
 
+/// A token already cut into its symbol and the bits that follow it.
+#[derive(Clone, Copy)]
+pub(crate) struct Symbol {
+    context: u8,
+    symbol: u8,
+    n: u8,
+    extra: u32,
+}
+
+impl Symbol {
+
+    #[inline(always)]
+    pub fn new(context: usize, (symbol, n, extra): (u32, u32, u32)) -> Self {
+        Self {
+            context: context as u8,
+            symbol: symbol as u8,
+            n: n as u8,
+            extra,
+        }
+    }
+}
+
 /// Symbol counts per context. An alphabet of 128 covers every value a token can hold.
 pub(crate) const ALPHABET: usize = 128;
 
@@ -434,8 +456,36 @@ impl Ans {
     /// The declaration of the codes, without run lengths.
     pub fn write_header(&self, w: &mut BitWriter) {
         w.put(1, 0); // no LZ77
-        if self.map.len() > 1 {
-            write_context_map(w, &self.map);
+        self.write_codes(&self.map, w);
+    }
+
+    /// As [`Ans::write_header`], for streams with copies: symbols from `lengths` up are a copy's
+    /// length less `shortest`, followed by its distance. The last context is the distances';
+    /// `order` names the context the decoder numbers each of the others by.
+    pub fn write_header_copying(
+        &self,
+        w: &mut BitWriter,
+        order: &[usize],
+        lengths: u32,
+        shortest: u32,
+    ) {
+        w.put(1, 1); // LZ77
+        w.put(2, 3); // lengths begin at
+        w.put(15, u64::from(lengths - 8));
+        debug_assert_eq!(shortest, 3);
+        w.put(2, 0);
+        CONFIG.write(w, 8);
+        let map: Vec<u8> = order
+            .iter()
+            .chain(std::iter::once(&order.len()))
+            .map(|&c| self.map[c])
+            .collect();
+        self.write_codes(&map, w);
+    }
+
+    fn write_codes(&self, map: &[u8], w: &mut BitWriter) {
+        if map.len() > 1 {
+            write_context_map(w, map);
         }
         w.put(1, 0); // not prefix codes
         w.put(2, u64::from(self.log_alphabet - 5));
@@ -449,11 +499,36 @@ impl Ans {
 
     /// Writes one stream. ANS runs backwards, so the bits are gathered first.
     pub fn write_stream(&self, tokens: &[Token], w: &mut BitWriter) {
-        let mut state = SIGNATURE;
-        let mut chunks: Vec<(u64, u32)> = Vec::with_capacity(tokens.len());
-        for &t in tokens.iter().rev() {
+        let split = |t: &Token| {
             let (symbol, n, extra) = CONFIG.split(t.value());
-            let code = &self.codes[self.map[t.context()] as usize];
+            (t.context(), symbol, n, extra)
+        };
+        self.write_reversed(tokens.iter().rev().map(split), tokens.len(), w);
+    }
+
+    pub fn write_symbols(&self, symbols: &[Symbol], w: &mut BitWriter) {
+        let parts = |s: &Symbol| {
+            (
+                usize::from(s.context),
+                u32::from(s.symbol),
+                u32::from(s.n),
+                s.extra,
+            )
+        };
+        self.write_reversed(symbols.iter().rev().map(parts), symbols.len(), w);
+    }
+
+    #[inline(always)]
+    fn write_reversed(
+        &self,
+        backwards: impl Iterator<Item = (usize, u32, u32, u32)>,
+        count: usize,
+        w: &mut BitWriter,
+    ) {
+        let mut state = SIGNATURE;
+        let mut chunks: Vec<(u64, u32)> = Vec::with_capacity(count);
+        for (context, symbol, n, extra) in backwards {
+            let code = &self.codes[self.map[context] as usize];
             let freq = u32::from(code.freq[symbol as usize]);
             debug_assert!(freq > 0);
             let (mut bits, mut len) = (u64::from(extra), n);

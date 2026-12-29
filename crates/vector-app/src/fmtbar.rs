@@ -424,7 +424,7 @@ impl TextInput {
         let shown = self.fmt_shown(window);
         let field = self.fmt_field();
         let sel = self.picked_words();
-        let content = self.content.clone();
+        let content = self.content.shared();
         let (view, insets) = (window.viewport_size(), window.insets().effective());
         let room = f32::from(view.width - insets.left - insets.right) - 16.;
         let width = room.min(TOUCH_W);
@@ -601,7 +601,7 @@ impl TextInput {
             }
         };
         let (x, (y, above)) = (place.x, place.at.unwrap_or_else(|| (self.fmt_field().top() - px(GAP), true)));
-        let content = self.content.clone();
+        let content = self.content.shared();
         let sel = self.selected_range.clone();
         let shot = Snapshot { at: point(x, y), above, content, sel };
         if let Some(f) = self.fmt.as_mut() {
@@ -895,7 +895,7 @@ impl TextInput {
         if !live {
             self.remember(None);
         }
-        self.restore((text.into(), sel.clone()), window, cx);
+        self.restore((crate::fieldtext::FieldText::of(self.secret(), &text), sel.clone()), window, cx);
         if let Some(f) = self.fmt.as_mut() {
             f.wrote = Some(self.selected_range.clone());
         }
