@@ -910,11 +910,9 @@ impl VectorCore {
         db::set_current_account(npub.clone())?;
         db::init_database(&npub)?;
 
-        // Store nsec for encryption setup
         {
-            let nsec = keys.secret_key().to_bech32()
-                .map_err(|e| VectorError::Nostr(format!("Failed to encode nsec: {}", e)))?;
-            *state::PENDING_NSEC.lock().unwrap() = Some(nsec.clone());
+            let nsec = zeroize::Zeroizing::new(keys.secret_key().to_bech32()
+                .map_err(|e| VectorError::Nostr(format!("Failed to encode nsec: {}", e)))?);
 
             // NEVER clobber an existing encrypted key with the plaintext nsec. An account with encryption
             // enabled keeps its key encrypted-at-rest (PIN-derived); overwriting it with the raw nsec — e.g.
@@ -7038,17 +7036,8 @@ impl VectorCore {
         // Key vaults + transient secrets.
         state::ENCRYPTION_KEY.clear(&[&state::MY_SECRET_KEY]);
         state::MY_SECRET_KEY.clear(&[&state::ENCRYPTION_KEY]);
-        {
-            use zeroize::Zeroize;
-            if let Ok(mut g) = state::MNEMONIC_SEED.lock() {
-                if let Some(s) = g.as_mut() { s.zeroize(); }
-                *g = None;
-            }
-            if let Ok(mut g) = state::PENDING_NSEC.lock() {
-                if let Some(s) = g.as_mut() { s.zeroize(); }
-                *g = None;
-            }
-        }
+        state::KEY_AWAITS_COMMIT.store(false, std::sync::atomic::Ordering::Release);
+        state::clear_pending_seed();
 
         // Everything else the account owned — chats, profiles, wrapper ids,
         // parked events, row-id caches, the sync queue, the relay caches, the

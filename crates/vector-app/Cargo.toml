@@ -79,7 +79,7 @@ futures = "0.3"
 rand = "0.8"
 base64 = "0.22"
 nostr-sdk = "=0.45.6"
-bip39 = "2.2.2"
+bip39 = { version = "2.2.2", features = ["zeroize"] }
 zeroize = "1.8"
 rusqlite = { version = "0.41", features = ["bundled"] }
 reqwest = { version = "0.13", default-features = false }
