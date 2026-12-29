@@ -7933,7 +7933,10 @@ impl VectorApp {
             }
             media.failed.remove(&att_id);
         }
-        cx.notify();
+        // A message that fetches its file on sight drew it as on its way already.
+        if !(auto && self.just_a_chat()) {
+            cx.notify();
+        }
         if !self.live {
             return;
         }
@@ -7948,9 +7951,17 @@ impl VectorApp {
                 vector_core::log_net_fail!("attachment {att_id}: the download ended without finishing");
             }
             this.update(cx, |this, cx| {
-                this.media.borrow_mut().started.remove(&att_id);
+                let unanswered = this.media.borrow_mut().started.remove(&att_id);
                 this.search_refetched(&msg_id, cx);
-                cx.notify();
+                if !this.just_a_chat() {
+                    cx.notify();
+                } else {
+                    if unanswered {
+                        this.notify_transfer(&att_id, cx);
+                    }
+                    crate::pane::notify(&this.panes.forum, cx);
+                    crate::overlay::refresh_all(cx);
+                }
             })
             .ok();
         })
