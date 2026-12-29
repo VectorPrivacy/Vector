@@ -25,6 +25,12 @@ const MUTE: u32 = 0x7d7d7d;
 const PAGE_MAX: f32 = 1320.;
 const CARD_MIN: f32 = 236.;
 const GAP: f32 = 14.;
+/// A card's height, and with the line saying why it was picked: its rows are fixed, so
+/// one that has not changed replays without being built.
+const CARD_TALL: f32 = 179.;
+const CARD_WHY_TALL: f32 = 204.;
+/// Under this width a card's foot has no room for "members" beside Join: the count stands alone.
+const CARD_TIGHT: f32 = 260.;
 /// New for this long after listing.
 const FRESH_SECS: u64 = 14 * 86_400;
 /// The spotlight turns this often while nothing holds it.
@@ -177,6 +183,8 @@ fn click(on: &OnAct, act: impl Fn() -> Act + 'static) -> impl Fn(&gpui::ClickEve
 }
 
 pub struct Hub {
+    /// The grid's cards at this width are under [`CARD_TIGHT`].
+    tight: std::cell::Cell<bool>,
     pub listings: Vec<Listing>,
     pub loading: bool,
     pub error: String,
@@ -272,6 +280,7 @@ impl Hub {
             },
             scroll: ScrollHandle::new(),
             sheet_scroll: ScrollHandle::new(),
+            tight: Default::default(),
             slim: false,
             menu_room: std::rc::Rc::new(std::cell::Cell::new(f32::MAX)),
             now,
@@ -297,6 +306,11 @@ impl Hub {
     /// The Community this account holds for a listing, when it's in it.
     pub fn community_of(&self, l: &Listing) -> Option<String> {
         l.community_id.clone().filter(|c| self.mine.contains(c))
+    }
+
+    /// When `id`'s link was copied, while its tick still shows.
+    fn copied_at(&self, id: u64) -> Option<web_time::Instant> {
+        self.copied.filter(|(i, at)| *i == id && at.elapsed().as_millis() < 2000).map(|(_, at)| at)
     }
 
     fn fresh(&self, l: &Listing) -> bool {
@@ -519,6 +533,10 @@ fn official_tick(size: f32) -> gpui::Svg {
 }
 
 fn members_line(l: &Listing) -> gpui::Div {
+    members_line_of(l, t::hub_members(l.members() as i64))
+}
+
+fn members_line_of(l: &Listing, text: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -527,7 +545,7 @@ fn members_line(l: &Listing) -> gpui::Div {
         .text_color(c(MUTE))
         .whitespace_nowrap()
         .child(glyph("users-multi", 13., c(MUTE)))
-        .child(t::hub_members(l.members() as i64))
+        .child(text.into())
 }
 
 fn button(id: impl Into<SharedString>, label: SharedString, accent: bool, tall: f32) -> gpui::Stateful<gpui::Div> {
@@ -560,9 +578,9 @@ fn button_with(id: impl Into<SharedString>, label: SharedString, accent: bool, t
         .child(label)
 }
 
-fn copy_square(h: &Hub, key: impl Into<SharedString>, id: u64, size: f32, on: &OnAct) -> gpui::Stateful<gpui::Div> {
+fn copy_square(copied: Option<web_time::Instant>, key: impl Into<SharedString>, id: u64, size: f32, on: &OnAct) -> gpui::Stateful<gpui::Div> {
     let key = key.into();
-    let Some((_, at)) = h.copied.filter(|(i, at)| *i == id && at.elapsed().as_millis() < 2000) else {
+    let Some(at) = copied else {
         return square(key, "copy", size).tip(t::hub_copy_link()).on_click(click(on, move || Act::Copy(id)));
     };
     let check = svg().path("icons/check.svg").size(px(size * 0.46)).text_color(c(PRIMARY));
@@ -600,14 +618,14 @@ fn square(id: impl Into<SharedString>, icon_name: &str, size: f32) -> gpui::Stat
 }
 
 /// Join, Joining or Joined for one listing.
-fn join_control(h: &Hub, l: &Listing, key: &str, on: &OnAct, big: bool) -> AnyElement {
+fn join_control(joining: bool, joined: bool, l: &Listing, key: &str, on: &OnAct, big: bool) -> AnyElement {
     let tall = if big { 40. } else { 34. };
-    if h.joining == Some(l.id) {
+    if joining {
         return button(SharedString::from(format!("hub-joining-{key}-{}", l.id)), t::hub_joining(), false, tall)
             .cursor_default()
             .into_any_element();
     }
-    if h.joined(l) {
+    if joined {
         let id = l.id;
         return div()
             .id(SharedString::from(format!("hub-joined-{key}-{}", l.id)))
@@ -634,82 +652,124 @@ fn join_control(h: &Hub, l: &Listing, key: &str, on: &OnAct, big: bool) -> AnyEl
     .into_any_element()
 }
 
-fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &str, width: Option<f32>, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct) -> AnyElement {
-    let id = l.id;
-    let desc = tr(l).unwrap_or_else(|| l.description.clone());
-    let (tag, tint, line) = if l.official {
-        (t::hub_official(), PRIMARY, ca(31, 90, 66, 1.))
-    } else {
-        (category_label(&l.category), category_tint(&l.category), c(0x2c2c2c))
+/// What one card shows, owned, for [`card`] to build from only when it has to.
+struct Face {
+    l: Listing,
+    desc: String,
+    why: Option<SharedString>,
+    fresh: bool,
+    wash: Option<Hsla>,
+    joining: bool,
+    joined: bool,
+    copied: Option<web_time::Instant>,
+    tight: bool,
+}
+
+/// A card as a keyed subtree: a scroll or a hover elsewhere replays it. Any notify of the page
+/// builds it again, so the key only has to tell apart what a move alone could show stale.
+fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &'static str, width: Option<f32>, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct) -> AnyElement {
+    use std::hash::{Hash, Hasher};
+    let face = Face {
+        desc: tr(l).unwrap_or_else(|| l.description.clone()),
+        fresh: h.fresh(l),
+        wash: h.wash.get(&l.id).copied(),
+        joining: h.joining == Some(l.id),
+        joined: h.joined(l),
+        copied: h.copied_at(l.id),
+        why,
+        l: l.clone(),
+        tight: width.is_none() && h.tight.get(),
     };
-    div()
-        .id(SharedString::from(format!("hub-card-{key}-{id}")))
-        .when_some(width, |d, w| d.w(px(w)).flex_shrink_0())
-        .when(width.is_none(), |d| d.min_w_0())
-        .flex()
-        .flex_col()
-        .gap(px(11.))
-        .p(px(15.))
-        .rounded(px(16.))
-        .bg(c(CARD))
-        .border_1()
-        .border_color(if l.official { ca(89, 252, 179, 0.32) } else { white_a(0.08) })
-        .cursor_pointer()
-        .hover(|s| s.bg(c(CARD_HI)).border_color(white_a(0.2)))
-        .on_click(click(on, move || Act::Details(id)))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .child(icon(h, l, 52.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(div().min_w_0().truncate().text_size(px(14.5)).line_height(px(20.)).font_weight(FontWeight::BOLD).text_color(c(0xffffff)).child(l.name.clone()))
-                                .when(l.official, |d| d.child(official_tick(16.))),
-                        )
-                        .child(
-                            div()
-                                .mt(px(5.))
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(pill(tag, tint, line))
-                                .when(h.fresh(l), |d| d.child(new_badge())),
-                        ),
-                ),
-        )
-        .child(div().h(px(39.)).text_size(px(13.)).line_height(px(19.5)).text_color(c(DIM)).line_clamp(2).text_ellipsis().child(desc))
-        .when_some(why, |d, why| {
-            d.child(
+    let mut seen = std::hash::DefaultHasher::new();
+    (&face.l.name, &face.desc, &face.why, face.joining, face.joined, face.copied, face.tight).hash(&mut seen);
+    let mut style = gpui::StyleRefinement::default().h(px(if face.why.is_some() { CARD_WHY_TALL } else { CARD_TALL }));
+    style = match width {
+        Some(w) => style.w(px(w)).flex_shrink_0(),
+        None => style.w_full(),
+    };
+    let on = on.clone();
+    gpui::keyed(SharedString::from(format!("hub-card-{key}-{}", face.l.id)), seen.finish(), style, move |_, _| face.draw(key, &on)).into_any_element()
+}
+
+impl Face {
+    fn draw(self, key: &str, on: &OnAct) -> AnyElement {
+        let Face { l, desc, why, fresh, wash, joining, joined, copied, tight } = self;
+        let id = l.id;
+        let (tag, tint, line) = if l.official {
+            (t::hub_official(), PRIMARY, ca(31, 90, 66, 1.))
+        } else {
+            (category_label(&l.category), category_tint(&l.category), c(0x2c2c2c))
+        };
+        let art = icon_of(l.icon.clone(), &l.name, 52., wash, gpui::Plate { fill: c(0x151515), rim: Some(white_a(0.07)), spread: px(0.), shadows: Vec::new() });
+        div()
+            .id(SharedString::from(format!("hub-card-{key}-{id}")))
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(11.))
+            .p(px(15.))
+            .rounded(px(16.))
+            .bg(c(CARD))
+            .border_1()
+            .border_color(if l.official { ca(89, 252, 179, 0.32) } else { white_a(0.08) })
+            .cursor_pointer()
+            .hover(|s| s.bg(c(CARD_HI)).border_color(white_a(0.2)))
+            .on_click(click(on, move || Act::Details(id)))
+            .child(
                 div()
-                    .mt(px(-4.))
                     .flex()
                     .items_center()
-                    .gap(px(5.))
-                    .text_size(px(11.5))
-                    .text_color(c(0x6f8f80))
-                    .child(glyph("sparkle", 12., c(0x6f8f80)))
-                    .child(div().min_w_0().truncate().child(why)),
+                    .gap(px(12.))
+                    .child(art)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(div().min_w_0().truncate().text_size(px(14.5)).line_height(px(20.)).font_weight(FontWeight::BOLD).text_color(c(0xffffff)).child(l.name.clone()))
+                                    .when(l.official, |d| d.child(official_tick(16.))),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(5.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(pill(tag, tint, line))
+                                    .when(fresh, |d| d.child(new_badge())),
+                            ),
+                    ),
             )
-        })
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(div().flex_1().min_w_0().child(members_line(l)))
-                .child(join_control(h, l, key, on, false))
-                .child(copy_square(h, format!("hub-copy-{key}-{id}"), id, 34., on)),
-        )
-        .into_any_element()
+            .child(div().h(px(39.)).text_size(px(13.)).line_height(px(19.5)).text_color(c(DIM)).line_clamp(2).text_ellipsis().child(desc))
+            .when_some(why, |d, why| {
+                d.child(
+                    div()
+                        .mt(px(-4.))
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .text_size(px(11.5))
+                        .line_height(px(18.))
+                        .text_color(c(0x6f8f80))
+                        .child(glyph("sparkle", 12., c(0x6f8f80)))
+                        .child(div().min_w_0().truncate().child(why)),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().min_w_0().child(if tight { members_line_of(&l, l.members().to_string()) } else { members_line(&l) }))
+                    .child(join_control(joining, joined, &l, key, on, false))
+                    .child(copy_square(copied, format!("hub-copy-{key}-{id}"), id, 34., on)),
+            )
+            .into_any_element()
+    }
 }
 
 fn columns(inner: f32) -> usize {
@@ -780,7 +840,7 @@ fn spot_card(h: &Hub, (l, why): &(&Listing, SharedString), enter: bool, on: &OnA
                         .flex()
                         .items_center()
                         .gap(px(12.))
-                        .child(join_control(h, l, "spot", on, true))
+                        .child(join_control(h.joining == Some(l.id), h.joined(l), l, "spot", on, true))
                         .when(!narrow, |d| {
                             d.child(
                                 button("hub-spot-view", t::hub_view(), false, 40.)
@@ -1538,7 +1598,7 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct, enter
                     .flex()
                     .gap(px(10.))
                     .child(primary(h, l, on, 46.).flex_1().rounded(px(12.)).text_size(px(14.5)))
-                    .child(copy_square(h, "hub-page-copy", id, 46., on)),
+                    .child(copy_square(h.copied_at(id), "hub-page-copy", id, 46., on)),
             )
         })
         .when(!similar_empty, |d| {
@@ -1562,7 +1622,7 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct, enter
             .flex()
             .gap(px(10.))
             .child(primary(h, l, on, 50.).flex_1().rounded(px(14.)).text_size(px(15.)).font_weight(FontWeight::BOLD))
-            .child(copy_square(h, "hub-page-copy", id, 50., on).rounded(px(14.)))
+            .child(copy_square(h.copied_at(id), "hub-page-copy", id, 50., on).rounded(px(14.)))
     });
     let scroller = div()
         .id("hub-page-scroll")
@@ -1613,6 +1673,7 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
     let pad = if h.slim { 16. } else { 32. };
     let inner = (width.min(PAGE_MAX) - pad * 2.).max(200.);
     let cols = columns(inner);
+    h.tight.set((inner - GAP * (cols - 1) as f32) / (cols as f32) < CARD_TIGHT);
     let filtered = h.filtered(&q);
     let mut page = div().w_full().max_w(px(PAGE_MAX)).mx_auto().px(px(pad)).pt(px(if h.slim { 4. } else { 24. })).pb(px(72.));
     if h.loading && h.listings.is_empty() {

@@ -54,6 +54,8 @@ pub struct Panes {
     pub drawer: Entity<Pane>,
     /// A Forum's feed.
     pub forum: Entity<Pane>,
+    /// Vector Hub or the App Store: their scrolls and hovers redraw them alone.
+    pub page: Entity<Pane>,
 }
 
 impl Panes {
@@ -78,6 +80,7 @@ impl Panes {
             start: pane("start"),
             drawer: pane("drawer"),
             forum: pane("forum"),
+            page: pane("page"),
         }
     }
 }
