@@ -601,7 +601,7 @@ impl Overlay {
                 return;
             }
             Pasted::Clipboard => return,
-            Pasted::Image { bytes, ext } => crate::backend::pasted::hold(bytes.clone(), ext),
+            Pasted::Image { bytes, ext } | Pasted::Picked { bytes, ext } => crate::backend::pasted::hold(bytes.clone(), ext),
             Pasted::Held { bytes, name } => crate::backend::pasted::hold_named(bytes.clone(), name),
             Pasted::LongText(text) => crate::backend::pasted::hold_named(text.clone().into_bytes(), crate::ui::PASTED_TEXT),
         };

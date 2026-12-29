@@ -74,6 +74,7 @@ mod forum;
 mod search;
 mod pickers;
 mod picked;
+mod picks;
 mod edithistory;
 mod textdiff;
 mod thread;
