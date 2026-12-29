@@ -184,6 +184,8 @@ pub struct VectorApp {
     react_recheck: Option<gpui::Task<()>>,
     /// Set by an event handler that notified just the panes its change shows in.
     scoped: bool,
+    /// Downloads moved on while something slides: their messages draw again once it stops.
+    progress_waits: bool,
     /// With the census on: the backend events that redrew the whole window, by name.
     full_redraw_events: std::collections::HashMap<String, u32>,
     /// Fetches the open profile again every 30 s while the window has focus.
@@ -1398,6 +1400,7 @@ impl VectorApp {
             timeout_expiry: None,
             react_recheck: None,
             scoped: false,
+            progress_waits: false,
             full_redraw_events: Default::default(),
             profile_poll: None,
             started: web_time::Instant::now(),
@@ -4591,6 +4594,26 @@ impl VectorApp {
         self.scoped = true;
     }
 
+    /// [`Self::notify_transfer`] for a download's progress, which can wait for the chat to slide in:
+    /// every percent of every photo would draw its message again.
+    fn notify_download(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.sliding() {
+            return self.notify_transfer(id, cx);
+        }
+        self.media.borrow_mut().touch(id);
+        self.scoped = true;
+        if !std::mem::replace(&mut self.progress_waits, true) {
+            let app = cx.weak_entity();
+            window.when_still(move |_, cx| {
+                app.update(cx, |app, cx| {
+                    app.progress_waits = false;
+                    crate::pane::notify_keyed(&app.panes.timeline, cx);
+                })
+                .ok();
+            });
+        }
+    }
+
     /// A link's transfer moved on: it shows in the messages that hold the link, and in a post
     /// that does.
     fn notify_progress(&mut self, cx: &mut Context<Self>) {
@@ -5581,7 +5604,7 @@ impl VectorApp {
                 }
                 t.bps = payload.get("bytesPerSec").and_then(Value::as_f64);
                 drop(media);
-                self.notify_transfer(id, cx);
+                self.notify_download(id, window, cx);
             }
             "inline_image_progress" => {
                 let (Some(url), Some(p)) = (
@@ -5653,7 +5676,7 @@ impl VectorApp {
                     .entry(id.to_string())
                     .or_default()
                     .stage = stage;
-                self.notify_transfer(id, cx);
+                self.notify_download(id, window, cx);
             }
             "attachment_download_result" => {
                 let id = payload
@@ -7933,7 +7956,10 @@ impl VectorApp {
             }
             media.failed.remove(&att_id);
         }
-        cx.notify();
+        // A message that fetches its file on sight drew it as on its way already.
+        if !(auto && self.just_a_chat()) {
+            cx.notify();
+        }
         if !self.live {
             return;
         }
@@ -7948,9 +7974,17 @@ impl VectorApp {
                 vector_core::log_net_fail!("attachment {att_id}: the download ended without finishing");
             }
             this.update(cx, |this, cx| {
-                this.media.borrow_mut().started.remove(&att_id);
+                let unanswered = this.media.borrow_mut().started.remove(&att_id);
                 this.search_refetched(&msg_id, cx);
-                cx.notify();
+                if !this.just_a_chat() {
+                    cx.notify();
+                } else {
+                    if unanswered {
+                        this.notify_transfer(&att_id, cx);
+                    }
+                    crate::pane::notify(&this.panes.forum, cx);
+                    crate::overlay::refresh_all(cx);
+                }
             })
             .ok();
         })

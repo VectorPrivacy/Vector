@@ -131,6 +131,7 @@ pub fn notify_alone(pane: &Entity<Pane>, cx: &mut gpui::App) {
 }
 
 /// Redraw `pane` for a change its keyed rows carry in their keys: the rest replay.
+#[track_caller]
 pub fn notify_keyed(pane: &Entity<Pane>, cx: &mut gpui::App) {
     cx.notify_motion(pane.entity_id());
 }
@@ -1740,7 +1741,8 @@ mod tests {
         let (y, points) = ring(cx);
         assert_eq!(builds.get(), before, "the row was rebuilt, not replayed");
         assert!(y > first.0, "the spinner stayed behind its row");
-        assert!(points.iter().all(|p| p.1 >= y - 1.), "the turned ring was drawn where its row used to be");
+        // Its triangles reach a little past the ring, for the edge to fade.
+        assert!(points.iter().all(|p| p.1 >= y - 2.), "the turned ring was drawn where its row used to be");
     }
 
     // A window nobody is at presents nothing for a spinner, which picks its turn up on the way back.

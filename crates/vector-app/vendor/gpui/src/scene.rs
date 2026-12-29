@@ -851,12 +851,37 @@ impl Scene {
         }
     }
 
+    /// Splits a batch of paths into runs that all need a texture or all don't.
+    pub fn path_runs(&self, range: Range<usize>) -> impl Iterator<Item = (bool, Range<usize>)> + '_ {
+        let mut start = range.start;
+        self.paths[range].chunk_by(|a, b| a.needs_texture() == b.needs_texture()).map(move |run| {
+            let at = start..start + run.len();
+            start = at.end;
+            (run[0].needs_texture(), at)
+        })
+    }
+
     /// Whether no two path batches overlap, so a renderer can rasterize every path into one
     /// intermediate before compositing: a tiled GPU then never breaks its main pass for paths.
     pub fn path_batches_disjoint(&self) -> bool {
+        self.disjoint(self.batches().filter_map(|batch| match batch {
+            PrimitiveBatch::Paths(range) => Some(range),
+            _ => None,
+        }))
+    }
+
+    /// [`Self::path_batches_disjoint`] for a renderer that draws a run needing no texture directly.
+    pub fn textured_runs_disjoint(&self) -> bool {
+        let batches = self.batches().filter_map(|batch| match batch {
+            PrimitiveBatch::Paths(range) => Some(range),
+            _ => None,
+        });
+        self.disjoint(batches.flat_map(|range| self.path_runs(range)).filter(|(textured, _)| *textured).map(|(_, run)| run))
+    }
+
+    fn disjoint(&self, batches: impl Iterator<Item = Range<usize>>) -> bool {
         let mut seen = smallvec::SmallVec::<[Bounds<ScaledPixels>; 16]>::new();
-        for batch in self.batches() {
-            let PrimitiveBatch::Paths(range) = batch else { continue };
+        for range in batches {
             let mut paths = self.paths[range].iter();
             let Some(first) = paths.next() else { continue };
             let bounds = paths
@@ -1883,6 +1908,8 @@ pub struct Path<P: Clone + Debug + Default + PartialEq> {
     pub vertices: Arc<Vec<PathVertex<P>>>,
     pub color: Background,
     pub(crate) live: Option<LivePath>,
+    /// Whether its edges fade by themselves: see [`Path::feathered`].
+    pub feathered: bool,
     start: Point<P>,
     current: Point<P>,
     contour_count: usize,
@@ -1896,6 +1923,7 @@ impl Path<Pixels> {
             order: DrawOrder::default(),
             vertices: Arc::default(),
             live: None,
+            feathered: false,
             start,
             current: start,
             bounds: Bounds {
@@ -1917,11 +1945,20 @@ impl Path<Pixels> {
             content_mask: self.content_mask.scale(factor),
             vertices: Arc::new(self.vertices.iter().map(|vertex| vertex.scale(factor)).collect()),
             live: None,
+            feathered: self.feathered,
             start: self.start.map(|start| start.scale(factor)),
             current: self.current.scale(factor),
             contour_count: self.contour_count,
             color: self.color,
         }
+    }
+
+    /// Marks a path whose triangles reach past its edges and carry, as `x² - y` of their st
+    /// positions, how far outside each point is: their shader fades the edges, so a renderer
+    /// may draw it straight into the frame, with no multisampled texture between.
+    pub fn feathered(mut self) -> Self {
+        self.feathered = true;
+        self
     }
 
     /// Move the start, current point to the given point.
@@ -1990,10 +2027,16 @@ impl Path<Pixels> {
 }
 
 impl Path<ScaledPixels> {
+    /// Whether a texture must smooth its edges: not a feathered path's, nor an empty one's.
+    pub fn needs_texture(&self) -> bool {
+        !self.feathered && !self.vertices.is_empty()
+    }
+
     /// Draws a live path as it is now, where it was painted; whether it is one.
     pub(crate) fn step_live(&mut self) -> bool {
         let Some(live) = &self.live else { return false };
         let vertices = (live.make)(live.bounds).map(|path| {
+            self.feathered = path.feathered;
             let at = |p: Point<Pixels>| {
                 let p = p.scale(live.scale);
                 point(live.moved.x + p.x * live.zoomed, live.moved.y + p.y * live.zoomed)
