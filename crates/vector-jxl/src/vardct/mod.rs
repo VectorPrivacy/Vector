@@ -1,18 +1,18 @@
 //! Lossy coding (annex I): XYB, 8x8 transforms, quantised coefficients coded with ANS.
 
+mod aq;
 mod color;
 mod dct;
 mod group;
 mod lf;
+mod order;
 mod quant;
-
-use std::sync::OnceLock;
 
 use crate::ans::{Ans, Histograms};
 use crate::bits::BitWriter;
 use crate::frame::{GROUP_SIDE, finish, xyb_header};
 use crate::par::parallel;
-use group::{AC_CONTEXTS, BLOCK_CONTEXTS, Group, Scratch, Source};
+use group::{AC_CONTEXTS, BLOCK_CONTEXTS, Scratch, Source};
 use lf::{LfGroup, Tree};
 use quant::Quant;
 
@@ -36,15 +36,10 @@ pub(crate) fn encode(
     };
     let (across, down) = (width.div_ceil(GROUP_SIDE), height.div_ceil(GROUP_SIDE));
     let groups = across * down;
-    let done: Vec<OnceLock<Group>> = (0..groups).map(|_| OnceLock::new()).collect();
-    parallel(groups, threads, Scratch::new, |scratch, g| {
+    let (done, _) = parallel(groups, threads, Scratch::new, |scratch, g| {
         let (x, y) = ((g % across) * GROUP_SIDE, (g / across) * GROUP_SIDE);
-        let _ = done[g].set(group::encode(&source, &quant, x, y, scratch));
+        group::encode(&source, &quant, x, y, scratch)
     });
-    let done: Vec<Group> = done
-        .into_iter()
-        .map(|g| g.into_inner().expect("every group ran"))
-        .collect();
 
     // Gather each LF group's DC from the groups under it.
     let (lf_across, lf_down) = (across.div_ceil(GROUPS_PER_LF), down.div_ceil(GROUPS_PER_LF));
@@ -68,21 +63,31 @@ pub(crate) fn encode(
                     }
                 }
             }
+            let mut scales = vec![0; bw * bh];
+            for gy in 0..bh.div_ceil(side) {
+                for gx in 0..bw.div_ceil(side) {
+                    let g = (y0 / side + gy) * across + x0 / side + gx;
+                    let w = (bw - gx * side).min(side);
+                    for (row, line) in done[g].scales.chunks_exact(w).enumerate() {
+                        scales[(gy * side + row) * bw + gx * side..][..w].copy_from_slice(line);
+                    }
+                }
+            }
             // The order the format sends them in: Y first.
             let [x, y, b] = dc;
             LfGroup {
                 bw,
                 bh,
                 dc: [y, x, b],
+                scales,
             }
         })
         .collect();
 
     let tree = Tree::new(lf_count);
-    let scale = quant.qf as i32;
     let lf_tokens: Vec<_> = lf_groups
         .iter()
-        .map(|g| (lf::dc_tokens(g, &tree), lf::choice_tokens(g, scale, &tree)))
+        .map(|g| (lf::dc_tokens(g, &tree), lf::choice_tokens(g, &tree)))
         .collect();
     let mut histograms = tree.histograms();
     for (dc, choices) in &lf_tokens {
@@ -91,9 +96,23 @@ pub(crate) fn encode(
     }
     let lf_codes = Ans::new(&histograms);
 
-    let mut histograms = Histograms::new(AC_CONTEXTS);
+    let mut used = [[0u32; 64]; 3];
     for group in &done {
-        histograms.count(&group.tokens);
+        for (total, part) in used.iter_mut().flatten().zip(group.used.iter().flatten()) {
+            *total += part;
+        }
+    }
+    let fitted = order::fit(&used, blocks.0 * blocks.1);
+    let orders = fitted.unwrap_or([quant::ORDER; 3]);
+    let (tokens, counts) = parallel(
+        groups,
+        threads,
+        || Histograms::new(AC_CONTEXTS),
+        |histograms, g| group::tokenise(&done[g], &orders, histograms),
+    );
+    let mut histograms = Histograms::new(AC_CONTEXTS);
+    for part in &counts {
+        histograms.add(part);
     }
     let ac_codes = Ans::new(&histograms);
 
@@ -119,7 +138,14 @@ pub(crate) fn encode(
     let write_hf = |w: &mut BitWriter| {
         w.put(1, 1); // default quantisation weights
         w.put(group_bits, 0); // one set of AC codes
-        w.put(2, 2); // no custom coefficient orders
+        match &fitted {
+            Some(orders) => {
+                w.put(2, 3);
+                w.put(13, 1); // for the 8x8 transform alone
+                order::write(orders, w);
+            }
+            None => w.put(2, 2),
+        }
         ac_codes.write_header(w);
     };
 
@@ -131,7 +157,7 @@ pub(crate) fn encode(
         let mut all = global;
         write_lf(0, &mut all);
         write_hf(&mut all);
-        ac_codes.write_stream(&done[0].tokens, &mut all);
+        ac_codes.write_stream(&tokens[0], &mut all);
         return finish(header, &[all.finish()]);
     }
     let mut sections = Vec::with_capacity(2 + lf_count + groups);
@@ -144,22 +170,17 @@ pub(crate) fn encode(
     let mut w = BitWriter::default();
     write_hf(&mut w);
     sections.push(w.finish());
-    let coded: Vec<OnceLock<Vec<u8>>> = (0..groups).map(|_| OnceLock::new()).collect();
-    parallel(
+    let (coded, _) = parallel(
         groups,
         threads,
         || (),
         |_, g| {
-            let mut w = BitWriter::with_capacity(done[g].tokens.len());
-            ac_codes.write_stream(&done[g].tokens, &mut w);
-            let _ = coded[g].set(w.finish());
+            let mut w = BitWriter::with_capacity(tokens[g].len());
+            ac_codes.write_stream(&tokens[g], &mut w);
+            w.finish()
         },
     );
-    sections.extend(
-        coded
-            .into_iter()
-            .map(|c| c.into_inner().expect("every group ran")),
-    );
+    sections.extend(coded);
     finish(header, &sections)
 }
 

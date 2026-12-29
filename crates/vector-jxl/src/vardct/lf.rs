@@ -25,6 +25,7 @@ pub(crate) struct LfGroup {
     pub bw: usize,
     pub bh: usize,
     pub dc: [Vec<i32>; 3],
+    pub scales: Vec<u8>,
 }
 
 pub(crate) struct Tree {
@@ -105,8 +106,8 @@ pub(crate) fn dc_tokens(group: &LfGroup, tree: &Tree) -> Vec<Token> {
     tokens
 }
 
-/// The stream of choices: flat chroma maps, every block an 8x8 transform at the same scale.
-pub(crate) fn choice_tokens(group: &LfGroup, scale: i32, tree: &Tree) -> Vec<Token> {
+/// The stream of choices: flat chroma maps, every block an 8x8 transform, and each block's scale.
+pub(crate) fn choice_tokens(group: &LfGroup, tree: &Tree) -> Vec<Token> {
     let (w, h) = (group.bw, group.bh);
     let blocks = w * h;
     let tiles = w.div_ceil(8) * h.div_ceil(8);
@@ -114,9 +115,13 @@ pub(crate) fn choice_tokens(group: &LfGroup, scale: i32, tree: &Tree) -> Vec<Tok
     let token = |context: usize, v: i32| Token::new(tree.leaf_of[context], pack_signed(v));
     tokens.resize(2 * tiles, token(MAPS, 0));
     tokens.resize(2 * tiles + blocks, token(TYPES, 0));
-    // The first scale is predicted from the type above it, which is zero.
-    tokens.push(token(SCALES, scale - 1));
-    tokens.resize(2 * tiles + 2 * blocks, token(SCALES, 0));
+    // Each scale is predicted from the one before, the first from the type above it, which is zero.
+    let mut before = 0;
+    for &scale in &group.scales {
+        let value = i32::from(scale) - 1;
+        tokens.push(token(SCALES, value - before));
+        before = value;
+    }
     tokens.resize(2 * tiles + 3 * blocks, token(SHARPNESS, 0));
     tokens
 }

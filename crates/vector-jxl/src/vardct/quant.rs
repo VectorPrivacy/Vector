@@ -2,6 +2,13 @@
 
 use super::dct;
 
+fn env(n: &str, o: f32) -> f32 {
+    std::env::var(n)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(o)
+}
+
 /// Channels in the order the format numbers them.
 pub(crate) const X: usize = 0;
 pub(crate) const Y: usize = 1;
@@ -41,8 +48,9 @@ const X_SCALE: f32 = 1.25;
 pub(crate) struct Quant {
     pub global_scale: u32,
     pub quant_dc: u32,
-    /// The scale of every block's AC coefficients.
-    pub qf: u32,
+    pub distance: f32,
+    /// What a block's relative fineness is multiplied by to give its scale.
+    pub per_block: f32,
     /// Per channel, what each transform output is multiplied by before rounding, at a `qf` of one.
     pub ac: [[f32; 64]; 3],
     /// The same for DC, from a block's mean.
@@ -56,12 +64,12 @@ impl Quant {
         let dc_target = (0.5 * d).max(d.min(0.3 * (d / 0.3).powf(0.83)));
         let dc = (1.095_924 / dc_target).min(50.0);
         let ac = 0.765 / d;
-        let global_scale = ((65536.0 * ac / 5.0) as u32)
+        // Scales are whole numbers around five, fine enough steps for blocks to differ.
+        let global_scale = ((65536.0 * ac * env("K", 1.0) / 5.0) as u32)
             .min((dc * 4096.0 * 1.6) as u32)
             .clamp(1, 32768);
         let scale = global_scale as f32 / 65536.0;
         let quant_dc = ((dc / scale + 0.5) as u32).clamp(1, 65536);
-        let qf = ((ac / scale + 0.5) as u32).clamp(1, 256);
         let f = dct::scales();
         let tables = std::array::from_fn(|c| {
             let w = weights(c);
@@ -72,7 +80,8 @@ impl Quant {
         Self {
             global_scale,
             quant_dc,
-            qf,
+            distance: d,
+            per_block: ac * env("AQ", 1.0) / scale,
             ac: tables,
             dc: std::array::from_fn(|c| inverse_dc[c] * scale * quant_dc as f32 * f[0] * f[0]),
         }

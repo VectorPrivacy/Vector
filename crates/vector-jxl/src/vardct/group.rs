@@ -1,10 +1,11 @@
 //! One 256x256 group: convert, sharpen against the decoder's blur, transform, quantise, and turn
 //! the AC coefficients into tokens. DC values are handed back for the LF group to code.
 
+use super::aq::{self, Cells};
 use super::color::xyb;
 use super::dct::forward;
-use super::quant::{B, ORDER, Quant, X, Y};
-use crate::ans::Token;
+use super::quant::{B, Quant, X, Y};
+use crate::ans::{Histograms, Token};
 use crate::frame::GROUP_SIDE;
 use crate::simd::F8;
 
@@ -53,11 +54,25 @@ pub(crate) struct Source<'a> {
     pub linear: &'a [f32; 256],
 }
 
+/// A group after quantisation: everything its sections are made from.
 pub(crate) struct Group {
-    pub tokens: Vec<Token>,
+    /// Blocks across and down.
+    bw: usize,
+    bh: usize,
     /// Quantised DC of each channel, one per block, row by row.
     pub dc: [Vec<i32>; 3],
+    /// The AC scale of each block.
+    pub scales: Vec<u8>,
+    /// Which AC coefficients of each block are not zero, for Y, X and B in turn.
+    masks: Vec<u64>,
+    /// Those coefficients, by position, in the same order.
+    values: Vec<i16>,
+    /// How many of each channel's blocks have a coefficient at each position.
+    pub used: [[u32; 64]; 3],
 }
+
+/// The order each channel's AC coefficients are sent in; channels as Y, X, B.
+pub(crate) type Orders = [[u8; 64]; 3];
 
 /// Working memory one thread reuses from group to group.
 pub(crate) struct Scratch {
@@ -65,6 +80,8 @@ pub(crate) struct Scratch {
     raw: [Vec<f32>; 3],
     /// The same, sharpened, a whole number of blocks each way.
     sharp: [Vec<f32>; 3],
+    cells: Cells,
+    field: Vec<f32>,
 }
 
 impl Scratch {
@@ -73,6 +90,8 @@ impl Scratch {
         Self {
             raw: std::array::from_fn(|_| plane()),
             sharp: std::array::from_fn(|_| plane()),
+            cells: Cells::new(),
+            field: vec![0.0; BLOCKS * BLOCKS],
         }
     }
 }
@@ -152,19 +171,97 @@ fn sharpen(raw: &[f32], w: usize, h: usize, out: &mut [f32]) {
     }
 }
 
+/// Below these magnitudes a coefficient is dropped, by quadrant of the block: low frequencies,
+/// then the two mixed, then the highest.
+type Thresholds = [f32; 4];
+
 /// Rounds each coefficient, dropping those too small to be worth their bits.
 #[inline(always)]
-fn quantise(coefficients: &[F8; 8], multipliers: &[f32], qf: f32, out: &mut [i32; 64]) {
+fn quantise(
+    coefficients: &[F8; 8],
+    multipliers: &[f32],
+    qf: f32,
+    thresholds: &Thresholds,
+    out: &mut [i32; 64],
+) {
     for u in 0..8 {
         let v = coefficients[u] * F8::load(&multipliers[u * 8..]) * qf;
         for j in 0..8 {
             let value = v.0[j];
-            // Higher frequencies are zeroed a little more readily.
-            let threshold = if u < 4 && j < 4 { 0.58 } else { 0.62 };
+            let threshold = thresholds[u / 4 * 2 + j / 4];
             let rounded = (value + 0.5f32.copysign(value)) as i32;
             out[u * 8 + j] = if value.abs() >= threshold { rounded } else { 0 };
         }
     }
+}
+
+/// Looks at what one channel of a block would lose at the scale `qf`, and returns the scale it
+/// asks for instead: finer where a flat or lone detail would show, coarser where the block is busy.
+/// The rules and their constants are libjxl's (see LICENSE-libjxl).
+#[inline(always)]
+fn adjust(
+    coefficients: &[F8; 8],
+    multipliers: &[f32],
+    qf: i32,
+    channel: usize,
+    thresholds: &mut Thresholds,
+) -> i32 {
+    // Sums of magnitudes kept, and the largest amount dropped to zero, by quadrant.
+    let mut kept = [0.0f32; 4];
+    let mut lost = [0.0f32; 4];
+    // How much sits in the corner of the highest frequencies.
+    let mut corner = 0.0f32;
+    for u in 0..8 {
+        let v = coefficients[u] * F8::load(&multipliers[u * 8..]) * qf as f32;
+        for j in 0..8 {
+            if u == 0 && j == 0 {
+                continue;
+            }
+            let value = v.0[j].abs();
+            let quadrant = u / 4 * 2 + j / 4;
+            if value >= thresholds[quadrant] {
+                let rounded = (value + 0.5) as i32 as f32;
+                kept[quadrant] += rounded;
+                if (u == 7 && j >= 4) || (j == 7 && u >= 4) {
+                    corner += value;
+                }
+            } else {
+                lost[quadrant] = lost[quadrant].max(value);
+            }
+        }
+    }
+    let total: f32 = kept.iter().sum();
+    let mut scale = qf;
+    if channel == Y && total * 8.0 < 1.0 {
+        let worth = |i: usize| kept[i] == 0.0 && lost[i] > 0.46;
+        if (1..4).any(worth) {
+            scale += 1;
+        }
+        // Keep the largest of what would all have vanished.
+        let finer = scale as f32 / qf as f32 * 0.9999;
+        if worth(3) {
+            thresholds[3] = lost[3] * finer;
+        } else if worth(1) || worth(2) {
+            thresholds[1] = lost[1].max(lost[2]) * finer;
+            thresholds[2] = thresholds[1];
+        } else if worth(0) {
+            thresholds[0] = lost[0] * finer;
+        }
+    }
+    let weight = [70.0, 30.0, 60.0][channel];
+    if weight * corner >= total + 1.0 {
+        scale = (scale as f32 + weight * corner / (total + 1.0)) as i32;
+    }
+    if total < 11.0 {
+        scale += 1;
+    }
+    let activity = kept.iter().fold(15.0f32, |a, &k| a.min(k)) as i32;
+    if channel == Y {
+        for t in &mut thresholds[1..] {
+            *t += 0.01 * activity as f32;
+        }
+    }
+    (scale - activity).max((scale / 2).max(4)).min(255)
 }
 
 /// What the decoder will rebuild from `q`: small magnitudes are pulled toward zero.
@@ -179,33 +276,86 @@ fn rebuild_luma(q: i32) -> f32 {
     }
 }
 
-/// Appends one channel of one block, and returns how many of its AC coefficients are not zero.
+/// Keeps the nonzero AC coefficients of one channel of one block.
 #[inline(always)]
-fn tokenise(q: &[i32; 64], block_context: usize, predicted: u32, tokens: &mut Vec<Token>) -> u32 {
-    let count = q[1..].iter().map(|&v| u32::from(v != 0)).sum::<u32>();
-    let bucket = if predicted < 8 {
-        predicted
-    } else {
-        4 + predicted.min(64) / 2
-    };
-    tokens.push(Token::new(
-        bucket as usize * BLOCK_CONTEXTS + block_context,
-        count,
-    ));
-    let base = BLOCK_CONTEXTS * NONZERO_BUCKETS + ZERO_CONTEXTS * block_context;
-    let mut left = count;
-    let mut previous = usize::from(count <= 4);
-    let mut k = 1;
-    while left > 0 {
-        let v = q[ORDER[k] as usize & 63];
-        let context =
-            base + (REMAINING[left as usize & 63] + FREQUENCY[k & 63]) as usize * 2 + previous;
-        tokens.push(Token::new(context, crate::tree::pack_signed(v)));
-        previous = usize::from(v != 0);
-        left -= previous as u32;
-        k += 1;
+fn keep(q: &[i32; 64], group: &mut Group, channel: usize) {
+    let mut mask = 0u64;
+    for (i, &v) in q.iter().enumerate() {
+        mask |= u64::from(v != 0) << i;
     }
-    count
+    mask &= !1;
+    group.masks.push(mask);
+    let mut left = mask;
+    while left != 0 {
+        let i = left.trailing_zeros() as usize;
+        group.values.push(q[i].clamp(-32767, 32767) as i16);
+        group.used[channel][i] += 1;
+        left &= left - 1;
+    }
+}
+
+/// The group's AC tokens, each block's channels in turn, counted into `histograms`.
+pub(crate) fn tokenise(group: &Group, orders: &Orders, histograms: &mut Histograms) -> Vec<Token> {
+    let (bw, bh) = (group.bw, group.bh);
+    let mut tokens = Vec::with_capacity(group.values.len() * 2 + bw * bh * 3);
+    // Nonzero counts of the row of blocks above, then of this one as it is filled.
+    let mut counts = [[0u32; BLOCKS]; 3];
+    let mut dense = [0i16; 64];
+    let mut masks = group.masks.iter();
+    let mut values = group.values.iter();
+    for by in 0..bh {
+        for bx in 0..bw {
+            for c in 0..3 {
+                let mask = *masks.next().expect("a mask per block and channel");
+                let count = mask.count_ones();
+                let above = (by > 0).then(|| counts[c][bx]);
+                let beside = (bx > 0).then(|| counts[c][bx - 1]);
+                let predicted = match (beside, above) {
+                    (None, None) => 32,
+                    (None, Some(a)) => a,
+                    (Some(l), None) => l,
+                    (Some(l), Some(a)) => (l + a + 1) / 2,
+                };
+                counts[c][bx] = count;
+                let block_context = usize::from(c != 0);
+                let bucket = if predicted < 8 {
+                    predicted
+                } else {
+                    4 + predicted.min(64) / 2
+                };
+                tokens.push(Token::new(
+                    bucket as usize * BLOCK_CONTEXTS + block_context,
+                    count,
+                ));
+                let mut set = mask;
+                while set != 0 {
+                    dense[set.trailing_zeros() as usize] = *values.next().expect("a value");
+                    set &= set - 1;
+                }
+                let base = BLOCK_CONTEXTS * NONZERO_BUCKETS + ZERO_CONTEXTS * block_context;
+                let mut left = count;
+                let mut previous = usize::from(count <= 4);
+                let mut k = 1;
+                while left > 0 {
+                    let v = i32::from(dense[usize::from(orders[c][k]) & 63]);
+                    let context = base
+                        + (REMAINING[left as usize & 63] + FREQUENCY[k & 63]) as usize * 2
+                        + previous;
+                    tokens.push(Token::new(context, crate::tree::pack_signed(v)));
+                    previous = usize::from(v != 0);
+                    left -= previous as u32;
+                    k += 1;
+                }
+                let mut set = mask;
+                while set != 0 {
+                    dense[set.trailing_zeros() as usize] = 0;
+                    set &= set - 1;
+                }
+            }
+        }
+    }
+    histograms.count(&tokens);
+    tokens
 }
 
 #[inline(always)]
@@ -221,14 +371,37 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
         sharpen(&scratch.raw[c], full_w, full_h, &mut scratch.sharp[c]);
     }
 
-    let mut tokens = Vec::with_capacity(bw * bh * 48);
-    let mut dc: [Vec<i32>; 3] = std::array::from_fn(|_| vec![0; bw * bh]);
-    // Nonzero counts of the row of blocks above, then of this one as it is filled.
-    let mut counts = [[0u32; BLOCKS]; 3];
-    let qf = quant.qf as f32;
+    let planes = aq::Planes {
+        x: &scratch.raw[X],
+        y: &scratch.raw[Y],
+        stride: STRIDE,
+        border: BORDER,
+    };
+    aq::field(
+        &planes,
+        bw,
+        bh,
+        quant.distance,
+        &mut scratch.cells,
+        &mut scratch.field,
+    );
+    let scales: Vec<u8> = scratch.field[..bw * bh]
+        .iter()
+        .map(|&f| (f * quant.per_block + 0.5).clamp(1.0, 255.0) as u8)
+        .collect();
+
+    let mut group = Group {
+        bw,
+        bh,
+        dc: std::array::from_fn(|_| vec![0; bw * bh]),
+        scales,
+        masks: Vec::with_capacity(bw * bh * 3),
+        values: Vec::with_capacity(bw * bh * 24),
+        used: [[0; 64]; 3],
+    };
     let mut inverse_luma = [0.0f32; 64];
     for (out, &m) in inverse_luma.iter_mut().zip(&quant.ac[Y]) {
-        *out = 1.0 / (m * qf);
+        *out = 1.0 / m;
     }
     let mut q = [[0i32; 64]; 3];
     for by in 0..bh {
@@ -241,41 +414,45 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
                 forward(&mut rows);
                 rows
             };
-
             let luma = block(Y);
-            quantise(&luma, &quant.ac[Y], qf, &mut q[Y]);
-            let luma_dc = round(luma[0].0[0] * quant.dc[Y]);
-            dc[Y][index] = luma_dc;
-
             let chroma = block(X);
-            quantise(&chroma, &quant.ac[X], qf, &mut q[X]);
-            dc[X][index] = round(chroma[0].0[0] * quant.dc[X]);
+            let mut blue = block(B);
+
+            // The finest scale any channel asks for serves the block.
+            let asked = i32::from(group.scales[index]);
+            let mut luma_thresholds = [0.58, 0.64, 0.64, 0.64];
+            let mut scale = adjust(&luma, &quant.ac[Y], asked, Y, &mut luma_thresholds);
+            for (coefficients, c) in [(&chroma, X), (&blue, B)] {
+                let mut unused = [0.58, 0.62, 0.62, 0.62];
+                scale = scale.max(adjust(coefficients, &quant.ac[c], asked, c, &mut unused));
+            }
+            group.scales[index] = scale as u8;
+            let qf = scale as f32;
+            let step = 1.0 / qf;
+
+            quantise(&luma, &quant.ac[Y], qf, &luma_thresholds, &mut q[Y]);
+            let luma_dc = round(luma[0].0[0] * quant.dc[Y]);
+            group.dc[Y][index] = luma_dc;
+
+            let flat = [0.58, 0.62, 0.62, 0.62];
+            quantise(&chroma, &quant.ac[X], qf, &flat, &mut q[X]);
+            group.dc[X][index] = round(chroma[0].0[0] * quant.dc[X]);
 
             // B is coded as what is left after the luma the decoder will have.
-            let mut blue = block(B);
-            dc[B][index] = round(blue[0].0[0] * quant.dc[B] - luma_dc as f32 * 0.5);
+            group.dc[B][index] = round(blue[0].0[0] * quant.dc[B] - luma_dc as f32 * 0.5);
             for u in 0..8 {
                 for v in 0..8 {
-                    blue[u].0[v] -= rebuild_luma(q[Y][u * 8 + v]) * inverse_luma[u * 8 + v];
+                    blue[u].0[v] -= rebuild_luma(q[Y][u * 8 + v]) * inverse_luma[u * 8 + v] * step;
                 }
             }
-            quantise(&blue, &quant.ac[B], qf, &mut q[B]);
+            quantise(&blue, &quant.ac[B], qf, &flat, &mut q[B]);
 
-            for c in [Y, X, B] {
-                let above = (by > 0).then(|| counts[c][bx]);
-                let beside = (bx > 0).then(|| counts[c][bx - 1]);
-                let predicted = match (beside, above) {
-                    (None, None) => 32,
-                    (None, Some(a)) => a,
-                    (Some(l), None) => l,
-                    (Some(l), Some(a)) => (l + a + 1) / 2,
-                };
-                let block_context = usize::from(c != Y);
-                counts[c][bx] = tokenise(&q[c], block_context, predicted, &mut tokens);
+            for (channel, c) in [Y, X, B].into_iter().enumerate() {
+                keep(&q[c], &mut group, channel);
             }
         }
     }
-    Group { tokens, dc }
+    group
 }
 
 #[inline(always)]

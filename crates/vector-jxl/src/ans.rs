@@ -42,6 +42,14 @@ impl Histograms {
         Self(vec![[0; ALPHABET]; contexts])
     }
 
+    pub fn add(&mut self, other: &Histograms) {
+        for (mine, theirs) in self.0.iter_mut().zip(&other.0) {
+            for (m, t) in mine.iter_mut().zip(theirs) {
+                *m += t;
+            }
+        }
+    }
+
     pub fn count(&mut self, tokens: &[Token]) {
         for &t in tokens {
             self.0[t.context()][CONFIG.split(t.value()).0 as usize] += 1;
