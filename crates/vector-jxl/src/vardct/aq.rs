@@ -192,7 +192,7 @@ pub(crate) fn field(
                 level += cells.eroded[y * across + x];
             }
             let at = (planes.border + by * 8) * planes.stride + planes.border + bx * 8;
-            let exponent = mask(level) 
+            let exponent = mask(level)
                 + profile.brightness * brightness(planes, at)
                 + profile.detail * detail(planes, at);
             field[by * bw + bx] = exponent.exp() * follow + 0.48 * (1.0 - follow);

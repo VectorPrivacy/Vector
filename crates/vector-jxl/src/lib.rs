@@ -1,6 +1,6 @@
 //! A JPEG XL (ISO/IEC 18181) encoder with no dependencies.
 //!
-//! Lossless 8-bit RGB and RGBA, and lossy 8-bit RGB.
+//! Lossless 8-bit RGB and RGBA, and lossy 8-bit RGB, each with a fast mode.
 
 #![deny(unsafe_code)]
 
@@ -105,19 +105,43 @@ pub fn encode_lossy(
     threads: usize,
 ) -> Result<Vec<u8>, Error> {
     check(rgb, width, height, Layout::Rgb)?;
+    let style = if photographic(rgb, width as usize, height as usize) {
+        vardct::Style::Photo
+    } else {
+        vardct::Style::Drawn
+    };
     Ok(vardct::encode(
         rgb,
         width as usize,
         height as usize,
         distance,
-        !photographic(rgb, width as usize, height as usize),
+        style,
+        threads.max(1),
+    ))
+}
+
+/// As [`encode_lossy`], several times faster, with no search for the best way to code anything.
+pub fn encode_lossy_fast(
+    rgb: &[u8],
+    width: u32,
+    height: u32,
+    distance: f32,
+    threads: usize,
+) -> Result<Vec<u8>, Error> {
+    check(rgb, width, height, Layout::Rgb)?;
+    Ok(vardct::encode(
+        rgb,
+        width as usize,
+        height as usize,
+        distance,
+        vardct::Style::Fast,
         threads.max(1),
     ))
 }
 
 /// Whether these pixels look like a camera photo. Screenshots, drawings and lettering have flat
 /// areas or hard edges, and are coded with settings of their own.
-fn photographic(rgb: &[u8], width: usize, height: usize) -> bool {
+pub fn photographic(rgb: &[u8], width: usize, height: usize) -> bool {
     let stride = width * 3;
     if width < 8 || height < 8 {
         return false;

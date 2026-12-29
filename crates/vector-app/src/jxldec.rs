@@ -402,7 +402,16 @@ mod tests {
         pic.rows(|_, rows| held += rows.len()).unwrap();
         assert_eq!(held, 161 * 130 * 3);
         let photo = photo(640, 512);
-        for (file, off) in [(&photo[..], 2.), (TURNED, 4.)] {
+        // A camera's soft detail and grain, which is sent the fast way and unblurred.
+        let grainy = image::RgbImage::from_fn(640, 512, |x, y| {
+            let wave = |v: u32, by: f32| (v as f32 / by).sin() * 80. + 120.;
+            let grain = (x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503)) >> 13;
+            let at = |v: f32| (v + (grain % 12) as f32) as u8;
+            image::Rgb([at(wave(x, 23.)), at(wave(y, 31.)), at(wave(x + y, 40.))])
+        });
+        assert!(vector_jxl::photographic(&grainy, 640, 512));
+        let grainy = crate::jxl::photo(&grainy, 640, 512).expect("encodes");
+        for (file, off) in [(&photo[..], 2.), (&grainy[..], 3.), (TURNED, 4.)] {
             let whole = Picture::open(file).unwrap();
             let (w, h) = (whole.width, whole.height);
             let whole = whole.bgr().unwrap();

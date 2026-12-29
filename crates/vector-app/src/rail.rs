@@ -181,13 +181,9 @@ impl Render for Ghost {
                 .shadow_lg()
                 .child(
                     div().absolute().inset_0().rounded(px(8.5)).bg(tint.opacity(0.26)).child(
-                        div()
+                        crate::kit::two_across(icons.iter().map(|p| ghost_logo(p, 15., 4.5)), 3.)
                             .absolute()
-                            .inset(px(6.))
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(3.))
-                            .children(icons.iter().map(|p| ghost_logo(p, 15., 4.5))),
+                            .inset(px(6.)),
                     ),
                 ),
         }

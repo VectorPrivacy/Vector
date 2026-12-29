@@ -39,7 +39,9 @@ impl Quant {
 
     /// The scales libjxl would choose for a butteraugli distance.
     pub fn new(distance: f32, profile: &'static Profile) -> Self {
-        let d = distance.clamp(0.05, 25.0);
+        // `max` and `min` rather than `clamp`, which would let NaN through.
+        #[allow(clippy::manual_clamp)]
+        let d = (distance * profile.reach).max(0.05).min(25.0);
         let dc_target = (0.5 * d).max(d.min(0.3 * (d / 0.3).powf(0.83)));
         let dc = (1.095_924 * profile.dc / dc_target).min(50.0);
         let ac = 0.65 / d;

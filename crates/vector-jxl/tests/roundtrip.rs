@@ -19,7 +19,10 @@ fn check(w: usize, h: usize, layout: Layout, pixels: &[u8], what: &str) {
     }
     let fast = encode_lossless_fast(pixels, w as u32, h as u32, layout, 1).expect("encodes");
     let threaded = encode_lossless_fast(pixels, w as u32, h as u32, layout, 7).expect("encodes");
-    assert_eq!(fast, threaded, "{what}: fast output depends on the thread count");
+    assert_eq!(
+        fast, threaded,
+        "{what}: fast output depends on the thread count"
+    );
     let (dw, dh, back) = decode(&fast, layout);
     assert_eq!((dw, dh), (w, h), "{what} fast");
     if back != pixels {
