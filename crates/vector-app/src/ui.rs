@@ -27592,8 +27592,8 @@ impl VectorApp {
         self.media.borrow().dev_caches()
     }
 
-    /// A call driven from a shell: always muted and silent, its video a test picture. Straight to
-    /// the session, past the microphone prompt nobody is there to answer.
+    /// A call driven from a shell: muted and silent, its sound and video generated. Straight to the
+    /// session, past the microphone prompt nobody is there to answer.
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn dev_call(&mut self, what: &str, cx: &mut Context<Self>) {
         use crate::callvideo::VideoKind;
@@ -27603,6 +27603,7 @@ impl VectorApp {
             session::set_volume(0.).await?;
             session::set_muted(true).await
         }
+        vector_media::calls::media::GENERATED_INPUT.store(true, std::sync::atomic::Ordering::Relaxed);
         let (verb, rest) = what.split_once(':').unwrap_or((what, ""));
         let rx = match verb {
             "drill" => return self.dev_call_drill(rest.to_string(), cx),

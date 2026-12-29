@@ -405,10 +405,16 @@ impl NetSim {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-/// Debug builds only: `VECTOR_CALL_TEST_INPUT=<raw f32le, 48 kHz mono>` stands in for the
-/// microphone, looped on the clock a microphone would keep.
+/// A self-running test call sends a generated tone: nobody at that machine agreed to its microphone.
+pub static GENERATED_INPUT: AtomicBool = AtomicBool::new(false);
+
+/// What stands in for the microphone, looped on the clock a microphone would keep: that tone, or
+/// in debug builds `VECTOR_CALL_TEST_INPUT=<raw f32le, 48 kHz mono>`.
 fn test_input() -> Option<Vec<f32>> {
+    if GENERATED_INPUT.load(Ordering::Relaxed) {
+        // A whole number of waves a second, so the loop has no seam.
+        return Some((0..ENGINE_RATE).map(|i| (i as f32 / ENGINE_RATE as f32 * 220. * std::f32::consts::TAU).sin() * 0.1).collect());
+    }
     if !cfg!(debug_assertions) {
         return None;
     }
@@ -418,6 +424,7 @@ fn test_input() -> Option<Vec<f32>> {
     (!pcm.is_empty()).then_some(pcm)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn capture_thread(
     out: Option<Outbound>,
     link: Arc<LiveLink>,
@@ -1094,6 +1101,16 @@ fn playout_thread(
 #[cfg(test)]
 mod stereo_out_tests {
     use super::*;
+
+    #[test]
+    fn a_test_call_makes_its_own_sound() {
+        GENERATED_INPUT.store(true, Ordering::Relaxed);
+        let tone = test_input().expect("stands in for the microphone");
+        assert_eq!(tone.len(), ENGINE_RATE as usize);
+        assert!((0.09..=0.1).contains(&tone.iter().fold(0f32, |a, &b| a.max(b))));
+        assert!((tone[0] - tone[tone.len() - 1]).abs() < 0.01, "a seam clicks");
+        GENERATED_INPUT.store(false, Ordering::Relaxed);
+    }
 
     #[test]
     fn each_side_keeps_its_own_sound_through_a_device_rate() {
