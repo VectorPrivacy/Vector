@@ -69,6 +69,15 @@ pub(crate) struct Scratch {
     offsets: Vec<usize>,
     /// Coefficients of the shapes being compared.
     trial: Vec<f32>,
+    emitted: Emitted,
+}
+
+/// What quantising one shape works in.
+struct Emitted {
+    quantised: [i32; MOST],
+    /// Luma as the decoder will have it, and a chroma channel less its share of that.
+    luma: [f32; MOST],
+    rest: [f32; MOST],
 }
 
 /// Room in `trial` for two tall, two wide, one 16x16 and one 32x32 shape.
@@ -89,6 +98,11 @@ impl Scratch {
             coefficients: vec![0.0; 3 * TILE * BLOCKS * SMALL],
             offsets: vec![0; TILE * BLOCKS],
             trial: vec![0.0; TRIAL],
+            emitted: Emitted {
+                quantised: [0; MOST],
+                luma: [0.0; MOST],
+                rest: [0.0; MOST],
+            },
         }
     }
 }
@@ -237,6 +251,55 @@ fn fit_chroma<'a>(blocks: impl Iterator<Item = &'a [f32]>, quant: &Quant) -> (i8
     (fit(xy, xx), fit(by, bb))
 }
 
+/// Where in the picture shapes are being compared.
+#[derive(Clone, Copy)]
+struct Place {
+    bw: usize,
+    top: usize,
+    ratios: (f32, f32),
+}
+
+/// What a shape at `(x, y)` in the row of tiles would cost, transforming it into the trial buffer.
+#[inline(always)]
+fn try_shape(
+    quant: &Quant,
+    scratch: &mut Scratch,
+    scales: &[u8],
+    place: Place,
+    shape: Shape,
+    (x, y): (usize, usize),
+    into: usize,
+) -> f32 {
+    let (rows, columns) = shape.layout();
+    let out = &mut scratch.trial[into..into + 3 * rows * columns];
+    transform(&scratch.sharp, shape, x, place.top + y, out);
+    let qf = shared_scale(scales, place.bw, (place.top + y) * place.bw + x, shape);
+    cost(out, quant, shape, qf as f32, place.ratios)
+}
+
+/// Records a shape's place and keeps its coefficients.
+#[inline(always)]
+fn take(
+    scratch: &mut Scratch,
+    group: &mut Group,
+    place: Place,
+    shape: Shape,
+    (x, y): (usize, usize),
+    from: usize,
+    end: &mut usize,
+) {
+    let (cx, cy) = shape.blocks();
+    let at = (place.top + y) * place.bw + x;
+    for row in group.shapes[at..].chunks_mut(place.bw).take(cy) {
+        row[..cx].fill(SKIP);
+    }
+    group.shapes[at] = shape as u8;
+    let length = 3 * cx * cy * 64;
+    scratch.coefficients[*end..*end + length].copy_from_slice(&scratch.trial[from..from + length]);
+    scratch.offsets[y * BLOCKS + x] = *end;
+    *end += length;
+}
+
 /// Chooses the shapes of one region of up to 4x4 blocks, whose top left is `(rx, ry)` within the
 /// row of tiles starting at block row `top`.
 #[inline(always)]
@@ -251,33 +314,7 @@ fn choose(
     end: &mut usize,
 ) {
     let bw = group.bw;
-    // Compares a shape at a place: transforms it into the trial buffer and returns its cost.
-    let try_shape = |scratch: &mut Scratch, scales: &[u8], shape, x, y: usize, into: usize| {
-        let (cols, lines) = Shape::layout(shape);
-        let out = &mut scratch.trial[into..into + 3 * cols * lines];
-        transform(&scratch.sharp, shape, x, top + y, out);
-        let qf = shared_scale(scales, bw, (top + y) * bw + x, shape);
-        cost(out, quant, shape, qf as f32, ratios)
-    };
-    // Records a shape's place and keeps its coefficients.
-    let mut take = |scratch: &mut Scratch,
-                    group: &mut Group,
-                    shape: Shape,
-                    x: usize,
-                    y: usize,
-                    from: usize| {
-        let (cx, cy) = shape.blocks();
-        let at = (top + y) * bw + x;
-        for row in group.shapes[at..].chunks_mut(bw).take(cy) {
-            row[..cx].fill(SKIP);
-        }
-        group.shapes[at] = shape as u8;
-        let length = 3 * cx * cy * 64;
-        scratch.coefficients[*end..*end + length]
-            .copy_from_slice(&scratch.trial[from..from + length]);
-        scratch.offsets[y * BLOCKS + x] = *end;
-        *end += length;
-    };
+    let place = Place { bw, top, ratios };
 
     let mut quadrants = 0.0;
     let mut squares = 0;
@@ -294,13 +331,39 @@ fn choose(
             let block = &scratch.coefficients[at..at + SMALL];
             *cost8 = cost(block, quant, Shape::Square8, qf, ratios);
         }
-        let tall: [f32; 2] = std::array::from_fn(|i| {
-            try_shape(scratch, &group.scales, Shape::Tall, x + i, y, TALL_AT + i * 2 * SMALL)
-        });
-        let wide: [f32; 2] = std::array::from_fn(|i| {
-            try_shape(scratch, &group.scales, Shape::Wide, x, y + i, WIDE_AT + i * 2 * SMALL)
-        });
-        let square = try_shape(scratch, &group.scales, Shape::Square16, x, y, SQUARE16_AT);
+        let mut tall = [0.0f32; 2];
+        let mut wide = [0.0f32; 2];
+        for i in 0..2 {
+            let into = TALL_AT + i * 2 * SMALL;
+            tall[i] = try_shape(
+                quant,
+                scratch,
+                &group.scales,
+                place,
+                Shape::Tall,
+                (x + i, y),
+                into,
+            );
+            let into = WIDE_AT + i * 2 * SMALL;
+            wide[i] = try_shape(
+                quant,
+                scratch,
+                &group.scales,
+                place,
+                Shape::Wide,
+                (x, y + i),
+                into,
+            );
+        }
+        let square = try_shape(
+            quant,
+            scratch,
+            &group.scales,
+            place,
+            Shape::Square16,
+            (x, y),
+            SQUARE16_AT,
+        );
 
         let columns = [small[0] + small[2], small[1] + small[3]];
         let lines = [small[0] + small[1], small[2] + small[3]];
@@ -309,26 +372,45 @@ fn choose(
         quadrants += square.min(by_columns).min(by_lines);
         if square <= by_columns && square <= by_lines {
             squares += 1;
-            take(scratch, group, Shape::Square16, x, y, SQUARE16_AT);
+            take(
+                scratch,
+                group,
+                place,
+                Shape::Square16,
+                (x, y),
+                SQUARE16_AT,
+                end,
+            );
         } else if by_columns <= by_lines {
             for i in 0..2 {
                 if tall[i] < columns[i] {
-                    take(scratch, group, Shape::Tall, x + i, y, TALL_AT + i * 2 * SMALL);
+                    let from = TALL_AT + i * 2 * SMALL;
+                    take(scratch, group, place, Shape::Tall, (x + i, y), from, end);
                 }
             }
         } else {
             for i in 0..2 {
                 if wide[i] < lines[i] {
-                    take(scratch, group, Shape::Wide, x, y + i, WIDE_AT + i * 2 * SMALL);
+                    let from = WIDE_AT + i * 2 * SMALL;
+                    take(scratch, group, place, Shape::Wide, (x, y + i), from, end);
                 }
             }
         }
     }
     // Only a region smooth all over is worth trying whole.
     if squares == 4 {
-        let whole = try_shape(scratch, &group.scales, Shape::Square32, rx, ry, SQUARE32_AT);
+        let shape = Shape::Square32;
+        let whole = try_shape(
+            quant,
+            scratch,
+            &group.scales,
+            place,
+            shape,
+            (rx, ry),
+            SQUARE32_AT,
+        );
         if whole < quadrants {
-            take(scratch, group, Shape::Square32, rx, ry, SQUARE32_AT);
+            take(scratch, group, place, shape, (rx, ry), SQUARE32_AT, end);
         }
     }
 }
@@ -401,7 +483,16 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
             let ratios = ratios(x, b);
             for ry in (0..rows).step_by(4) {
                 for rx in (tx * TILE..((tx + 1) * TILE).min(bw)).step_by(4) {
-                    choose(quant, scratch, &mut group, top, (rx, ry), rows, ratios, &mut end);
+                    choose(
+                        quant,
+                        scratch,
+                        &mut group,
+                        top,
+                        (rx, ry),
+                        rows,
+                        ratios,
+                        &mut end,
+                    );
                 }
             }
         }
@@ -417,7 +508,15 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
                 let shape = SHAPES[usize::from(group.shapes[at])];
                 let (rows, columns) = shape.layout();
                 let coefficients = &scratch.coefficients[from..from + 3 * rows * columns];
-                emit(quant, &mut group, at, shape, coefficients, ratios);
+                emit(
+                    quant,
+                    &mut scratch.emitted,
+                    &mut group,
+                    at,
+                    shape,
+                    coefficients,
+                    ratios,
+                );
             }
         }
     }
@@ -437,6 +536,7 @@ fn ratios(x: i8, b: i8) -> (f32, f32) {
 #[inline(always)]
 fn emit(
     quant: &Quant,
+    emitted: &mut Emitted,
     group: &mut Group,
     at: usize,
     shape: Shape,
@@ -453,17 +553,33 @@ fn emit(
     // The finest scale any channel asks for serves the shape.
     let asked = shared_scale(&group.scales, bw, at, shape);
     let mut thresholds = LUMA;
-    let mut scale = adjust(plane(Y), &table.multiply[Y], asked, Y, shape, &mut thresholds);
+    let mut scale = adjust(
+        plane(Y),
+        &table.multiply[Y],
+        asked,
+        Y,
+        shape,
+        &mut thresholds,
+    );
     for c in [X, B] {
         let mut unused = CHROMA;
-        scale = scale.max(adjust(plane(c), &table.multiply[c], asked, c, shape, &mut unused));
+        scale = scale.max(adjust(
+            plane(c),
+            &table.multiply[c],
+            asked,
+            c,
+            shape,
+            &mut unused,
+        ));
     }
     group.scales[at] = scale as u8;
     let qf = scale as f32;
 
-    let mut q = [0i32; MOST];
-    let mut rebuilt = [0.0f32; MOST];
-    let mut rest = [0.0f32; MOST];
+    let Emitted {
+        quantised: q,
+        luma: rebuilt,
+        rest,
+    } = emitted;
     let mut luma_means = [0.0; 16];
     transform::means(plane(Y), cx, cy, &mut luma_means);
     let mut chroma_means = [[0.0; 16]; 2];
@@ -528,7 +644,9 @@ fn keep(q: &[i32], count: u32, group: &mut Group, shape: Shape, channel: usize) 
             if v != 0 {
                 let i = chunk * 8 + j;
                 let value = v.clamp(-32767, 32767) as i16;
-                group.values.push((i as u32) << 16 | u32::from(value as u16));
+                group
+                    .values
+                    .push((i as u32) << 16 | u32::from(value as u16));
                 if square {
                     group.used[channel][i] += 1;
                 }

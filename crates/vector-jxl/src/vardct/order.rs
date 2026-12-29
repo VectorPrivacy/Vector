@@ -15,7 +15,8 @@ pub(crate) fn fit(used: &[[u32; 64]; 3], blocks: usize, natural: &[u16; 64]) -> 
             let mut order = *natural;
             // Coarse counts: positions used about as often keep the default order, which is
             // cheaper to send.
-            let weight = |p: u16| (u64::from(used[c][usize::from(p)]) * 128).div_ceil(blocks as u64);
+            let weight =
+                |p: u16| (u64::from(used[c][usize::from(p)]) * 128).div_ceil(blocks as u64);
             order[1..].sort_by_key(|&p| std::cmp::Reverse(weight(p)));
             order
         })

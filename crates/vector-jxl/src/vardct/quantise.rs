@@ -35,26 +35,26 @@ pub(crate) fn quantise(
     out: &mut [i32],
 ) -> u32 {
     let (rows, columns) = shape.layout();
-    let mut kept = 0u32;
-    for row in 0..rows {
-        for from in (0..columns).step_by(8) {
-            let at = row * columns + from;
-            let v = F8::load(&coefficients[at..]) * F8::load(&multipliers[at..]) * scale;
-            let low = usize::from(row >= rows / 2) * 2;
-            let out = &mut out[at..at + 8];
-            for j in 0..8 {
-                let value = v.0[j];
-                let threshold = thresholds[low + usize::from(from + j >= columns / 2)];
-                let rounded = (value + 0.5f32.copysign(value)) as i32;
-                out[j] = if value.abs() >= threshold {
-                    rounded
-                } else {
-                    0
-                };
-                kept += u32::from(out[j] != 0);
-            }
+    let size = rows * columns;
+    let lines = columns / 8;
+    let (from, _) = coefficients[..size].as_chunks::<8>();
+    let (multipliers, _) = multipliers[..size].as_chunks::<8>();
+    let (into, _) = out[..size].as_chunks_mut::<8>();
+    let by_quadrant = halves(thresholds, columns);
+    let mut kept = F8::ZERO;
+    for (i, ((v, m), out)) in from.iter().zip(multipliers).zip(into).enumerate() {
+        let v = F8(*v) * F8(*m) * scale;
+        let low = usize::from(i / lines >= rows / 2);
+        let high = usize::from(i % lines >= lines.div_ceil(2) && lines > 1);
+        let magnitude = v.abs();
+        let keep = magnitude.at_least(by_quadrant[low][high]);
+        let near = (magnitude + F8::splat(0.5)).floor() * keep;
+        kept = kept + near.at_least(F8::splat(0.5));
+        for j in 0..8 {
+            out[j] = near.0[j].copysign(v.0[j]) as i32;
         }
     }
+    let mut kept = kept.sum() as u32;
     for row in 0..rows / 8 {
         for column in 0..columns / 8 {
             let q = &mut out[row * columns + column];
@@ -63,6 +63,20 @@ pub(crate) fn quantise(
         }
     }
     kept
+}
+
+/// The thresholds a row of eight lanes meets, for the low and high rows and each half of a row. A
+/// block eight wide has both halves in the one.
+#[inline(always)]
+fn halves(thresholds: &Thresholds, columns: usize) -> [[F8; 2]; 2] {
+    std::array::from_fn(|low| {
+        let [left, right] = [thresholds[low * 2], thresholds[low * 2 + 1]];
+        let mut pair = [F8::splat(left), F8::splat(right)];
+        if columns == 8 {
+            pair[0].0[4..].fill(right);
+        }
+        pair
+    })
 }
 
 /// What the decoder will rebuild from `q`: small magnitudes are pulled toward zero.
@@ -96,39 +110,59 @@ pub(crate) fn adjust(
             *t = (*t - (0.003 * blocks as f32).min(0.08)).max(0.54);
         }
     }
-    // Sums of magnitudes kept, and the largest amount dropped to zero, by quadrant.
-    let mut kept = [0.0f32; 4];
-    let mut lost = [0.0f32; 4];
+    let size = rows * columns;
+    let lines = columns / 8;
+    let (from, _) = coefficients[..size].as_chunks::<8>();
+    let (multiplied, _) = multipliers[..size].as_chunks::<8>();
+    let by_quadrant = halves(thresholds, columns);
+    // Sums of magnitudes kept, and the largest amount dropped to zero, by the row's half and the
+    // eight's half of the row.
+    let mut sums = [F8::ZERO; 4];
+    let mut most = [F8::ZERO; 4];
     // How much sits in the corner of the highest frequencies.
-    let mut corner = 0.0f32;
-    let mut error = 0.0f32;
-    for row in 0..rows {
-        for from in (0..columns).step_by(8) {
-            let at = row * columns + from;
-            let v = F8::load(&coefficients[at..]) * F8::load(&multipliers[at..]) * qf as f32;
+    let mut corner = F8::ZERO;
+    let mut error = F8::ZERO;
+    for (i, (v, m)) in from.iter().zip(multiplied).enumerate() {
+        let (row, at) = (i / lines, i % lines * 8);
+        let mut v = (F8(*v) * F8(*m) * qf as f32).abs();
+        if row < low_rows && at == 0 {
+            v.0[..low_columns].fill(0.0);
+        }
+        let low = usize::from(row >= rows / 2);
+        let high = usize::from(i % lines >= lines.div_ceil(2) && lines > 1);
+        let slot = low * 2 + high;
+        let keep = v.at_least(by_quadrant[low][high]);
+        let rounded = (v + F8::splat(0.5)).floor() * keep;
+        sums[slot] = sums[slot] + rounded;
+        let dropped = v * (F8::splat(1.0) - keep);
+        most[slot] = most[slot].max(dropped);
+        error = error + (v - rounded).abs();
+        if row >= 4 * low_rows && at + 8 > 4 * low_columns {
+            let last = row == rows - 1;
             for j in 0..8 {
-                let column = from + j;
-                if row < low_rows && column < low_columns {
-                    continue;
-                }
-                let value = v.0[j].abs();
-                let quadrant =
-                    usize::from(row >= rows / 2) * 2 + usize::from(column >= columns / 2);
-                if value >= thresholds[quadrant] {
-                    let rounded = (value + 0.5) as i32 as f32;
-                    kept[quadrant] += rounded;
-                    error += (value - rounded).abs();
-                    let last = row == rows - 1 || column == columns - 1;
-                    if (row >= 7 * low_rows && column >= 7 * low_columns)
-                        || (last && row >= 4 * low_rows && column >= 4 * low_columns)
-                    {
-                        corner += value;
-                    }
-                } else {
-                    lost[quadrant] = lost[quadrant].max(value);
-                    error += value;
+                let column = at + j;
+                let inside = row >= 7 * low_rows && column >= 7 * low_columns;
+                let edge = (last || column == columns - 1) && column >= 4 * low_columns;
+                if inside || edge {
+                    corner.0[j] += v.0[j] * keep.0[j];
                 }
             }
+        }
+    }
+    let corner = corner.sum();
+    let error = error.sum();
+    let mut kept = [0.0f32; 4];
+    let mut lost = [0.0f32; 4];
+    for slot in 0..4 {
+        for j in 0..8 {
+            // Eight wide, a slot's own lanes span both halves.
+            let quadrant = if columns == 8 {
+                (slot & 2) + usize::from(j >= 4)
+            } else {
+                slot
+            };
+            kept[quadrant] += sums[slot].0[j];
+            lost[quadrant] = lost[quadrant].max(most[slot].0[j]);
         }
     }
     let total: f32 = kept.iter().sum();
@@ -158,8 +192,12 @@ pub(crate) fn adjust(
     }
     // How much error the big squares may carry before they are refined.
     let allowed: Option<[f32; 6]> = match shape {
-        Shape::Square16 => Some([0.220_806, 0.457_974, 0.298_592, 0.274_502, 1.125_576, 0.989_504]),
-        Shape::Square32 => Some([0.114_985, 0.446_568, 0.105_876, 0.280_349, 0.918_265, 1.558_153]),
+        Shape::Square16 => Some([
+            0.220_806, 0.457_974, 0.298_592, 0.274_502, 1.125_576, 0.989_504,
+        ]),
+        Shape::Square32 => Some([
+            0.114_985, 0.446_568, 0.105_876, 0.280_349, 0.918_265, 1.558_153,
+        ]),
         _ => None,
     };
     if let Some(a) = allowed {

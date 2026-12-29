@@ -3,6 +3,7 @@
 
 use crate::bits::BitWriter;
 use crate::entropy::{CONFIG, write_context_map};
+use crate::simd::log2;
 
 const PRECISION: u32 = 12;
 const TOTAL: u32 = 1 << PRECISION;
@@ -63,13 +64,13 @@ fn entropy_bits(h: &[u32; ALPHABET]) -> f32 {
     for &c in h {
         if c != 0 {
             total += c;
-            sum += c as f32 * (c as f32).log2();
+            sum += c as f32 * log2(c as f32);
         }
     }
     if total == 0 {
         0.0
     } else {
-        total as f32 * (total as f32).log2() - sum
+        total as f32 * log2(total as f32) - sum
     }
 }
 

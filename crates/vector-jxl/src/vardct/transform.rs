@@ -3,19 +3,49 @@
 
 use crate::simd::{F8, transpose};
 
+// 1 / (2 cos((i + 1/2) pi / n)) for each half-length.
+#[allow(clippy::excessive_precision, clippy::approx_constant)]
+mod factors {
+    pub const HALF_4: [f32; 2] = [0.54119610, 1.30656296];
+    pub const HALF_8: [f32; 4] = [0.50979558, 0.60134489, 0.89997622, 2.56291545];
+    pub const HALF_16: [f32; 8] = [
+        0.50241929, 0.52249861, 0.56694403, 0.64682178, 0.78815462, 1.06067769, 1.72244710,
+        5.10114862,
+    ];
+    pub const HALF_32: [f32; 16] = [
+        0.50060300,
+        0.50547096,
+        0.51544731,
+        0.53104259,
+        0.55310390,
+        0.58293497,
+        0.62250412,
+        0.67480834,
+        0.74453627,
+        0.83934965,
+        0.97256824,
+        1.16943993,
+        1.48416462,
+        2.05778101,
+        3.40760842,
+        10.19000812,
+    ];
+}
+use factors::*;
+
 /// Splits into the sums and the differences, transforms each at half the length, and stitches the
 /// odd outputs back together (Lee's recursion).
 macro_rules! dct {
-    ($name:ident, $half:ident, $n:literal) => {
+    ($name:ident, $half:ident, $factors:ident, $n:literal) => {
         #[inline(always)]
         fn $name(x: &mut [F8; $n]) {
             const H: usize = $n / 2;
-            let mut even: [F8; H] = std::array::from_fn(|i| x[i] + x[$n - 1 - i]);
-            let mut odd: [F8; H] = std::array::from_fn(|i| {
-                // 1 / (2 cos((i + 1/2) pi / n)), a constant the compiler folds.
-                let angle = (i as f32 + 0.5) * std::f32::consts::PI / $n as f32;
-                (x[i] - x[$n - 1 - i]) * (0.5 / angle.cos())
-            });
+            let mut even = [F8([0.0; 8]); H];
+            let mut odd = [F8([0.0; 8]); H];
+            for i in 0..H {
+                even[i] = x[i] + x[$n - 1 - i];
+                odd[i] = (x[i] - x[$n - 1 - i]) * $factors[i];
+            }
             $half(&mut even);
             $half(&mut odd);
             odd[0] = odd[0] * std::f32::consts::SQRT_2 + odd[1];
@@ -34,10 +64,10 @@ macro_rules! dct {
 fn dct2(x: &mut [F8; 2]) {
     *x = [x[0] + x[1], x[0] - x[1]];
 }
-dct!(dct4, dct2, 4);
-dct!(dct8, dct4, 8);
-dct!(dct16, dct8, 16);
-dct!(dct32, dct16, 32);
+dct!(dct4, dct2, HALF_4, 4);
+dct!(dct8, dct4, HALF_8, 8);
+dct!(dct16, dct8, HALF_16, 16);
+dct!(dct32, dct16, HALF_32, 32);
 
 /// Transforms the `W` by `H` pixels at the start of `pixels`, rows `stride` apart. The result has
 /// as many rows as the shorter side, each running along the frequencies of the longer: for wide
@@ -87,21 +117,37 @@ forward!(forward32, 32, 32, dct32, dct32);
 forward!(forward8x16, 8, 16, dct8, dct16);
 forward!(forward16x8, 16, 8, dct16, dct8);
 
-/// What turns a block's lowest frequencies into the DCT of its 8x8 means, per frequency, for
-/// sides of 8, 16 and 32 pixels.
-const RESAMPLE: [&[f32]; 3] = [
-    &[1.0],
-    &[1.0, 0.901_764_2],
-    &[1.0, 0.974_886_8, 0.901_764_2, 0.787_054_9],
+/// What each lowest frequency (column) adds to the mean of each 8x8 block (row), for sides of one,
+/// two and four blocks: the DCT basis at that resolution, resampled from the longer transform.
+#[allow(clippy::excessive_precision, clippy::approx_constant)]
+const MEANS: [[[f32; 4]; 4]; 3] = [
+    [
+        [1.00000000, 0.00000000, 0.00000000, 0.00000000],
+        [0.0; 4],
+        [0.0; 4],
+        [0.0; 4],
+    ],
+    [
+        [1.00000000, 0.90176420, 0.00000000, 0.00000000],
+        [1.00000000, -0.90176420, 0.00000000, 0.00000000],
+        [0.0; 4],
+        [0.0; 4],
+    ],
+    [
+        [1.00000000, 1.27375099, 0.90176420, 0.42595104],
+        [1.00000000, 0.52760493, -0.90176420, -1.02833678],
+        [1.00000000, -0.52760493, -0.90176420, 1.02833678],
+        [1.00000000, -1.27375099, 0.90176420, -0.42595104],
+    ],
 ];
 
 /// The means of each 8x8 block under one of `cx` by `cy` blocks (each 1, 2 or 4), as its lowest
 /// frequencies say they are: what goes into the DC picture for it.
 #[inline(always)]
 pub(crate) fn means(coefficients: &[f32], cx: usize, cy: usize, out: &mut [f32; 16]) {
-    let (long, _) = (cx.max(cy), cx.min(cy));
-    let stride = long * 8;
-    let scales = |n: usize| RESAMPLE[n.trailing_zeros() as usize];
+    let stride = cx.max(cy) * 8;
+    let across = &MEANS[cx.trailing_zeros() as usize];
+    let down = &MEANS[cy.trailing_zeros() as usize];
     // Frequency `u` horizontally and `v` vertically, wherever the layout put it.
     let at = |u: usize, v: usize| {
         if cx > cy {
@@ -110,24 +156,12 @@ pub(crate) fn means(coefficients: &[f32], cx: usize, cy: usize, out: &mut [f32; 
             coefficients[u * stride + v]
         }
     };
-    let basis = |k: usize, i: usize, n: usize| {
-        if k == 0 {
-            1.0
-        } else {
-            let angle = std::f32::consts::PI * (k * (2 * i + 1)) as f32 / (2 * n) as f32;
-            std::f32::consts::SQRT_2 * angle.cos()
-        }
-    };
     for y in 0..cy {
         for x in 0..cx {
             let mut sum = 0.0;
             for v in 0..cy {
                 for u in 0..cx {
-                    sum += at(u, v)
-                        * scales(cx)[u]
-                        * scales(cy)[v]
-                        * basis(u, x, cx)
-                        * basis(v, y, cy);
+                    sum += at(u, v) * across[x][u] * down[y][v];
                 }
             }
             out[y * cx + x] = sum;
@@ -141,7 +175,11 @@ mod tests {
 
     fn definition(pixels: &[f32], w: usize, h: usize, u: usize, v: usize) -> f64 {
         let basis = |k: usize, i: usize, n: usize| {
-            let weight = if k == 0 { 1.0 } else { std::f64::consts::SQRT_2 };
+            let weight = if k == 0 {
+                1.0
+            } else {
+                std::f64::consts::SQRT_2
+            };
             let angle = std::f64::consts::PI * (k * (2 * i + 1)) as f64 / (2 * n) as f64;
             weight / n as f64 * angle.cos()
         };
@@ -169,9 +207,16 @@ mod tests {
             forward(&pixels, w, &mut out);
             for u in 0..w {
                 for v in 0..h {
-                    let got = if w > h { out[v * w + u] } else { out[u * h + v] };
+                    let got = if w > h {
+                        out[v * w + u]
+                    } else {
+                        out[u * h + v]
+                    };
                     let want = definition(&pixels, w, h, u, v);
-                    assert!((f64::from(got) - want).abs() < 1e-5, "{w}x{h} {u},{v}: {got} {want}");
+                    assert!(
+                        (f64::from(got) - want).abs() < 1e-5,
+                        "{w}x{h} {u},{v}: {got} {want}"
+                    );
                 }
             }
         }
@@ -185,9 +230,8 @@ mod tests {
             let pixels: Vec<f32> = (0..w * h)
                 .map(|i| {
                     let (x, y) = ((i % w) as f32, (i / w) as f32);
-                    let wave = |at: f32, n: usize| {
-                        (std::f32::consts::PI * (at + 0.5) / n as f32).cos()
-                    };
+                    let wave =
+                        |at: f32, n: usize| (std::f32::consts::PI * (at + 0.5) / n as f32).cos();
                     let horizontal = if cx > 1 { wave(x, w) } else { 0.0 };
                     let vertical = if cy > 1 { wave(y, h) } else { 0.0 };
                     0.2 + 0.3 * horizontal - 0.1 * vertical
@@ -209,7 +253,10 @@ mod tests {
                         .sum();
                     let want = sum / 64.0;
                     let got = got[y * cx + x];
-                    assert!((got - want).abs() < 3e-3, "{cx}x{cy} at {x},{y}: {got} {want}");
+                    assert!(
+                        (got - want).abs() < 3e-3,
+                        "{cx}x{cy} at {x},{y}: {got} {want}"
+                    );
                 }
             }
         }

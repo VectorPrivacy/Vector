@@ -127,7 +127,13 @@ pub(crate) fn choice_tokens(group: &LfGroup, tree: &Tree) -> Vec<Token> {
     let token = |context: usize, v: i32| Token::new(tree.leaf_of[context], pack_signed(v));
     let maps = group.x_from_y.iter().chain(&group.b_from_y);
     tokens.extend(maps.map(|&v| token(MAPS, i32::from(v))));
-    let chosen = || group.shapes.iter().zip(&group.scales).filter(|&(&s, _)| s != SKIP);
+    let chosen = || {
+        group
+            .shapes
+            .iter()
+            .zip(&group.scales)
+            .filter(|&(&s, _)| s != SKIP)
+    };
     tokens.extend(chosen().map(|(&s, _)| token(TYPES, i32::from(SHAPES[usize::from(s)].code()))));
     // Each scale is predicted from the one before, the first from the type above it.
     let mut before = chosen()

@@ -1,7 +1,7 @@
 //! How finely each block is quantised, from how much its own detail would hide the error. The
 //! masking model and its constants are libjxl's (see LICENSE-libjxl).
 
-use crate::simd::F8;
+use crate::simd::{F8, log2};
 
 /// Luma offset before asking how steep the eye's response is there.
 const GAMMA_OFFSET: f32 = 0.019;
@@ -116,7 +116,7 @@ fn brightness(planes: &Planes, at: usize) -> f32 {
         }
     }
     let mean = sum.0.iter().sum::<f32>() * (0.5 / 64.0);
-    0.100_561_336 * mean.log2()
+    0.100_561_336 * log2(mean.max(1e-9))
 }
 
 /// Fine detail hides error.

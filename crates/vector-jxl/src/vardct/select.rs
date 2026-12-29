@@ -9,6 +9,8 @@ use crate::simd::F8;
 const MAGNITUDE: f32 = 10.833;
 const COUNT: f32 = 9.309;
 const ERROR: f32 = 4.0;
+/// Magnitudes below this are taken to be dropped.
+const ZERO: f32 = 0.6;
 
 /// How much more a shape's estimate counts, so that only a clear win spreads error over more
 /// pixels.
@@ -34,42 +36,41 @@ pub(crate) fn cost(
     let (rows, columns) = shape.layout();
     let size = rows * columns;
     let table = quant.table(shape);
-    let luma = &coefficients[size..2 * size];
     let (cx, cy) = shape.blocks();
     let blocks = cx * cy;
+    // The lowest frequencies travel as DC whatever the shape.
+    let mut kept = [F8::splat(1.0); 4];
+    for (row, kept) in kept.iter_mut().enumerate() {
+        if row < rows / 8 {
+            kept.0[..columns / 8].fill(0.0);
+        }
+    }
+    let lines = columns / 8;
+    let (luma, _) = coefficients[size..2 * size].as_chunks::<8>();
     let mut total = 0.0;
     for (c, ratio) in [(X, ratios.0), (Y, 0.0), (B, ratios.1)] {
-        let plane = &coefficients[c * size..][..size];
-        let multiply = &table.multiply[c];
-        let mut magnitude = F8([0.0; 8]);
-        let mut error = F8([0.0; 8]);
-        let mut count = F8([0.0; 8]);
-        for at in (0..size).step_by(8) {
-            let mut v = (F8::load(&plane[at..]) - F8::load(&luma[at..]) * ratio)
-                * F8::load(&multiply[at..])
-                * qf;
-            // The lowest frequencies travel as DC whatever the shape.
-            if at % columns == 0 && at / columns < rows / 8 {
-                v.0[..columns / 8].fill(0.0);
+        let (plane, _) = coefficients[c * size..][..size].as_chunks::<8>();
+        let (multiply, _) = table.multiply[c][..size].as_chunks::<8>();
+        let mut magnitude = F8::ZERO;
+        let mut error = F8::ZERO;
+        let mut count = F8::ZERO;
+        for (i, ((v, y), m)) in plane.iter().zip(luma).zip(multiply).enumerate() {
+            let mut v = (F8(*v) - F8(*y) * ratio) * F8(*m) * qf;
+            if i % lines == 0 && i / lines < rows / 8 {
+                v = v * kept[i / lines];
             }
-            let rounded = F8(std::array::from_fn(|i| {
-                let v = v.0[i].abs();
-                if v >= 0.6 { (v + 0.5) as i32 as f32 } else { 0.0 }
-            }));
-            magnitude = magnitude + F8(std::array::from_fn(|i| rounded.0[i].sqrt()));
-            count = count + F8(std::array::from_fn(|i| f32::from(u8::from(rounded.0[i] != 0.0))));
-            error = error
-                + F8(std::array::from_fn(|i| {
-                    let d = v.0[i].abs() - rounded.0[i];
-                    d * d
-                }));
+            let v = v.abs();
+            let near = (v + F8::splat(0.5)).floor() * v.at_least(F8::splat(ZERO));
+            magnitude = magnitude + near.sqrt();
+            count = count + near.at_least(F8::splat(0.5));
+            let off = v - near;
+            error = error + off * off;
         }
-        let sum = |v: F8| v.0.iter().sum::<f32>();
-        let nonzeros = sum(count) as u32;
+        let nonzeros = count.sum() as u32;
         let bits = 32 - nonzeros.leading_zeros() + 1;
-        let mut part = MAGNITUDE * sum(magnitude)
+        let mut part = MAGNITUDE * magnitude.sum()
             + COUNT * (32 - (bits + 16).leading_zeros() + bits) as f32
-            + ERROR * sum(error);
+            + ERROR * error.sum();
         // Colour ringing shows more across a big block.
         if c == X && blocks > 1 {
             part *= 1.0 + (blocks as f32 / 8.0).min(3.0);
