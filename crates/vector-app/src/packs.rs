@@ -220,7 +220,6 @@ fn card(ctx: &Ctx, m: &Message, naddr: String) -> AnyElement {
             div()
                 .w(px(grid_w))
                 .flex()
-                .flex_wrap()
                 .gap(px(GAP))
                 .children((0..6).map(|_| skel().w(px((grid_w - GAP * 5.) / 6.)).h(px(28.))))
                 .into_any_element(),

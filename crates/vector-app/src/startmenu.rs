@@ -783,14 +783,12 @@ fn back(on: &OnAct) -> impl IntoElement {
 
 fn glyph(g: &Glyph, size: f32) -> AnyElement {
     match g {
-        Glyph::Folder(minis, list) => div()
-            .w(px(if *list { 28. } else { 50. }))
-            .flex()
-            .flex_wrap()
-            .gap(px(if *list { 4. } else { 6. }))
-            .justify_center()
-            .children(minis.iter().map(|m| glyph(m, if *list { 12. } else { 22. })))
-            .into_any_element(),
+        Glyph::Folder(minis, list) => crate::kit::two_across(
+            minis.iter().map(|m| glyph(m, if *list { 12. } else { 22. })),
+            if *list { 4. } else { 6. },
+        )
+        .items_center()
+        .into_any_element(),
         Glyph::Picture(p, round) => img(p.clone()).object_fit(gpui::ObjectFit::Cover)
             .size(px(size))
             .flex_shrink_0()
