@@ -624,6 +624,12 @@ pub fn steered(cx: &App) -> bool {
 
 // ---- in the window
 
+/// A keyboard has left too little height to space a secret's screen out.
+pub fn cramped(window: &Window) -> bool {
+    let ime = window.insets().ime.bottom;
+    ime > px(0.) && window.viewport_size().height - ime < px(400.)
+}
+
 /// Under a PIN or password: the way to the keyboard for someone not signed in yet.
 pub fn offer(window: &Window) -> Option<gpui::AnyElement> {
     use gpui::prelude::*;
@@ -640,7 +646,8 @@ pub fn offer(window: &Window) -> Option<gpui::AnyElement> {
     Some(
         gpui::div()
             .id("use-keyboard")
-            .mt(px(18.))
+            // Sideways over a keyboard, every row counts.
+            .mt(px(if cramped(window) { 6. } else { 18. }))
             .h(px(30.))
             .px(px(12.))
             .flex()

@@ -1808,11 +1808,8 @@ impl LoginView {
                     ),
             );
         } else {
-            block = block.child(lg_title(
-                self.title.clone(),
-                true,
-                if self.error { crate::theme::DANGER } else { 0xffffff },
-            ));
+            let title = lg_title(self.title.clone(), true, if self.error { crate::theme::DANGER } else { 0xffffff });
+            block = block.child(title.when(crate::keyboard::cramped(window), |d| d.mb(px(8.))));
         }
         if self.busy {
             return block.into_any_element();
