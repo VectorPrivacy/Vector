@@ -6,13 +6,10 @@
  <p>v0.6 Beta Preview 22: controller support, graphics-card video in calls, sturdier signer logins, and faster PIN unlock.</p>
 </div>
 
-> [!IMPORTANT]
-> **Community owners:** turning off View Channel for @everyone now makes that channel private. Channels already set up this way are converted when you or a channel manager next syncs. A role (Admins included) keeps access only if View Channel is allowed on the category or channel itself.
-
 ## New:
 
 - 🎮 **Controllers:** browse Vector with a gamepad, bind its buttons to actions (with a 3D controller that moves with yours) and open the Game Overlay from it.
-- 🎥 **Video on your graphics hardware:** calls, Voice Channel video, screen shares and Linux overlay recordings now use it for less processor use, falling back to software when they need to.
+- 🎥 **Video and Streaming use the GPU:** calls, Voice Channel video, screen shares and Linux overlay recordings now run on your graphics hardware for less processor use, falling back to software when they need to.
 - ⌨️ **Typing and recording:** see when someone is recording a voice message or uploading, or write your own indicator. Each has its own switch, and Status and Activity Indicators now have separate Settings sections.
 - 📱 **On their phone:** people only on a phone wear a phone instead of the status dot.
 - 🖼 **Channel descriptions:** click one to read it all, links included.
