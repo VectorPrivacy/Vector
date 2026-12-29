@@ -32,6 +32,8 @@ pub struct Pointer {
     target: Option<AnyWindowHandle>,
     main: Option<AnyWindowHandle>,
     shown: bool,
+    /// The controller asked for the overlay that is about to open or close.
+    summoned: bool,
     held: Option<MouseButton>,
     /// The on-screen keyboard has the controller.
     typing: Option<Typing>,
@@ -227,7 +229,11 @@ fn drive(pad: Pad, cx: &mut App) {
             cx.notify();
         }
         let mask = if p.recording.is_some() { 0 } else { p.mapper.binds.get(PadAction::Overlay) };
-        (was, mask != 0 && pad.buttons & mask == mask && was.buttons & mask != mask)
+        let summon = mask != 0 && pad.buttons & mask == mask && was.buttons & mask != mask;
+        if pad.buttons & !was.buttons != 0 {
+            p.summoned = summon;
+        }
+        (was, summon)
     });
     // Works whatever is focused: the game has the screen, not Vector.
     if summon
@@ -376,7 +382,9 @@ fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
     this.update(cx, |p, cx| {
         p.mapper.adopt(held);
         p.target = target;
-        p.show(false);
+        // An overlay can open after the buttons that asked for it are let go.
+        let summoned = std::mem::take(&mut p.summoned);
+        p.show(summoned);
         p.held = None;
         p.typing = None;
         p.ticking = None;
