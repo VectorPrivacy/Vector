@@ -2,7 +2,7 @@
 
 mod aq;
 mod color;
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 mod fast;
 mod group;
 mod lf;
