@@ -55,11 +55,14 @@ fn piece_of(bit: u32) -> Piece {
     }
 }
 
-/// How far each control turns the controller to be seen: about its height, then its width.
-fn turn_to(bit: u32) -> Vec2 {
+/// How far each control turns the controller to be seen: about its height, then its width. A
+/// handheld's triggers hide behind its shoulders, so it leans further for them.
+fn turn_to(bit: u32, handheld: bool) -> Vec2 {
     match bit {
-        LT => vec2(0.30, 0.34),
-        RT => vec2(-0.30, 0.34),
+        LT if handheld => vec2(0.32, 0.70),
+        RT if handheld => vec2(-0.32, 0.70),
+        LT => vec2(0.32, 0.50),
+        RT => vec2(-0.32, 0.50),
         LB => vec2(0.26, 0.22),
         RB => vec2(-0.26, 0.22),
         L3 => vec2(0.20, -0.06),
@@ -157,9 +160,9 @@ fn spread(mut rows: Vec<f32>, gap: f32, top: f32, bottom: f32) -> Vec<f32> {
     rows
 }
 
-/// A trigger's turn when pressed `v` of the way.
-fn squeezed(v: f32) -> Quat {
-    Quat::from_rotation_x(-0.30 * v)
+/// How a trigger sinks and turns about its hinge when pressed `v` of the way.
+fn squeezed(v: f32) -> (Vec3, Quat) {
+    (Vec3::NEG_Y * 0.012 * v, Quat::from_rotation_x(-0.21 * v))
 }
 
 struct Drag {
@@ -326,7 +329,7 @@ impl Stage {
             moving |= ease(&mut self.glow[piece], lit, 0.025, 0.12, dt);
             moving |= ease(&mut self.push[piece], pressed, 0.016, 0.05, dt);
             let pull = if hinted { 1. } else { pressed * 0.55 };
-            turn += turn_to(bit) * pull;
+            turn += turn_to(bit, self.layout.handheld) * pull;
             weight += pull;
         }
         turn /= weight.max(1.);
@@ -353,7 +356,7 @@ impl Stage {
 
     /// How far it leans at rest: enough for the triggers to show over the bumpers.
     fn rest(&self) -> f32 {
-        if self.layout.handheld { 0.36 } else { 0.28 }
+        if self.layout.handheld { 0.46 } else { 0.44 }
     }
 
     /// Where it is seen from. A handheld is less tall, so it stands nearer the callouts above it.
@@ -380,9 +383,9 @@ impl Stage {
             pose[piece as usize].t -= vec3(0., 0.024, 0.02) * self.push[piece as usize];
         }
         for piece in [Piece::TriggerLeft, Piece::TriggerRight] {
-            let v = self.push[piece as usize];
-            pose[piece as usize].r = squeezed(v);
-            pose[piece as usize].t.y -= 0.03 * v;
+            let (sink, turn) = squeezed(self.push[piece as usize]);
+            pose[piece as usize].r = turn;
+            pose[piece as usize].t += sink;
         }
         for (piece, [x, y], most) in [(Piece::StickLeft, self.sticks[0], 0.36), (Piece::StickRight, self.sticks[1], 0.36), (Piece::Cross, self.cross, 0.12)] {
             pose[piece as usize].r = Quat::from_rotation_x(y.x * most) * Quat::from_rotation_y(x.x * most);
@@ -452,12 +455,10 @@ impl Stage {
     fn anchor(&self, bit: u32) -> Vec3 {
         let k = self.layout.size;
         let off = match bit {
-            LT if self.layout.handheld => vec3(-0.18, 0.18, 0.12),
-            RT if self.layout.handheld => vec3(0.18, 0.18, 0.12),
-            LT => vec3(0.05, 0.19, -0.40),
-            RT => vec3(-0.05, 0.19, -0.40),
-            LB if self.layout.handheld => vec3(-0.06, 0.06, 0.14),
-            RB if self.layout.handheld => vec3(0.06, 0.06, 0.14),
+            LT | RT if self.layout.handheld => vec3(0., 0.12, -0.17),
+            LT | RT => vec3(0., 0.16, -0.33),
+            LB if self.layout.handheld => vec3(-0.06, 0.10, 0.09),
+            RB if self.layout.handheld => vec3(0.06, 0.10, 0.09),
             LB => vec3(-0.12, 0.06, 0.14),
             RB => vec3(0.12, 0.06, 0.14),
             // A handheld's sticks have the other controls beside them, so their lines come from below.
@@ -472,7 +473,12 @@ impl Stage {
             _ if self.layout.handheld => vec3(0., 0.02, 0.02) * k,
             _ => vec3(0., 0.058, 0.02),
         };
-        let off = if matches!(bit, LT | RT) { squeezed(self.push[piece_of(bit) as usize]) * off } else { off };
+        let off = if matches!(bit, LT | RT) {
+            let (sink, turn) = squeezed(self.push[piece_of(bit) as usize]);
+            sink + turn * off
+        } else {
+            off
+        };
         self.places[piece_of(bit) as usize] + off
     }
 

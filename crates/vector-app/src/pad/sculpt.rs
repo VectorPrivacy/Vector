@@ -255,6 +255,23 @@ fn past_slit(p: Vec2) -> f32 {
     (p.x.abs() - 0.452 + (p.y - 0.5) * 0.32) * 0.95
 }
 
+/// How far in front of a pad's middle: its grips swing back on their way down, and its face falls
+/// away to the sides and top.
+fn depth(p: Vec3) -> f32 {
+    let down = (-0.10 - p.y).max(0.);
+    p.z + 0.07 * p.x * p.x + 0.46 * down * down / (0.45 + down) + 0.12 * (p.y - 0.30).max(0.).powi(2)
+}
+
+/// How far back a pad's bumpers reach, and where its triggers begin.
+const REAR: f32 = -0.172;
+/// What a pad's trigger turns about, out from the middle.
+const HINGE: Vec3 = vec3(0.78, 0.50, -0.20);
+
+/// Across a pad's trigger, seen from behind: the notch it fills in the shell's shoulder.
+fn notch(x: f32, y: f32, k: f32) -> f32 {
+    smax(smax(0.615 - x, 0.390 - 0.10 * (0.84 - x).max(0.) - y, k), x - 1.015, 0.09)
+}
+
 /// The solid everything else is cut into or set on. Both halves mirror each other.
 #[derive(Clone, Copy)]
 struct Shell {
@@ -273,23 +290,36 @@ impl Shell {
             let k = round / deep;
             (vec2((d + round).max(0.), z * k).length() - round) / k.max(1.)
         };
+        // Straight down its side, then rounded over by `r`.
+        let block = |d: f32, z: f32, r: f32, deep: f32| {
+            let q = vec2(d + r, z.abs() - deep + r);
+            q.max(Vec2::ZERO).length() + q.max_element().min(0.) - r
+        };
         if self.handheld {
-            return slab(self.outline(p.truncate()), p.z, 0.20, 0.15);
+            let rim = self.outline(p.truncate());
+            if p.z > 0. {
+                return slab(rim, p.z, 0.20, 0.15);
+            }
+            // Thin behind its screen, swelling into a grip at each end, wider towards the bottom.
+            let from = 1.12 - 0.22 * smoothstep(-0.15, -0.66, p.y);
+            let grip = smoothstep(from, from + 0.27, p.x.abs());
+            let deep = 0.105 + 0.175 * grip;
+            let (flat, full) = (block(rim, p.z, 0.05, deep), slab(rim, p.z, 0.24, deep));
+            return (flat + (full - flat) * grip) * 0.85;
         }
         let at = p.truncate();
-        // The grips swing back on their way down, and the face falls away to the sides and top.
-        let down = (-0.10 - p.y).max(0.);
-        let back = 0.07 * p.x * p.x + 0.46 * down * down / (0.45 + down) + 0.12 * (p.y - 0.30).max(0.).powi(2);
-        let z = p.z + back;
+        let z = depth(p);
         let grip = smoothstep(-0.45, -1.15, p.y);
-        // Fuller behind than in front, most of all where a hand closes round it.
-        let deep = if z > 0. { 0.27 - 0.02 * grip } else { 0.30 + 0.14 * smoothstep(-0.20, -0.90, p.y) };
+        // Fuller behind than in front: where a hand closes round it, and up top, where the triggers sit.
+        let top = smoothstep(-0.45, 0.10, p.y);
+        let deep = if z > 0. { 0.27 - 0.02 * grip } else { 0.30 + 0.14 * smoothstep(-0.20, -0.90, p.y) + 0.15 * top };
         // Broad down the sides, crisper along the top, where the panel stays flat to its edge.
         let round = 0.34 - 0.08 * grip - 0.20 * smoothstep(0.10, 0.50, p.y);
-        let outer = slab(OUTER.at(at), z, round, deep);
+        let rim = OUTER.at(at);
+        let outer = slab(rim, z, round, deep);
+        let outer = if z < 0. { outer + (block(rim, z, 0.15, deep) - outer) * top } else { outer };
         let inner = slab(GAP.at(at), z, 0.13 + 0.10 * grip, deep);
-        // The two halves of the shell meet in a fine step round its side.
-        (smax(outer, inner, 0.10) + 0.013 * smoothstep(-0.035, -0.060, z)) * 0.85
+        smax(outer, inner, 0.10) * 0.85
     }
 
     /// The front face's height at a point.
@@ -303,9 +333,20 @@ impl Shell {
 
     /// The band a handheld's bumper takes along the shoulder.
     fn bumper(self, p: Vec3) -> f32 {
-        let band = smax(smax(-(self.outline(p.truncate()) + 0.085), 0.98 - p.x.abs(), 0.06), 0.42 - p.y, 0.05);
-        band.max((p.z + 0.04).abs() - 0.2)
+        let band = smax(smax(-(self.outline(p.truncate()) + 0.075), 1.06 - p.x.abs(), 0.05), 0.47 - p.y, 0.02);
+        smax(band, split(p.x.abs()) - p.z, 0.02)
     }
+
+    /// The notch behind that, which its trigger fills.
+    fn hollow(self, p: Vec3) -> f32 {
+        smax(smax(1.30 - p.x.abs(), 0.475 - p.y, 0.10), p.z - split(p.x.abs()), 0.02)
+    }
+}
+
+/// Where a handheld's bumper ends and its trigger begins, on the way out along the shoulder.
+fn split(x: f32) -> f32 {
+    let slant = -0.040 - 0.18 * (1.62 - x);
+    -0.030 + (slant + 0.030) * smoothstep(1.22, 1.32, x)
 }
 
 fn well(p: Vec3, at: Vec2, r: f32, floor: f32) -> f32 {
@@ -357,6 +398,21 @@ fn around(i: usize) -> Vec2 {
 }
 
 const SCREEN: Vec2 = vec2(0.80, 0.51);
+
+/// The two buttons behind each of a handheld's grips.
+fn paddles(p: Vec2) -> f32 {
+    let q = vec2(p.x.abs() - 1.228, (p.y + 0.045).abs() - 0.127);
+    round_rect(q, vec2(0.135, 0.114), 0.035)
+}
+
+/// The middle of a handheld's top edge.
+const TOP: Vec2 = vec2(0., -0.012);
+
+/// Power, and the volume pair, along that edge.
+fn top_keys(q: Vec2) -> f32 {
+    [0.87, -0.81, -0.94].into_iter().map(|x| q.distance(vec2(x, 0.))).fold(1., f32::min) - 0.040
+}
+
 /// A trackpad's place under each stick, on a handheld.
 const TRACK: Vec2 = vec2(1.09, -0.26);
 
@@ -379,7 +435,29 @@ fn handheld_parts(l: Layout) -> Vec<Part> {
         if d.abs() > 0.4 {
             return d;
         }
-        d = cut(d, (shell.bumper(p) - 0.020).max(-0.07 - d), 0.024);
+        if p.x.abs() > 1. && p.y > 0.4 {
+            d = cut(d, (shell.bumper(p) - 0.012).max(-0.07 - d), 0.012);
+            d = cut(d, shell.hollow(p) - 0.012, 0.014);
+        }
+        if p.z < 0. {
+            let q = p.truncate();
+            let grille = segment(vec2((q.x - 0.647).abs() % 0.107 - 0.0535, q.y + 0.20), vec2(0., -0.095), vec2(0., 0.095)) - 0.030;
+            d = cut(d, grille.max((q.x - 0.647).abs() - 0.321).max(-0.030 - d), 0.008);
+            d = cut(d, (paddles(q) - 0.012).max(-0.030 - d), 0.010);
+            let screws = [vec2(1.02, 0.585), vec2(0.30, 0.50), vec2(1.10, -0.53), vec2(0.33, -0.56)];
+            let screw = screws.iter().map(|&at| vec2(q.x.abs(), q.y).distance(at)).fold(1., f32::min) - 0.020;
+            d = cut(d, screw.max(-0.016 - d), 0.006);
+        }
+        if p.y > 0.5 && p.x.abs() < 1.05 {
+            // Along its top: the fan's outlet, power and volume, and the sockets.
+            let q = vec2(p.x, p.z) - TOP;
+            let fan = segment(vec2((q.x.abs() % 0.075) - 0.0375, q.y), vec2(0., -0.026), vec2(0., 0.026)) - 0.021;
+            let fan = fan.max(q.x.abs() - 0.30);
+            let usb = segment(q, vec2(0.545, 0.), vec2(0.615, 0.)) - 0.019;
+            let jack = q.distance(vec2(-0.59, 0.)) - 0.022;
+            d = cut(d, fan.min(usb).min(jack).max(-0.030 - d), 0.006);
+            d = cut(d, (top_keys(q) - 0.011).max(-0.024 - d), 0.006);
+        }
         for at in sticks {
             d = cut(d, well(p, at.truncate(), m.well * k, at.z - 0.17 * k), 0.05 * k);
         }
@@ -394,9 +472,9 @@ fn handheld_parts(l: Layout) -> Vec<Part> {
         let track = vec2(p.x.abs(), p.y) - TRACK;
         cut(d, round_rect(track, Vec2::splat(0.187), 0.045).max(guide.z - 0.03 - p.z), 0.012)
     };
-    let (lo, hi) = (vec3(-1.68, -0.72, -0.2), vec3(1.68, 0.72, 0.2));
+    let (lo, hi) = (vec3(-1.68, -0.72, -0.34), vec3(1.68, 0.72, 0.2));
     let mut out = vec![
-        Part { piece: Piece::Body, pivot: Vec3::ZERO, lo, hi, cell: 0.012, material: SHELL, span: 1., field: Box::new(body) },
+        Part { piece: Piece::Body, pivot: Vec3::ZERO, lo, hi, cell: 0.0105, material: SHELL, span: 1., field: Box::new(body) },
         Part {
             piece: Piece::Rings,
             pivot: Vec3::ZERO,
@@ -424,6 +502,26 @@ fn handheld_parts(l: Layout) -> Vec<Part> {
             let track = vec2(p.x.abs(), p.y) - TRACK;
             smax(round_rect(track, Vec2::splat(0.175), 0.04), (p.z - guide.z + 0.03).abs() - 0.024, 0.012)
         }),
+    });
+    out.push(Part {
+        piece: Piece::Trim,
+        pivot: Vec3::ZERO,
+        lo: vec3(-1.40, -0.34, -0.32),
+        hi: vec3(1.40, 0.24, -0.04),
+        cell: 0.009,
+        material: GLOSS,
+        span: 1.,
+        field: Box::new(move |p| smax(paddles(p.truncate()), (shell.hull(p) + 0.010).abs() - 0.020, 0.014)),
+    });
+    out.push(Part {
+        piece: Piece::Trim,
+        pivot: Vec3::ZERO,
+        lo: vec3(-1.0, 0.60, -0.07),
+        hi: vec3(0.93, 0.69, 0.05),
+        cell: 0.007,
+        material: GLOSS,
+        span: 1.,
+        field: Box::new(move |p| if p.y < 0.5 { 1. } else { smax(top_keys(vec2(p.x, p.z) - TOP), (shell.hull(p) + 0.008).abs() - 0.016, 0.008) }),
     });
     out.push(Part {
         piece: Piece::Guide,
@@ -470,27 +568,38 @@ fn handheld_parts(l: Layout) -> Vec<Part> {
             cell: 0.009,
             material: GLOSS,
             span: 1.,
-            field: Box::new(move |p| if p.x * side < 0. { 1. } else { smax(shell.hull(p) - 0.008, shell.bumper(p), 0.03) }),
+            field: Box::new(move |p| {
+                if p.x * side < 0. {
+                    return 1.;
+                }
+                // Flat along the top, then a bevel down to the face.
+                let o = shell.outline(p.truncate());
+                let form = smax(o - 0.006, o * 0.77 + p.z * 0.64 - 0.028, 0.022);
+                smax(form.max(-0.075 - o), shell.bumper(p), 0.012)
+            }),
         });
     }
-    let (inner, outer, back) = (1.04, 1.40, -0.16);
+    let hinge = vec3(1.45, 0.48, -0.04);
     for (piece, side) in [(Piece::TriggerLeft, -1f32), (Piece::TriggerRight, 1.)] {
-        let (a, b) = (vec3((inner - 0.05) * side, 0.2, back - 0.42), vec3((outer + 0.12) * side, 1.05, back + 0.24));
+        let (a, b) = (vec3(1.24 * side, 0.38, -0.36), vec3(1.68 * side, 0.74, 0.02));
         out.push(Part {
             piece,
-            pivot: vec3((inner + outer) * 0.5 * side, 0.46, back - 0.16),
+            pivot: vec3(hinge.x * side, hinge.y, hinge.z),
             lo: a.min(b),
             hi: a.max(b),
-            cell: 0.013,
+            cell: 0.008,
             material: GLOSS,
             span: 1.,
-            // It follows the shoulder's own curve, its lip rising towards the back.
             field: Box::new(move |p| {
+                // Level with the bumper, dipping a little on the way back, and round about its hinge.
+                let far = (-0.08 - p.z).max(0.);
+                let lip = 0.002 - 1.6 * far * (0.17 - far).max(0.);
                 let x = p.x * side;
-                let z = p.z - back;
-                let lip = 0.135 - 1.6 * z.max(-0.16).powi(2) - 0.55 * (z + 0.05).max(0.);
-                let plan = smax(shell.outline(p.truncate()) - lip, smax(inner - x, x - outer, 0.05), 0.12);
-                smax(smax(plan, z - 0.16, 0.05), smax(-0.34 - z, 0.40 - p.y, 0.05), 0.06) * 0.8
+                let top = shell.outline(p.truncate()) - lip;
+                let end = (x - 1.545) * 0.85 - (p.z + 0.16) * 0.40;
+                let back = vec2(p.y - hinge.y, p.z - hinge.z).length() - 0.245;
+                let form = smax(smax(top, back, 0.05), end, 0.08);
+                smax(form, shell.hollow(p) + 0.004, 0.03) * 0.8
             }),
         });
     }
@@ -516,9 +625,10 @@ fn pad_parts(l: Layout) -> Vec<Part> {
     let share = l.share.map(stand);
     let bar = |q: Vec2, r: f32| segment(q, vec2(-0.043, 0.), vec2(0.043, 0.)) - r;
 
-    // The shell swells into a collar around each stick.
+    // The shell's two halves meet in a fine step round its side, and it swells into a collar around each stick.
     let skin = move |p: Vec3| {
-        sticks.iter().fold(shell.hull(p), |d, at| {
+        let halves = shell.hull(p) + 0.011 * smoothstep(-0.025, -0.070, depth(p));
+        sticks.iter().fold(halves, |d, at| {
             let q = p - *at;
             smin(d, vec2(q.truncate().length() - 0.222, q.z).length() - 0.036, 0.10)
         })
@@ -529,7 +639,17 @@ fn pad_parts(l: Layout) -> Vec<Part> {
             return d;
         }
         if p.y > 0.1 {
-            d = cut(d, (-past_edge(p.truncate())).max(-0.08 - d).max(-0.30 - p.z), 0.032);
+            d = cut(d, (-past_edge(p.truncate())).max(-0.08 - d).max(REAR - 0.016 - p.z), 0.024);
+            d = cut(d, (notch(p.x.abs(), p.y, 0.16) - 0.015).max(p.z - REAR - 0.02), 0.020);
+        }
+        let behind = depth(p);
+        if behind < 0. {
+            let x = p.x.abs();
+            let door = round_rect(vec2(x, p.y - 0.24), vec2(0.535, 0.50), 0.06).abs();
+            let seam = (x - 0.93 - 0.115 * (0.35 - p.y).max(0.).powi(2)).abs() * 0.8;
+            let slot = segment(vec2(x, p.y + 0.44), Vec2::ZERO, vec2(0.05, 0.)) - 0.012;
+            d = cut(d, (door.max(p.z + 0.1).min(seam.max(behind + 0.05)) - 0.006).max(-0.014 - d), 0.008);
+            d = cut(d, slot.max(p.z + 0.1).max(-0.03 - d), 0.006);
         }
         for at in sticks {
             d = cut(d, well(p, at.truncate(), m.well, at.z - 0.19), 0.026);
@@ -558,7 +678,9 @@ fn pad_parts(l: Layout) -> Vec<Part> {
             Box::new(move |p| {
                 let d = shell.hull(p) + 0.014;
                 let at = p.truncate();
-                let d = smax(d, (0.012 - past_edge(at)).max(past_slit(at) + 0.007).max(-0.26 - p.z).max(-0.14 - d), 0.016);
+                let d = smax(d, (0.012 - past_edge(at)).max(past_slit(at) + 0.007).max(REAR - p.z).max(-0.14 - d), 0.016);
+                // The socket for its cable.
+                let d = cut(d, (segment(vec2(p.x, p.z + 0.075), vec2(-0.05, 0.), vec2(0.05, 0.)) - 0.026).max(0.60 - p.y), 0.008);
                 cut(d, well(p, l.guide, GUIDE + 0.008, guide.z - 0.05), 0.012)
             }),
         ),
@@ -616,16 +738,24 @@ fn pad_parts(l: Layout) -> Vec<Part> {
             lo,
             hi,
             Box::new(move |p| {
-                let d = shell.hull(p) - 0.004;
                 let at = p.truncate();
-                smax(d, (0.012 - past_edge(at)).max(0.007 - past_slit(at)).max(-0.28 - p.z).max(-0.16 - d), 0.022)
+                let o = OUTER.at(at);
+                let near = smoothstep(1.02, 0.70, p.x.abs());
+                // A face, a bevel, and a top that falls away behind its crest, each to a clean edge.
+                let face = depth(p) - 0.274;
+                let bevel = (o + 0.62 * p.z - 0.105) * 0.85;
+                let top = o - 0.010 + 0.34 * near * (-0.045 - p.z).max(0.);
+                let d = smax(smax(face, bevel, 0.05), top, 0.05);
+                // Its far end sinks into the shell's own curve.
+                let d = smax(d, shell.hull(p) - 0.004 - 0.07 * near, 0.03);
+                smax(d, (0.012 - past_edge(at)).max(0.007 - past_slit(at)).max(REAR - p.z).max(-0.16 - d), 0.018)
             }),
         );
         part.pivot = vec3(side * 0.8, 0.5, 0.);
         out.push(part);
     }
     for (piece, side) in [(Piece::TriggerLeft, -1f32), (Piece::TriggerRight, 1.)] {
-        let (lo, hi) = half(side, vec3(0.42, 0.15, -1.0), vec3(1.25, 0.95, -0.10));
+        let (lo, hi) = half(side, vec3(0.55, 0.28, -0.68), vec3(1.22, 0.80, -0.14));
         let mut part = whole(
             piece,
             LACQUER,
@@ -634,16 +764,20 @@ fn pad_parts(l: Layout) -> Vec<Part> {
             hi,
             Box::new(move |p| {
                 let x = p.x * side;
-                // It dips behind the bumper, then hooks up at its end.
-                let far = (-0.30 - p.z).max(0.);
-                let lip = -0.035 - 0.55 * far * (0.28 - far).max(0.) + 1.5 * (far - 0.16).max(0.).powi(2);
                 let o = OUTER.at(p.truncate());
-                let plan = smax(o - lip, smax(0.50 - x, x - 1.06, 0.10), 0.10);
-                let plan = smax(plan, lip - 0.26 - o, 0.10);
-                smax(plan, smax(-0.72 - p.z, p.z + 0.16, 0.05), 0.09) * 0.85
+                // Its top dips behind the bumper and lifts to a lip, narrowing on the way.
+                let far = (REAR - p.z).max(0.);
+                let lip = -0.045 - 0.70 * far * (0.26 - far).max(0.) + 0.75 * (far - 0.16).max(0.).powi(2);
+                let inner = (0.725 - x) * 0.741 + (p.y - 0.655) * 0.672 - 0.09 + 0.16 * far;
+                let outer = (x - 1.00) * 0.93 + (p.y - 0.50) * 0.37 - 0.03 + 0.16 * far;
+                let plan = smax(smax(o - lip, inner, 0.05), outer, 0.07);
+                // Round its hinge, so it slides into the shell as it is pressed.
+                let back = vec2(p.y - HINGE.y, p.z - HINGE.z).length() - 0.40;
+                let plan = smax(plan, back, 0.045);
+                smax(smax(plan, notch(x, p.y, 0.14), 0.03), p.z - REAR + 0.016, 0.02) * 0.85
             }),
         );
-        part.pivot = vec3(side * 0.78, 0.50, -0.20);
+        part.pivot = vec3(side * HINGE.x, HINGE.y, HINGE.z);
         out.push(part);
     }
     out.extend(share.map(|at| {
