@@ -15250,11 +15250,10 @@ fn composer(
                 .child(
                     div()
                         .opacity(shown)
-                        .flex()
-                        .flex_shrink_0()
-                        .max_w(gpui::relative(0.5))
-                        .overflow_hidden()
-                        .whitespace_nowrap()
+                        .min_w_0()
+                        // A name may be any length; an edit's time is short, and the point of the bar.
+                        .when(matches!(bar, Some(Mode::Reply { .. })), |d| d.flex_shrink_0().max_w(gpui::relative(0.5)))
+                        .truncate()
                         .text_size(px(13.5))
                         .text_color(white_a(0.85))
                         .child(crate::kit::run_text(
