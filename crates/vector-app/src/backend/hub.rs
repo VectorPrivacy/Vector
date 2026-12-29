@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub const SITE: &str = "https://vectorapp.io";
 const MAX_LIST: usize = 4 * 1024 * 1024;
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Hash)]
 pub struct Listing {
     pub id: u64,
     pub name: String,

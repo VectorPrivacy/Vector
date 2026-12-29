@@ -4,8 +4,8 @@
 //! message content, so it can be shared as it is.
 //!
 //! The benchmark is read only. It opens chats, flings a timeline, opens and closes the emoji
-//! picker, switches the list's tabs, slides the drawers, opens a Community and then rests; it
-//! never sends, reacts or changes a setting. Only chats and Communities with nothing unread are
+//! picker, switches the list's tabs, slides the drawers, opens a Community, scrolls Vector Hub
+//! and the App Store and then rests; it never sends, reacts or changes a setting. Only chats and Communities with nothing unread are
 //! opened, so opening one marks nothing read, and the rail's slide isn't remembered.
 
 use std::time::Duration;
@@ -98,6 +98,7 @@ fn measure(name: &'static str, from: Instant, budget: f64) -> Stretch {
 
 /// What the benchmark visits, picked before it starts.
 struct Plan {
+    hub: bool,
     chats: Vec<SharedString>,
     fling: Option<SharedString>,
     community: Option<String>,
@@ -267,6 +268,8 @@ impl VectorApp {
             back: self.open.clone(),
             slim: self.is_slim,
             rail: self.slim.rail,
+            // Showing an unwelcomed Hub saves a setting.
+            hub: !self.hub_dot(),
         }
     }
 
@@ -302,6 +305,10 @@ impl VectorApp {
             if plan.slim {
                 v.push(t::settings_perf_stage_rail);
             }
+            if plan.hub {
+                v.push(t::hub_title);
+            }
+            v.push(t::store_title);
             v.extend([t::settings_perf_stage_rest as fn() -> SharedString, t::settings_perf_stage_report]);
             v
         };
@@ -333,7 +340,7 @@ impl VectorApp {
             }
             // By the display's rate now: a phone's rises while things move.
             macro_rules! measured {
-                ($name:literal, $at:expr) => {
+                ($name:expr, $at:expr) => {
                     let Ok(budget) = this.update_in(cx, |_, window, cx| budget_ms(window, cx)) else { return };
                     out.push(measure($name, $at, budget));
                 };
@@ -504,6 +511,62 @@ impl VectorApp {
                     pause(cx, 700).await;
                 }
                 measured!("rail", at);
+            }
+
+            // Vector Hub and the App Store, scrolled down and back a step a frame.
+            // i18n-exempt: diagnostic report
+            for (name, store, run) in [("hub", false, plan.hub), ("app store", true, true)] {
+                if !run {
+                    skipped.push(name);
+                    continue;
+                }
+                stage!();
+                step!(|app, window, cx| {
+                    if store {
+                        // All Apps: the Library it may open on is often too short to scroll.
+                        app.show_nexus(Some(crate::nexus::View::All), window, cx);
+                    } else {
+                        app.show_hub(None, window, cx);
+                    }
+                });
+                pause(cx, 3000).await;
+                let at = begin();
+                for dy in [-24f32, 24., -24., 24.] {
+                    let until = Instant::now() + Duration::from_secs(3);
+                    let mut moved = true;
+                    while moved && Instant::now() < until {
+                        let (tx, rx) = futures::channel::oneshot::channel();
+                        step!(|app, window, cx| {
+                            let scroll = if store {
+                                app.nexus.as_ref().map(|n| n.scroll.clone())
+                            } else {
+                                app.hub.as_ref().map(|h| h.scroll.clone())
+                            };
+                            moved = scroll.is_some_and(|scroll| {
+                                let from = scroll.offset();
+                                let to = (from.y + px(dy)).clamp(-scroll.max_offset().y, px(0.));
+                                scroll.set_offset(gpui::point(from.x, to));
+                                to != from.y
+                            });
+                            crate::pane::notify_keyed(&app.panes.page, cx);
+                            window.on_next_frame(move |_, _| {
+                                let _ = tx.send(());
+                            });
+                        });
+                        let stall = cx.background_executor().timer(Duration::from_millis(250));
+                        futures::pin_mut!(stall);
+                        futures::future::select(rx, stall).await;
+                    }
+                }
+                measured!(name, at);
+                step!(|app, _w, cx| {
+                    if store {
+                        app.close_nexus(cx);
+                    } else {
+                        app.close_hub(cx);
+                    }
+                });
+                pause(cx, 600).await;
             }
 
             // Back where it started, then at rest: a still window should draw nothing.

@@ -1116,15 +1116,18 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
     let action = n.actions.get(&app.id).cloned();
     let path = n.icon_path(app);
     let (device, library) = (n.device, matches!(n.view, View::Library));
+    let overlay = library && overlay_switchable() && !crate::overlay::saved().borrow().is_off(&[&app.id, &app.blossom_hash.to_lowercase()]);
     let mut seen = std::hash::DefaultHasher::new();
-    (&app.name, &note, &path, library, app.installed, app.update_available).hash(&mut seen);
-    action.as_ref().map(|a| (&a.label, a.pct.to_bits())).hash(&mut seen);
+    (&app.name, &app.description, &app.categories, &app.blossom_hash, &note, &path).hash(&mut seen);
+    (library, app.installed, app.update_available, device.touch, device.keys, device.pad, overlay, overlay_switchable()).hash(&mut seen);
+    action.as_ref().map(|a| (std::mem::discriminant(&a.kind), &a.label, a.pct.to_bits())).hash(&mut seen);
     let style = gpui::StyleRefinement::default().h(px(ROW_TALL)).mx(px(-10.));
     let held = (app.clone(), on.clone());
     let el = gpui::keyed(SharedString::from(format!("nx-row-{key}-{}", app.id)), seen.finish(), style, move |_, _| {
         let (app, on) = held;
         row_face(&app, note, path, action, device, library, &on, key)
-    });
+    })
+    .pure();
     let delay = i.min(14) as f32 * 0.018;
     rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
 }
@@ -1424,7 +1427,7 @@ fn tile(n: &Nexus, app: &MarketplaceApp, sub: Option<String>, on: &OnAct, key: &
     (&app.name, &sub, &path).hash(&mut seen);
     let style = gpui::StyleRefinement::default().w(px(if narrow { 84. } else { 100. })).h(px(if narrow { 113. } else { 125. })).flex_shrink_0();
     let (id, name, on) = (app.id.clone(), app.name.clone(), on.clone());
-    gpui::keyed(SharedString::from(format!("nx-tile-{key}-{id}")), seen.finish(), style, move |_, _| tile_face(id, name, sub, path, narrow, &on, key)).into_any_element()
+    gpui::keyed(SharedString::from(format!("nx-tile-{key}-{id}")), seen.finish(), style, move |_, _| tile_face(id, name, sub, path, narrow, &on, key)).pure().into_any_element()
 }
 
 fn tile_face(id: String, name: String, sub: String, path: Option<PathBuf>, narrow: bool, on: &OnAct, key: &str) -> AnyElement {

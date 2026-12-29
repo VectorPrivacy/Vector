@@ -14068,6 +14068,8 @@ impl VectorApp {
                         key |= ((id.is_some() && ctx.menu == id) as u64) << 63;
                         // A lit thread line redraws its rows without renaming them, which would drop the hover.
                         key |= lit_key(comment.and_then(|(_, lit)| lit));
+                        // The message being replied to or edited, and the one whose reactions are open.
+                        key ^= ((id.is_some() && ctx.replying == id) as u64) << 62 | ((id.is_some() && ctx.picker == id) as u64) << 61;
                         if let Some(m) = chat.messages.get(*index) {
                             key ^= ctx.media.borrow().touches(m);
                         }

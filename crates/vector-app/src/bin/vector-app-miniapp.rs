@@ -317,6 +317,11 @@ mod host {
                     l.input(open);
                 }
             }
+            ToHost::Cursor { label, at } if program_host::layer(&label).is_some() => {
+                if let Some(l) = program_host::layer(&label) {
+                    l.point(at);
+                }
+            }
             ToHost::Replay { label, spec } if program_host::layer(&label).is_some() => program_host::replay(&label, spec),
             ToHost::SaveClip { id, label, path } if program_host::layer(&label).is_some() => program_host::save_clip(&label, path, move |r| saved(id, r)),
             ToHost::Screenshot { id, label, path } if program_host::layer(&label).is_some() => program_host::screenshot(&label, path, move |r| saved(id, r)),
@@ -343,6 +348,11 @@ mod host {
             ToHost::OverlayInput { label, open } => with(&label, |o| {
                 if let Some(l) = o.layer.borrow().as_ref() {
                     l.input(open);
+                }
+            }),
+            ToHost::Cursor { label, at } => with(&label, |o| {
+                if let Some(l) = o.layer.borrow().as_ref() {
+                    l.point(at);
                 }
             }),
             ToHost::OverlayGone { label } => with(&label, |o| {
