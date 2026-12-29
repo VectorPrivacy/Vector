@@ -404,6 +404,12 @@ pub const STARTUP: Toggle = t(crate::autostart::KEY, t::settings_toggle_open_at_
 
 pub const AUTO_LOCK_HIDDEN: Toggle = t(crate::autolock::HIDDEN_KEY, t::settings_toggle_auto_lock_hidden, "autoLockHidden", Home::Sql(false), "");
 
+/// Vector's own keyboard for PINs and passwords, and whether it deals its keys out of order.
+pub const TYPING: &[Toggle] = &[
+    t(crate::keyboard::SECRETS_KEY, t::settings_toggle_keyboard_secrets, "keyboardSecrets", Home::Device("true", "false", false), ""),
+    t(crate::keyboard::SHUFFLE_KEY, t::settings_toggle_keyboard_shuffle, "keyboardShuffle", Home::Device("true", "false", false), ""),
+];
+
 /// The in-game overlay, everywhere on this computer.
 pub const GAME_OVERLAY: Toggle = t("game_overlay_on", t::settings_toggle_game_overlay, "gameOverlay", Home::Overlay, "");
 
@@ -419,6 +425,7 @@ pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
         .chain(OTHER.iter())
         .chain(std::iter::once(&CLOCK))
         .chain(std::iter::once(&AUTO_LOCK_HIDDEN))
+        .chain(TYPING.iter())
         .chain(std::iter::once(&RAIL_HIDDEN))
         .chain(std::iter::once(&TRAY))
         .chain(std::iter::once(&STARTUP))
@@ -498,6 +505,8 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "unlockMethod" => (t::settings_help_unlock_method(), t::settings_help_unlock_method_text()),
         "autoLock" => (t::settings_help_auto_lock(), t::settings_help_auto_lock_text()),
         "autoLockHidden" => (t::settings_help_auto_lock_hidden(), t::settings_help_auto_lock_hidden_text()),
+        "keyboardSecrets" => (t::settings_help_keyboard_secrets(), t::settings_help_keyboard_secrets_text()),
+        "keyboardShuffle" => (t::settings_help_keyboard_shuffle(), t::settings_help_keyboard_shuffle_text()),
         "lockNow" => (t::settings_help_lock_now(), t::settings_help_lock_now_text()),
         "changePassword" => (t::settings_help_change_password(), t::settings_help_change_password_text()),
         "exportAccount" => (t::settings_help_export_account(), t::settings_help_export_account_text()),
@@ -4221,6 +4230,15 @@ fn signer_card(npub: &str, dot: &str, offline: bool, needs: Option<gpui::SharedS
         .into_any_element()
 }
 
+/// Vector's keyboard for secrets. A phone's own keyboard takes those there.
+fn typing_rows(s: &Settings, on: &OnAct) -> Option<AnyElement> {
+    if !crate::keyboard::HERE {
+        return None;
+    }
+    let rows = TYPING.iter().map(|t| row(s, t.key, on, false));
+    Some(div().flex().flex_col().child(group_label(&t::settings_group_keyboard(), false)).children(rows).into_any_element())
+}
+
 /// Auto-lock: the timeout, hidden locking and Lock Now. Without Local Encryption there is no
 /// PIN to lock behind, so the rows stand greyed out under a note saying so.
 fn auto_lock_rows(s: &Settings, enabled: bool, on: &OnAct) -> AnyElement {
@@ -4324,7 +4342,7 @@ fn security_block(s: &Settings, on: &OnAct) -> AnyElement {
     }
     // An external signer keeps the identity key off this device, so Export and transfer go.
     if s.signer.is_some() {
-        return col.child(auto_lock_rows(s, enabled, on)).into_any_element();
+        return col.child(auto_lock_rows(s, enabled, on)).children(typing_rows(s, on)).into_any_element();
     }
     col = col.child(st_row(
         "transfer",
@@ -4333,7 +4351,7 @@ fn security_block(s: &Settings, on: &OnAct) -> AnyElement {
         st_btn("transfer-btn", t::settings_transfer_start(), || Act::Transfer, on),
         on,
     ));
-    col = col.child(auto_lock_rows(s, enabled, on));
+    col = col.child(auto_lock_rows(s, enabled, on)).children(typing_rows(s, on));
     col = col.child(advanced_fold(s.sec_advanced, on));
     if s.sec_advanced {
         // `blockedFadeIn`

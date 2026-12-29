@@ -1846,6 +1846,7 @@ impl LoginView {
                     );
                 }
                 block = block.child(crate::pininput::field(row, self.pin_focus.clone(), cx.entity(), crate::pininput::Digits { read: |v: &Self| &v.pin, edit: Self::pin_edit }));
+                block = block.children(crate::keyboard::offer(window));
             }
             Cred::Password => {
                 block = block.child(self.field(
@@ -1855,6 +1856,7 @@ impl LoginView {
                     |this, w, cx| this.submit_password(w, cx),
                     cx,
                 ));
+                block = block.children(crate::keyboard::offer(window));
             }
             Cred::Choose | Cred::Biometric => {}
         }
@@ -1895,7 +1897,9 @@ impl Render for LoginView {
         let toggle_row = if stacked && foot_shown { 34. } else { 0. };
         let aggro = self.wrong.is_some();
         let stage = self.stage(window, cx);
-        let account_list = self.account_list(51. + lock_h + 23. + 52., cx);
+        // The account takes the logo's place while there is no room for both.
+        let pill_top = if head_shown { 51. + lock_h + 23. } else { 12. };
+        let account_list = self.account_list(pill_top + 52., cx);
         let mut root = div()
             .size_full()
             .relative()
@@ -1963,7 +1967,7 @@ impl Render for LoginView {
         }))
         .children(self.net_modal(vw <= 480., cx))
         .children(self.signer_qr(cx))
-        .children(self.pill(cx).map(|pill| div().absolute().top(px(51. + lock_h + 23.)).left_0().right_0().px(px(24.)).flex().justify_center().child(pill)))
+        .children(self.pill(cx).map(|pill| div().absolute().top(px(pill_top)).left_0().right_0().px(px(24.)).flex().justify_center().child(pill)))
         .when_some(self.popup.clone(), |root, p| {
             let entity = cx.entity();
             root.child(kit::popup(&p, move |yes, window, cx| {

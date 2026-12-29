@@ -686,6 +686,13 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             // Outside any window's update, as the reader delivers it.
             cx.spawn(async move |_, cx| cx.update(|cx| crate::pad::inject(pad, cx))).detach();
         }
+        "keyboard" => {
+            if rest == "close" {
+                crate::keyboard::close(cx);
+            } else {
+                window.defer(cx, |window, cx| crate::keyboard::open(None, window, cx));
+            }
+        }
         "move" | "click" | "sclick" | "rclick" | "wheel" | "swipe" | "notch" => {
             let n: Vec<f32> = rest.split(',').filter_map(|v| v.trim().parse().ok()).collect();
             let Some((&x, &y)) = n.first().zip(n.get(1)) else {

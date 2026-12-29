@@ -279,6 +279,15 @@ pub fn helper_gone() {
     linux::helper_gone();
 }
 
+/// Asks the running program `label` to close, as its window's close button would. It is never
+/// killed: a game may stop to ask about saving, or ignore this.
+pub fn quit(label: &str) {
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    platform::quit(label);
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+    let _ = label;
+}
+
 /// The labels of the programs running now.
 pub fn running() -> Vec<String> {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]

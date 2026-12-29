@@ -25,12 +25,13 @@ mod source;
 
 mod mapper;
 mod shutter;
+mod typing;
 
 #[cfg(feature = "devctl")]
 pub use pointer::drive as inject;
-pub use binds::{Binds, PadAction, kept_buttons, matching};
+pub use binds::{Binds, PadAction, button_ink, button_name, kept_buttons, matching, trigger_name};
 pub use panel::{badge, capture_cap, name, named, panel, sheet};
-pub use pointer::{cursor, in_use, overlays_changed, start, summon_hint};
+pub use pointer::{cursor, in_use, overlays_changed, press_shortcut, start, summon_hint};
 
 /// Whether this platform's controllers can be read.
 pub const SUPPORTED: bool = cfg!(any(target_os = "linux", windows, target_os = "macos"));

@@ -68,6 +68,7 @@ settings-group-composer = Composer
 settings-group-media = Media
 settings-group-chat-list = Chat List
 settings-group-auto-lock = Auto-Lock
+settings-group-keyboard = On-screen Keyboard
 # The heading over the system tray rows (the menu bar on macOS).
 settings-group-tray = System Tray
 # The heading over the row that opens Vector when the computer starts.
@@ -119,6 +120,8 @@ settings-toggle-keep-unencrypted = Keep Unencrypted
 settings-toggle-gallery = Show in Gallery
 settings-toggle-clock-decentralised = Decentralised Clock
 settings-toggle-auto-lock-hidden = Lock When Hidden
+settings-toggle-keyboard-secrets = On-screen Keyboard for PINs and Passwords
+settings-toggle-keyboard-shuffle = Shuffle Its Keys
 settings-toggle-minimize-to-tray = Minimise to Tray
 settings-toggle-open-at-startup = Open Vector at computer start
 # $error is why the computer-start entry couldn't be changed.

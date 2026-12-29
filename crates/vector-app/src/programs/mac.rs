@@ -475,6 +475,21 @@ fn close(label: &str, cx: &mut App) {
     crate::capture::stop(label);
 }
 
+pub fn quit(label: &str) {
+    let Some(pid) = SEEN.with(|s| s.borrow().found.iter().find(|f| f.label == label).map(|f| f.pid)) else { return };
+    // SAFETY: a running app's handle, on the main thread. `terminate` is its own Quit, not a kill.
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: pid as i32];
+        if app.is_null() {
+            return;
+        }
+        let asked: Bool = msg_send![app, terminate];
+        if !asked.as_bool() {
+            log::warn!("program not asked to close");
+        }
+    }
+}
+
 /// The main display's height and every screen's frame, top-left origin like the window server's.
 fn screens() -> (f64, Vec<Frame>) {
     // SAFETY: AppKit on the main thread; the first screen is the one at the origin.
@@ -769,6 +784,10 @@ struct ProgramHost {
 }
 
 impl Host for ProgramHost {
+    fn quit(&self, _: &mut App) {
+        quit(&self.label);
+    }
+
     fn opened(&self, open: bool, window: &mut Window, cx: &mut App) {
         let _ = window;
         let Some((panel, pid, leaving)) = LIVE.with(|l| {
