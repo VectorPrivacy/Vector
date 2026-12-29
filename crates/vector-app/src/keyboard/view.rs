@@ -10,7 +10,7 @@ use super::board::{Nav, Shift, Src};
 use super::layout::{Cap, Key, Mode, Rect};
 use super::{Keyboard, MARGIN};
 use crate::kit::bezier;
-use crate::theme::{ACCENT, BADGE_INK, PRIMARY, RUBIK, TEXT, c, ca, hex, ta};
+use crate::theme::{ACCENT, BADGE_INK, PRIMARY, RUBIK, TEXT, c, ca, hex};
 
 /// A value on its way somewhere, picked up from wherever it stands when sent elsewhere.
 #[derive(Clone, Copy, Default)]
@@ -408,7 +408,7 @@ impl Render for Keyboard {
                     .backdrop_blur(px(18.))
                     .shadow(vec![BoxShadow { color: ca(0, 0, 0, 0.6), offset: point(px(0.), px(24.)), blur_radius: px(60.), spread_radius: px(0.), inset: false }])
                     .child(keys)
-                    .child(div().absolute().inset_0().rounded(px(18.)).border_1().border_color(ta(ACCENT, 0.28))),
+                    .child(div().absolute().inset_0().rounded(px(18.)).border_1().border_color(c(0x2a2a2a))),
             )
         } else {
             deck.occlude()
@@ -416,11 +416,7 @@ impl Render for Keyboard {
                 .pb(floor)
                 .bg(c(0x090909))
                 .child(
-                    div().absolute().top(px(-1.)).left_0().right_0().h(px(1.)).bg(gpui::linear_gradient(
-                        90.,
-                        gpui::linear_color_stop(ta(ACCENT, 0.45), 0.),
-                        gpui::linear_color_stop(ta(crate::theme::ACCENT_DEEP, 0.45), 1.),
-                    )),
+                    div().absolute().top(px(-1.)).left_0().right_0().h(px(1.)).bg(c(crate::theme::DIVIDER)),
                 )
                 .child(keys)
         };
