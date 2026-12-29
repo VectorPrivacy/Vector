@@ -224,7 +224,7 @@ impl VectorApp {
                 let step = if matches!(act, Act::Prev) { crate::audio::AlbumAct::Prev } else { crate::audio::AlbumAct::Next };
                 self.audio_act(item.msg, item.att, crate::audio::Act::Album(step), cx);
             }
-            Act::Video(crate::video::Act::Toggle | crate::video::Act::Tap) if self.popout.swallow() => {}
+            Act::Video(crate::video::Act::Toggle | crate::video::Act::Tap | crate::video::Act::SideTap(..)) if self.popout.swallow() => {}
             Act::Video(a) => self.video_act(item.msg, item.att, a, cx),
             Act::Close => {
                 self.popout.close();
@@ -794,6 +794,7 @@ impl VectorApp {
             canvas(
                 |_, _, _| {},
                 move |_: Bounds<Pixels>, _, window, _| {
+                    follow_pan(on.clone(), window);
                     if !dragging {
                         return;
                     }
@@ -956,40 +957,57 @@ fn seek_line(frac: f32, accent: gpui::Hsla, scrubbing: bool, on: On) -> impl Int
 
 const SCRUB: SharedString = SharedString::new_static("popout-scrub");
 
-thread_local! {
-    static PANNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+/// A finger's pan on the box, from its first step through the fling after it lifts.
+#[derive(Clone, Copy, PartialEq)]
+enum Pan {
+    Idle,
+    Held,
+    Flung,
 }
 
-/// A finger pan on the box moves it (or, from a grip, resizes it) on both axes, while a tap
-/// still reaches the controls it lands on.
+thread_local! {
+    static PAN: std::cell::Cell<Pan> = const { std::cell::Cell::new(Pan::Idle) };
+}
+
+/// A finger pan that starts on the box moves it (or, from a grip, resizes it) on both axes, while
+/// a tap still reaches the controls it lands on. [`follow_pan`] hears the rest of it.
 fn finger_pan(on: On, corner: Option<Corner>) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut gpui::App) + 'static {
     move |e, w, cx| {
-        if e.source != gpui::ScrollSource::Touch {
+        if e.source != gpui::ScrollSource::Touch || e.touch_phase != gpui::TouchPhase::Started {
             return;
         }
-        let held = PANNING.get();
-        match e.touch_phase {
-            gpui::TouchPhase::Started => {
-                PANNING.set(true);
-                on(Act::Press(e.position, corner), w, cx);
-                if let Some(at) = w.touch_position() {
-                    on(Act::Drag(at), w, cx);
-                }
-            }
-            gpui::TouchPhase::Moved if held => {
-                if let Some(at) = w.touch_position() {
-                    on(Act::Drag(at), w, cx);
-                }
-            }
-            gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if held => {
-                PANNING.set(false);
-                on(Act::Release, w, cx);
-            }
-            _ if !held => return,
-            _ => {}
+        PAN.set(Pan::Held);
+        on(Act::Press(e.position, corner), w, cx);
+        if let Some(at) = w.touch_position() {
+            on(Act::Drag(at), w, cx);
         }
         cx.stop_propagation();
     }
+}
+
+/// A pan's steps all report where the finger landed, which the box soon leaves: they are taken
+/// ahead of whatever lies there, and so is the fling.
+fn follow_pan(on: On, window: &mut Window) {
+    window.on_mouse_event(move |e: &gpui::ScrollEvent, phase, w, cx| {
+        if phase != gpui::DispatchPhase::Capture || e.source != gpui::ScrollSource::Touch {
+            return;
+        }
+        match (PAN.get(), e.touch_phase) {
+            (_, gpui::TouchPhase::Started) => return PAN.set(Pan::Idle),
+            (Pan::Idle, _) => return,
+            (Pan::Held, gpui::TouchPhase::Moved) => {
+                if let Some(at) = w.touch_position() {
+                    on(Act::Drag(at), w, cx);
+                }
+            }
+            (Pan::Held, _) => {
+                PAN.set(Pan::Flung);
+                on(Act::Release, w, cx);
+            }
+            (Pan::Flung, _) => {}
+        }
+        cx.stop_propagation();
+    });
 }
 
 fn scrub_events(bounds: Bounds<Pixels>, hitbox: &gpui::Hitbox, scrubbing: bool, on: On, window: &mut Window) {
@@ -1039,3 +1057,82 @@ fn scrub_events(bounds: Bounds<Pixels>, hitbox: &gpui::Hitbox, scrubbing: bool, 
     });
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, InputEvent as _, Render, TestAppContext, TouchEvent, TouchId, TouchPhase, point};
+    use std::cell::{Cell, RefCell};
+
+    /// A box over a chat that scrolls, moved by what its pan reports.
+    struct Scene {
+        top: Rc<Cell<f32>>,
+        heard: Rc<RefCell<Vec<&'static str>>>,
+        chat: Rc<Cell<usize>>,
+    }
+
+    impl Render for Scene {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let (top, heard, chat) = (self.top.clone(), self.heard.clone(), self.chat.clone());
+            let scene = cx.entity().downgrade();
+            let on: On = Rc::new(move |act, _, cx| {
+                heard.borrow_mut().push(match act {
+                    Act::Press(..) => "press",
+                    Act::Drag(at) => {
+                        top.set(f32::from(at.y));
+                        "drag"
+                    }
+                    Act::Release => "release",
+                    _ => "other",
+                });
+                scene.update(cx, |_, cx| cx.notify()).ok();
+            });
+            let follow = on.clone();
+            div()
+                .size_full()
+                .child(div().id("chat").size_full().on_scroll(move |_, _, _| chat.set(chat.get() + 1)))
+                .child(
+                    div()
+                        .id("box")
+                        .absolute()
+                        .left_0()
+                        .top(px(self.top.get()))
+                        .size(px(100.))
+                        .occlude()
+                        .on_scroll(finger_pan(on, None))
+                        .child(canvas(|_, _, _| {}, move |_, _, window, _| follow_pan(follow.clone(), window)).size_full()),
+                )
+        }
+    }
+
+    #[gpui::test]
+    fn a_pan_moving_the_box_never_scrolls_what_is_behind_it(cx: &mut TestAppContext) {
+        let (heard, chat) = (Rc::new(RefCell::new(Vec::new())), Rc::new(Cell::new(0)));
+        let (h, c) = (heard.clone(), chat.clone());
+        let (_, cx) = cx.add_window_view(move |_, _| Scene { top: Rc::default(), heard: h, chat: c });
+        let mut finger = |id: u64, phase: TouchPhase, y: f32| {
+            cx.update(|window, cx| {
+                let at = point(px(50.), px(y));
+                let event = TouchEvent { id: TouchId(id), phase, position: at, predicted_position: None, force: None, time: None };
+                window.dispatch_event(event.to_platform_input(), cx);
+            });
+            cx.run_until_parked();
+        };
+        finger(1, TouchPhase::Started, 50.);
+        for y in [120., 240., 360.] {
+            finger(1, TouchPhase::Moved, y);
+        }
+        finger(1, TouchPhase::Ended, 360.);
+        assert_eq!(chat.get(), 0);
+        assert_eq!(heard.borrow().first(), Some(&"press"));
+        assert_eq!(heard.borrow().last(), Some(&"release"));
+        assert!(heard.borrow().iter().filter(|a| **a == "drag").count() >= 3);
+        // The next finger, off the box, scrolls the chat as ever.
+        let held = heard.borrow().len();
+        finger(2, TouchPhase::Started, 50.);
+        finger(2, TouchPhase::Moved, 150.);
+        finger(2, TouchPhase::Ended, 150.);
+        assert!(chat.get() > 0);
+        assert_eq!(heard.borrow().len(), held);
+    }
+}

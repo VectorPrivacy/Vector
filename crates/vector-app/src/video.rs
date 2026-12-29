@@ -94,6 +94,9 @@ pub enum Act {
     Toggle,
     /// A finger on a started clip's picture: its controls show, or hide.
     Tap,
+    /// A finger's tap on one side of a started clip's picture: forward or back, and how many
+    /// taps in a row. The second onwards skips.
+    SideTap(bool, usize),
     /// The controls come up for their usual while.
     Reveal,
     /// A scrub to this fraction; `done` on release.
@@ -253,7 +256,19 @@ pub struct Clip {
     /// Since when it has been loading: a wait too short to notice shows no spinner.
     waiting: Option<Instant>,
     pub(crate) cc: Cc,
+    skipped: Option<Skipped>,
 }
+
+/// The last double tap's skip, shown over that side of the picture for a moment.
+#[derive(Clone, Copy)]
+struct Skipped {
+    at: Instant,
+    forward: bool,
+    secs: u64,
+}
+
+const SKIP_SECS: u64 = 10;
+const SKIP_SHOWN: Duration = Duration::from_millis(600);
 
 /// The box, in device pixels, a clip was drawn in.
 #[derive(Clone, Copy)]
@@ -296,6 +311,7 @@ impl Default for Clip {
             held_at: None,
             still: None,
             waiting: None,
+            skipped: None,
             cc: Cc::default(),
         }
     }
@@ -385,6 +401,12 @@ impl Clip {
             Some(Touched::Shown(at)) => !self.playing || at.elapsed() < IDLE,
             None => !self.playing || (self.hovered && self.moved.is_some_and(|t| t.elapsed() < IDLE)),
         }
+    }
+
+    /// What is left of the skip mark's time.
+    fn skip_mark(&self) -> Option<(Skipped, Duration)> {
+        let s = self.skipped?;
+        SKIP_SHOWN.checked_sub(s.at.elapsed()).filter(|d| !d.is_zero()).map(|left| (s, left))
     }
 
     /// A finger's controls stay up a while longer.
@@ -548,7 +570,7 @@ impl Videos {
 
     /// Returns true when this started a clip, so other sound stops.
     pub fn act(&mut self, att: &str, input: Option<AudioInputSpec>, act: Act) -> bool {
-        let sync = matches!(act, Act::Toggle | Act::Seek(_, true) | Act::Speed | Act::Captions(_));
+        let sync = matches!(act, Act::Toggle | Act::Seek(_, true) | Act::SideTap(_, 2..) | Act::Speed | Act::Captions(_));
         let held = if sync { input.clone() } else { None };
         if matches!(act, Act::Toggle | Act::Seek(..) | Act::Mute | Act::Volume(..) | Act::Speed)
             && let Some(c) = self.clips.get_mut(att)
@@ -594,6 +616,24 @@ impl Videos {
                         Touched::Shown(Instant::now())
                     });
                 }
+                false
+            }
+            Act::SideTap(forward, taps) => {
+                if taps < 2 {
+                    return self.act_inner(att, input, Act::Tap);
+                }
+                let Some(c) = self.clips.get_mut(att) else { return false };
+                let duration = c.duration();
+                if duration == 0 {
+                    return false;
+                }
+                let step = SKIP_SECS * 1000;
+                let at = c.position();
+                let ms = if forward { (at + step).min(duration) } else { at.saturating_sub(step) };
+                // The first tap moved the controls: a playing clip goes back to its bare picture.
+                c.touched = Some(if c.playing { Touched::Hidden } else { Touched::Shown(Instant::now()) });
+                c.skipped = Some(Skipped { at: Instant::now(), forward, secs: (taps as u64 - 1) * SKIP_SECS });
+                self.land(att, input, ms);
                 false
             }
             Act::Reveal => {
@@ -1111,6 +1151,15 @@ impl Videos {
             };
             if c.playing && up {
                 want(Duration::ZERO);
+            }
+            if c.skipped.is_some() {
+                match c.skip_mark() {
+                    Some((_, left)) => want(left),
+                    None => {
+                        c.skipped = None;
+                            want(Duration::ZERO);
+                    }
+                }
             }
             c.waiting = if c.loading { c.waiting.or_else(|| Some(Instant::now())) } else { None };
             Self::cc_feed(c, &mut want);
@@ -2043,6 +2092,49 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
         let panel = crate::captionview::panel(id, page, &prefs, heard.as_deref(), clip.cc.slow, pw, room.max(70.), &on);
         div().absolute().right(px(6.)).when(cc_in_bar, |d| d.bottom(px(52.))).when(!cc_in_bar, |d| d.top(px(46.))).child(panel)
     });
+    // Under the controls, so a button or the seek bar takes its own taps.
+    let sides = (started && !dim).then(|| {
+        [false, true].map(|forward| {
+            let on = on.clone();
+            div()
+                .id(SharedString::from(format!("vside-{forward}-{id}")))
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .w(gpui::relative(0.35))
+                .map(|d| if forward != gpui::layout_rtl() { d.right_0() } else { d.left_0() })
+                .on_click(move |e, w, cx| {
+                    if w.last_input_was_touch() {
+                        cx.stop_propagation();
+                        on(Act::SideTap(forward, e.click_count()), w, cx)
+                    }
+                })
+        })
+    });
+    let mark = clip.skip_mark().filter(|_| !dim).map(|(s, left)| {
+        gpui::keyed_for(left);
+        let sign = if s.forward { '+' } else { '\u{2212}' };
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(gpui::relative(0.35))
+            .map(|d| if s.forward != gpui::layout_rtl() { d.right_0() } else { d.left_0() })
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .rounded(px(14.))
+                    .bg(gpui::black().opacity(0.55))
+                    .text_size(px(13.))
+                    .text_color(gpui::white())
+                    .whitespace_nowrap()
+                    .child(format!("{sign}{}", crate::audio::format_time(s.secs * 1000))),
+            )
+    });
     div()
         .id(SharedString::from(format!("video-{id}")))
         .relative()
@@ -2072,6 +2164,8 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
         .children(veil)
         .children(spin)
         .children(cc_line.flatten())
+        .children(sides.into_iter().flatten())
+        .children(mark)
         .when(shown, |d| d.child(bar))
         .children(cc_corner)
         .children(cc_panel)
@@ -2414,6 +2508,28 @@ mod tests {
         // A pointer takes over again.
         v.act("a", None, Act::Moved);
         assert!(up(&v));
+    }
+
+    #[test]
+    fn a_double_tap_on_a_side_skips_and_more_taps_add_up() {
+        let mut v = Videos::default();
+        let info = Info { w: 16, h: 9, duration: 60_000, audio: false, poster: None };
+        v.clips.insert("a".into(), Clip { info: Some(info), position: 15_000, ..Clip::default() });
+        let at = |v: &Videos| v.clips["a"].position();
+        v.act("a", None, Act::SideTap(true, 1));
+        assert_eq!(at(&v), 15_000);
+        v.act("a", None, Act::SideTap(true, 2));
+        v.act("a", None, Act::SideTap(true, 3));
+        assert_eq!(at(&v), 35_000);
+        assert_eq!(v.clips["a"].skip_mark().unwrap().0.secs, 20);
+        for taps in 2..=5 {
+            v.act("a", None, Act::SideTap(false, taps));
+        }
+        assert_eq!(at(&v), 0);
+        for taps in 2..=9 {
+            v.act("a", None, Act::SideTap(true, taps));
+        }
+        assert_eq!(at(&v), 60_000);
     }
 
     #[test]
