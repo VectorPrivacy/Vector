@@ -21,9 +21,10 @@ pub enum Src {
     Symbols,
     Hide,
     Word,
+    Enter,
 }
 
-const SRCS: usize = 10;
+const SRCS: usize = 11;
 
 /// What the box is to be told.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -483,7 +484,7 @@ impl Board {
 }
 
 const SRC: [Src; SRCS] =
-    [Src::Pointer, Src::Left, Src::Right, Src::Ring, Src::Back, Src::Space, Src::Shift, Src::Symbols, Src::Hide, Src::Word];
+    [Src::Pointer, Src::Left, Src::Right, Src::Ring, Src::Back, Src::Space, Src::Shift, Src::Symbols, Src::Hide, Src::Word, Src::Enter];
 
 fn nearest(caps: &[Cap], p: [f32; 2]) -> Option<usize> {
     (0..caps.len()).min_by(|&a, &b| caps[a].at.away(p).total_cmp(&caps[b].at.away(p)))

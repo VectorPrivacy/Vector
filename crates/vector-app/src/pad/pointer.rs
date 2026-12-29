@@ -507,7 +507,10 @@ fn input(e: PlatformInput, window: &mut Window, cx: &mut App) {
 /// Vector's own keyboard, under Steam too: Steam's is still on Steam + X.
 fn show_keyboard(window: &mut Window, cx: &mut App) {
     let kind = cursor(cx).read(cx).pad.kind;
-    window.defer(cx, move |window, cx| crate::keyboard::open(Some(kind), window, cx));
+    window.defer(cx, move |window, cx| {
+        crate::keyboard::open(Some(kind), window, cx);
+        cursor(cx).update(cx, |_, cx| cx.notify());
+    });
 }
 
 impl Render for Pointer {
@@ -518,7 +521,7 @@ impl Render for Pointer {
         let this = cx.entity().downgrade();
         let [x, y] = self.mapper.at;
         let size = if self.held.is_some() { SIZE - 4. } else { SIZE };
-        let resting = self.typing.is_some();
+        let resting = self.typing.is_some() || crate::keyboard::is_open(window);
         // The real mouse takes over: a move that is not where the controller put the pointer.
         let watch = canvas(
             |_, _, _| {},

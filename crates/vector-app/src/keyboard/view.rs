@@ -228,6 +228,7 @@ impl Keyboard {
             Key::Shift => crate::pad::L3,
             Key::Symbols => crate::pad::R3,
             Key::Hide => B,
+            Key::Enter => crate::pad::VIEW,
             Key::Word(1) if self.board.nav == Nav::Sticks && !self.offered.is_empty() => A,
             _ => return None,
         };

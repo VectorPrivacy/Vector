@@ -20,6 +20,8 @@ pub struct Typing {
     repeat: Option<(u32, Instant)>,
     /// Held as the keyboard opened: nothing until let go.
     stale: u32,
+    /// View went down alone. By itself it is Enter once let go: until then it may be half of a pair.
+    view: bool,
     /// A stick is choosing from a held key, on the clock.
     steering: bool,
 }
@@ -74,15 +76,23 @@ impl Typing {
         }
         let down = pad.buttons & !was.buttons;
         let up = was.buttons & !pad.buttons;
+        let paired = pad.buttons & VIEW != 0;
+        if down != 0 {
+            self.view = pad.buttons == VIEW;
+        }
+        if up & VIEW & !self.stale != 0 && std::mem::take(&mut self.view) {
+            keyboard::press_button(Src::Enter, window, cx);
+            keyboard::release(Src::Enter, window, cx);
+        }
         for (bit, src) in BUTTONS {
-            if down & bit != 0 {
+            if down & bit != 0 && !paired {
                 keyboard::press_button(src, window, cx);
             }
             if up & bit & !self.stale != 0 {
                 keyboard::release(src, window, cx);
             }
         }
-        if down & A != 0 {
+        if down & A != 0 && !paired {
             keyboard::press_ring(window, cx);
         }
         if up & A & !self.stale != 0 {

@@ -494,6 +494,7 @@ pub fn press_button(src: Src, window: &mut Window, cx: &mut App) {
         Src::Symbols => Key::Symbols,
         Src::Hide => return close(cx),
         Src::Word => Key::Word(1),
+        Src::Enter => Key::Enter,
         _ => return,
     };
     act(window, cx, |b, now| b.find(key).map_or(Vec::new(), |cap| b.press(src, cap, 0., now)));
