@@ -3931,23 +3931,28 @@ impl Window {
     pub(crate) const SLIDE_PATIENCE: Duration = Duration::from_millis(600);
 
     /// Something asked for a slide's next frame in this draw.
-    pub(crate) fn sliding(&self) -> bool {
+    pub fn sliding(&self) -> bool {
         self.slid.get() == self.draw_count
     }
 
-    /// Notifies `view` of motion once the slide under way has stopped, or next frame if nothing
-    /// slides: for work a moving frame has no time to spare for.
-    pub(crate) fn notify_when_still(&self, view: EntityId) {
-        fn wait(window: &Window, view: EntityId, since: Instant) {
+    /// Runs `f` once the slide under way has stopped, or next frame if nothing slides: for work a
+    /// moving frame has no time to spare for.
+    pub fn when_still(&self, f: impl FnOnce(&mut Window, &mut App) + 'static) {
+        fn wait(window: &Window, since: Instant, f: impl FnOnce(&mut Window, &mut App) + 'static) {
             window.on_next_frame(move |window, cx| {
                 if window.sliding() && since.elapsed() < Window::SLIDE_PATIENCE {
-                    wait(window, view, since);
+                    wait(window, since, f);
                 } else {
-                    cx.notify_motion(view);
+                    f(window, cx);
                 }
             });
         }
-        wait(self, view, Instant::now());
+        wait(self, Instant::now(), f);
+    }
+
+    /// Notifies `view` of motion [`Self::when_still`].
+    pub(crate) fn notify_when_still(&self, view: EntityId) {
+        self.when_still(move |_, cx| cx.notify_motion(view));
     }
 
     /// [`Self::rerender`] for input handled between frames.
