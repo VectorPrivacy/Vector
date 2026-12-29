@@ -764,10 +764,15 @@ pub(crate) fn encode(
         // SAFETY: the processor was just found to have AVX2, the only thing the call needs.
         return unsafe { encode_avx2(src, quant, x0, y0, scratch) };
     }
+    #[cfg(target_arch = "aarch64")]
+    if let Some(level) = quant.profile.flat {
+        // SAFETY: every aarch64 processor this is built for has NEON.
+        return unsafe { super::fast::group(src, quant, level, x0, y0, scratch) };
+    }
     encode_impl(src, quant, x0, y0, scratch)
 }
 
-#[cfg(all(test, target_arch = "x86_64"))]
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
 mod tests {
     use super::*;
     use crate::vardct::{color, profile};
@@ -776,6 +781,7 @@ mod tests {
     #[test]
     #[allow(unsafe_code)]
     fn the_vector_group_matches_the_portable_one() {
+        #[cfg(target_arch = "x86_64")]
         if !std::arch::is_x86_feature_detected!("avx2") {
             return;
         }
@@ -799,7 +805,8 @@ mod tests {
                     let quant = Quant::new(distance, &profile::FAST);
                     for x0 in (0..w).step_by(GROUP_SIDE) {
                         let want = encode_impl(&source, &quant, x0, 0, &mut Scratch::new());
-                        // SAFETY: the processor has AVX2.
+                        // SAFETY: on x86 the processor was just found to have AVX2.
+                        #[allow(unused_unsafe)]
                         let got = unsafe {
                             super::super::fast::group(
                                 &source,
