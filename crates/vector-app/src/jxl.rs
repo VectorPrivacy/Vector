@@ -9,9 +9,12 @@ use vector_jxl::Layout;
 #[path = "jxlweb.rs"]
 mod web;
 
-/// Butteraugli distance for compressed photo sends: the same median SSIMULACRA2 as JPEG q85 4:4:4
-/// repacked, about 13% smaller.
+/// Butteraugli distance for a compressed send: on camera photos, the same median SSIMULACRA2 as
+/// JPEG q85 4:4:4 repacked, about 13% smaller.
 const PHOTO_DISTANCE: f32 = 1.2;
+
+/// The fast mode's distance for the same median SSIMULACRA2 as [`PHOTO_DISTANCE`].
+const PHOTO_FAST_DISTANCE: f32 = 1.35;
 
 /// Four at most: a send shouldn't take the whole machine.
 fn threads() -> usize {
@@ -31,9 +34,16 @@ pub fn lossless(pixels: &[u8], width: u32, height: u32, alpha: bool) -> Option<V
     vector_jxl::encode_lossless(pixels, width, height, layout, threads()).ok()
 }
 
-/// 8-bit sRGB RGB pixels as lossy JPEG XL at [`PHOTO_DISTANCE`].
+/// 8-bit sRGB RGB pixels as lossy JPEG XL. Camera photos go the fast way; screenshots and drawings
+/// come out well over a tenth bigger that way, so they are searched.
 pub fn photo(rgb: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
-    vector_jxl::encode_lossy(rgb, width, height, PHOTO_DISTANCE, threads()).ok()
+    let pixels = width as usize * height as usize;
+    let camera = rgb.len() == pixels * 3 && vector_jxl::photographic(rgb, width as usize, height as usize);
+    if camera {
+        vector_jxl::encode_lossy_fast(rgb, width, height, PHOTO_FAST_DISTANCE, threads()).ok()
+    } else {
+        vector_jxl::encode_lossy(rgb, width, height, PHOTO_DISTANCE, threads()).ok()
+    }
 }
 
 /// `jxl` carrying the EXIF of `original`, its orientation set upright as the pixels already are.

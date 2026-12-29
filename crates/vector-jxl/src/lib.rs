@@ -141,7 +141,7 @@ pub fn encode_lossy_fast(
 
 /// Whether these pixels look like a camera photo. Screenshots, drawings and lettering have flat
 /// areas or hard edges, and are coded with settings of their own.
-fn photographic(rgb: &[u8], width: usize, height: usize) -> bool {
+pub fn photographic(rgb: &[u8], width: usize, height: usize) -> bool {
     let stride = width * 3;
     if width < 8 || height < 8 {
         return false;
