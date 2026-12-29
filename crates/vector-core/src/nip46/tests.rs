@@ -284,8 +284,8 @@ async fn an_answer_lost_to_a_dropped_relay_is_asked_for_again() {
     let user = Keys::generate();
     let own = user.clone();
     let rig = Rig::with(Keys::generate(), user.clone(), move |m, p, nth| match (m, nth) {
-        // It signs while nobody is connected to hear it.
-        ("sign_event", 1) => vec![Act::Cut, Act::Wait(20), Act::Say(proper(&own, m, p))],
+        // Relays don't keep an answer, so one given while nobody is connected is never sent.
+        ("sign_event", 1) => vec![Act::Cut],
         // The same event again is one it has seen.
         ("sign_event", 2) => vec![],
         _ => vec![Act::Say(proper(&own, m, p))],
