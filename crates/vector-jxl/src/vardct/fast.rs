@@ -136,8 +136,7 @@ fn fit_chroma(
     blocks: impl Iterator<Item = usize>,
     weights: &[Vec<f32>; 3],
 ) -> (i8, i8) {
-    let multiply: [[V; 8]; 2] =
-        [X, B].map(|c| std::array::from_fn(|u| load(&weights[c][u * 8..])));
+    let multiply: [[V; 8]; 2] = [X, B].map(|c| std::array::from_fn(|u| load(&weights[c][u * 8..])));
     let [mut xy, mut xx, mut by, mut bb] = [splat(0.0); 4];
     for at in blocks {
         let block: &[f32; SMALL] = coefficients[at..].first_chunk().expect("a block");
