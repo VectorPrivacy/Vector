@@ -95,6 +95,16 @@ impl F8 {
         self.zip(other, |a, b| if a >= b { 1.0 } else { 0.0 })
     }
 
+    /// Each lane, a whole number under 2^22 in magnitude, as an integer. Adding 1.5 * 2^23 leaves
+    /// it in the mantissa: a plain addition and subtraction, where `as` also checks for overflow.
+    #[inline(always)]
+    pub fn whole_to_int(self, out: &mut [i32; 8]) {
+        const SHIFT: f32 = 12_582_912.0;
+        for i in 0..8 {
+            out[i] = ((self.0[i] + SHIFT).to_bits() as i32).wrapping_sub(SHIFT.to_bits() as i32);
+        }
+    }
+
     #[inline(always)]
     pub fn sum(self) -> f32 {
         let v = self.0;
@@ -128,6 +138,16 @@ pub(crate) fn log2(x: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn whole_numbers_convert_exactly() {
+        for start in [-32767i32, -5000, -4, 0, 1, 32760] {
+            let v = super::F8(std::array::from_fn(|i| (start + i as i32) as f32));
+            let mut out = [0; 8];
+            v.whole_to_int(&mut out);
+            assert_eq!(out, std::array::from_fn(|i| start + i as i32));
+        }
+    }
+
     #[test]
     fn logarithms_are_close() {
         for i in 1..100_000 {

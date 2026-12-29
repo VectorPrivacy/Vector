@@ -50,9 +50,9 @@ pub(crate) fn quantise(
         let keep = magnitude.at_least(by_quadrant[low][high]);
         let near = (magnitude + F8::splat(0.5)).floor() * keep;
         kept = kept + near.at_least(F8::splat(0.5));
-        for j in 0..8 {
-            out[j] = near.0[j].copysign(v.0[j]) as i32;
-        }
+        // Held to what a coefficient can carry.
+        let near = near.zip(F8::splat(32767.0), |a, b| if a < b { a } else { b });
+        near.zip(v, f32::copysign).whole_to_int(out);
     }
     let mut kept = kept.sum() as u32;
     for row in 0..rows / 8 {
