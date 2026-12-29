@@ -29,6 +29,8 @@ const GAP: f32 = 14.;
 /// one that has not changed replays without being built.
 const CARD_TALL: f32 = 179.;
 const CARD_WHY_TALL: f32 = 204.;
+/// Under this width a card's foot has no room for "members" beside Join: the count stands alone.
+const CARD_TIGHT: f32 = 260.;
 /// New for this long after listing.
 const FRESH_SECS: u64 = 14 * 86_400;
 /// The spotlight turns this often while nothing holds it.
@@ -181,6 +183,8 @@ fn click(on: &OnAct, act: impl Fn() -> Act + 'static) -> impl Fn(&gpui::ClickEve
 }
 
 pub struct Hub {
+    /// The grid's cards at this width are under [`CARD_TIGHT`].
+    tight: std::cell::Cell<bool>,
     pub listings: Vec<Listing>,
     pub loading: bool,
     pub error: String,
@@ -276,6 +280,7 @@ impl Hub {
             },
             scroll: ScrollHandle::new(),
             sheet_scroll: ScrollHandle::new(),
+            tight: Default::default(),
             slim: false,
             menu_room: std::rc::Rc::new(std::cell::Cell::new(f32::MAX)),
             now,
@@ -528,6 +533,10 @@ fn official_tick(size: f32) -> gpui::Svg {
 }
 
 fn members_line(l: &Listing) -> gpui::Div {
+    members_line_of(l, t::hub_members(l.members() as i64))
+}
+
+fn members_line_of(l: &Listing, text: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -536,7 +545,7 @@ fn members_line(l: &Listing) -> gpui::Div {
         .text_color(c(MUTE))
         .whitespace_nowrap()
         .child(glyph("users-multi", 13., c(MUTE)))
-        .child(t::hub_members(l.members() as i64))
+        .child(text.into())
 }
 
 fn button(id: impl Into<SharedString>, label: SharedString, accent: bool, tall: f32) -> gpui::Stateful<gpui::Div> {
@@ -653,6 +662,7 @@ struct Face {
     joining: bool,
     joined: bool,
     copied: Option<web_time::Instant>,
+    tight: bool,
 }
 
 /// A card as a keyed subtree: a scroll or a hover elsewhere replays it. Any notify of the page
@@ -668,9 +678,10 @@ fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &'static str, widt
         copied: h.copied_at(l.id),
         why,
         l: l.clone(),
+        tight: width.is_none() && h.tight.get(),
     };
     let mut seen = std::hash::DefaultHasher::new();
-    (&face.l.name, &face.desc, &face.why, face.joining, face.joined, face.copied).hash(&mut seen);
+    (&face.l.name, &face.desc, &face.why, face.joining, face.joined, face.copied, face.tight).hash(&mut seen);
     let mut style = gpui::StyleRefinement::default().h(px(if face.why.is_some() { CARD_WHY_TALL } else { CARD_TALL }));
     style = match width {
         Some(w) => style.w(px(w)).flex_shrink_0(),
@@ -682,7 +693,7 @@ fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &'static str, widt
 
 impl Face {
     fn draw(self, key: &str, on: &OnAct) -> AnyElement {
-        let Face { l, desc, why, fresh, wash, joining, joined, copied } = self;
+        let Face { l, desc, why, fresh, wash, joining, joined, copied, tight } = self;
         let id = l.id;
         let (tag, tint, line) = if l.official {
             (t::hub_official(), PRIMARY, ca(31, 90, 66, 1.))
@@ -753,7 +764,7 @@ impl Face {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().flex_1().min_w_0().child(members_line(&l)))
+                    .child(div().flex_1().min_w_0().child(if tight { members_line_of(&l, l.members().to_string()) } else { members_line(&l) }))
                     .child(join_control(joining, joined, &l, key, on, false))
                     .child(copy_square(copied, format!("hub-copy-{key}-{id}"), id, 34., on)),
             )
@@ -1662,6 +1673,7 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
     let pad = if h.slim { 16. } else { 32. };
     let inner = (width.min(PAGE_MAX) - pad * 2.).max(200.);
     let cols = columns(inner);
+    h.tight.set((inner - GAP * (cols - 1) as f32) / (cols as f32) < CARD_TIGHT);
     let filtered = h.filtered(&q);
     let mut page = div().w_full().max_w(px(PAGE_MAX)).mx_auto().px(px(pad)).pt(px(if h.slim { 4. } else { 24. })).pb(px(72.));
     if h.loading && h.listings.is_empty() {
