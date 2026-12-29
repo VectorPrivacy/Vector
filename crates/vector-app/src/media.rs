@@ -2134,6 +2134,8 @@ impl FrameSource for GifCanvas<'_> {
         if !canvas_fits(fw as u32, fh as u32) {
             return None;
         }
+        // A pixel indexed past the palette is left unwritten, and must come out clear.
+        self.raw.clear();
         self.raw.resize(self.reader.buffer_size(), 0);
         self.reader.read_into_buffer(&mut self.raw).ok()?;
         let cw = self.canvas.width() as usize;
@@ -3198,6 +3200,31 @@ mod tests {
             assert_eq!(&gif.take(None), e.buffer(), "frame {i}");
         }
         assert_eq!(gif.advance(), None);
+    }
+
+    #[test]
+    fn a_clear_index_past_the_palette_keeps_what_is_under_it() {
+        use super::FrameSource as _;
+        let palette = [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255];
+        let mut bytes = Vec::new();
+        {
+            let mut enc = gif::Encoder::new(&mut bytes, 8, 8, &palette).unwrap();
+            let under = (0..64u8).map(|i| (i / 3) % 4).collect::<Vec<_>>();
+            enc.write_frame(&gif::Frame { width: 8, height: 8, buffer: under.into(), ..Default::default() }).unwrap();
+            let over = (0..30u8).map(|i| if i % 2 == 0 { 200 } else { 3 }).collect::<Vec<_>>();
+            let frame = gif::Frame { left: 1, top: 2, width: 6, height: 5, transparent: Some(200), buffer: over.into(), ..Default::default() };
+            enc.write_frame(&frame).unwrap();
+        }
+        let mut gif = super::GifCanvas::new(&bytes).unwrap();
+        gif.advance().unwrap();
+        let under = gif.take(None);
+        gif.advance().unwrap();
+        let shown = gif.take(None);
+        for (x, y, px) in shown.enumerate_pixels() {
+            let drawn = (1..7).contains(&x) && (2..7).contains(&y) && ((y - 2) * 6 + x - 1) % 2 == 1;
+            let want = if drawn { image::Rgba([255; 4]) } else { *under.get_pixel(x, y) };
+            assert_eq!(*px, want, "{x},{y}");
+        }
     }
 
     fn pixels(colours: u32, count: usize) -> Vec<u8> {
