@@ -27,6 +27,8 @@
 //! - `dev:dump:<message id>`: that message as the timeline holds it, keys and nonces left out
 //! - `dev:translate:<message id>`: the message menu's Translate (or Hide Translation)
 //! - `dev:net:<json>`: stand in for the network status the routing views read
+//! - `dev:census`: the hitch census and the newest slow frames one by one; `dev:census:restart`
+//!   counts from now
 //! - `dev:typing:<chat>:<npub>`: show that npub typing in that chat, as if a notice arrived
 //! - `dev:move:<x>,<y>` / `dev:click:<x>,<y>` / `dev:sclick:<x>,<y>` (Shift held) / `dev:rclick:<x>,<y>`:
 //!   the mouse, in window points;
@@ -416,6 +418,20 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "quit" => cx.quit(),
         "perfbench" => app.dev_perf_bench(window, cx),
         "perfreport" => answer(app.dev_perf_report()),
+        "census" if rest == "restart" => {
+            gpui::hitch::keep();
+            gpui::hitch::restart();
+        }
+        "census" => {
+            let mut lines = gpui::hitch::session().1;
+            lines.extend(gpui::hitch::slow_frames());
+            // One log line each: Android's log cuts a long one short.
+            #[cfg(target_os = "android")]
+            for line in &lines {
+                log::warn!("dev census {line}"); // i18n-exempt: dev build log
+            }
+            answer(serde_json::json!(lines));
+        }
         // A Mini App package opened solo, as the fixtures' VECTOR_XDC does.
         "xdcwarm" => {
             crate::miniapp::init(|_| {});

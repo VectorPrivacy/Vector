@@ -1644,6 +1644,8 @@ impl WgpuRenderer {
         let submitted = web_time::Instant::now();
         core.resources.queue.present(frame);
         self.frame_timing = [acquired - started, submitted - acquired, submitted.elapsed()];
+        gpui::hitch::part(gpui::hitch::DRAWABLE_WAIT, self.frame_timing[0]);
+        gpui::hitch::part(gpui::hitch::HAND_OFF, self.frame_timing[2]);
         true
     }
 
@@ -2475,7 +2477,9 @@ impl WgpuRendererCore {
 
         self.copy_canvas(&mut encoder);
         let frame = self.atlas.take_uploads().into_iter().chain(std::iter::once(encoder.finish()));
+        let submitting = web_time::Instant::now();
         let submission = self.resources().queue.submit(frame);
+        gpui::hitch::part(gpui::hitch::SUBMIT, submitting.elapsed());
         Ok(submission)
     }
 
