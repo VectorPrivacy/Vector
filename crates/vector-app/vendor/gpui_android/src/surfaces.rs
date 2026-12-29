@@ -367,7 +367,7 @@ impl Surfaces {
             this.slots.push(slot);
         }
         this.handoff = Some(handoff);
-        renderer.prepare_holes(Duration::from_secs(2));
+        renderer.prepare_late(Duration::from_secs(2));
         // SAFETY: the window is the activity's live surface.
         this.main = unsafe { (api.create_from_window)(window, c"gpui".as_ptr()) };
         if this.main.is_null() {
