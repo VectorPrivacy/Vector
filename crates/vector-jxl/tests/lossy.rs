@@ -142,3 +142,20 @@ fn a_screenshot_comes_back_exactly_where_that_is_smaller() {
         assert_eq!(decode(&file, Layout::Rgb), (w, h, pixels.clone()));
     }
 }
+
+/// Rows of text at an even pitch must not slip past the check for a screenshot.
+#[test]
+fn evenly_spaced_text_is_still_a_screenshot() {
+    let (w, h) = (640usize, 480usize);
+    for pitch in [32, 40, 64] {
+        let pixels: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                let ink = y % pitch < 8 && (x / 3 * 7 + y / pitch * 11) % 5 < 2;
+                if ink { [30, 30, 40] } else { [240, 240, 236] }
+            })
+            .collect();
+        let file = encode_lossy_fast(&pixels, w as u32, h as u32, 1.35, 2).expect("encodes");
+        assert_eq!(decode(&file, Layout::Rgb), (w, h, pixels), "pitch {pitch}");
+    }
+}
