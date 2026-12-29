@@ -28,34 +28,95 @@ struct Key {
     id: [u8; 4],
 }
 
-/// The install's key, read or made once. None until the app's folder is known.
-static KEY: OnceLock<Key> = OnceLock::new();
+struct Keys {
+    /// New files are sealed under this one.
+    write: Key,
+    /// The stand-in's, read too once the install's own key opens again.
+    also: Option<Key>,
+}
+
+impl Keys {
+    fn one(bytes: Zeroizing<[u8; 32]>) -> Keys {
+        Keys { write: Key::new(bytes), also: None }
+    }
+
+    fn find(&self, id: &[u8]) -> Option<&Key> {
+        std::iter::once(&self.write).chain(&self.also).find(|k| k.id == id)
+    }
+}
+
+impl Key {
+    fn new(bytes: Zeroizing<[u8; 32]>) -> Key {
+        Key { id: key_id(&bytes), bytes }
+    }
+}
+
+/// The install's keys, read or made once. None until the app's folder is known.
+static KEYS: OnceLock<Keys> = OnceLock::new();
 
 /// The install's key read by the caller, where the store is async (the browser's) and the key
 /// file can't be read on first use.
 pub fn install_key(bytes: [u8; 32]) {
-    let bytes = Zeroizing::new(bytes);
-    let _ = KEY.set(Key { id: key_id(&bytes), bytes });
+    let _ = KEYS.set(Keys::one(Zeroizing::new(bytes)));
 }
 
 /// Read or make the key now, off the threads that draw: a keystore can take a round trip.
 pub fn warm() {
-    let _ = key();
+    let _ = keys();
 }
 
-fn key() -> Option<&'static Key> {
+/// Which keys this run opens files with: a change means some cached files may no longer open.
+pub fn readers() -> Option<String> {
+    let keys = keys()?;
+    let ids = std::iter::once(&keys.write).chain(&keys.also);
+    Some(ids.map(|k| crate::simd::hex::bytes_to_hex_string(&k.id)).collect())
+}
+
+fn keys() -> Option<&'static Keys> {
     static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    if let Some(key) = KEY.get() {
-        return Some(key);
+    if let Some(keys) = KEYS.get() {
+        return Some(keys);
     }
     // One maker at a time: a second reader must never find the file half written.
     let _making = MAKING.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(key) = KEY.get() {
-        return Some(key);
+    if let Some(keys) = KEYS.get() {
+        return Some(keys);
     }
     let path = key_path().ok()?;
-    let bytes = load_or_create(&path).map_err(|e| crate::log_warn!("[VCache] no cache key: {}", e)).ok()?;
-    Some(KEY.get_or_init(|| Key { id: key_id(&bytes), bytes }))
+    let keys = load_keys(&path).map_err(|e| crate::log_net_fail!("[VCache] no cache key: {}", e)).ok()?;
+    Some(KEYS.get_or_init(|| keys))
+}
+
+/// The key at `path`, or a plain stand-in beside it for a run whose keystore can't be asked
+/// (a Steam Deck's Game Mode has none). The wrapped key is left for a session that has one.
+fn load_keys(path: &Path) -> Result<Keys, String> {
+    let stand_in = path.with_extension("key.local");
+    match load_or_create(path) {
+        Ok(bytes) => {
+            let also = std::fs::read(&stand_in).ok().and_then(|raw| Some(Key::new(Zeroizing::new(raw.try_into().ok()?))));
+            Ok(Keys { write: Key::new(bytes), also })
+        }
+        Err(e) if crate::device_key::is_unreachable(&e) => {
+            crate::log_net_fail!("[VCache] using a stand-in cache key: {e}");
+            load_or_create_plain(&stand_in).map(Keys::one)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn load_or_create_plain(path: &Path) -> Result<Zeroizing<[u8; 32]>, String> {
+    let read = || -> Option<Zeroizing<[u8; 32]>> { Some(Zeroizing::new(std::fs::read(path).ok()?.try_into().ok()?)) };
+    if let Some(key) = read() {
+        return Ok(key);
+    }
+    let mut key = Zeroizing::new([0u8; 32]);
+    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut *key);
+    // Nothing but a key is ever placed here, so anything else is replaced.
+    if place(path, &*key, path.exists())? {
+        Ok(key)
+    } else {
+        read().ok_or_else(|| WRONG_LENGTH.to_string())
+    }
 }
 
 fn key_path() -> Result<PathBuf, String> {
@@ -77,8 +138,8 @@ fn decode(raw: &[u8]) -> Result<Zeroizing<[u8; 32]>, String> {
     if let Some(wrap) = raw.strip_prefix(WRAPPED) {
         let wrap = std::str::from_utf8(wrap).map_err(|_| WRONG_LENGTH.to_string())?;
         return crate::device_key::unwrap(crate::device_key::CACHE_ID, wrap).map_err(|e| {
-            crate::log_warn!("[VCache] the keystore no longer opens the cache key: {e}");
-            WRONG_LENGTH.to_string()
+            crate::log_net_fail!("[VCache] the keystore didn't open the cache key: {e}");
+            if crate::device_key::is_unreachable(&e) { e } else { WRONG_LENGTH.to_string() }
         });
     }
     let raw: &[u8; 32] = raw.try_into().map_err(|_| WRONG_LENGTH.to_string())?;
@@ -142,7 +203,7 @@ fn load_or_create(path: &Path) -> Result<Zeroizing<[u8; 32]>, String> {
             // it sealed reads as missing and is fetched again. A read that merely failed is
             // tried again later.
             Err(e) if e == WRONG_LENGTH => {
-                crate::log_warn!("[VCache] cache key unusable, starting a new one");
+                crate::log_net_fail!("[VCache] cache key unusable, starting a new one");
                 let stamp = crate::clock::now_secs();
                 std::fs::rename(path, path.with_extension(format!("key.unusable-{stamp}"))).map_err(|e| e.to_string())?;
             }
@@ -176,31 +237,31 @@ fn fresh_header(key: &Key) -> ([u8; HEADER], [u8; 12]) {
 }
 
 /// What a file's first bytes say about it.
-enum Kind {
-    /// Ours, under this nonce.
-    Sealed([u8; 12]),
+enum Kind<'a> {
+    /// Ours, under this key and nonce.
+    Sealed(&'a Key, [u8; 12]),
     /// Ours, under a key this install no longer has: unreadable, so absent.
     Foreign,
     /// Written before sealing.
     Plain,
 }
 
-fn kind(head: &[u8], key: &Key) -> Kind {
+fn kind<'a>(head: &[u8], keys: &'a Keys) -> Kind<'a> {
     if head.len() < HEADER || &head[..4] != MAGIC {
         return Kind::Plain;
     }
-    if head[4..8] != key.id {
+    let Some(key) = keys.find(&head[4..8]) else {
         return Kind::Foreign;
-    }
+    };
     match head[8..HEADER].try_into() {
-        Ok(nonce) => Kind::Sealed(nonce),
+        Ok(nonce) => Kind::Sealed(key, nonce),
         Err(_) => Kind::Plain,
     }
 }
 
 /// Sealed `plain`, ready to write.
 pub fn seal(plain: &[u8]) -> Result<Vec<u8>, String> {
-    let key = key().ok_or("Vector's cache key isn't available")?;
+    let key = &keys().ok_or("Vector's cache key isn't available")?.write;
     let (header, nonce) = fresh_header(key);
     let mut out = Vec::with_capacity(HEADER + plain.len());
     out.extend_from_slice(&header);
@@ -221,7 +282,7 @@ pub fn write(path: &Path, plain: &[u8]) -> Result<(), String> {
 /// Write what `src` holds to `path` sealed, a chunk at a time: a large file never sits whole in
 /// memory, or plain on disk.
 pub fn write_source(src: &dyn crate::media::MediaSource, path: &Path) -> Result<(), String> {
-    let key = key().ok_or("Vector's cache key isn't available")?;
+    let key = &keys().ok_or("Vector's cache key isn't available")?.write;
     let (header, nonce) = fresh_header(key);
     let mut cipher = cipher(key, &nonce);
     let tmp = temp_beside(path);
@@ -252,7 +313,7 @@ pub fn write_source(src: &dyn crate::media::MediaSource, path: &Path) -> Result<
 /// `src` sealed into a temp beside `path`, synced, then renamed over it: `path` is never partial,
 /// and `src` may be `path` itself, in which case a write that replaced it meanwhile wins.
 fn seal_stream(src: &Path, path: &Path) -> Result<(), String> {
-    let key = key().ok_or("Vector's cache key isn't available")?;
+    let key = &keys().ok_or("Vector's cache key isn't available")?.write;
     let (header, nonce) = fresh_header(key);
     let mut cipher = cipher(key, &nonce);
     let tmp = temp_beside(path);
@@ -296,15 +357,16 @@ impl Sealer {
     /// The part file at `path`, continued under its own header, or begun afresh (emptied, with a
     /// new header) when it has none this install can continue.
     pub fn for_part(path: &Path) -> Result<Sealer, String> {
-        let key = key().ok_or("Vector's cache key isn't available")?;
+        let keys = keys().ok_or("Vector's cache key isn't available")?;
         if let Ok(mut file) = std::fs::File::open(path) {
             let mut head = [0u8; HEADER];
             if read_up_to(&mut file, &mut head) == HEADER {
-                if let Kind::Sealed(nonce) = kind(&head, key) {
+                if let Kind::Sealed(key, nonce) = kind(&head, keys) {
                     return Ok(Sealer { key: Zeroizing::new(*key.bytes), nonce });
                 }
             }
         }
+        let key = &keys.write;
         let (header, nonce) = fresh_header(key);
         let mut file = create_private(path)?;
         file.write_all(&header).map_err(|e| e.to_string())?;
@@ -330,13 +392,13 @@ pub fn read(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
 /// [`read`] for bytes already in hand.
 pub fn unseal(bytes: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, String> {
     let mut bytes = Zeroizing::new(bytes);
-    let Some(key) = key() else {
+    let Some(keys) = keys() else {
         return if bytes.starts_with(MAGIC) { Err("Vector's cache key isn't available".into()) } else { Ok(bytes) };
     };
-    match kind(&bytes, key) {
+    match kind(&bytes, keys) {
         Kind::Plain => Ok(bytes),
         Kind::Foreign => Err("not found".into()),
-        Kind::Sealed(nonce) => {
+        Kind::Sealed(key, nonce) => {
             cipher(key, &nonce).apply_keystream(&mut bytes[HEADER..]);
             bytes.drain(..HEADER);
             Ok(bytes)
@@ -360,8 +422,8 @@ pub fn readable(path: &Path) -> bool {
     if n == 0 {
         return false;
     }
-    match key() {
-        Some(key) => !matches!(kind(&head[..n], key), Kind::Foreign),
+    match keys() {
+        Some(keys) => !matches!(kind(&head[..n], keys), Kind::Foreign),
         None => !head[..n].starts_with(MAGIC),
     }
 }
@@ -508,9 +570,9 @@ pub fn open(path: &Path, mime: &str) -> Option<Arc<dyn crate::media::MediaSource
     let total = file.metadata().ok()?.len();
     let mut head = [0u8; HEADER];
     let n = read_up_to(&mut file, &mut head);
-    let sealed = match key() {
-        Some(key) => match kind(&head[..n], key) {
-            Kind::Sealed(nonce) => Some((key, nonce)),
+    let sealed = match keys() {
+        Some(keys) => match kind(&head[..n], keys) {
+            Kind::Sealed(key, nonce) => Some((key, nonce)),
             Kind::Foreign => return None,
             Kind::Plain => None,
         },
@@ -625,6 +687,27 @@ mod tests {
         assert_ne!(*fresh, plain);
         assert!(std::fs::read(&path).unwrap().starts_with(WRAPPED));
         assert_eq!(*load_or_create(&path).unwrap(), *fresh);
+    }
+
+    #[test]
+    fn a_keystore_out_of_reach_keeps_the_key_and_stands_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vcache.key");
+        let (m, _g) = crate::device_key::use_memory();
+        let own = load_keys(&path).unwrap();
+        assert!(own.also.is_none());
+        let wrapped = std::fs::read(&path).unwrap();
+
+        m.locked.store(true, std::sync::atomic::Ordering::Relaxed);
+        let away = load_keys(&path).unwrap();
+        assert_ne!(away.write.id, own.write.id);
+        assert_eq!(std::fs::read(&path).unwrap(), wrapped, "the wrapped key is left alone");
+        assert_eq!(load_keys(&path).unwrap().write.id, away.write.id, "one stand-in, not one a run");
+
+        m.locked.store(false, std::sync::atomic::Ordering::Relaxed);
+        let back = load_keys(&path).unwrap();
+        assert_eq!(back.write.id, own.write.id);
+        assert!(back.find(&away.write.id).is_some(), "what the stand-in sealed still opens");
     }
 
     #[test]

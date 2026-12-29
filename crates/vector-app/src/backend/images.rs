@@ -391,6 +391,44 @@ pub async fn cache_profile_images(npub: &str, avatar_url: &str, banner_url: &str
     }
 }
 
+/// Forget the cached pictures this run can't open, so they show a placeholder and are fetched
+/// again. Looked for only when the cache keys differ from the account's last run.
+#[cfg(not(target_family = "wasm"))]
+pub fn drop_unreadable(state: &mut vector_core::state::ChatState) {
+    const ROW: &str = "vcache_readers";
+    let Some(readers) = vector_core::vcache::readers() else { return };
+    if db::get_sql_setting(ROW.to_string()).ok().flatten().as_ref() == Some(&readers) {
+        return;
+    }
+    let lost = |p: &str| !p.is_empty() && !vector_core::vcache::readable(std::path::Path::new(p));
+    let stale: Vec<(u16, bool, bool)> = state
+        .profiles
+        .iter()
+        .map(|p| (p.id, lost(&p.avatar_cached()), lost(&p.banner_cached())))
+        .filter(|(_, avatar, banner)| *avatar || *banner)
+        .collect();
+    let mut kept = true;
+    for &(id, avatar, banner) in &stale {
+        if let Some(p) = state.get_profile_mut_by_id(id) {
+            if avatar {
+                p.set_avatar_cached("");
+            }
+            if banner {
+                p.set_banner_cached("");
+            }
+        }
+        if let Some(slim) = state.serialize_profile(id) {
+            kept &= db::profiles::set_profile(&slim).is_ok();
+        }
+    }
+    if !stale.is_empty() {
+        vector_core::log_net_info!("[Images] {} profiles' cached pictures no longer open", stale.len()); // i18n-exempt: log line
+    }
+    if kept {
+        let _ = db::set_sql_setting(ROW.to_string(), readers);
+    }
+}
+
 /// Every profile whose pictures have no local copy yet.
 pub async fn cache_all_profile_images() {
     let pending: Vec<(String, String, String)> = {
@@ -411,9 +449,11 @@ pub async fn cache_all_profile_images() {
             })
             .collect()
     };
-    for (npub, avatar, banner) in pending {
-        cache_profile_images(&npub, &avatar, &banner).await;
-    }
+    // Downloads are capped by `DOWNLOADS`; this only keeps one slow host from holding up the rest.
+    use futures::StreamExt;
+    futures::stream::iter(pending)
+        .for_each_concurrent(6, |(npub, avatar, banner)| async move { cache_profile_images(&npub, &avatar, &banner).await })
+        .await;
 }
 
 /// Keep bytes we already hold (our own upload) under `url`, so it shows without a download.
@@ -488,4 +528,36 @@ pub async fn community_image(
         .join(format!("{}.{ext}", cache_key(&image.url)));
     put(&path, &plain).await?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_the_cache_key_cannot_open_is_forgotten_and_one_it_can_is_kept() {
+        crate::bakes::test_data_dir();
+        let npub = format!("npub1{}", "q".repeat(58));
+        db::set_current_account(npub.clone()).unwrap();
+        db::init_database(&npub).unwrap();
+
+        let dir = cache_dir(Kind::Avatar).unwrap();
+        let (kept, lost) = (dir.join("kept.png"), dir.join("lost.png"));
+        vector_core::vcache::write(&kept, b"picture").unwrap();
+        // Sealed under a key this install doesn't have.
+        let mut foreign = vector_core::vcache::seal(b"picture").unwrap();
+        foreign[4] ^= 0xff;
+        std::fs::write(&lost, foreign).unwrap();
+
+        let mut state = vector_core::state::ChatState::new();
+        for (who, path) in [("a", &kept), ("b", &lost)] {
+            let mut p = vector_core::Profile::new();
+            p.set_avatar_cached(&path.to_string_lossy());
+            state.insert_or_replace_profile(who, p);
+        }
+        drop_unreadable(&mut state);
+        assert!(state.get_profile("a").unwrap().has_avatar_cached());
+        assert!(!state.get_profile("b").unwrap().has_avatar_cached());
+        assert_eq!(db::get_sql_setting("vcache_readers".to_string()).unwrap(), vector_core::vcache::readers());
+    }
 }

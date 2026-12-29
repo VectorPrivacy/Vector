@@ -527,6 +527,14 @@ impl WrappedLine {
     }
 }
 
+/// Said once of each kind a run: the same glyph fails again on every redraw.
+fn report_unpainted(emoji: bool, error: &anyhow::Error) {
+    static SAID: [std::sync::atomic::AtomicBool; 2] = [const { std::sync::atomic::AtomicBool::new(false) }; 2];
+    if !SAID[usize::from(emoji)].swap(true, std::sync::atomic::Ordering::Relaxed) {
+        log::error!("a {} could not be drawn: {error:#}", if emoji { "color emoji" } else { "glyph" });
+    }
+}
+
 fn paint_line(
     origin: Point<Pixels>,
     layout: &LineLayout,
@@ -741,21 +749,15 @@ fn paint_line(
                 // A zoomed mask is in drawn space, the glyph still in layout space.
                 if window.element_zoom.is_some() || max_glyph_bounds.intersects(&content_mask.bounds) {
                     let vertical_offset = point(px(0.0), glyph.position.y);
-                    if glyph.is_emoji {
-                        window.paint_emoji(
-                            glyph_origin + baseline_offset + vertical_offset,
-                            run.font_id,
-                            glyph.id,
-                            layout.font_size,
-                        )?;
+                    let at = glyph_origin + baseline_offset + vertical_offset;
+                    let painted = if glyph.is_emoji {
+                        window.paint_emoji(at, run.font_id, glyph.id, layout.font_size)
                     } else {
-                        window.paint_glyph(
-                            glyph_origin + baseline_offset + vertical_offset,
-                            run.font_id,
-                            glyph.id,
-                            layout.font_size,
-                            color,
-                        )?;
+                        window.paint_glyph(at, run.font_id, glyph.id, layout.font_size, color)
+                    };
+                    // One glyph the system can't draw costs only itself, not the rest of its line.
+                    if let Err(error) = painted {
+                        report_unpainted(glyph.is_emoji, &error);
                     }
                 }
             }

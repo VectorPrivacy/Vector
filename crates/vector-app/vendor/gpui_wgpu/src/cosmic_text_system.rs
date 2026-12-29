@@ -577,8 +577,11 @@ impl CosmicTextSystemState {
         if params.is_emoji && !matches!(&image, Some(image) if image.content == swash::scale::image::Content::Color) {
             return Ok(swash::scale::image::Image::new());
         }
-        image
-            .with_context(|| format!("unable to render glyph via swash for {params:?}"))
+        let id = loaded_font.font.id();
+        image.with_context(|| {
+            let face = self.font_system.db().face(id).map_or("", |face| &face.post_script_name);
+            format!("unable to render glyph via swash from {face} for {params:?}")
+        })
     }
 
     /// This is used when cosmic_text has chosen a fallback font instead of using the requested
@@ -1310,12 +1313,14 @@ fn face_info_into_properties(
 }
 
 /// A font whose glyphs are pictures rather than outlines to tint: "Emoji" alone also names
-/// monochrome faces.
+/// monochrome faces. A face with bitmaps and no outlines is one whatever it is called, since
+/// there is nothing else to draw.
 fn is_color_emoji_font(postscript_name: &str, font: &swash::FontRef<'_>) -> bool {
-    (postscript_name.contains("Emoji") || postscript_name.contains("Moji"))
-        && [b"COLR", b"CBDT", b"sbix"]
-            .iter()
-            .any(|tag| font.table(swash::tag_from_bytes(tag)).is_some())
+    let has = |tag: &[u8; 4]| font.table(swash::tag_from_bytes(tag)).is_some();
+    let pictures = has(b"CBDT") || has(b"sbix");
+    let outlines = has(b"glyf") || has(b"CFF ") || has(b"CFF2");
+    let named = postscript_name.contains("Emoji") || postscript_name.contains("Moji");
+    (named && (pictures || has(b"COLR"))) || (pictures && !outlines)
 }
 
 /// Whether `ch` is drawn as a picture by default, or asks the character before it to be.
@@ -1353,9 +1358,9 @@ impl EmojiFamilies {
 }
 
 fn color_emoji_families(db: &cosmic_text::fontdb::Database) -> EmojiFamilies {
-    let find = |flags: bool| {
+    let find = |flags: bool, named: bool| {
         db.faces()
-            .filter(|face| face.post_script_name.contains("Emoji") || face.post_script_name.contains("Moji"))
+            .filter(|face| !named || face.post_script_name.contains("Emoji") || face.post_script_name.contains("Moji"))
             // The app's own holds only the newest few: never the face that stands for emoji.
             .filter(|face| !face.post_script_name.starts_with("VectorEmoji"))
             .filter(|face| face.post_script_name.contains("Flags") == flags)
@@ -1368,7 +1373,11 @@ fn color_emoji_families(db: &cosmic_text::fontdb::Database) -> EmojiFamilies {
             })
             .find_map(|face| face.families.first().map(|(name, _)| (name.clone(), face.id)))
     };
-    EmojiFamilies { main: find(false), flags: find(true) }
+    EmojiFamilies {
+        // Every face is opened only where none goes by an emoji's name.
+        main: find(false, true).or_else(|| find(false, false)),
+        flags: find(true, true),
+    }
 }
 
 #[cfg(test)]

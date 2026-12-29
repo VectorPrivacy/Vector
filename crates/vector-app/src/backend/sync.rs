@@ -103,6 +103,8 @@ async fn load(npub: &str) -> Result<Boot, String> {
         // Before the first paint, so a blocked profile's pictures never show.
         let (slims, images) = state.forget_blocked_imagery();
         vector_core::profile::sync::persist_forgotten_imagery(&ProfileHandler, slims, images);
+        #[cfg(not(target_family = "wasm"))]
+        super::images::drop_unreadable(&mut state);
         let mut known: std::collections::HashSet<u16> =
             state.profiles.iter().map(|p| p.id).collect();
         for slim in slim_chats {
