@@ -6,9 +6,7 @@ use crate::bits::BitWriter;
 pub(crate) const GROUP_SIDE: usize = 256;
 pub(crate) const LF_GROUP_SIDE: usize = 2048;
 
-/// Signature, size and metadata of an 8-bit sRGB picture.
-fn image_header(w: &mut BitWriter, width: usize, height: usize, layout: Layout) {
-    w.put(16, 0x0AFF);
+fn size(w: &mut BitWriter, width: usize, height: usize) {
     let side = |w: &mut BitWriter, side: usize| {
         let v = side as u64 - 1;
         let (selector, n) = match v {
@@ -24,6 +22,12 @@ fn image_header(w: &mut BitWriter, width: usize, height: usize, layout: Layout) 
     side(w, height);
     w.put(3, 0); // width follows
     side(w, width);
+}
+
+/// Signature, size and metadata of an 8-bit sRGB picture.
+fn image_header(w: &mut BitWriter, width: usize, height: usize, layout: Layout) {
+    w.put(16, 0x0AFF);
+    size(w, width, height);
     w.put(1, 0); // metadata not all default
     w.put(1, 0); // no extra fields
     w.put(1, 0); // integer samples
@@ -77,6 +81,11 @@ pub(crate) fn assemble(
     w.put(2, 0); // no edge-preserving filter
     w.put(2, 0); // no filter extensions
     w.put(2, 0); // no frame extensions
+    finish(w, sections)
+}
+
+/// The table of contents and the sections it lists, after a frame header.
+pub(crate) fn finish(mut w: BitWriter, sections: &[Vec<u8>]) -> Vec<u8> {
     w.put(1, 0); // sections in order
     w.align();
     for section in sections {
@@ -95,4 +104,13 @@ pub(crate) fn assemble(
         out.extend_from_slice(section);
     }
     out
+}
+
+/// Signature, size and all-default metadata: 8-bit sRGB coded as XYB.
+pub(crate) fn xyb_header(w: &mut BitWriter, width: usize, height: usize) {
+    w.put(16, 0x0AFF);
+    size(w, width, height);
+    w.put(1, 1); // metadata all default
+    w.put(1, 1); // default transform data
+    w.align();
 }

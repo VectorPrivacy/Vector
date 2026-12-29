@@ -34,6 +34,32 @@ impl BitWriter {
         }
     }
 
+    /// How many bits have been written.
+    pub fn len(&self) -> usize {
+        self.out.len() * 8 + self.bits as usize
+    }
+
+    /// Writes another writer's bits after these.
+    pub fn append(&mut self, other: BitWriter) {
+        let mut chunks = other.out.chunks_exact(8);
+        for chunk in &mut chunks {
+            let word = u64::from_le_bytes(chunk.try_into().expect("eight"));
+            self.put(32, word & 0xFFFF_FFFF);
+            self.put(32, word >> 32);
+        }
+        for &byte in chunks.remainder() {
+            self.put(8, u64::from(byte));
+        }
+        let mut left = other.bits;
+        let mut held = other.held;
+        while left > 0 {
+            let n = left.min(32);
+            self.put(n, held & ((1u64 << n) - 1));
+            held >>= n;
+            left -= n;
+        }
+    }
+
     pub fn align(&mut self) {
         let n = self.bits.next_multiple_of(8) - self.bits;
         self.put(n, 0);

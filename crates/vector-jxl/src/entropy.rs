@@ -33,7 +33,7 @@ impl UintConfig {
         (token, extra, (value >> self.lsb) & ((1 << extra) - 1))
     }
 
-    fn write(&self, w: &mut BitWriter, log_alphabet: u32) {
+    pub fn write(&self, w: &mut BitWriter, log_alphabet: u32) {
         let width = |max: u32| 32 - max.leading_zeros();
         w.put(width(log_alphabet), self.split_exponent as u64);
         if self.split_exponent != log_alphabet {
@@ -258,6 +258,10 @@ pub(crate) fn write_codes(
     if context_map.len() > 1 {
         write_context_map(w, context_map);
     }
+    write_prefix_codes(w, config, codes);
+}
+
+fn write_prefix_codes(w: &mut BitWriter, config: UintConfig, codes: &[PrefixCode]) {
     w.put(1, 1); // prefix codes
     for _ in codes {
         config.write(w, MAX_CODE_LENGTH);
@@ -277,16 +281,16 @@ pub(crate) const LENGTH_CONFIG: UintConfig = UintConfig {
     msb: 0,
     lsb: 0,
 };
-const PLAIN: UintConfig = UintConfig {
+pub(crate) const CONFIG: UintConfig = UintConfig {
     split_exponent: 4,
     msb: 2,
     lsb: 0,
 };
 
-fn write_context_map(w: &mut BitWriter, map: &[u8]) {
+pub(crate) fn write_context_map(w: &mut BitWriter, map: &[u8]) {
     let clusters = *map.iter().max().unwrap_or(&0) as u32 + 1;
     let width = u32::BITS - (clusters - 1).leading_zeros();
-    if width <= 3 {
+    if width <= 3 && map.len() <= 64 {
         w.put(1, 1);
         w.put(2, width as u64);
         for &c in map {
@@ -294,19 +298,40 @@ fn write_context_map(w: &mut BitWriter, map: &[u8]) {
         }
         return;
     }
-    let mut counts = [0u64; 64];
-    for &c in map {
-        counts[PLAIN.split(c as u32).0 as usize] += 1;
-    }
-    let code = PrefixCode::from_counts(&counts);
-    w.put(1, 0); // not the simple form
-    w.put(1, 0); // no move-to-front
-    write_codes(w, false, &[0], PLAIN, std::slice::from_ref(&code));
-    for &c in map {
-        let (token, n, bits) = PLAIN.split(c as u32);
-        code.put(w, token);
-        w.put(n, bits as u64);
-    }
+    // Move-to-front turns runs and alternations into small numbers; keep it if it is shorter.
+    let mut recent: Vec<u8> = (0..=255).collect();
+    let moved: Vec<u8> = map
+        .iter()
+        .map(|&c| {
+            let at = recent.iter().position(|&r| r == c).unwrap_or(0);
+            recent[..=at].rotate_right(1);
+            at as u8
+        })
+        .collect();
+    let trial = |symbols: &[u8], mtf: bool| {
+        let mut counts = [0u64; 64];
+        for &c in symbols {
+            counts[CONFIG.split(c as u32).0 as usize] += 1;
+        }
+        let code = PrefixCode::from_counts(&counts);
+        let mut w = BitWriter::default();
+        w.put(1, 0); // not the simple form
+        w.put(1, mtf as u64);
+        w.put(1, 0); // no LZ77
+        write_prefix_codes(&mut w, CONFIG, std::slice::from_ref(&code));
+        for &c in symbols {
+            let (token, n, bits) = CONFIG.split(c as u32);
+            code.put(&mut w, token);
+            w.put(n, bits as u64);
+        }
+        w
+    };
+    let (plain, fronted) = (trial(map, false), trial(&moved, true));
+    w.append(if fronted.len() < plain.len() {
+        fronted
+    } else {
+        plain
+    });
 }
 
 #[cfg(test)]
@@ -335,7 +360,7 @@ mod tests {
     #[test]
     fn a_hybrid_integer_comes_back_from_its_parts() {
         for config in [
-            PLAIN,
+            CONFIG,
             LENGTH_CONFIG,
             UintConfig {
                 split_exponent: 4,

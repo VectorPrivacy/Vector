@@ -1,0 +1,394 @@
+//! Asymmetric numeral systems as JPEG XL codes them (annex C): histograms summing to 4096,
+//! decoded through alias tables, so the encoder builds the same tables to find each state.
+
+use crate::bits::BitWriter;
+use crate::entropy::{CONFIG, write_context_map};
+
+const PRECISION: u32 = 12;
+const TOTAL: u32 = 1 << PRECISION;
+/// The state a stream starts from, which its decoder ends on.
+const SIGNATURE: u32 = 0x13 << 16;
+const MAX_CLUSTERS: usize = 64;
+
+/// A value and the context it is read in.
+#[derive(Clone, Copy)]
+pub(crate) struct Token(u32);
+
+const VALUE_BITS: u32 = 18;
+
+impl Token {
+    #[inline(always)]
+    pub fn new(context: usize, value: u32) -> Self {
+        debug_assert!(value < 1 << VALUE_BITS && context < 1 << (32 - VALUE_BITS));
+        Self((context as u32) << VALUE_BITS | value)
+    }
+    #[inline(always)]
+    fn context(self) -> usize {
+        (self.0 >> VALUE_BITS) as usize
+    }
+    #[inline(always)]
+    fn value(self) -> u32 {
+        self.0 & ((1 << VALUE_BITS) - 1)
+    }
+}
+
+/// Symbol counts per context. An alphabet of 128 covers every value a token can hold.
+pub(crate) const ALPHABET: usize = 128;
+
+pub(crate) struct Histograms(pub Vec<[u32; ALPHABET]>);
+
+impl Histograms {
+    pub fn new(contexts: usize) -> Self {
+        Self(vec![[0; ALPHABET]; contexts])
+    }
+
+    pub fn count(&mut self, tokens: &[Token]) {
+        for &t in tokens {
+            self.0[t.context()][CONFIG.split(t.value()).0 as usize] += 1;
+        }
+    }
+
+
+/// `count * log2(count)` summed, subtracted from the total's: the bits an ideal code spends.
+fn entropy_bits(h: &[u32; ALPHABET]) -> f32 {
+    let (mut total, mut sum) = (0u32, 0f32);
+    for &c in h {
+        if c != 0 {
+            total += c;
+            sum += c as f32 * (c as f32).log2();
+        }
+    }
+    if total == 0 {
+        0.0
+    } else {
+        total as f32 * (total as f32).log2() - sum
+    }
+}
+
+/// Groups contexts whose statistics are near enough to share one code.
+fn cluster(h: &Histograms) -> (Vec<u8>, Vec<[u32; ALPHABET]>) {
+    let n = h.0.len();
+    let totals: Vec<u64> =
+        h.0.iter()
+            .map(|x| x.iter().map(|&c| u64::from(c)).sum())
+            .collect();
+    let own: Vec<f32> = h.0.iter().map(entropy_bits).collect();
+    let used: Vec<usize> = (0..n).filter(|&i| totals[i] > 0).collect();
+    let mut map = vec![0u8; n];
+    let Some(&first) = used.iter().max_by_key(|&&i| totals[i]) else {
+        return (map, vec![[0; ALPHABET]]);
+    };
+    // What merging two histograms costs over coding them apart.
+    let distance = |a: &[u32; ALPHABET], a_bits: f32, b: &[u32; ALPHABET], b_bits: f32| {
+        let mut sum = *a;
+        for (s, v) in sum.iter_mut().zip(b) {
+            *s += v;
+        }
+        entropy_bits(&sum) - a_bits - b_bits
+    };
+    let mut centers = vec![first];
+    let mut near: Vec<f32> = vec![f32::MAX; n];
+    loop {
+        let last = *centers.last().expect("a center");
+        let mut far = (0.0f32, usize::MAX);
+        for &i in &used {
+            let d = distance(&h.0[i], own[i], &h.0[last], own[last]);
+            near[i] = near[i].min(d);
+            if near[i] > far.0 {
+                far = (near[i], i);
+            }
+        }
+        // A code of its own costs a header: worth it only past about that many bits.
+        if far.0 < 150.0 || centers.len() == MAX_CLUSTERS {
+            break;
+        }
+        centers.push(far.1);
+    }
+    let mut sums: Vec<[u32; ALPHABET]> = centers.iter().map(|&c| h.0[c]).collect();
+    let mut bits: Vec<f32> = centers.iter().map(|&c| own[c]).collect();
+    for (k, &c) in centers.iter().enumerate() {
+        map[c] = k as u8;
+    }
+    for &i in &used {
+        if centers.contains(&i) {
+            continue;
+        }
+        let mut best = (f32::MAX, 0);
+        for (k, sum) in sums.iter().enumerate() {
+            let d = distance(&h.0[i], own[i], sum, bits[k]);
+            if d < best.0 {
+                best = (d, k);
+            }
+        }
+        for (s, v) in sums[best.1].iter_mut().zip(&h.0[i]) {
+            *s += v;
+        }
+        bits[best.1] = entropy_bits(&sums[best.1]);
+        map[i] = best.1 as u8;
+    }
+    // Contexts never used cost least in the context map when they repeat their neighbour.
+    let mut previous = 0;
+    for i in 0..n {
+        if totals[i] == 0 {
+            map[i] = previous;
+        }
+        previous = map[i];
+    }
+    // The decoder wants every cluster number up to the highest to appear, in any order.
+    let mut renumber = vec![u8::MAX; sums.len()];
+    let mut order = Vec::new();
+    for m in &mut map {
+        let old = *m as usize;
+        if renumber[old] == u8::MAX {
+            renumber[old] = order.len() as u8;
+            order.push(sums[old]);
+        }
+        *m = renumber[old];
+    }
+    (map, order)
+}
+
+/// Frequencies summing to 4096, at least one for every symbol that occurs.
+fn normalise(counts: &[u32; ALPHABET]) -> [u16; ALPHABET] {
+    let total: u64 = counts.iter().map(|&c| u64::from(c)).sum();
+    let mut freq = [0u16; ALPHABET];
+    if total == 0 {
+        freq[0] = TOTAL as u16;
+        return freq;
+    }
+    let mut sum = 0i64;
+    for (f, &c) in freq.iter_mut().zip(counts) {
+        if c != 0 {
+            *f = ((u64::from(c) * u64::from(TOTAL) + total / 2) / total).clamp(1, u64::from(TOTAL))
+                as u16;
+            sum += i64::from(*f);
+        }
+    }
+    // Rounding leaves the sum a little off; the commonest symbols feel a correction least.
+    while sum != i64::from(TOTAL) {
+        let i = (0..ALPHABET).max_by_key(|&i| freq[i]).expect("a symbol");
+        let step = (i64::from(TOTAL) - sum).max(1 - i64::from(freq[i]));
+        freq[i] = (i64::from(freq[i]) + step) as u16;
+        sum += step;
+    }
+    freq
+}
+
+/// One distribution ready to encode with: where each symbol's states sit among the 4096.
+struct Code {
+    freq: [u16; ALPHABET],
+    start: [u16; ALPHABET],
+    /// Indexed by `start[symbol] + offset`: the state residue the decoder maps back to them.
+    residue: Vec<u16>,
+}
+
+impl Code {
+    /// Builds the decoder's alias table (annex C.2.6) and inverts it.
+    fn new(freq: [u16; ALPHABET], log_alphabet: u32) -> Self {
+        let size = 1usize << log_alphabet;
+        let entry = TOTAL >> log_alphabet;
+        let mut start = [0u16; ALPHABET];
+        let mut at = 0;
+        for (s, &f) in start.iter_mut().zip(&freq) {
+            *s = at;
+            at += f;
+        }
+        let used = freq.iter().rposition(|&f| f != 0).map_or(0, |i| i + 1);
+        let mut residue = vec![0u16; TOTAL as usize];
+        if let Some(only) = freq.iter().position(|&f| u32::from(f) == TOTAL) {
+            // A lone symbol never changes the state.
+            for (r, slot) in residue.iter_mut().enumerate() {
+                *slot = r as u16;
+            }
+            debug_assert_eq!(start[only], 0);
+            return Self {
+                freq,
+                start,
+                residue,
+            };
+        }
+        let mut cutoff = vec![0u32; size];
+        let mut right = vec![0usize; size];
+        let mut offset = vec![0u32; size];
+        let (mut over, mut under) = (Vec::new(), Vec::new());
+        for i in 0..size {
+            cutoff[i] = if i < used { u32::from(freq[i]) } else { 0 };
+            if cutoff[i] > entry {
+                over.push(i);
+            } else if cutoff[i] < entry {
+                under.push(i);
+            }
+        }
+        while let Some(o) = over.pop() {
+            let u = under.pop().expect("overfull implies underfull");
+            cutoff[o] -= entry - cutoff[u];
+            right[u] = o;
+            offset[u] = cutoff[o];
+            match cutoff[o].cmp(&entry) {
+                std::cmp::Ordering::Less => under.push(o),
+                std::cmp::Ordering::Greater => over.push(o),
+                std::cmp::Ordering::Equal => {}
+            }
+        }
+        for i in 0..size {
+            if cutoff[i] == entry {
+                right[i] = i;
+                offset[i] = 0;
+                cutoff[i] = 0;
+            } else {
+                offset[i] -= cutoff[i];
+            }
+            for pos in 0..entry {
+                let (symbol, within) = if pos >= cutoff[i] {
+                    (right[i], offset[i] + pos)
+                } else {
+                    (i, pos)
+                };
+                residue[start[symbol] as usize + within as usize] = (i as u32 * entry + pos) as u16;
+            }
+        }
+        Self {
+            freq,
+            start,
+            residue,
+        }
+    }
+
+    fn write(freq: &[u16; ALPHABET], w: &mut BitWriter) {
+        let used = freq.iter().rposition(|&f| f != 0).map_or(0, |i| i + 1);
+        if let Some(only) = freq.iter().position(|&f| u32::from(f) == TOTAL) {
+            w.put(1, 1); // simple
+            w.put(1, 0); // one symbol
+            put_varlen8(w, only as u32);
+            return;
+        }
+        w.put(1, 0);
+        w.put(1, 0); // not flat
+        // Full precision: a shift of 13, as three ones then its low bits.
+        w.put(3, 0b111);
+        w.put(3, 14 - 8);
+        let length = used.max(3);
+        put_varlen8(w, length as u32 - 3);
+        // The fixed code for each `log2(count) + 1`, zero for an absent symbol.
+        const LOGCOUNT: [(u32, u64); 13] = [
+            (5, 17),
+            (4, 11),
+            (4, 15),
+            (4, 3),
+            (4, 9),
+            (4, 7),
+            (3, 4),
+            (3, 2),
+            (3, 5),
+            (3, 6),
+            (3, 0),
+            (6, 33),
+            (7, 1),
+        ];
+        let log = |f: u16| if f == 0 { 0 } else { f.ilog2() + 1 };
+        let largest = freq[..length]
+            .iter()
+            .map(|&f| log(f))
+            .max()
+            .expect("symbols");
+        // The first of the largest is not sent: the decoder takes it as what is left.
+        let omitted = freq
+            .iter()
+            .position(|&f| log(f) == largest)
+            .expect("one of them");
+        for &f in &freq[..length] {
+            let (n, bits) = LOGCOUNT[log(f) as usize];
+            w.put(n, bits);
+        }
+        for (i, &f) in freq[..length].iter().enumerate() {
+            if i != omitted && f > 1 {
+                let code = f.ilog2();
+                let count = code.min(13 - ((PRECISION - code) >> 1));
+                w.put(count, u64::from(f - (1 << code)) >> (code - count));
+            }
+        }
+    }
+}
+
+fn put_varlen8(w: &mut BitWriter, value: u32) {
+    if value == 0 {
+        w.put(1, 0);
+    } else {
+        let n = value.ilog2();
+        w.put(1, 1);
+        w.put(3, u64::from(n));
+        w.put(n, u64::from(value - (1 << n)));
+    }
+}
+
+/// The codes of one set of contexts, shared by any number of streams.
+pub(crate) struct Ans {
+    map: Vec<u8>,
+    log_alphabet: u32,
+    freqs: Vec<[u16; ALPHABET]>,
+    codes: Vec<Code>,
+}
+
+impl Ans {
+    pub fn new(histograms: &Histograms) -> Self {
+        let (map, sums) = cluster(histograms);
+        let freqs: Vec<[u16; ALPHABET]> = sums.iter().map(normalise).collect();
+        let used = freqs
+            .iter()
+            .filter_map(|f| f.iter().rposition(|&f| f != 0))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let log_alphabet = used.next_power_of_two().trailing_zeros().clamp(5, 7);
+        let codes = freqs.iter().map(|&f| Code::new(f, log_alphabet)).collect();
+        Self {
+            map,
+            log_alphabet,
+            freqs,
+            codes,
+        }
+    }
+
+    /// The declaration of the codes, without run lengths.
+    pub fn write_header(&self, w: &mut BitWriter) {
+        w.put(1, 0); // no LZ77
+        if self.map.len() > 1 {
+            write_context_map(w, &self.map);
+        }
+        w.put(1, 0); // not prefix codes
+        w.put(2, u64::from(self.log_alphabet - 5));
+        for _ in &self.freqs {
+            CONFIG.write(w, self.log_alphabet);
+        }
+        for f in &self.freqs {
+            Code::write(f, w);
+        }
+    }
+
+    /// Writes one stream. ANS runs backwards, so the bits are gathered first.
+    pub fn write_stream(&self, tokens: &[Token], w: &mut BitWriter) {
+        let mut state = SIGNATURE;
+        let mut chunks: Vec<(u64, u32)> = Vec::with_capacity(tokens.len());
+        for &t in tokens.iter().rev() {
+            let (symbol, n, extra) = CONFIG.split(t.value());
+            let code = &self.codes[self.map[t.context()] as usize];
+            let freq = u32::from(code.freq[symbol as usize]);
+            debug_assert!(freq > 0);
+            let (mut bits, mut len) = (u64::from(extra), n);
+            if state >> (32 - PRECISION) >= freq {
+                // The decoder takes these sixteen before the value's own bits.
+                bits = bits << 16 | u64::from(state & 0xFFFF);
+                len += 16;
+                state >>= 16;
+            }
+            let offset = state % freq;
+            let residue = code.residue[usize::from(code.start[symbol as usize]) + offset as usize];
+            state = (state / freq) << PRECISION | u32::from(residue);
+            chunks.push((bits, len));
+        }
+        w.put(32, u64::from(state));
+        for &(bits, len) in chunks.iter().rev() {
+            w.put(len, bits);
+        }
+    }
+}

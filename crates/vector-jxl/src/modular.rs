@@ -1,20 +1,15 @@
 //! Lossless coding: the reversible YCoCg transform, the clamped gradient predictor, and a fixed
 //! decision tree that picks a prefix code by channel and local activity (annex H).
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use crate::Layout;
 use crate::bits::BitWriter;
 use crate::entropy::{
-    LENGTH_CONFIG, LZ77_MIN_LENGTH, LZ77_SYMBOL, PrefixCode, UintConfig, write_codes,
+    CONFIG, LENGTH_CONFIG, LZ77_MIN_LENGTH, LZ77_SYMBOL, PrefixCode, write_codes,
 };
 use crate::frame::{GROUP_SIDE, LF_GROUP_SIDE, assemble};
+use crate::par::parallel;
+use crate::tree::{self, GRADIENT, Node, ladder, leaf, serialise, split};
 
-const CONFIG: UintConfig = UintConfig {
-    split_exponent: 4,
-    msb: 2,
-    lsb: 0,
-};
 /// Literal tokens stay far below [`LZ77_SYMBOL`]; run lengths reach a little past it.
 const ALPHABET: usize = 256;
 
@@ -76,51 +71,11 @@ const fn base(c: usize) -> usize {
 
 const _: () = assert!(base(4) <= 1 << (16 - CONTEXT_SHIFT));
 
-enum Node {
-    Leaf(usize),
-    /// Goes to `above` when the property exceeds `value`.
-    Split {
-        property: u32,
-        value: i32,
-        above: Box<Node>,
-        rest: Box<Node>,
-    },
-}
-
-fn split(property: u32, value: i32, above: Node, rest: Node) -> Node {
-    Node::Split {
-        property,
-        value,
-        above: Box::new(above),
-        rest: Box::new(rest),
-    }
-}
-
-/// A balanced tree over the classes `low..=high` of one property; class `n` is above `n` thresholds.
-fn ladder(
-    property: u32,
-    at: &[i16],
-    low: usize,
-    high: usize,
-    leaf: &dyn Fn(usize) -> Node,
-) -> Node {
-    if low == high {
-        return leaf(low);
-    }
-    let mid = (low + high) / 2;
-    split(
-        property,
-        at[mid] as i32,
-        ladder(property, at, mid + 1, high, leaf),
-        ladder(property, at, low, mid, leaf),
-    )
-}
-
 fn classes(c: usize) -> Node {
     let s = &SPLITS[c];
     ladder(ACROSS, s.across, 0, s.across.len(), &|a| {
         ladder(DOWN, s.down, 0, s.down.len(), &|d| {
-            Node::Leaf(base(c) + a * (s.down.len() + 1) + d)
+            leaf(base(c) + a * (s.down.len() + 1) + d, GRADIENT, 0)
         })
     })
 }
@@ -131,38 +86,6 @@ fn channels(low: usize, high: usize) -> Node {
     }
     let mid = (low + high) / 2;
     split(0, mid as i32, channels(mid + 1, high), channels(low, mid))
-}
-
-fn pack_signed(v: i32) -> u32 {
-    ((v << 1) ^ (v >> 31)) as u32
-}
-
-/// The tree in the order the decoder reads it (breadth first), and each leaf's context in the
-/// order the decoder numbers the leaves.
-fn serialise_tree(channel_count: usize) -> (Vec<u32>, Vec<usize>) {
-    let root = channels(0, channel_count - 1);
-    let mut queue = std::collections::VecDeque::from([&root]);
-    let (mut tokens, mut leaves) = (Vec::new(), Vec::new());
-    while let Some(node) = queue.pop_front() {
-        match node {
-            Node::Leaf(context) => {
-                const GRADIENT: u32 = 5;
-                tokens.extend([0, GRADIENT, 0, 0, 0]);
-                leaves.push(*context);
-            }
-            Node::Split {
-                property,
-                value,
-                above,
-                rest,
-            } => {
-                tokens.extend([property + 1, pack_signed(*value)]);
-                queue.push_back(above);
-                queue.push_back(rest);
-            }
-        }
-    }
-    (tokens, leaves)
 }
 
 /// One group's rectangle of the picture.
@@ -491,45 +414,6 @@ impl Sink for Write<'_> {
     }
 }
 
-/// Runs `job` for every index on up to `threads` threads, each with state of its own. Returns
-/// the results in index order and every thread's state.
-fn parallel<T: Send, S: Send>(
-    count: usize,
-    threads: usize,
-    state: impl Fn() -> S + Sync,
-    job: impl Fn(&mut S, usize) -> T + Sync,
-) -> (Vec<T>, Vec<S>) {
-    let threads = threads.min(count);
-    let next = AtomicUsize::new(0);
-    let worker = || {
-        let (mut own, mut done) = (state(), Vec::new());
-        loop {
-            let i = next.fetch_add(1, Ordering::Relaxed);
-            if i >= count {
-                return (done, own);
-            }
-            done.push((i, job(&mut own, i)));
-        }
-    };
-    let (mut all, states): (Vec<(usize, T)>, Vec<S>) = std::thread::scope(|s| {
-        let others: Vec<_> = (1..threads).map(|_| s.spawn(worker)).collect();
-        let (mut all, own) = worker();
-        let mut states = vec![own];
-        for other in others {
-            match other.join() {
-                Ok((done, own)) => {
-                    all.extend(done);
-                    states.push(own);
-                }
-                Err(panic) => std::panic::resume_unwind(panic),
-            }
-        }
-        (all, states)
-    });
-    all.sort_unstable_by_key(|(i, _)| *i);
-    (all.into_iter().map(|(_, t)| t).collect(), states)
-}
-
 pub(crate) fn encode(
     pixels: &[u8],
     width: usize,
@@ -549,7 +433,7 @@ pub(crate) fn encode(
             h: (height - y).min(GROUP_SIDE),
         }
     };
-    let (tree, leaves) = serialise_tree(step);
+    let (tokens_of_tree, leaves) = serialise(&channels(0, step - 1));
     let contexts = base(step);
 
     // First pass: count tokens. A large picture's are counted over a sample of its rows.
@@ -596,7 +480,7 @@ pub(crate) fn encode(
     let mut global = BitWriter::default();
     global.put(1, 1); // default LF quantisation
     global.put(1, 1); // a tree for all groups follows
-    write_tree(&mut global, &tree);
+    tree::write(&mut global, &tokens_of_tree);
     // Contexts in leaf order, then the one that codes run distances.
     let mut context_map: Vec<u8> = leaves.iter().map(|&l| l as u8).collect();
     context_map.push(contexts as u8);
@@ -648,19 +532,5 @@ fn distance_code() -> PrefixCode {
     PrefixCode {
         lengths: vec![0, 0],
         codes: vec![0, 0],
-    }
-}
-
-fn write_tree(w: &mut BitWriter, tokens: &[u32]) {
-    let mut counts = [0u64; 64];
-    for &t in tokens {
-        counts[CONFIG.split(t).0 as usize] += 1;
-    }
-    let code = PrefixCode::from_counts(&counts);
-    write_codes(w, false, &[0; 6], CONFIG, std::slice::from_ref(&code));
-    for &t in tokens {
-        let (token, n, bits) = CONFIG.split(t);
-        code.put(w, token);
-        w.put(n, bits as u64);
     }
 }
