@@ -281,7 +281,7 @@ class MainActivity : ComponentActivity() {
         configuration(newConfig)
     }
 
-    private val saver = object : BroadcastReceiver() {
+    private val powerSaveWatch = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = powerSave()
     }
 
@@ -292,7 +292,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         // Only the system can send this one, so it needs no exported flag.
-        registerReceiver(saver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        registerReceiver(powerSaveWatch, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         powerSave()
         Bridge.nativeLifecycle(1)
     }
@@ -314,7 +314,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         Bridge.nativeLifecycle(4)
-        unregisterReceiver(saver)
+        unregisterReceiver(powerSaveWatch)
         super.onStop()
     }
 
