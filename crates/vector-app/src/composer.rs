@@ -134,6 +134,8 @@ pub struct TextInput {
     enter_submits: bool,
     /// A paste too long to send as words is handed over as [`Pasted::LongText`].
     takes_files: bool,
+    /// A message is being edited, which takes no new pictures.
+    pub editing: bool,
     /// Draws stock emoji as Twemoji art, as the rich composer does.
     twemoji: bool,
     /// Typing and pasting stop at this many characters.
@@ -1955,13 +1957,18 @@ impl EntityInputHandler for TextInput {
                 (false, false) => A::Done,
             },
             secret,
-            pictures: self.takes_files,
+            pictures: self.takes_files && !self.editing,
             ..Default::default()
         }
     }
 
     /// The browser's own paste, which carries pictures as well as text.
     fn paste(&mut self, item: gpui::ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
+        // On Android only a keyboard's picture comes this way: Paste is an action.
+        #[cfg(target_os = "android")]
+        if let Some(gpui::ClipboardEntry::Image(img)) = item.entries().first() {
+            return cx.emit(Pasted::Picked { bytes: img.bytes.clone(), ext: img.format.extension() });
+        }
         self.paste_item(Some(item), window, cx);
     }
 
@@ -2937,6 +2944,8 @@ impl EventEmitter<RecallUp> for TextInput {}
 /// A paste that carried no text but a picture or a file.
 pub enum Pasted {
     Image { bytes: Vec<u8>, ext: &'static str },
+    /// A GIF, sticker or other picture picked on the keyboard.
+    Picked { bytes: Vec<u8>, ext: &'static str },
     Paths(Vec<std::path::PathBuf>),
     /// A file copied under Private Clipboard, straight from memory.
     Held { bytes: Vec<u8>, name: String },
@@ -2997,6 +3006,7 @@ impl TextInput {
             submit_empty: false,
             enter_submits: false,
             takes_files: false,
+            editing: false,
             twemoji: false,
             max_chars: None,
             subs: Default::default(),
