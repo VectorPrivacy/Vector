@@ -272,7 +272,8 @@ impl Code {
     fn write(freq: &[u16; ALPHABET], shift: u32, w: &mut BitWriter) {
         let used = freq.iter().rposition(|&f| f != 0).map_or(0, |i| i + 1);
         let mut present = freq.iter().enumerate().filter(|&(_, &f)| f != 0);
-        if let (Some((first, &f)), second, None) = (present.next(), present.next(), present.next()) {
+        if let (Some((first, &f)), second, None) = (present.next(), present.next(), present.next())
+        {
             w.put(1, 1); // simple
             w.put(1, u64::from(second.is_some()));
             put_varlen8(w, first as u32);
@@ -350,7 +351,11 @@ fn fit(counts: &[u32; ALPHABET]) -> ([u16; ALPHABET], u32) {
     if exact.iter().filter(|&&f| f != 0).count() <= 2 {
         return (exact, 13);
     }
-    let largest = exact.iter().map(|&f| f.checked_ilog2()).max().expect("symbols");
+    let largest = exact
+        .iter()
+        .map(|&f| f.checked_ilog2())
+        .max()
+        .expect("symbols");
     // The one the decoder is left to work out, which soaks up what the rounding sheds.
     let omitted = exact
         .iter()

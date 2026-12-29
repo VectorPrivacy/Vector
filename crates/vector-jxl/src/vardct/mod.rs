@@ -2,6 +2,8 @@
 
 mod aq;
 mod color;
+#[cfg(target_arch = "x86_64")]
+mod fast;
 mod group;
 mod lf;
 mod order;
@@ -23,6 +25,14 @@ use lf::{LfGroup, Tree};
 use quant::Quant;
 use tokens::{AC_CONTEXTS, BLOCK_CONTEXTS};
 
+/// Which settings a picture is coded with.
+pub(crate) enum Style {
+    Photo,
+    Drawn,
+    /// No searching at all, for any picture.
+    Fast,
+}
+
 /// Groups along an LF group's side.
 const GROUPS_PER_LF: usize = lf::SIDE * 8 / GROUP_SIDE;
 
@@ -31,13 +41,13 @@ pub(crate) fn encode(
     width: usize,
     height: usize,
     distance: f32,
-    drawn: bool,
+    style: Style,
     threads: usize,
 ) -> Vec<u8> {
-    let profile = if drawn {
-        &profile::DRAWN
-    } else {
-        &profile::CAMERA
+    let profile = match style {
+        Style::Photo => &profile::CAMERA,
+        Style::Drawn => &profile::DRAWN,
+        Style::Fast => &profile::FAST,
     };
     let quant = Quant::new(distance, profile);
     let linear = color::linear_table();
@@ -58,8 +68,12 @@ pub(crate) fn encode(
     let (lf_across, lf_down) = (across.div_ceil(GROUPS_PER_LF), down.div_ceil(GROUPS_PER_LF));
     let lf_count = lf_across * lf_down;
     let blocks = (width.div_ceil(8), height.div_ceil(8));
-    let lf_groups: Vec<LfGroup> = (0..lf_count)
-        .map(|l| {
+    let tree = Tree::new(lf_count);
+    let (coded_lf, _) = parallel(
+        lf_count,
+        threads,
+        || (),
+        |_, l| {
             let (x0, y0) = ((l % lf_across) * lf::SIDE, (l / lf_across) * lf::SIDE);
             let bw = (blocks.0 - x0).min(lf::SIDE);
             let bh = (blocks.1 - y0).min(lf::SIDE);
@@ -99,7 +113,7 @@ pub(crate) fn encode(
             let b_from_y = signed(gather(8, &|g| &g.b_from_y));
             // The order the format sends them in: Y first.
             let [x, y, b] = dc;
-            LfGroup {
+            let group = LfGroup {
                 bw,
                 bh,
                 dc: [y, x, b],
@@ -107,15 +121,15 @@ pub(crate) fn encode(
                 scales,
                 x_from_y,
                 b_from_y,
-            }
-        })
-        .collect();
-
-    let tree = Tree::new(lf_count);
-    let lf_tokens: Vec<_> = lf_groups
-        .iter()
-        .map(|g| (lf::dc_tokens(g, &tree), lf::choice_tokens(g, &tree)))
-        .collect();
+            };
+            let tokens = (
+                lf::dc_tokens(&group, &tree),
+                lf::choice_tokens(&group, &tree),
+            );
+            (group, tokens)
+        },
+    );
+    let (lf_groups, lf_tokens): (Vec<LfGroup>, Vec<_>) = coded_lf.into_iter().unzip();
     let mut histograms = tree.histograms();
     for (dc, choices) in &lf_tokens {
         histograms.count(dc);
@@ -174,7 +188,8 @@ pub(crate) fn encode(
 
     let mut header = BitWriter::default();
     xyb_header(&mut header, width, height);
-    header.put(1, 1); // frame header all default: VarDCT with both smoothing filters
+    // The fast mode does not sharpen for the decoder's blur, so it asks for no blur.
+    write_frame_header(&mut header, profile.flat.is_none());
 
     if groups == 1 {
         let mut all = global;
@@ -185,26 +200,59 @@ pub(crate) fn encode(
     }
     let mut sections = Vec::with_capacity(2 + lf_count + groups);
     sections.push(global.finish());
-    for l in 0..lf_count {
-        let mut w = BitWriter::default();
-        write_lf(l, &mut w);
-        sections.push(w.finish());
-    }
-    let mut w = BitWriter::default();
-    write_hf(&mut w);
-    sections.push(w.finish());
-    let (coded, _) = parallel(
-        groups,
+    // The LF groups' sections and the groups' own, on one set of threads.
+    let (mut coded, _) = parallel(
+        lf_count + groups,
         threads,
         || (),
-        |_, g| {
-            let mut w = BitWriter::with_capacity(tokens[g].len());
-            ac_codes.write_stream(&tokens[g], &mut w);
+        |_, i| {
+            let mut w;
+            match i.checked_sub(lf_count) {
+                None => {
+                    w = BitWriter::default();
+                    write_lf(i, &mut w);
+                }
+                Some(g) => {
+                    w = BitWriter::with_capacity(tokens[g].len());
+                    ac_codes.write_stream(&tokens[g], &mut w);
+                }
+            }
             w.finish()
         },
     );
+    let groups_coded = coded.split_off(lf_count);
     sections.extend(coded);
+    let mut w = BitWriter::default();
+    write_hf(&mut w);
+    sections.push(w.finish());
+    sections.extend(groups_coded);
     finish(header, &sections)
+}
+
+/// VarDCT with the edge-preserving filter, and the decoder's 3x3 blur if `blur`.
+fn write_frame_header(w: &mut BitWriter, blur: bool) {
+    if blur {
+        w.put(1, 1); // all default
+        return;
+    }
+    w.put(1, 0);
+    w.put(2, 0); // a regular frame
+    w.put(1, 0); // VarDCT
+    w.put(2, 0); // no flags
+    w.put(2, 0); // not upsampled
+    w.put(3, 3); // default chroma scales
+    w.put(3, 2);
+    w.put(2, 0); // one pass
+    w.put(1, 0); // not cropped
+    w.put(2, 0); // replaces the canvas
+    w.put(1, 1); // the last frame
+    w.put(2, 0); // unnamed
+    w.put(1, 0); // filters, not the default ones
+    w.put(1, 0); // no blur
+    w.put(2, 2); // two filter passes, the default
+    w.put(3, 0); // with default settings
+    w.put(2, 0); // no filter extensions
+    w.put(2, 0); // no frame extensions
 }
 
 fn write_scales(w: &mut BitWriter, quant: &Quant) {
