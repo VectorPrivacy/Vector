@@ -355,11 +355,22 @@ pub fn lossless(pixels: &[u8], width: u32, height: u32, alpha: bool) -> Option<V
 /// repacked, about 13% smaller.
 const PHOTO_DISTANCE: f32 = 1.2;
 
-/// 8-bit sRGB RGB pixels as lossy JPEG XL at [`PHOTO_DISTANCE`], effort 7.
+/// 8-bit sRGB RGB pixels as lossy JPEG XL at [`PHOTO_DISTANCE`]. Camera photos go to the
+/// in-house coder, several times quicker at the same size and quality.
 pub fn photo(rgb: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     if width == 0 || height == 0 || rgb.len() != width as usize * height as usize * 3 {
         return None;
     }
+    if !vector_jxl::suits_lossy(rgb, width, height) {
+        return photo_libjxl(rgb, width, height);
+    }
+    // Four is as far as libjxl goes here too: a send shouldn't take the whole machine.
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    vector_jxl::encode_lossy(rgb, width, height, PHOTO_DISTANCE, threads).ok()
+}
+
+/// libjxl at effort 7, for the pictures the in-house coder does worse on.
+fn photo_libjxl(rgb: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     let e = Encoder::new()?;
     // SAFETY: the structs are libjxl's own layouts, initialised by libjxl before use; `rgb`
     // outlives the call that copies it.

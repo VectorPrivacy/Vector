@@ -198,10 +198,18 @@ pub fn save_clip(label: &str, name: &str) -> impl Future<Output = Option<(PathBu
     }
 }
 
+/// Where a test copy's captures go: never beside, nor listing, those of the person whose computer it is.
+#[cfg(feature = "devctl")]
+pub static APART: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 /// Videos (Movies on macOS) › Vector Clips. The folder keeps its name in every language.
 pub fn clips_dir() -> PathBuf {
     #[cfg(target_family = "wasm")]
     return PathBuf::new();
+    #[cfg(all(feature = "devctl", not(target_family = "wasm")))]
+    if let Some(dir) = APART.get() {
+        return dir.join("clips");
+    }
     #[cfg(not(target_family = "wasm"))]
     // i18n-exempt: folder names
     dirs::video_dir().or_else(|| dirs::home_dir().map(|h| h.join(if cfg!(target_os = "macos") { "Movies" } else { "Videos" }))).unwrap_or_default().join("Vector Clips")
@@ -212,6 +220,10 @@ pub fn clips_dir() -> PathBuf {
 pub fn shots_dir() -> PathBuf {
     #[cfg(target_family = "wasm")]
     return PathBuf::new();
+    #[cfg(all(feature = "devctl", not(target_family = "wasm")))]
+    if let Some(dir) = APART.get() {
+        return dir.join("shots");
+    }
     #[cfg(target_os = "android")]
     // i18n-exempt: folder names
     return vector_core::db::get_public_dir().join("Screenshots");

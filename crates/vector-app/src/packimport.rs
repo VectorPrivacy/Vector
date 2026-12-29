@@ -401,7 +401,7 @@ impl Import {
     }
 
     fn pick_more(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: cfg!(target_os = "macos"),
             multiple: true,

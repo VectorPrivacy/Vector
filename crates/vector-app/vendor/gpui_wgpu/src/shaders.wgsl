@@ -1511,10 +1511,19 @@ fn vs_path_rasterization(@builtin(vertex_index) vertex_id: u32) -> PathRasteriza
 
 @fragment
 fn fs_path_rasterization(input: PathRasterizationVarying) -> @location(0) vec4<f32> {
+    return path_color(input, input.position.xy + path_origin());
+}
+
+// A feathered path, straight into the frame.
+@fragment
+fn fs_feathered_path(input: PathRasterizationVarying) -> @location(0) vec4<f32> {
+    return path_color(input, input.position.xy);
+}
+
+fn path_color(input: PathRasterizationVarying, position: vec2<f32>) -> vec4<f32> {
     let dx = dpdx(input.st_position);
     let dy = dpdy(input.st_position);
     let bounds = Bounds(input.bounds.xy, input.bounds.zw);
-    let position = input.position.xy + path_origin();
     if (any(distance_from_clip_rect_impl(position, bounds) < vec4<f32>(0.0))) {
         return vec4<f32>(0.0);
     }

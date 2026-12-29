@@ -72,7 +72,8 @@ fn silent(survey: &sys::Survey, dir: Option<PathBuf>, has_app: bool, relaunch: b
         Event::Failed(f) => eprintln!("vector-setup: {f:?}"),
         _ => {}
     });
-    if code == 0 && relaunch && has_app {
+    // A failed update left the old copy in place, and the app that asked has already quit.
+    if relaunch && has_app {
         let _ = survey.host.launch(&dir);
     }
     code

@@ -367,7 +367,7 @@ impl Surfaces {
             this.slots.push(slot);
         }
         this.handoff = Some(handoff);
-        renderer.prepare_holes(Duration::from_secs(2));
+        renderer.prepare_late(Duration::from_secs(2));
         // SAFETY: the window is the activity's live surface.
         this.main = unsafe { (api.create_from_window)(window, c"gpui".as_ptr()) };
         if this.main.is_null() {
@@ -479,7 +479,10 @@ impl Surfaces {
         }
         self.next = (self.next + 1) % self.slots.len();
         let took = started.elapsed();
-        gpui::draw_stats::present_parts([freed - started, rendered - freed, rendered.elapsed()]);
+        let handed = rendered.elapsed();
+        gpui::draw_stats::present_parts([freed - started, rendered - freed, handed]);
+        gpui::hitch::part(gpui::hitch::DRAWABLE_WAIT, freed - started);
+        gpui::hitch::part(gpui::hitch::HAND_OFF, handed);
         let mut t = self.tally.lock().unwrap();
         t.frames += 1;
         t.draw += took;

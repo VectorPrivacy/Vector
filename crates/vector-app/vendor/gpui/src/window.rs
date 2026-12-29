@@ -3931,23 +3931,28 @@ impl Window {
     pub(crate) const SLIDE_PATIENCE: Duration = Duration::from_millis(600);
 
     /// Something asked for a slide's next frame in this draw.
-    pub(crate) fn sliding(&self) -> bool {
+    pub fn sliding(&self) -> bool {
         self.slid.get() == self.draw_count
     }
 
-    /// Notifies `view` of motion once the slide under way has stopped, or next frame if nothing
-    /// slides: for work a moving frame has no time to spare for.
-    pub(crate) fn notify_when_still(&self, view: EntityId) {
-        fn wait(window: &Window, view: EntityId, since: Instant) {
+    /// Runs `f` once the slide under way has stopped, or next frame if nothing slides: for work a
+    /// moving frame has no time to spare for.
+    pub fn when_still(&self, f: impl FnOnce(&mut Window, &mut App) + 'static) {
+        fn wait(window: &Window, since: Instant, f: impl FnOnce(&mut Window, &mut App) + 'static) {
             window.on_next_frame(move |window, cx| {
                 if window.sliding() && since.elapsed() < Window::SLIDE_PATIENCE {
-                    wait(window, view, since);
+                    wait(window, since, f);
                 } else {
-                    cx.notify_motion(view);
+                    f(window, cx);
                 }
             });
         }
-        wait(self, view, Instant::now());
+        wait(self, Instant::now(), f);
+    }
+
+    /// Notifies `view` of motion [`Self::when_still`].
+    pub(crate) fn notify_when_still(&self, view: EntityId) {
+        self.when_still(move |_, cx| cx.notify_motion(view));
     }
 
     /// [`Self::rerender`] for input handled between frames.
@@ -14982,9 +14987,9 @@ pub mod hitch {
     }
 
     /// The parts of a frame, in [`Frame`]'s order.
-    pub const NAMES: [&str; 12] = [
+    pub const NAMES: [&str; 14] = [
         "frame callbacks", "render", "layout", "prepaint", "paint", "frame hold", "layer placement",
-        "overlay draw", "platform draw", "other", "drawable wait", "present wait",
+        "overlay draw", "platform draw", "other", "drawable wait", "present wait", "GPU submit", "GPU hand-off",
     ];
     pub(crate) const CALLBACKS: usize = 0;
     pub(crate) const RENDER: usize = 1;
@@ -14997,7 +15002,10 @@ pub mod hitch {
     /// schedule a present that joins the compositor's transaction.
     pub const DRAWABLE_WAIT: usize = 10;
     pub const PRESENT_WAIT: usize = 11;
-    const PARTS: usize = 12;
+    /// Within platform draw: the driver taking the recorded frame, and passing it to the compositor.
+    pub const SUBMIT: usize = 12;
+    pub const HAND_OFF: usize = 13;
+    const PARTS: usize = 14;
 
     /// Tiles a frame made for the atlas, glyphs then pictures: how many, their bytes, and how
     /// long rasterizing or converting and uploading them took.
@@ -15159,6 +15167,8 @@ pub mod hitch {
         static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
         /// Every report's tally since counting began, for [`session`].
         static SESSION: RefCell<Tally> = RefCell::new(Tally::default());
+        /// The newest frames over the budget: when each began, how long it took, its parts.
+        static SLOW: RefCell<std::collections::VecDeque<(Instant, Duration, [Duration; PARTS], Fresh)>> = const { RefCell::new(std::collections::VecDeque::new()) };
     }
 
     impl Tally {
@@ -15303,6 +15313,31 @@ pub mod hitch {
         }
     }
 
+    const SLOW_KEPT: usize = 48;
+
+    /// Starts the counting over, for a test that measures one action.
+    pub fn restart() {
+        let fresh = || Tally { since: Some(Instant::now()), ..Default::default() };
+        SESSION.set(fresh());
+        TALLY.set(fresh());
+        SLOW.take();
+    }
+
+    /// The newest frames over the budget one by one, each timed from when counting began.
+    pub fn slow_frames() -> Vec<String> {
+        let since = SESSION.with_borrow(|s| s.since).or(TALLY.with_borrow(|t| t.since));
+        let ms = |d: Duration| (d.as_secs_f64() * 1e4).round() / 10.;
+        SLOW.with_borrow(|s| {
+            s.iter()
+                .map(|(at, total, parts, fresh)| {
+                    let parts: Vec<String> = NAMES.iter().zip(parts).filter(|(_, d)| **d >= Duration::from_micros(500)).map(|(n, d)| format!("{n} {}", ms(*d))).collect();
+                    let at = since.map_or(Duration::ZERO, |s| at.saturating_duration_since(s));
+                    format!("at {} ms: {} ms, {}{}", ms(at), ms(*total), parts.join(", "), fresh.line())
+                })
+                .collect()
+        })
+    }
+
     /// Everything counted since counting began, the last report's tally and the frames since
     /// it together: how long that was, and the report's lines.
     pub fn session() -> (Duration, Vec<String>) {
@@ -15430,8 +15465,8 @@ pub mod hitch {
             let known: Duration = parts[..OTHER].iter().sum();
             parts[OTHER] = total.saturating_sub(known);
             let wait = parts[DRAWABLE_WAIT];
-            // The waits are within platform draw: it keeps what is left, its encoding.
-            parts[DRAW] = parts[DRAW].saturating_sub(parts[DRAWABLE_WAIT] + parts[PRESENT_WAIT]);
+            // The parts past `OTHER` are within platform draw: it keeps what is left, its encoding.
+            parts[DRAW] = parts[DRAW].saturating_sub(parts[OTHER + 1..].iter().sum());
             TALLY.with(|t| {
                 let mut t = t.borrow_mut();
                 t.frames += 1;
@@ -15448,6 +15483,12 @@ pub mod hitch {
                 }
                 let fresh = FRESH.get();
                 t.fresh.merge(&fresh);
+                SLOW.with_borrow_mut(|s| {
+                    if s.len() == SLOW_KEPT {
+                        s.pop_front();
+                    }
+                    s.push_back((start, total, parts, fresh));
+                });
                 if total > t.worst_frame.0 {
                     t.worst_frame = (total, parts, fresh);
                 }

@@ -32,6 +32,8 @@ pub struct Pointer {
     target: Option<AnyWindowHandle>,
     main: Option<AnyWindowHandle>,
     shown: bool,
+    /// The controller asked for the overlay that is about to open or close.
+    summoned: bool,
     held: Option<MouseButton>,
     /// The on-screen keyboard has the controller.
     typing: Option<Typing>,
@@ -109,6 +111,8 @@ pub fn start(keys: Rc<RefCell<Keymap>>, main: AnyWindowHandle, cx: &mut App) {
     source::start(tx);
     cx.spawn(async move |cx| {
         while let Some(pad) = rx.recv().await {
+            #[cfg(feature = "devctl")]
+            SIMULATED.set(false);
             cx.update(|cx| drive(pad, cx));
         }
     })
@@ -187,8 +191,21 @@ impl Pointer {
     }
 }
 
+#[cfg(feature = "devctl")]
+thread_local! {
+    static SIMULATED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A simulated state. It reaches Vector's window in the background too, so a test needn't take
+/// the screen from whoever is using it.
+#[cfg(feature = "devctl")]
+pub fn inject(pad: Pad, cx: &mut App) {
+    SIMULATED.set(true);
+    drive(pad, cx);
+}
+
 /// Takes a new controller state.
-pub fn drive(pad: Pad, cx: &mut App) {
+fn drive(pad: Pad, cx: &mut App) {
     let this = cursor(cx);
     let live = cx.global::<Shared>().live.clone();
     if live.read(cx).0 != pad {
@@ -212,7 +229,11 @@ pub fn drive(pad: Pad, cx: &mut App) {
             cx.notify();
         }
         let mask = if p.recording.is_some() { 0 } else { p.mapper.binds.get(PadAction::Overlay) };
-        (was, mask != 0 && pad.buttons & mask == mask && was.buttons & mask != mask)
+        let summon = mask != 0 && pad.buttons & mask == mask && was.buttons & mask != mask;
+        if pad.buttons & !was.buttons != 0 {
+            p.summoned = summon;
+        }
+        (was, summon)
     });
     // Works whatever is focused: the game has the screen, not Vector.
     if summon
@@ -347,6 +368,8 @@ fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
     source::grab(overlay.is_some());
     let (main, old) = this.read_with(cx, |p, _| (p.main, p.target));
     let active = |w: AnyWindowHandle, cx: &mut App| w.update(cx, |_, window, _| window.is_window_active()).unwrap_or(false);
+    #[cfg(feature = "devctl")]
+    let active = |w: AnyWindowHandle, cx: &mut App| SIMULATED.get() || active(w, cx);
     let target = overlay.or_else(|| main.filter(|&w| active(w, cx)));
     if target == old {
         return target;
@@ -359,7 +382,9 @@ fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
     this.update(cx, |p, cx| {
         p.mapper.adopt(held);
         p.target = target;
-        p.show(false);
+        // An overlay can open after the buttons that asked for it are let go.
+        let summoned = std::mem::take(&mut p.summoned);
+        p.show(summoned);
         p.held = None;
         p.typing = None;
         p.ticking = None;

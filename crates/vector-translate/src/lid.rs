@@ -142,6 +142,16 @@ impl Matrix {
         Ok((Matrix::Quant { pq, codes, norms }, rows, cols))
     }
 
+    /// Whether a row is `dim` long, and its norm, if any, is there to read.
+    fn fits(&self, dim: usize) -> bool {
+        match self {
+            Matrix::Dense { .. } => true,
+            Matrix::Quant { pq, norms, .. } => {
+                (pq.nsubq - 1) * pq.dsub + pq.lastdsub == dim && norms.as_ref().is_none_or(|(n, _)| n.nsubq == 1 && n.lastdsub == 1)
+            }
+        }
+    }
+
     fn add_row(&self, x: &mut [f32], i: usize) {
         match self {
             Matrix::Dense { cols, data } => {
@@ -239,7 +249,8 @@ impl Identifier {
         let _lr_update = r.i32()?;
         let _t = r.f64()?;
 
-        let size = r.count(false, 1 << 26)?;
+        // Each entry takes ten bytes or more, so no count can outrun the file.
+        let size = r.count(false, b.len() / 10)?;
         let nwords = r.count(false, size)?;
         let nlabels = r.count(false, size)?;
         let _ntokens = r.i64()?;
@@ -253,6 +264,10 @@ impl Identifier {
             let count = r.i64()?;
             let kind = r.u8()?;
             if kind == 0 {
+                // Words come first, so an entry's place is also its input row.
+                if i >= nwords {
+                    return Err(bad("bad dictionary"));
+                }
                 words.insert(w.into(), i as i32);
                 word_list.push(w);
             } else {
@@ -261,11 +276,11 @@ impl Identifier {
                 counts.push(count);
             }
         }
-        if word_list.len() != nwords || labels.len() != nlabels {
+        if word_list.len() != nwords || labels.len() != nlabels || !words.contains_key(EOS.as_bytes()) {
             return Err(bad("bad dictionary"));
         }
         let prune = if prune_size >= 0 {
-            let n = usize::try_from(prune_size).map_err(|_| bad("bad size"))?;
+            let n = usize::try_from(prune_size).ok().filter(|n| *n <= b.len() / 8).ok_or_else(|| bad("bad size"))?;
             let mut m = HashMap::with_capacity(n);
             for _ in 0..n {
                 let (k, v) = (r.i32()?, r.i32()?);
@@ -279,8 +294,16 @@ impl Identifier {
         let (input, in_rows, in_cols) = Matrix::read(&mut r, quant_in)?;
         let quant_out = r.u8()? != 0;
         let (output, out_rows, out_cols) = Matrix::read(&mut r, quant_out)?;
-        if in_cols != dim || out_cols != dim || r.at != b.len() {
+        if in_cols != dim || out_cols != dim || !input.fits(dim) || !output.fits(dim) || r.at != b.len() {
             return Err(bad("bad matrices"));
+        }
+        let grams = in_rows.checked_sub(nwords).ok_or_else(|| bad("bad subword rows"))?;
+        let reachable = match &prune {
+            Some(p) => p.values().all(|&v| usize::try_from(v).is_ok_and(|v| v < grams)),
+            None => bucket as usize <= grams,
+        };
+        if !reachable || (maxn > 0 && bucket == 0) {
+            return Err(bad("bad subword rows"));
         }
         let mut id = Identifier {
             dim,
@@ -315,6 +338,10 @@ impl Identifier {
             return Err(bad("bad output"));
         }
         if loss == Loss::Hs {
+            // The tree marks its unbuilt nodes with a count no label may reach.
+            if counts.iter().try_fold(0i64, |sum, &c| sum.checked_add(c).filter(|_| c >= 0)).is_none_or(|sum| sum >= 1_000_000_000_000_000) {
+                return Err(bad("bad label counts"));
+            }
             id.tree = tree(&counts);
         }
         Ok(id)
@@ -497,4 +524,66 @@ fn tree(counts: &[i64]) -> Vec<Node> {
         nodes[i].1 = nodes[mini[0]].1 + nodes[mini[1]].1;
     }
     nodes.into_iter().map(|(n, _)| n).collect()
+}
+
+#[cfg(test)]
+mod hostile {
+    use super::*;
+
+    struct Model {
+        bucket: i32,
+        maxn: i32,
+        size: i32,
+        prune: i64,
+        word: &'static str,
+        rows: i64,
+    }
+
+    impl Model {
+        fn bytes(&self) -> Vec<u8> {
+            let mut b = Vec::new();
+            let mut int = |b: &mut Vec<u8>, v: i32| b.extend_from_slice(&v.to_le_bytes());
+            // magic, version, dim, ws, epoch, minCount, neg, wordNgrams, softmax, supervised.
+            for v in [MAGIC, VERSION, 2, 0, 0, 0, 0, 1, 3, 3, self.bucket, 1, self.maxn, 0] {
+                int(&mut b, v);
+            }
+            b.extend_from_slice(&0f64.to_le_bytes());
+            for v in [self.size, 1, 1] {
+                int(&mut b, v);
+            }
+            b.extend_from_slice(&0i64.to_le_bytes());
+            b.extend_from_slice(&self.prune.to_le_bytes());
+            for (word, kind) in [(self.word, 0u8), ("__label__en", 1)] {
+                b.extend_from_slice(word.as_bytes());
+                b.push(0);
+                b.extend_from_slice(&1i64.to_le_bytes());
+                b.push(kind);
+            }
+            for rows in [self.rows, 1] {
+                b.push(0);
+                b.extend_from_slice(&rows.to_le_bytes());
+                b.extend_from_slice(&2i64.to_le_bytes());
+                b.resize(b.len() + rows as usize * 8, 0);
+            }
+            b
+        }
+    }
+
+    const SOUND: Model = Model { bucket: 4, maxn: 3, size: 2, prune: -1, word: EOS, rows: 5 };
+
+    #[test]
+    fn a_damaged_model_is_refused_not_trusted() {
+        let id = Identifier::from_bytes(&SOUND.bytes()).expect("a sound model");
+        assert_eq!(id.predict("hello there", 1)[0].lang, "en");
+        for damaged in [
+            Model { bucket: 0, ..SOUND },
+            Model { bucket: 5, ..SOUND },
+            Model { size: 1 << 26, ..SOUND },
+            Model { prune: 1 << 40, ..SOUND },
+            Model { word: "no end mark", ..SOUND },
+            Model { rows: 0, ..SOUND },
+        ] {
+            assert!(Identifier::from_bytes(&damaged.bytes()).is_err());
+        }
+    }
 }

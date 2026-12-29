@@ -131,6 +131,7 @@ pub fn notify_alone(pane: &Entity<Pane>, cx: &mut gpui::App) {
 }
 
 /// Redraw `pane` for a change its keyed rows carry in their keys: the rest replay.
+#[track_caller]
 pub fn notify_keyed(pane: &Entity<Pane>, cx: &mut gpui::App) {
     cx.notify_motion(pane.entity_id());
 }
@@ -575,6 +576,8 @@ mod tests {
         let to = std::rc::Rc::new(std::cell::Cell::new(0.));
         let (builds, inside) = (std::rc::Rc::new(std::cell::Cell::new([0; 2])), std::rc::Rc::new(std::cell::Cell::new(0.)));
         let held = (to.clone(), builds.clone(), inside.clone());
+        let start = web_time::Instant::now();
+        crate::kit::EASE_CLOCK.set(Some(start));
         let (view, cx) = cx.add_window_view(|_, cx| HoldsEased(cx.new(|_| Eased { to: held.0, builds: held.1, inside: held.2 })));
         cx.update(|window, _| {
             window.cache_root(true);
@@ -587,13 +590,14 @@ mod tests {
         let eased = view.read_with(cx, |v, _| v.0.entity_id());
         cx.update(|_, cx| cx.notify_motion(eased));
         cx.run_until_parked();
-        for _ in 0..200 {
-            std::thread::sleep(std::time::Duration::from_millis(5));
+        for frame in 1..=200 {
+            crate::kit::EASE_CLOCK.set(Some(start + std::time::Duration::from_millis(5 * frame)));
             if cx.update(|window, cx| window.simulate_next_frame(cx)) == 0 {
                 break;
             }
             cx.run_until_parked();
         }
+        crate::kit::EASE_CLOCK.set(None);
         assert_eq!(inside.get(), 1., "the row that eases gets all the way there");
         let built = builds.take();
         assert!(built[0] > 3, "drawing as it goes: {built:?}");
@@ -1737,7 +1741,8 @@ mod tests {
         let (y, points) = ring(cx);
         assert_eq!(builds.get(), before, "the row was rebuilt, not replayed");
         assert!(y > first.0, "the spinner stayed behind its row");
-        assert!(points.iter().all(|p| p.1 >= y - 1.), "the turned ring was drawn where its row used to be");
+        // Its triangles reach a little past the ring, for the edge to fade.
+        assert!(points.iter().all(|p| p.1 >= y - 2.), "the turned ring was drawn where its row used to be");
     }
 
     // A window nobody is at presents nothing for a spinner, which picks its turn up on the way back.

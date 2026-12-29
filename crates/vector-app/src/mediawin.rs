@@ -16,7 +16,12 @@ use crate::ui::VectorApp;
 use crate::video::Act;
 
 /// Desktops only: a phone or a browser tab has one window.
-pub const SUPPORTED: bool = cfg!(not(any(target_os = "android", target_family = "wasm")));
+const SUPPORTED: bool = cfg!(not(any(target_os = "android", target_family = "wasm")));
+
+/// A second window in Game Mode covers Vector with no way to close it.
+pub fn supported() -> bool {
+    SUPPORTED && !crate::steam::game_mode()
+}
 
 const TITLE: &str = "Vector"; // i18n-exempt: the app's name
 

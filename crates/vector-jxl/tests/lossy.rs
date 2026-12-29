@@ -1,0 +1,95 @@
+//! Lossy pictures must decode in an independent decoder and come back close to what went in.
+
+mod common;
+
+use common::{Noise, decode, picture};
+use vector_jxl::{Layout, encode_lossy, suits_lossy};
+
+/// Encodes, checks the thread count changes nothing, decodes, and returns the mean error.
+fn error(w: usize, h: usize, pixels: &[u8], distance: f32, what: &str) -> f64 {
+    let file = encode_lossy(pixels, w as u32, h as u32, distance, 1).expect("encodes");
+    let threaded = encode_lossy(pixels, w as u32, h as u32, distance, 7).expect("encodes");
+    assert_eq!(file, threaded, "{what}: output depends on the thread count");
+    let (dw, dh, back) = decode(&file, Layout::Rgb);
+    assert_eq!((dw, dh), (w, h), "{what}");
+    let sum: u64 = back
+        .iter()
+        .zip(pixels)
+        .map(|(&a, &b)| u64::from(a.abs_diff(b)))
+        .sum();
+    sum as f64 / pixels.len() as f64
+}
+
+#[test]
+fn every_shape_decodes() {
+    let mut noise = Noise(0x2545_F491_4F6C_DD1D);
+    let sides = [1, 7, 8, 9, 64, 255, 256, 257];
+    for (i, &w) in sides.iter().enumerate() {
+        for (j, &h) in sides.iter().enumerate() {
+            let kind = (i * 3 + j) % 7;
+            let pixels = picture(kind, w, h, 3, &mut noise);
+            let what = format!("{w}x{h} kind {kind}");
+            let e = error(w, h, &pixels, 1.0, &what);
+            // Flat colour and ramps have nothing a transform can lose.
+            if matches!(kind, 1..=2) {
+                assert!(e < 1.5, "{what}: {e}");
+            }
+        }
+    }
+}
+
+#[test]
+fn smooth_pictures_stay_close() {
+    let (w, h) = (640, 480);
+    let pixels: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            let (x, y) = ((i % w) as f32, (i / w) as f32);
+            let wave = |a: f32, b: f32| (127.0 + 100.0 * (x / a).sin() * (y / b).cos()) as u8;
+            [wave(31.0, 17.0), wave(23.0, 41.0), wave(53.0, 29.0)]
+        })
+        .collect();
+    let near = error(w, h, &pixels, 0.5, "near");
+    let far = error(w, h, &pixels, 3.0, "far");
+    assert!(near < 2.0, "{near}");
+    assert!(far < 6.0 && far > near, "{far} against {near}");
+}
+
+#[test]
+fn a_picture_wider_than_an_lf_group_decodes() {
+    let mut noise = Noise(3);
+    for (w, h) in [(2049, 9), (9, 2049), (2100, 300)] {
+        let pixels = picture(3, w, h, 3, &mut noise);
+        let e = error(w, h, &pixels, 1.0, &format!("{w}x{h}"));
+        assert!(e < 8.0, "{w}x{h}: {e}");
+    }
+}
+
+#[test]
+fn extreme_distances_decode() {
+    let mut noise = Noise(11);
+    let pixels = picture(0, 300, 200, 3, &mut noise);
+    for distance in [0.01, 0.1, 8.0, 25.0, 1000.0] {
+        error(300, 200, &pixels, distance, &format!("noise at {distance}"));
+    }
+}
+
+#[test]
+fn only_photo_like_pictures_suit_the_lossy_coder() {
+    let (w, h) = (320usize, 240usize);
+    let of = |f: &dyn Fn(usize, usize) -> u8| -> Vec<u8> {
+        (0..w * h).flat_map(|i| [f(i % w, i / w); 3]).collect()
+    };
+    let suits = |pixels: &[u8]| suits_lossy(pixels, w as u32, h as u32);
+    let mut noise = Noise(5);
+    let grain: Vec<u8> = (0..w * h).map(|_| (noise.next() % 24) as u8).collect();
+    assert!(suits(&of(&|x, y| (x / 2 + y / 3) as u8 + grain[y * w + x])));
+    assert!(!suits(&of(&|_, _| 240)), "a blank page");
+    assert!(
+        !suits(&of(&|x, y| if y < 40 && x % 6 < 2 {
+            255
+        } else {
+            (x + y * 3) as u8 % 90
+        })),
+        "lettering over a picture"
+    );
+}

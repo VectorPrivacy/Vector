@@ -1,6 +1,6 @@
 [package]
 name = "vector-app"
-version = "0.6.0-22"
+version = "0.6.0-23"
 edition = "2024"
 license = "MIT"
 description = "Vector: the private Nostr messenger, natively rendered on every platform."
@@ -130,6 +130,7 @@ tauri = { package = "vector-tauri-shim", path = "tauri-shim" }
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 # Hy-MT runs on whisper.cpp's ggml, which has no wasm32-unknown-unknown build.
 vector-translate = { path = "../vector-translate", features = ["hy"] }
+vector-jxl = { path = "../vector-jxl" }
 tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 dirs = "6"

@@ -3,6 +3,8 @@
 composer-placeholder = Enter message...
 # <b> marks the name of who is being replied to.
 composer-replying-to = Replying to <b>{ $name }</b>
+# Over the message box while a sent message is being changed. $when is when it was sent.
+composer-editing = Editing message · <b>{ $when }</b>
 composer-emoji = Emoji
 composer-send = Send
 composer-record-voice = Record a voice message

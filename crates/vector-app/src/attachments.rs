@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 use std::sync::LazyLock;
 use web_time::Instant;
 
-use gpui::{AnyElement, Bounds, FontWeight, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, SharedString, Styled, canvas, div, point, prelude::*, px, svg};
+use gpui::{AnyElement, Bounds, FontWeight, Hsla, IntoElement, ParentElement, Pixels, SharedString, Styled, canvas, div, point, prelude::*, px, svg};
 use crate::pic::img;
 use vector_core::types::{Attachment, Message};
 
@@ -245,7 +245,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                         let view = if media.videos.popped(&att.id) {
                             crate::kit::lit(crate::video::popped_view(&att.id, clip, size, (8., 8.), on))
                         } else {
-                            let bar = crate::video::Bar { pop: crate::mediawin::SUPPORTED && !m.pending, full: clip.big };
+                            let bar = crate::video::Bar { pop: crate::mediawin::supported() && !m.pending, full: clip.big };
                             crate::kit::lit(crate::video::view_with(&att.id, clip, m.pending, size, (8., 8.), on, bar))
                         };
                         let view = if m.mine && m.pending {
@@ -1129,23 +1129,60 @@ pub fn spinner(
     spinner_with(size, thickness, period, move || fill, track, color)
 }
 
-/// The part of a ring filling `bounds` between two angles, clockwise from the top.
+/// The part of a ring filling `bounds` between two angles, clockwise from the top. Its triangles
+/// reach past every edge by `REACH`, for [`gpui::Path::feathered`] to fade them.
 fn ring_arc(bounds: Bounds<Pixels>, thickness: f32, from: f32, to: f32) -> Option<gpui::Path<Pixels>> {
+    const REACH: f32 = 0.6;
+    /// How far a straight step may cut inside the curve, in points.
+    const FLAT: f32 = 0.05;
     let center = bounds.center();
-    let r_out = f32::from(bounds.size.width.min(bounds.size.height)) / 2.;
-    let r_in = r_out - thickness;
-    let steps = ((to - from).abs() / TAU * 96.).ceil().max(2.) as usize;
-    let at = |r: f32, a: f32| point(center.x + px(r * a.sin()), center.y - px(r * a.cos()));
-    let mut pts = Vec::with_capacity(steps * 2 + 2);
-    for k in 0..=steps {
-        pts.push(at(r_out, from + (to - from) * k as f32 / steps as f32));
+    let half = thickness / 2.;
+    let r = f32::from(bounds.size.width.min(bounds.size.height)) / 2. - half;
+    let sweep = (to - from).min(TAU);
+    if sweep <= 0. || r <= half {
+        return None;
     }
-    for k in (0..=steps).rev() {
-        pts.push(at(r_in, from + (to - from) * k as f32 / steps as f32));
+    let at = |angle: f32, off: f32| {
+        let r = r + off;
+        point(center.x + px(r * angle.sin()), center.y - px(r * angle.cos()))
+    };
+    // How far outside: across the band, `s² - 1` of the offset in half bands; towards an end, the
+    // distance itself, with a trace of `s` as the shader takes a level one for a solid inside.
+    let across = |off: f32| point(off / half, 1.);
+    let along = |d: f32| point(d * 0.01, -d);
+    let mut path = gpui::Path::new(at(from, half)).feathered();
+    let edge = half + REACH;
+    let (outer, inner) = (across(edge), across(-edge));
+
+    // Each end is mitred: up to its bisectors the ring's sides are nearer than the end is.
+    let whole = sweep >= TAU - 1e-3;
+    let inset = if whole { 0. } else { half.min(sweep * r / 2.) };
+    let tip = half - inset;
+    for (end, out) in [(from, -1.), (to, 1.)].into_iter().filter(|_| !whole) {
+        let (past, inside) = (end + out * REACH / r, end - out * inset / r);
+        let (a, b) = ((past, edge), (past, -edge));
+        let (c, d) = ((inside, tip), (inside, -tip));
+        let p = |(angle, off): (f32, f32)| at(angle, off);
+        path.push_triangle((p(a), p(b), p(c)), (along(REACH), along(REACH), along(-inset)));
+        if tip > 0. {
+            path.push_triangle((p(b), p(c), p(d)), (along(REACH), along(-inset), along(-inset)));
+        }
+        path.push_triangle((p(a), at(inside, edge), p(c)), (outer, outer, across(tip)));
+        path.push_triangle((p(b), at(inside, -edge), p(d)), (inner, inner, across(-tip)));
     }
-    let mut b = PathBuilder::fill();
-    b.add_polygon(&pts, true);
-    b.build().ok()
+
+    let (start, span) = (from + inset / r, sweep - 2. * inset / r);
+    if span > 1e-4 {
+        let step = 2. * (1. - FLAT / (r + half)).acos();
+        let steps = (span / step).ceil().max(1.) as usize;
+        let angle = |k: usize| start + span * k as f32 / steps as f32;
+        for k in 0..steps {
+            let (a, b) = (angle(k), angle(k + 1));
+            path.push_triangle((at(a, edge), at(b, edge), at(a, -edge)), (outer, outer, inner));
+            path.push_triangle((at(b, edge), at(b, -edge), at(a, -edge)), (outer, inner, inner));
+        }
+    }
+    Some(path)
 }
 
 /// [`spinner`] with its fill read at each frame.
@@ -1679,5 +1716,82 @@ mod tests {
         assert_eq!(super::failure("Failed: download failed: HTTP 404 Not Found"), "Not on the server (404)");
         assert_eq!(super::failure("operation timed out"), "The server took too long");
         assert_eq!(super::failure("download failed: checksum mismatch\nmore"), "checksum mismatch");
+    }
+}
+
+#[cfg(test)]
+mod ring_tests {
+    use super::*;
+
+    /// What the path shader gives the pixel at `(x, y)`, and in how many of the triangles it lies.
+    fn drawn(path: &gpui::Path<Pixels>, scale: f32, x: f32, y: f32) -> (f32, usize) {
+        let (mut alpha, mut hits) = (0f32, 0);
+        for t in path.vertices.chunks_exact(3) {
+            let p = |i: usize| (f32::from(t[i].xy_position.x) * scale, f32::from(t[i].xy_position.y) * scale);
+            let (a, b, c) = (p(0), p(1), p(2));
+            let area = (b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1);
+            if area.abs() < 1e-6 {
+                continue;
+            }
+            let u = ((b.0 - x) * (c.1 - y) - (c.0 - x) * (b.1 - y)) / area;
+            let v = ((c.0 - x) * (a.1 - y) - (a.0 - x) * (c.1 - y)) / area;
+            let w = 1. - u - v;
+            if u.min(v).min(w) <= 0. {
+                continue;
+            }
+            hits += 1;
+            // Each corner's weight and its slope across and down.
+            let slopes = [((b.1 - c.1) / area, (c.0 - b.0) / area), ((c.1 - a.1) / area, (a.0 - c.0) / area), ((a.1 - b.1) / area, (b.0 - a.0) / area)];
+            let mix = |f: fn(gpui::Point<f32>) -> f32| {
+                let at = [0, 1, 2].map(|i| f(t[i].st_position));
+                let value = at[0] * u + at[1] * v + at[2] * w;
+                let slope = (0..3).fold((0., 0.), |s, i| (s.0 + at[i] * slopes[i].0, s.1 + at[i] * slopes[i].1));
+                (value, slope)
+            };
+            let ((s, ds), (t, dt)) = (mix(|p| p.x), mix(|p| p.y));
+            alpha += if ds.0.hypot(ds.1) < 0.001 {
+                1.
+            } else {
+                let g = (2. * s * ds.0 - dt.0, 2. * s * ds.1 - dt.1);
+                (0.5 - (s * s - t) / g.0.hypot(g.1)).clamp(0., 1.)
+            };
+        }
+        (alpha, hits)
+    }
+
+    #[test]
+    fn a_ring_draws_as_its_exact_shape() {
+        for (size, thick) in [(12., 2.), (18., 2.), (20., 2.5), (39., 3.3), (48., 3.5)] {
+            for (from, sweep) in [(0., TAU), (0.3, 0.05 * TAU), (2., 0.25 * TAU), (5.5, 0.28 * TAU), (1., 0.95 * TAU)] {
+                for scale in [1f32, 2., 2.625] {
+                    let bounds = Bounds::new(point(px(3.), px(5.)), gpui::size(px(size), px(size)));
+                    let path = ring_arc(bounds, thick, from, from + sweep).unwrap();
+                    let (cx, cy) = ((3. + size / 2.) * scale, (5. + size / 2.) * scale);
+                    let (r, half) = ((size - thick) / 2. * scale, thick / 2. * scale);
+                    let (mut sum, mut worst, mut n) = (0., 0f32, 0);
+                    for py in 0..((size + 10.) * scale) as i32 {
+                        for qx in 0..((size + 10.) * scale) as i32 {
+                            let (x, y) = (qx as f32 + 0.503, py as f32 + 0.507);
+                            let (dx, dy) = (x - cx, y - cy);
+                            let angle = dx.atan2(-dy);
+                            // From the arc's middle, how far along past the nearer end.
+                            let off = (angle - from - sweep / 2.).rem_euclid(TAU);
+                            let past = off.min(TAU - off) - sweep / 2.;
+                            let end = if sweep >= TAU { f32::MIN } else { past * dx.hypot(dy) };
+                            let exact = (0.5 - ((dx.hypot(dy) - r).abs() - half).max(end)).clamp(0., 1.);
+                            let (got, hits) = drawn(&path, scale, x, y);
+                            assert!(hits <= 1, "drawn twice at {x},{y}: size {size} sweep {sweep}");
+                            if exact > 0. || got > 0. {
+                                let off = (got - exact).abs();
+                                (sum, worst, n) = (sum + off, worst.max(off), n + 1);
+                            }
+                        }
+                    }
+                    let mean = sum / n.max(1) as f32;
+                    println!("size {size} thick {thick} sweep {sweep:.2} x{scale}: mean {mean:.3} worst {worst:.2} of {n}, {} vertices", path.vertices.len());
+                    assert!(mean < 0.08 && worst < 0.3, "size {size} thick {thick} from {from} sweep {sweep} x{scale}: off by {mean} on average, {worst} at worst");
+                }
+            }
+        }
     }
 }

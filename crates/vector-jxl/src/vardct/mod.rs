@@ -1,0 +1,246 @@
+//! Lossy coding (annex I): XYB, 8x8 transforms, quantised coefficients coded with ANS.
+
+mod aq;
+mod color;
+mod group;
+mod lf;
+mod order;
+mod quant;
+mod quantise;
+mod select;
+mod shape;
+mod tokens;
+mod transform;
+
+use crate::ans::{Ans, Histograms};
+use crate::bits::BitWriter;
+use crate::frame::{GROUP_SIDE, finish, xyb_header};
+use crate::par::parallel;
+use group::{Group, Scratch, Source};
+use lf::{LfGroup, Tree};
+use quant::Quant;
+use shape::Shape;
+use tokens::{AC_CONTEXTS, BLOCK_CONTEXTS};
+
+/// Groups along an LF group's side.
+const GROUPS_PER_LF: usize = lf::SIDE * 8 / GROUP_SIDE;
+
+pub(crate) fn encode(
+    pixels: &[u8],
+    width: usize,
+    height: usize,
+    distance: f32,
+    threads: usize,
+) -> Vec<u8> {
+    let quant = Quant::new(distance);
+    let linear = color::linear_table();
+    let source = Source {
+        pixels,
+        width,
+        height,
+        linear: &linear,
+    };
+    let (across, down) = (width.div_ceil(GROUP_SIDE), height.div_ceil(GROUP_SIDE));
+    let groups = across * down;
+    let (done, _) = parallel(groups, threads, Scratch::new, |scratch, g| {
+        let (x, y) = ((g % across) * GROUP_SIDE, (g / across) * GROUP_SIDE);
+        group::encode(&source, &quant, x, y, scratch)
+    });
+
+    // Gather each LF group's DC from the groups under it.
+    let (lf_across, lf_down) = (across.div_ceil(GROUPS_PER_LF), down.div_ceil(GROUPS_PER_LF));
+    let lf_count = lf_across * lf_down;
+    let blocks = (width.div_ceil(8), height.div_ceil(8));
+    let lf_groups: Vec<LfGroup> = (0..lf_count)
+        .map(|l| {
+            let (x0, y0) = ((l % lf_across) * lf::SIDE, (l / lf_across) * lf::SIDE);
+            let bw = (blocks.0 - x0).min(lf::SIDE);
+            let bh = (blocks.1 - y0).min(lf::SIDE);
+            let mut dc: [Vec<i32>; 3] = std::array::from_fn(|_| vec![0; bw * bh]);
+            let side = GROUP_SIDE / 8;
+            for gy in 0..bh.div_ceil(side) {
+                for gx in 0..bw.div_ceil(side) {
+                    let g = (y0 / side + gy) * across + x0 / side + gx;
+                    let w = (bw - gx * side).min(side);
+                    for (plane, part) in dc.iter_mut().zip(&done[g].dc) {
+                        for (row, line) in part.chunks_exact(w).enumerate() {
+                            plane[(gy * side + row) * bw + gx * side..][..w].copy_from_slice(line);
+                        }
+                    }
+                }
+            }
+            // Everything per block or per tile, stitched from the groups' own rows.
+            let gather = |unit: usize, part: &dyn Fn(&Group) -> &[u8]| {
+                let (w, h) = (bw.div_ceil(unit), bh.div_ceil(unit));
+                let mut all = vec![0u8; w * h];
+                let side = side / unit;
+                for gy in 0..h.div_ceil(side) {
+                    for gx in 0..w.div_ceil(side) {
+                        let g = (y0 * 8 / GROUP_SIDE + gy) * across + x0 * 8 / GROUP_SIDE + gx;
+                        let row = (w - gx * side).min(side);
+                        for (y, line) in part(&done[g]).chunks_exact(row).enumerate() {
+                            all[(gy * side + y) * w + gx * side..][..row].copy_from_slice(line);
+                        }
+                    }
+                }
+                all
+            };
+            let shapes = gather(1, &|g| &g.shapes);
+            let scales = gather(1, &|g| &g.scales);
+            let signed = |v: Vec<u8>| v.into_iter().map(|v| v as i8).collect::<Vec<i8>>();
+            let x_from_y = signed(gather(8, &|g| &g.x_from_y));
+            let b_from_y = signed(gather(8, &|g| &g.b_from_y));
+            // The order the format sends them in: Y first.
+            let [x, y, b] = dc;
+            LfGroup {
+                bw,
+                bh,
+                dc: [y, x, b],
+                shapes,
+                scales,
+                x_from_y,
+                b_from_y,
+            }
+        })
+        .collect();
+
+    let tree = Tree::new(lf_count);
+    let lf_tokens: Vec<_> = lf_groups
+        .iter()
+        .map(|g| (lf::dc_tokens(g, &tree), lf::choice_tokens(g, &tree)))
+        .collect();
+    let mut histograms = tree.histograms();
+    for (dc, choices) in &lf_tokens {
+        histograms.count(dc);
+        histograms.count(choices);
+    }
+    let lf_codes = Ans::new(&histograms);
+
+    let mut used = [[0u32; 64]; 3];
+    for group in &done {
+        for (total, part) in used.iter_mut().flatten().zip(group.used.iter().flatten()) {
+            *total += part;
+        }
+    }
+    let natural: [u16; 64] = std::array::from_fn(|i| quant.table(Shape::Square8).order[i]);
+    let squares = done.iter().map(|g| g.squares).sum();
+    let fitted = order::fit(&used, squares, &natural);
+    let orders = fitted.unwrap_or([natural; 3]);
+    let (tokens, counts) = parallel(
+        groups,
+        threads,
+        || Histograms::new(AC_CONTEXTS),
+        |histograms, g| tokens::tokenise(&done[g], &quant, &orders, histograms),
+    );
+    let mut histograms = Histograms::new(AC_CONTEXTS);
+    for part in &counts {
+        histograms.add(part);
+    }
+    let ac_codes = Ans::new(&histograms);
+
+    let mut global = BitWriter::default();
+    global.put(1, 1); // default DC quantisation steps
+    write_scales(&mut global, &quant);
+    write_block_contexts(&mut global);
+    global.put(1, 1); // default chroma-from-luma
+    global.put(1, 1); // a tree for all modular streams follows
+    tree.write(&mut global);
+    lf_codes.write_header(&mut global);
+
+    let write_lf = |l: usize, w: &mut BitWriter| {
+        lf::write(
+            &lf_groups[l],
+            &lf_tokens[l].0,
+            &lf_tokens[l].1,
+            &lf_codes,
+            w,
+        );
+    };
+    let group_bits = usize::BITS - (groups - 1).leading_zeros();
+    let write_hf = |w: &mut BitWriter| {
+        w.put(1, 1); // default quantisation weights
+        w.put(group_bits, 0); // one set of AC codes
+        match &fitted {
+            Some(orders) => {
+                w.put(2, 3);
+                w.put(13, 1); // for the 8x8 transform alone
+                order::write(orders, &natural, w);
+            }
+            None => w.put(2, 2),
+        }
+        ac_codes.write_header(w);
+    };
+
+    let mut header = BitWriter::default();
+    xyb_header(&mut header, width, height);
+    header.put(1, 1); // frame header all default: VarDCT with both smoothing filters
+
+    if groups == 1 {
+        let mut all = global;
+        write_lf(0, &mut all);
+        write_hf(&mut all);
+        ac_codes.write_stream(&tokens[0], &mut all);
+        return finish(header, &[all.finish()]);
+    }
+    let mut sections = Vec::with_capacity(2 + lf_count + groups);
+    sections.push(global.finish());
+    for l in 0..lf_count {
+        let mut w = BitWriter::default();
+        write_lf(l, &mut w);
+        sections.push(w.finish());
+    }
+    let mut w = BitWriter::default();
+    write_hf(&mut w);
+    sections.push(w.finish());
+    let (coded, _) = parallel(
+        groups,
+        threads,
+        || (),
+        |_, g| {
+            let mut w = BitWriter::with_capacity(tokens[g].len());
+            ac_codes.write_stream(&tokens[g], &mut w);
+            w.finish()
+        },
+    );
+    sections.extend(coded);
+    finish(header, &sections)
+}
+
+fn write_scales(w: &mut BitWriter, quant: &Quant) {
+    let v = u64::from(quant.global_scale);
+    let (selector, offset, n) = match v {
+        0..2049 => (0, 1, 11),
+        2049..4097 => (1, 2049, 11),
+        4097..8193 => (2, 4097, 12),
+        _ => (3, 8193, 16),
+    };
+    w.put(2, selector);
+    w.put(n, v - offset);
+    let v = u64::from(quant.quant_dc);
+    match v {
+        16 => w.put(2, 0),
+        1..33 => {
+            w.put(2, 1);
+            w.put(5, v - 1);
+        }
+        33..257 => {
+            w.put(2, 2);
+            w.put(8, v - 1);
+        }
+        _ => {
+            w.put(2, 3);
+            w.put(16, v - 1);
+        }
+    }
+}
+
+/// Which histograms each channel's blocks use: luma's own, and one for both chroma.
+fn write_block_contexts(w: &mut BitWriter) {
+    w.put(1, 0); // not the default map
+    w.put(12, 0); // no thresholds on DC
+    w.put(4, 0); // nor on the block scale
+    // Thirteen transform shapes each for Y, X and B.
+    let map: [u8; 39] = std::array::from_fn(|i| u8::from(i >= 13));
+    debug_assert_eq!(usize::from(map[38]) + 1, BLOCK_CONTEXTS);
+    crate::entropy::write_context_map(w, &map);
+}

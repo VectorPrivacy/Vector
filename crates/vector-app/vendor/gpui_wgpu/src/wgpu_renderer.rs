@@ -30,7 +30,7 @@ const PATH_TEXTURE_IDLE_FRAMES: u32 = 60;
 const PATH_TEXTURE_KEPT: u64 = 256 * 256;
 
 /// `[x, y, width, height]` of the frame that the paths reach, in whole device pixels.
-fn path_reach(paths: &[gpui::Path<ScaledPixels>], size: Size<DevicePixels>) -> [u32; 4] {
+fn path_reach<'a>(paths: impl Iterator<Item = &'a gpui::Path<ScaledPixels>>, size: Size<DevicePixels>) -> [u32; 4] {
     let (fw, fh) = (size.width.0.max(1) as f32, size.height.0.max(1) as f32);
     let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     for p in paths {
@@ -159,6 +159,21 @@ struct PathRasterizationVertex {
     pad: [u32; 2],
 }
 
+fn path_vertices<'a>(paths: impl Iterator<Item = &'a Path<ScaledPixels>>) -> Vec<PathRasterizationVertex> {
+    paths
+        .flat_map(|path| {
+            let bounds = path.clipped_bounds();
+            path.vertices.iter().map(move |v| PathRasterizationVertex {
+                xy_position: v.xy_position,
+                st_position: v.st_position,
+                color: path.color,
+                bounds,
+                pad: [0; 2],
+            })
+        })
+        .collect()
+}
+
 pub struct WgpuSurfaceConfig {
     pub size: Size<DevicePixels>,
     pub transparent: bool,
@@ -223,7 +238,7 @@ fn building<'s, T>(_: &'s std::thread::Scope<'s, '_>, _: bool, build: impl FnOnc
     Building::Built(build())
 }
 
-/// Frames drawn, by which [`WgpuRenderer::prepare_holes`] knows when nothing moves.
+/// Frames drawn, by which [`WgpuRenderer::prepare_late`] knows when nothing moves.
 static FRAMES: AtomicU32 = AtomicU32::new(0);
 
 struct WgpuPipelines {
@@ -243,8 +258,10 @@ struct WgpuPipelines {
     subpixel_sprites: Option<wgpu::RenderPipeline>,
     poly_sprites: wgpu::RenderPipeline,
     /// Built with the first frame that punches a hole, or ahead of it:
-    /// [`WgpuRenderer::prepare_holes`].
+    /// [`WgpuRenderer::prepare_late`].
     poly_holes: Arc<OnceLock<wgpu::RenderPipeline>>,
+    /// [`gpui::Path::feathered`] paths, built ahead with the holes or for the first of them.
+    feathered_paths: Arc<OnceLock<wgpu::RenderPipeline>>,
     #[allow(dead_code)]
     surfaces: wgpu::RenderPipeline,
 }
@@ -1267,6 +1284,7 @@ impl WgpuRendererCore {
                 subpixel_sprites: subpixel_sprites.map(Building::done),
                 poly_sprites: poly_sprites.done(),
                 poly_holes: Arc::default(),
+                feathered_paths: Arc::default(),
                 surfaces: surfaces.done(),
             }
         });
@@ -1283,48 +1301,90 @@ impl WgpuRendererCore {
         format: wgpu::TextureFormat,
         uses_webgl_instance_data: bool,
     ) -> wgpu::RenderPipeline {
+        let erase = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::Zero,
+            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+            operation: wgpu::BlendOperation::Add,
+        };
+        Self::create_late_pipeline(
+            device,
+            "poly_holes",
+            ["vs_poly_sprite", "fs_poly_hole"],
+            &[Some(&layouts.globals), Some(&layouts.instances), Some(&layouts.texture)],
+            wgpu::PrimitiveTopology::TriangleStrip,
+            wgpu::ColorTargetState {
+                format,
+                blend: Some(wgpu::BlendState { color: erase, alpha: erase }),
+                write_mask: wgpu::ColorWrites::ALL,
+            },
+            uses_webgl_instance_data,
+        )
+    }
+
+    fn create_feathered_pipeline(
+        device: &wgpu::Device,
+        layouts: &WgpuBindGroupLayouts,
+        format: wgpu::TextureFormat,
+        uses_webgl_instance_data: bool,
+    ) -> wgpu::RenderPipeline {
+        Self::create_late_pipeline(
+            device,
+            "feathered_paths",
+            ["vs_path_rasterization", "fs_feathered_path"],
+            &[Some(&layouts.globals), Some(&layouts.instances)],
+            wgpu::PrimitiveTopology::TriangleList,
+            wgpu::ColorTargetState {
+                format,
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            },
+            uses_webgl_instance_data,
+        )
+    }
+
+    /// A pipeline made after the start, from no more than its own `stages`: GL compiles all a
+    /// module holds.
+    fn create_late_pipeline(
+        device: &wgpu::Device,
+        name: &'static str,
+        stages: [&'static str; 2],
+        bind_group_layouts: &[Option<&wgpu::BindGroupLayout>],
+        topology: wgpu::PrimitiveTopology,
+        target: wgpu::ColorTargetState,
+        uses_webgl_instance_data: bool,
+    ) -> wgpu::RenderPipeline {
         let wgsl = if uses_webgl_instance_data { WEBGL_SHADERS } else { STORAGE_BUFFER_SHADERS };
-        let module = |source| device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("gpui_hole_shaders"), source });
-        const STAGES: [&str; 2] = ["vs_poly_sprite", "fs_poly_hole"];
+        let module = |source| device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(name), source });
         #[cfg(not(target_family = "wasm"))]
-        let cut = crate::shader_stages::cut(wgsl, STAGES).map(|m| m.map(|m| module(wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(m)))));
+        let cut = crate::shader_stages::cut(wgsl, stages).map(|m| m.map(|m| module(wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(m)))));
         #[cfg(target_family = "wasm")]
         let cut = None::<[wgpu::ShaderModule; 2]>;
         let [vertex, fragment] = cut.unwrap_or_else(|| {
             let whole = module(wgpu::ShaderSource::Wgsl(wgsl.into()));
             [whole.clone(), whole]
         });
-        let erase = wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::Zero,
-            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-            operation: wgpu::BlendOperation::Add,
-        };
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("poly_holes_layout"),
-            bind_group_layouts: &[Some(&layouts.globals), Some(&layouts.instances), Some(&layouts.texture)],
+            label: Some(name),
+            bind_group_layouts,
             immediate_size: 0,
         });
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("poly_holes"),
+            label: Some(name),
             layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module: &vertex,
-                entry_point: Some(STAGES[0]),
+                entry_point: Some(stages[0]),
                 buffers: &[],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             },
             fragment: Some(wgpu::FragmentState {
                 module: &fragment,
-                entry_point: Some(STAGES[1]),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState { color: erase, alpha: erase }),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
+                entry_point: Some(stages[1]),
+                targets: &[Some(target)],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             }),
             primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                topology,
                 ..Default::default()
             },
             depth_stencil: None,
@@ -1518,15 +1578,17 @@ impl WgpuRenderer {
         }
     }
 
-    /// Builds what the first compositor picture needs on a thread of its own, once `after` has let
-    /// the start-up pass and nothing is moving: on GL the drawing thread waits for the build.
+    /// Builds what the first ring and the first compositor picture need on a thread of its own, once
+    /// `after` has let the start-up pass and nothing is moving: on GL the drawing thread waits for
+    /// the build.
     #[cfg(not(target_family = "wasm"))]
-    pub fn prepare_holes(&self, after: std::time::Duration) {
+    pub fn prepare_late(&self, after: std::time::Duration) {
         let Some(core) = self.core() else { return };
         let r = &core.resources;
-        if r.pipelines.poly_holes.get().is_some() {
+        if r.pipelines.poly_holes.get().is_some() && r.pipelines.feathered_paths.get().is_some() {
             return;
         }
+        let feathered = r.pipelines.feathered_paths.clone();
         let (made, device, layouts) = (r.pipelines.poly_holes.clone(), r.device.clone(), r.bind_group_layouts.clone());
         let (format, webgl) = (core.target_format, core.uses_webgl_instance_data);
         let build = move || {
@@ -1536,11 +1598,12 @@ impl WgpuRenderer {
             for _ in 0..25 {
                 std::thread::sleep(REST);
                 let now = FRAMES.load(Ordering::Relaxed);
-                if now == frames || made.get().is_some() {
+                if now == frames || (made.get().is_some() && feathered.get().is_some()) {
                     break;
                 }
                 frames = now;
             }
+            feathered.get_or_init(|| WgpuRendererCore::create_feathered_pipeline(&device, &layouts, format, webgl));
             made.get_or_init(|| WgpuRendererCore::create_hole_pipeline(&device, &layouts, format, webgl));
         };
         if let Err(error) = std::thread::Builder::new().name("gpu".into()).spawn(build) {
@@ -1644,6 +1707,8 @@ impl WgpuRenderer {
         let submitted = web_time::Instant::now();
         core.resources.queue.present(frame);
         self.frame_timing = [acquired - started, submitted - acquired, submitted.elapsed()];
+        gpui::hitch::part(gpui::hitch::DRAWABLE_WAIT, self.frame_timing[0]);
+        gpui::hitch::part(gpui::hitch::HAND_OFF, self.frame_timing[2]);
         true
     }
 
@@ -2051,14 +2116,20 @@ impl WgpuRendererCore {
                 Self::create_hole_pipeline(&r.device, &r.bind_group_layouts, self.target_format, self.uses_webgl_instance_data)
             });
         }
-        if scene.paths.is_empty() {
+        if scene.paths.iter().any(|p| p.feathered) {
+            let r = &self.resources;
+            r.pipelines.feathered_paths.get_or_init(|| {
+                Self::create_feathered_pipeline(&r.device, &r.bind_group_layouts, self.target_format, self.uses_webgl_instance_data)
+            });
+        }
+        if !scene.paths.iter().any(|p| p.needs_texture()) {
             self.pathless_frames = self.pathless_frames.saturating_add(1);
             if self.pathless_frames >= PATH_TEXTURE_IDLE_FRAMES {
                 self.resources.invalidate_intermediate_textures();
             }
         } else {
             self.pathless_frames = 0;
-            let reach = path_reach(&scene.paths, size);
+            let reach = path_reach(scene.paths.iter().filter(|p| p.needs_texture()), size);
             self.path_origin = (reach[0], reach[1]);
             self.path_frame = (size.width.0 as u32, size.height.0 as u32);
             self.ensure_intermediate_textures(reach[2], reach[3]);
@@ -2241,8 +2312,10 @@ impl WgpuRendererCore {
 
         // Each break in the main pass makes a tiled GPU write the whole frame out and read it
         // back, so paths are rasterized up front whenever their batches can share the texture.
-        let paths_rasterized = if !scene.paths.is_empty() && scene.path_batches_disjoint() {
-            Some(self.draw_paths_to_intermediate(&mut encoder, &scene.paths, &mut instance_offset)?)
+        let breaking = scene.paths.iter().any(|p| p.needs_texture());
+        let paths_rasterized = if breaking && scene.textured_runs_disjoint() {
+            let paths = scene.paths.iter().filter(|p| p.needs_texture());
+            Some(self.draw_paths_to_intermediate(&mut encoder, paths, &mut instance_offset)?)
         } else {
             None
         };
@@ -2263,7 +2336,7 @@ impl WgpuRendererCore {
                 ..Default::default()
             });
             // Paths break the pass to rasterize, so with them the rectangles are drawn as one.
-            if !scene.paths.is_empty() && self.scissor.len() > 1 {
+            if breaking && self.scissor.len() > 1 {
                 let b = self.scissor.iter().fold([u32::MAX, u32::MAX, 0, 0], |b, r| {
                     [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[0] + r[2]), b[3].max(r[1] + r[3])]
                 });
@@ -2302,48 +2375,43 @@ impl WgpuRendererCore {
                             &mut pass,
                         ),
                         PrimitiveBatch::Paths(range) => {
-                            let paths = &scene.paths[range];
-                            if paths.is_empty() {
-                                continue;
-                            }
-                            if let Some(rasterized) = paths_rasterized {
-                                if rasterized {
-                                    self.draw_paths_from_intermediate(paths, &mut instance_offset, &mut pass)?;
+                            for (textured, run) in scene.path_runs(range) {
+                                let paths = &scene.paths[run];
+                                if !textured {
+                                    self.draw_feathered_paths(paths, &mut instance_offset, &mut pass)?;
+                                    continue;
                                 }
-                                continue;
-                            }
+                                if let Some(rasterized) = paths_rasterized {
+                                    if rasterized {
+                                        self.draw_paths_from_intermediate(paths, &mut instance_offset, &mut pass)?;
+                                    }
+                                    continue;
+                                }
 
-                            drop(pass);
-                            let rasterized = self.draw_paths_to_intermediate(
-                                &mut encoder,
-                                paths,
-                                &mut instance_offset,
-                            )?;
+                                drop(pass);
+                                let rasterized = self.draw_paths_to_intermediate(&mut encoder, paths.iter(), &mut instance_offset)?;
 
-                            pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                label: Some("main_pass_continued"),
-                                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                                    view: frame_view,
-                                    resolve_target: None,
-                                    ops: wgpu::Operations {
-                                        load: wgpu::LoadOp::Load,
-                                        store: wgpu::StoreOp::Store,
-                                    },
-                                    depth_slice: None,
-                                })],
-                                depth_stencil_attachment: None,
-                                ..Default::default()
-                            });
+                                pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                    label: Some("main_pass_continued"),
+                                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                        view: frame_view,
+                                        resolve_target: None,
+                                        ops: wgpu::Operations {
+                                            load: wgpu::LoadOp::Load,
+                                            store: wgpu::StoreOp::Store,
+                                        },
+                                        depth_slice: None,
+                                    })],
+                                    depth_stencil_attachment: None,
+                                    ..Default::default()
+                                });
                                 if let Some([x, y, w, h]) = rect {
                                     pass.set_scissor_rect(x, y, w, h);
                                 }
 
-                            if rasterized {
-                                self.draw_paths_from_intermediate(
-                                    paths,
-                                    &mut instance_offset,
-                                    &mut pass,
-                                )?;
+                                if rasterized {
+                                    self.draw_paths_from_intermediate(paths, &mut instance_offset, &mut pass)?;
+                                }
                             }
                         }
                         PrimitiveBatch::Underlines(range) => self.draw_instances(
@@ -2475,7 +2543,9 @@ impl WgpuRendererCore {
 
         self.copy_canvas(&mut encoder);
         let frame = self.atlas.take_uploads().into_iter().chain(std::iter::once(encoder.finish()));
+        let submitting = web_time::Instant::now();
         let submission = self.resources().queue.submit(frame);
+        gpui::hitch::part(gpui::hitch::SUBMIT, submitting.elapsed());
         Ok(submission)
     }
 
@@ -2743,24 +2813,36 @@ impl WgpuRendererCore {
         Ok(())
     }
 
-    fn draw_paths_to_intermediate(
+    /// Draws feathered paths where they lie: no pass of their own, no texture between.
+    fn draw_feathered_paths(
         &mut self,
-        encoder: &mut wgpu::CommandEncoder,
         paths: &[Path<ScaledPixels>],
         instance_offset: &mut u64,
-    ) -> Result<bool> {
-        let mut vertices = Vec::new();
-        for path in paths {
-            let bounds = path.clipped_bounds();
-            vertices.extend(path.vertices.iter().map(|v| PathRasterizationVertex {
-                xy_position: v.xy_position,
-                st_position: v.st_position,
-                color: path.color,
-                bounds,
-                pad: [0; 2],
-            }));
+        pass: &mut wgpu::RenderPass<'_>,
+    ) -> Result<()> {
+        let vertices = path_vertices(paths.iter());
+        if vertices.is_empty() {
+            return Ok(());
         }
+        let binding = self.write_instance_binding(instance_offset, &vertices)?;
+        let resources = self.resources();
+        let Some(pipeline) = resources.pipelines.feathered_paths.get() else {
+            return Ok(());
+        };
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &resources.path_globals_bind_group, &[]);
+        pass.set_bind_group(1, &binding.bind_group, &[]);
+        pass.draw(binding.first_instance..binding.first_instance + vertices.len() as u32, 0..1);
+        Ok(())
+    }
 
+    fn draw_paths_to_intermediate<'a>(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        paths: impl Iterator<Item = &'a Path<ScaledPixels>>,
+        instance_offset: &mut u64,
+    ) -> Result<bool> {
+        let vertices = path_vertices(paths);
         if vertices.is_empty() {
             return Ok(false);
         }
