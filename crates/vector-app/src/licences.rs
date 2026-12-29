@@ -273,7 +273,32 @@ impl Render for Licences {
             .text_size(px(13.))
             .line_height(px(18.))
             .text_color(c(TEXT))
-            .child(div().flex_shrink_0().px(px(20.)).py(px(12.)).border_b_1().border_color(c(DIVIDER)).text_color(white_a(0.6)).child(t::licences_intro()))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .px(px(20.))
+                    .py(px(12.))
+                    .border_b_1()
+                    .border_color(c(DIVIDER))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(div().flex_1().text_color(white_a(0.6)).child(t::licences_intro()))
+                    // No title bar in Game Mode.
+                    .when(crate::steam::game_mode(), |d| {
+                        d.child(
+                            div()
+                                .id("licences-close")
+                                .px(px(12.))
+                                .py(px(8.))
+                                .rounded(px(6.))
+                                .bg(white_a(0.08))
+                                .cursor_pointer()
+                                .on_click(|_, window, _| window.remove_window())
+                                .child(t::window_close()),
+                        )
+                    }),
+            )
             .child(
                 div()
                     .flex_1()

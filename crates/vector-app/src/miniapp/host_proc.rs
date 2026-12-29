@@ -87,6 +87,15 @@ fn bundled_webkit(cmd: &mut Command, exe: &std::path::Path, helper: &std::path::
         .env("GDK_PIXBUF_MODULE_FILE", lib.join("gdk-pixbuf-2.0/2.10.0/loaders.cache")); // i18n-exempt: environment name
 }
 
+/// The helper, set to load on this system.
+pub(crate) fn helper() -> Result<Command, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let helper = exe.with_file_name("vector-app-miniapp");
+    let mut cmd = Command::new(&helper);
+    bundled_webkit(&mut cmd, &exe, &helper);
+    Ok(cmd)
+}
+
 fn launch(programs: bool) -> Result<Host, String> {
     static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;

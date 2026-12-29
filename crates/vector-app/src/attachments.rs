@@ -245,7 +245,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                         let view = if media.videos.popped(&att.id) {
                             crate::kit::lit(crate::video::popped_view(&att.id, clip, size, (8., 8.), on))
                         } else {
-                            let bar = crate::video::Bar { pop: crate::mediawin::SUPPORTED && !m.pending, full: clip.big };
+                            let bar = crate::video::Bar { pop: crate::mediawin::supported() && !m.pending, full: clip.big };
                             crate::kit::lit(crate::video::view_with(&att.id, clip, m.pending, size, (8., 8.), on, bar))
                         };
                         let view = if m.mine && m.pending {

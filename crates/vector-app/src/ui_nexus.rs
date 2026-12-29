@@ -95,7 +95,7 @@ impl VectorApp {
 
     /// Add Program, in the Library and Game Overlay settings: an executable picked here joins the programs the overlay goes over.
     pub(super) fn nexus_add_program(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,

@@ -114,6 +114,65 @@ fn join_lang(tag: &str) -> &'static str {
     JOINS.iter().find(|(l, _)| *l == base).map_or("und", |(l, _)| l)
 }
 
+/// The most hearts own words may hold.
+const HEARTS_MAX: usize = 2;
+
+fn heart(c: char) -> bool {
+    matches!(c, '\u{2661}' | '\u{2665}' | '\u{2763}' | '\u{2764}' | '\u{1f499}'..='\u{1f49c}' | '\u{1f5a4}' | '\u{1f90d}'..='\u{1f90e}' | '\u{1f9e1}' | '\u{1fa75}'..='\u{1fa77}')
+}
+
+/// Drawn as a picture without being asked to. Symbols that are text by default (★ ♪ ☺ ✈) are not here.
+fn emoji(c: char) -> bool {
+    matches!(c,
+        '\u{1f000}'..='\u{1faff}' | '\u{1fc00}'..='\u{1fffd}'
+        | '\u{231a}'..='\u{231b}' | '\u{23e9}'..='\u{23ec}' | '\u{23f0}' | '\u{23f3}' | '\u{25fd}'..='\u{25fe}'
+        | '\u{2614}'..='\u{2615}' | '\u{261d}' | '\u{2648}'..='\u{2653}' | '\u{267f}' | '\u{2693}' | '\u{26a1}'
+        | '\u{26aa}'..='\u{26ab}' | '\u{26bd}'..='\u{26be}' | '\u{26c4}'..='\u{26c5}' | '\u{26ce}' | '\u{26d4}' | '\u{26ea}'
+        | '\u{26f2}'..='\u{26f3}' | '\u{26f5}' | '\u{26f9}'..='\u{26fa}' | '\u{26fd}' | '\u{2705}' | '\u{270a}'..='\u{270d}'
+        | '\u{2728}' | '\u{274c}' | '\u{274e}' | '\u{2753}'..='\u{2755}' | '\u{2757}' | '\u{2795}'..='\u{2797}'
+        | '\u{27b0}' | '\u{27bf}' | '\u{2b1b}'..='\u{2b1c}' | '\u{2b50}' | '\u{2b55}')
+}
+
+/// Own words with nothing that hides, reorders or stacks, and no emoji beyond [`HEARTS_MAX`] hearts.
+/// Spacing is left as typed, so a field can apply this while it is being written in.
+pub fn plain(text: &str) -> String {
+    // The zero-width joiners are not here: several scripts are spelt with them.
+    let hidden = |c: char| {
+        matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{20dd}'..='\u{20e4}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
+    };
+    let joiner = |c: char| matches!(c, '\u{200c}' | '\u{200d}');
+    let mut out = String::with_capacity(text.len());
+    let mut hearts = 0;
+    let mut chars = text.chars().map(|c| if c.is_control() { ' ' } else { c }).peekable();
+    while let Some(c) = chars.next() {
+        if heart(c) {
+            if hearts < HEARTS_MAX {
+                hearts += 1;
+                out.push(c);
+                // The red heart is black text without this.
+                if c == '\u{2764}' && chars.next_if_eq(&'\u{fe0f}').is_some() {
+                    out.push('\u{fe0f}');
+                }
+            }
+        } else if hidden(c) || emoji(c) || matches!(c, '\u{fe0e}' | '\u{fe0f}') {
+        } else if joiner(c) {
+            // Only inside a word of a script that uses them, never left over from an emoji.
+            let after_letter = out.chars().next_back().is_some_and(|p| p >= '\u{300}' && !joiner(p) && !p.is_whitespace() && !('\u{2000}'..='\u{2bff}').contains(&p) && !heart(p));
+            if after_letter && !chars.peek().is_some_and(|n| heart(*n) || emoji(*n)) {
+                out.push(c);
+            }
+        } else {
+            // A keycap goes with the digit under it.
+            let mut ahead = chars.clone();
+            ahead.next_if_eq(&'\u{fe0f}');
+            if ahead.next() != Some('\u{20e3}') {
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
 /// What someone would rather be shown doing than "typing".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Says {
@@ -128,13 +187,9 @@ impl Says {
         PRESETS.iter().find(|p| **p == id).map(|p| Says::Preset(p))
     }
 
-    /// `text` as every client shows it: one line of at most [`OWN_MAX`] characters, with nothing
-    /// that hides, reorders or stacks.
+    /// `text` as every client shows it: one line of at most [`OWN_MAX`] characters, [`plain`].
     pub fn own(text: &str, lang: &str) -> Option<Says> {
-        let hidden = |c: char| {
-            matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200c}' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
-        };
-        let clean: String = text.chars().take(256).map(|c| if c.is_control() { ' ' } else { c }).filter(|c| !hidden(*c)).collect();
+        let clean = plain(&text.chars().take(256).collect::<String>());
         let line = clean.split_whitespace().collect::<Vec<_>>().join(" ");
         let cut: String = line.chars().take(OWN_MAX).collect();
         let cut = cut.trim_end();
@@ -605,6 +660,31 @@ mod tests {
         assert_eq!((join("en-GB"), join("es-419"), join("ja"), join("<b>evil</b>")), ("is", "está", "", ""));
         let essay = Activity::from_tags(&[Tag::custom(TAG, ["type".to_string(), String::new(), "x".repeat(4000)])]);
         assert_eq!(essay, Activity::Typing(Some(Says::Own { text: "x".repeat(OWN_MAX), lang: "en" })));
+    }
+
+    #[test]
+    fn own_words_hold_no_emoji_but_a_heart_or_two() {
+        for (typed, kept) in [
+            ("vibing 😂🔥✨", "vibing "),
+            ("in ❤️ with rust", "in ❤️ with rust"),
+            ("♡ plotting ♡", "♡ plotting ♡"),
+            ("💜💙💚🖤", "💜💙"),
+            ("★ ♪ ☺ ✿ ~", "★ ♪ ☺ ✿ ~"),
+            ("☀️✈️", "☀✈"),
+            // Sequences leave nothing behind: a family, a skin tone, flags, keycaps, a burning heart.
+            ("a👨\u{200d}👩\u{200d}👧b", "ab"),
+            ("👍🏽🇬🇧🏴\u{e0067}\u{e007f}1️⃣#️⃣", ""),
+            ("❤️\u{200d}🔥", "❤️"),
+            ("🏳️\u{200d}🌈 ⚡⌚", " "),
+        ] {
+            assert_eq!(plain(typed), kept, "{typed:?}");
+        }
+        // Letters and the joiners their spelling needs, mid-word and while still being typed.
+        for word in ["می\u{200c}روم", "می\u{200c}", "क्\u{200d}ष", "ශ්\u{200d}රී", "tiếng Việt", "正在想〰", "123 #1 © ™"] {
+            assert_eq!(plain(word), word);
+        }
+        assert_eq!(Says::own("🎉🎉", "en"), None);
+        assert_eq!(Activity::from_tags(&[Tag::custom(TAG, ["type", "", "gaming 🎮", "en"].map(String::from))]), Activity::Typing(Says::own("gaming", "en")));
     }
 
     #[test]

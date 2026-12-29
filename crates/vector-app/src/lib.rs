@@ -43,6 +43,7 @@ mod backend;
 #[cfg(test)]
 mod voice_opus_tests;
 mod badge;
+mod pick;
 mod botform;
 mod botui;
 mod badgecard;
@@ -477,15 +478,20 @@ pub fn run() {
         miniapp::attach(cx);
         log::info!("launched: opening the window");
         let min = size(px(385.), px(575.));
-        let remember = fixtures.is_none() && !args.sized;
-        let (window_bounds, display_id) = if remember {
+        let remember = fixtures.is_none() && !args.sized && !steam::game_mode();
+        let (window_bounds, display_id) = if steam::game_mode() && !args.sized {
+            (WindowBounds::Fullscreen(Bounds::centered(None, size(px(args.size.0), px(args.size.1)), cx)), None)
+        } else if remember {
             winstate::restore(size(px(args.size.0), px(args.size.1)), min, cx)
         } else {
             (WindowBounds::Windowed(Bounds::centered(None, size(px(args.size.0), px(args.size.1)), cx)), None)
         };
+        // A test copy that leaves the screen, and the menu bar, to whoever is using them.
+        let behind = cfg!(feature = "devctl") && std::env::var_os("VECTOR_BEHIND").is_some(); // i18n-exempt: an environment name
         let window = cx
             .open_window(
                 WindowOptions {
+                    focus: !behind,
                     window_bounds: Some(window_bounds),
                     display_id,
                     titlebar: chrome::titlebar(),
@@ -512,8 +518,10 @@ pub fn run() {
             )
             .expect("main window");
         log::info!("window open");
-        cx.activate(true);
-        tray::start(window, cx);
+        if !behind {
+            cx.activate(true);
+            tray::start(window, cx);
+        }
         window.update(cx, |app, window, cx| app.start_pad(window, cx)).ok();
         // The menu bar's Quit, which quits even with the tray holding the window.
         #[cfg(target_os = "macos")]

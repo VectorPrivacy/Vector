@@ -5188,7 +5188,7 @@ impl VectorApp {
                 }
             }
             "xdc_send_to_chat" => {
-                window.activate_window();
+                crate::steam::raise(window);
                 if let Some(chat) = payload.get("chat").and_then(Value::as_str).filter(|c| !c.is_empty()) {
                     self.open_chat(chat.to_string().into(), window, cx);
                 }
@@ -5214,7 +5214,7 @@ impl VectorApp {
                 p.text = Some(t::miniapp_public_text());
                 p.confirm = t::miniapp_public_confirm();
                 p.cancel = Some(t::dialog_cancel());
-                window.activate_window();
+                crate::steam::raise(window);
                 self.popup = Some((p, PopupAct::Then(Box::new(move |_, cx| {
                     let rx = backend::run(backend::gameinvite::go_public(label, chat, msg, topic, name, store));
                     cx.spawn(async move |this, cx| {
@@ -5235,7 +5235,7 @@ impl VectorApp {
                     .map(|a| a.iter().filter_map(Value::as_str).map(|e| SharedString::from(e.trim_start_matches('.').to_string())).collect())
                     .unwrap_or_default();
                 let multiple = filter.and_then(|f| f.get("multiple")).and_then(Value::as_bool).unwrap_or(false);
-                let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+                let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
                     files: true,
                     directories: false,
                     multiple,
@@ -8127,7 +8127,7 @@ impl VectorApp {
                         Some((w, w / aspect)),
                         (0., 0.),
                         on,
-                        crate::video::Bar { pop: crate::mediawin::SUPPORTED, full: clip.big },
+                        crate::video::Bar { pop: crate::mediawin::supported(), full: clip.big },
                     ))),
             )
             .with_priority(30)
@@ -8416,7 +8416,7 @@ impl VectorApp {
                     .ok();
                     return;
                 }
-                let Ok(pick) = this.update(cx, |_, cx| cx.prompt_for_new_path(std::path::Path::new(""), Some(&name))) else { return };
+                let Ok(pick) = this.update(cx, |_, cx| crate::pick::new_path(cx, std::path::Path::new(""), Some(&name))) else { return };
                 let uri = match pick.await {
                     Ok(Ok(Some(uri))) => uri.to_string_lossy().into_owned(),
                     Ok(Err(e)) => {
@@ -8449,7 +8449,7 @@ impl VectorApp {
         #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         {
             let dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
-            let pick = cx.prompt_for_new_path(&dir, Some(&name));
+            let pick = crate::pick::new_path(cx, &dir, Some(&name));
             cx.spawn(async move |this, cx| {
                 let Ok(Ok(Some(dest))) = pick.await else {
                     return;
@@ -10975,8 +10975,10 @@ fn chrome(window: &Window, login: bool, mark_only: bool) -> gpui::Div {
         };
         div()
             .id(id)
+            // Nothing in Game Mode can bring a minimised window back, or make it any other size.
+            .when(area != WindowControlArea::Close && crate::steam::game_mode(), |d| d.invisible().w_0())
             .tip(tip)
-            .w(px(37.))
+            .when(area == WindowControlArea::Close || !crate::steam::game_mode(), |d| d.w(px(37.)))
             .h_full()
             .flex()
             .items_center()
@@ -13115,7 +13117,7 @@ impl VectorApp {
 
     /// `startWallpaperChange`: pick a picture, stage it, and open the sliders.
     fn pick_wallpaper(&mut self, chat: String, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
@@ -15820,7 +15822,7 @@ impl VectorApp {
         }
         #[cfg(not(target_family = "wasm"))]
         {
-            let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+            let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
                 files: true,
                 directories: false,
                 multiple: true,
@@ -15909,7 +15911,7 @@ impl VectorApp {
         }
         // Android copies the whole folder before answering.
         self.folder_busy = cfg!(target_os = "android");
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
@@ -17905,7 +17907,7 @@ impl VectorApp {
     /// The file picker for a form's upload: what fits its count, size and types is added.
     fn choose_form_files(&mut self, item: usize, cx: &mut Context<Self>) {
         let Some((room, types)) = self.bot_form.as_ref().and_then(|f| f.room(item)).filter(|(room, _)| *room > 0) else { return };
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: room > 1, prompt: None, filters: None });
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions { files: true, directories: false, multiple: room > 1, prompt: None, filters: None });
         cx.spawn(async move |this, cx| {
             let Some(paths) = rx.await.ok().and_then(Result::ok).flatten() else { return };
             let picked = cx
@@ -23044,8 +23046,8 @@ impl VectorApp {
             typing_own_text: presence.typing_own.clone(),
             typing_own: {
                 let own = cx.new(|cx| {
-                    let mut t = TextInput::localised(t::doing_own_hint, cx).assisted().max_chars(vector_core::activity::OWN_MAX).with_look(settings_search_look(false));
-                    t.set_text(&presence.typing_own, cx);
+                    let mut t = TextInput::localised(t::doing_own_hint, cx).assisted().max_chars(vector_core::activity::OWN_MAX).keeps(vector_core::activity::plain).with_look(settings_search_look(false));
+                    t.set_text(&vector_core::activity::plain(&presence.typing_own), cx);
                     t
                 });
                 cx.subscribe(&own, |app, input, _: &crate::composer::InputChanged, cx| {
@@ -24486,7 +24488,7 @@ impl VectorApp {
 
     /// Pick, check and store a custom notification sound.
     fn pick_sound(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
@@ -26335,7 +26337,7 @@ impl VectorApp {
 
     /// Pick a new banner or avatar in Edit Mode; an avatar is cropped square first.
     fn pick_picture(&mut self, banner: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,

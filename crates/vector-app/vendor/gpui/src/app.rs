@@ -2082,7 +2082,8 @@ impl App {
     }
 
     /// Counts the prompt open until its answer arrives.
-    fn held_prompt<T: 'static>(&self, rx: oneshot::Receiver<T>) -> oneshot::Receiver<T> {
+    /// Counts a prompt the app shows itself among [`Self::prompts_open`].
+    pub fn held_prompt<T: 'static>(&self, rx: oneshot::Receiver<T>) -> oneshot::Receiver<T> {
         use std::sync::atomic::Ordering;
         let (tx, out) = oneshot::channel();
         PROMPTS_OPEN.fetch_add(1, Ordering::Relaxed);

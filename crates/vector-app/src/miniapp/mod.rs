@@ -12,6 +12,8 @@ use vector_media::miniapps::{self as core, realtime, state};
 #[cfg(target_os = "linux")]
 #[path = "host_proc.rs"]
 mod host;
+#[cfg(target_os = "linux")]
+pub(crate) use host::helper as picker_command;
 
 mod xdc;
 pub mod presence;

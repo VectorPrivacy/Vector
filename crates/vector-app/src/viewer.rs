@@ -1239,7 +1239,7 @@ impl Viewer {
                     .size(px(20.))
                     .text_color(c(0xffffff)),
             ));
-        let pop = (!windowed && crate::mediawin::SUPPORTED).then(|| {
+        let pop = (!windowed && crate::mediawin::supported()).then(|| {
             round_button("viewer-popout")
                 .p(px(10.))
                 .tip(crate::t::media_pop_out())
