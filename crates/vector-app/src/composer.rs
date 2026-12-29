@@ -1239,7 +1239,7 @@ impl TextInput {
             // One selection at a time under the finger.
             crate::select::clear();
         }
-        window.request_virtual_keyboard();
+        crate::keyboard::raise(window, cx);
         let at = self.index_for_mouse_position(event.position);
         if event.modifiers.shift {
             self.select_to(at, window, cx);

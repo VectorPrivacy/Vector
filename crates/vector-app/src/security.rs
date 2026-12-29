@@ -1265,6 +1265,7 @@ impl SecurityFlow {
         if !p.lead.is_empty() {
             card = card.child(lead(p.lead.clone(), p.error));
         }
+        let offer = crate::keyboard::offer_phone(window);
         match p.mode {
             Mode::Choose => {
                 let tile = |id: &'static str, title: SharedString, desc: SharedString| {
@@ -1356,6 +1357,7 @@ impl SecurityFlow {
                     read: |f: &Self| f.prompt.as_ref().map_or("", |p| p.pin.as_str()),
                     edit: |f, delete, typed, _, cx| f.pin_typed(delete, typed, cx),
                 }));
+                card = card.children(offer);
             }
             Mode::Password => {
                 let focused = self.password.focus_handle(cx).is_focused(window);
@@ -1376,6 +1378,7 @@ impl SecurityFlow {
                         })
                         .child(self.password.clone()),
                 );
+                card = card.children(offer);
             }
             Mode::Checking => {}
         }

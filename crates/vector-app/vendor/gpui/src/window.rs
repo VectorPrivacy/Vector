@@ -1591,6 +1591,9 @@ enum InputModality {
     Touch,
 }
 
+/// Hears touches before gestures do: see [`Window::set_raw_touch`].
+pub type RawTouch = Rc<dyn Fn(&TouchEvent, &mut Window, &mut App) -> bool>;
+
 /// Holds the state for a specific window.
 pub struct Window {
     pub(crate) handle: AnyWindowHandle,
@@ -1713,6 +1716,14 @@ pub struct Window {
     /// A press went down whose release hasn't come.
     press_held: bool,
     keyboard_inset: Pixels,
+    /// The app's own keyboard types into the focused field: see [`Self::set_own_keyboard`].
+    own_keyboard: bool,
+    own_input_handler: Option<PlatformInputHandler>,
+    /// The system's keyboard was asked for since the last frame.
+    keyboard_asked: Cell<bool>,
+    raw_touch: Option<RawTouch>,
+    /// Touches `raw_touch` took, until they end.
+    raw_touches: Vec<crate::TouchId>,
     modifiers: Modifiers,
     capslock: Capslock,
     scale_factor: f32,
@@ -3080,6 +3091,11 @@ impl Window {
             quiet_refused: false,
             press_held: false,
             keyboard_inset: px(0.),
+            own_keyboard: false,
+            own_input_handler: None,
+            keyboard_asked: Cell::new(false),
+            raw_touch: None,
+            raw_touches: Vec::new(),
             modifiers,
             capslock,
             scale_factor,
@@ -4172,6 +4188,47 @@ impl Window {
         }
     }
 
+    /// Keeps the focused field from the platform while the app's own keyboard types into it: the
+    /// system's keyboard neither shows nor learns there is a field. Set while painting the field,
+    /// it holds from that frame.
+    pub fn set_own_keyboard(&mut self, on: bool) {
+        self.own_keyboard = on;
+    }
+
+    /// Whether [`Self::set_own_keyboard`] holds.
+    pub fn own_keyboard(&self) -> bool {
+        self.own_keyboard
+    }
+
+    /// Offers every touch to `f` first, as it lands. One it takes makes no gesture, and the rest
+    /// of that touch goes to `f` alone, so several fingers can be told apart.
+    pub fn set_raw_touch(&mut self, f: Option<RawTouch>) {
+        self.raw_touch = f;
+    }
+
+    /// Whether the platform holds a field to type into.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn has_platform_input_handler(&mut self) -> bool {
+        let handler = self.platform_window.take_input_handler();
+        let held = handler.is_some();
+        if let Some(handler) = handler {
+            self.platform_window.set_input_handler(handler);
+        }
+        held
+    }
+
+    fn take_input_handler(&mut self) -> Option<PlatformInputHandler> {
+        self.own_input_handler.take().or_else(|| self.platform_window.take_input_handler())
+    }
+
+    fn put_input_handler(&mut self, handler: PlatformInputHandler) {
+        if self.own_keyboard {
+            self.own_input_handler = Some(handler);
+        } else {
+            self.platform_window.set_input_handler(handler);
+        }
+    }
+
     /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
     /// This does not present the frame to screen - useful for visual testing where we want
     /// to capture what would be rendered without displaying it or requiring the window to be visible.
@@ -4313,6 +4370,11 @@ impl Window {
     /// Call from a user gesture on platforms that require one. The platform may
     /// decline the request; this does not change focus or the layout viewport.
     pub fn request_virtual_keyboard(&self) {
+        // Whose field it is for is known once the next frame has painted it.
+        self.keyboard_asked.set(true);
+        if self.own_keyboard && self.invalidator.not_drawing() {
+            self.invalidator.set_dirty(true);
+        }
         self.platform_window.show_soft_keyboard();
     }
 
@@ -5028,7 +5090,7 @@ impl Window {
         // Place it back into a None slot (left by a previous .take()) so that
         // cached paint_range indices in reuse_paint find the handler at the
         // expected position.
-        if let Some(input_handler) = self.platform_window.take_input_handler() {
+        if let Some(input_handler) = self.take_input_handler() {
             if let Some(slot) = self
                 .rendered_frame
                 .input_handlers
@@ -5070,8 +5132,8 @@ impl Window {
             .find_map(|h| h.take())
         {
             let accepts_text_input = input_handler.accepts_text_input(self, cx);
-            self.platform_window.set_input_handler(input_handler);
-            self.focus.filter(|_| accepts_text_input)
+            self.put_input_handler(input_handler);
+            self.focus.filter(|_| accepts_text_input && !self.own_keyboard)
         } else {
             None
         };
@@ -5087,6 +5149,10 @@ impl Window {
                 } else {
                     TextInputStateChange::FocusLost
                 });
+        }
+        let asked = self.keyboard_asked.replace(false);
+        if asked && self.own_keyboard {
+            self.platform_window.hide_soft_keyboard();
         }
 
         self.layout_engine.as_mut().unwrap().clear();
@@ -9062,10 +9128,10 @@ impl Window {
     /// input handler the default configuration applies, so a field's
     /// preferences don't outlive its focus.
     fn apply_text_input_configuration(&mut self, cx: &mut App) {
-        let configuration = match self.platform_window.take_input_handler() {
+        let configuration = match self.take_input_handler() {
             Some(mut input_handler) => {
                 let configuration = input_handler.text_input_configuration(self, cx);
-                self.platform_window.set_input_handler(input_handler);
+                self.put_input_handler(input_handler);
                 configuration
             }
             None => TextInputConfiguration::default(),
@@ -9265,10 +9331,10 @@ impl Window {
         }
 
         if let Some(input) = keystroke.key_char
-            && let Some(mut input_handler) = self.platform_window.take_input_handler()
+            && let Some(mut input_handler) = self.take_input_handler()
         {
             input_handler.dispatch_input(&input, self, cx);
-            self.platform_window.set_input_handler(input_handler);
+            self.put_input_handler(input_handler);
             return true;
         }
 
@@ -9337,7 +9403,21 @@ impl Window {
                 return result;
             }
         }
-        self.dispatch_input(event, cx)
+        // The platform types a key's text through the field it was given, and it has none.
+        let typed = match &event {
+            PlatformInput::KeyDown(e) if self.own_keyboard && e.keystroke.modifiers.is_subset_of(&Modifiers::shift()) => e.keystroke.key_char.clone(),
+            _ => None,
+        };
+        let mut result = self.dispatch_input(event, cx);
+        if result.propagate
+            && let Some(text) = typed
+            && let Some(mut input_handler) = self.own_input_handler.take()
+        {
+            input_handler.dispatch_input(&text, self, cx);
+            self.put_input_handler(input_handler);
+            result.propagate = false;
+        }
+        result
     }
 
     fn dispatch_input(&mut self, event: PlatformInput, cx: &mut App) -> DispatchEventResult {
@@ -9586,6 +9666,21 @@ impl Window {
         let mut event = event.clone();
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
+        }
+        if let Some(raw) = self.raw_touch.clone().filter(|_| event.phase == crate::TouchPhase::Started || self.raw_touches.contains(&event.id)) {
+            let taken = raw(&event, self, cx);
+            match event.phase {
+                crate::TouchPhase::Started if !taken => {}
+                crate::TouchPhase::Started => return self.raw_touches.push(event.id),
+                crate::TouchPhase::Moved => return,
+                _ => return self.raw_touches.retain(|id| *id != event.id),
+            }
+        } else if self.raw_touches.contains(&event.id) {
+            // Whoever took it has gone.
+            if matches!(event.phase, crate::TouchPhase::Ended | crate::TouchPhase::Cancelled) {
+                self.raw_touches.retain(|id| *id != event.id);
+            }
+            return;
         }
         let recognized_gestures = self.touch_gestures.handle_event(&event);
         if event.phase == crate::TouchPhase::Started
@@ -9919,11 +10014,11 @@ impl Window {
         if !prefer_character_input {
             return InputPreference::KeyBindings;
         }
-        let Some(mut input_handler) = self.platform_window.take_input_handler() else {
+        let Some(mut input_handler) = self.take_input_handler() else {
             return InputPreference::KeyBindings;
         };
         let accepts_text_input = input_handler.accepts_text_input(self, cx);
-        self.platform_window.set_input_handler(input_handler);
+        self.put_input_handler(input_handler);
         if accepts_text_input {
             InputPreference::CharacterInput
         } else {
@@ -10034,10 +10129,10 @@ impl Window {
             let text_input_requires_timeout = event
                 .downcast_ref::<KeyDownEvent>()
                 .filter(|key_down| key_down.keystroke.key_char.is_some())
-                .and_then(|_| self.platform_window.take_input_handler())
+                .and_then(|_| self.take_input_handler())
                 .map_or(false, |mut input_handler| {
                     let accepts = input_handler.accepts_text_input(self, cx);
-                    self.platform_window.set_input_handler(input_handler);
+                    self.put_input_handler(input_handler);
                     accepts
                 });
 
@@ -10378,10 +10473,10 @@ impl Window {
                 continue 'replay;
             }
             if let Some(input) = replay.keystroke.key_char.as_ref().cloned()
-                && let Some(mut input_handler) = self.platform_window.take_input_handler()
+                && let Some(mut input_handler) = self.take_input_handler()
             {
                 input_handler.dispatch_input(&input, self, cx);
-                self.platform_window.set_input_handler(input_handler)
+                self.put_input_handler(input_handler)
             }
         }
     }
@@ -10622,12 +10717,12 @@ impl Window {
     /// Updates the IME panel position suggestions for languages like japanese, chinese.
     pub fn invalidate_character_coordinates(&self) {
         self.on_next_frame(|window, cx| {
-            if let Some(mut input_handler) = window.platform_window.take_input_handler() {
+            if let Some(mut input_handler) = window.take_input_handler() {
                 if let Some(bounds) = input_handler.selected_bounds(window, cx) {
                     let zoom = ui_zoom();
                     window.platform_window.update_ime_position(Bounds::new(point(bounds.origin.x * zoom, bounds.origin.y * zoom), size(bounds.size.width * zoom, bounds.size.height * zoom)));
                 }
-                window.platform_window.set_input_handler(input_handler);
+                window.put_input_handler(input_handler);
             }
         });
     }
