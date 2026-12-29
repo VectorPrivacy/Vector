@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Noise, decode, picture};
-use vector_jxl::{Layout, encode_lossy, encode_lossy_fast};
+use vector_jxl::{Layout, encode_lossy, encode_lossy_fast, encode_lossy_transformed};
 
 type Encode = fn(&[u8], u32, u32, f32, usize) -> Result<Vec<u8>, vector_jxl::Error>;
 
@@ -23,7 +23,7 @@ fn error(w: usize, h: usize, pixels: &[u8], distance: f32, what: &str) -> f64 {
             .sum();
         sum as f64 / pixels.len() as f64
     };
-    let searched = error_of(encode_lossy, what);
+    let searched = error_of(encode_lossy_transformed, what);
     let fast = error_of(encode_lossy_fast, &format!("{what}, fast"));
     assert!(
         fast < searched * 1.5 + 1.0,
@@ -124,4 +124,21 @@ fn drawn_pictures_stay_close() {
     let far = error(w, h, &pixels, 2.0, "drawn, far");
     assert!(near < 4.0, "{near}");
     assert!(far < 12.0 && far > near, "{far} against {near}");
+}
+
+#[test]
+fn a_screenshot_comes_back_exactly_where_that_is_smaller() {
+    let (w, h) = (640usize, 480usize);
+    // Lettering on flat panels.
+    let pixels: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            let (x, y) = (i % w, i / w);
+            let ink = y % 64 >= 8 && y % 64 < 16 && (x / 3 * 7 + y / 64 * 11) % 5 < 2;
+            if ink { [30, 30, 40] } else { [240, 240, 236] }
+        })
+        .collect();
+    for encode in [encode_lossy as Encode, encode_lossy_fast] {
+        let file = encode(&pixels, w as u32, h as u32, 1.0, 2).expect("encodes");
+        assert_eq!(decode(&file, Layout::Rgb), (w, h, pixels.clone()));
+    }
 }

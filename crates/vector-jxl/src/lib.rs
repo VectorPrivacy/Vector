@@ -1,6 +1,7 @@
 //! A JPEG XL (ISO/IEC 18181) encoder with no dependencies.
 //!
-//! Lossless 8-bit RGB and RGBA, and lossy 8-bit RGB, each with a fast mode.
+//! Lossless 8-bit RGB and RGBA, and lossy 8-bit RGB, each with a fast mode. Screenshots have a
+//! coder of their own.
 
 #![deny(unsafe_code)]
 
@@ -12,6 +13,7 @@ mod entropy;
 mod fast;
 mod frame;
 mod par;
+mod screen;
 mod simd;
 mod tree;
 mod vardct;
@@ -67,13 +69,40 @@ pub fn encode_lossless(
     threads: usize,
 ) -> Result<Vec<u8>, Error> {
     check(pixels, width, height, layout)?;
-    Ok(dense::encode(
-        pixels,
-        width as usize,
-        height as usize,
-        layout,
-        threads.max(1),
-    ))
+    let (width, height, threads) = (width as usize, height as usize, threads.max(1));
+    let survey = match layout {
+        Layout::Rgb => Survey::of::<3>(pixels, width, height),
+        Layout::Rgba => Survey::of::<4>(pixels, width, height),
+    };
+    let screen = screen::encode(pixels, width, height, layout, survey.photographic(), threads);
+    Ok(match screen {
+        Some(out) if survey.settled_by(&out, width * height) => out,
+        other => smaller(
+            other,
+            dense::encode(pixels, width, height, layout, threads),
+        ),
+    })
+}
+
+fn smaller(screen: Option<Vec<u8>>, other: Vec<u8>) -> Vec<u8> {
+    match screen {
+        Some(screen) if screen.len() < other.len() => screen,
+        _ => other,
+    }
+}
+
+/// The screenshot coder alone, for tests: `None` if it does not suit the picture.
+#[doc(hidden)]
+pub fn encode_screen(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    layout: Layout,
+    threads: usize,
+) -> Option<Vec<u8>> {
+    check(pixels, width, height, layout).ok()?;
+    let (width, height) = (width as usize, height as usize);
+    screen::encode(pixels, width, height, layout, false, threads.max(1))
 }
 
 /// As [`encode_lossless`], many times faster for a larger file.
@@ -94,9 +123,14 @@ pub fn encode_lossless_fast(
     ))
 }
 
+/// Past this distance a screenshot coded exactly is no longer smaller than one coded lossy.
+const EXACT_DISTANCE: f32 = 2.0;
+
 /// Encodes 8-bit sRGB pixels, three bytes each, as a lossy JPEG XL codestream on up to `threads`
 /// threads. `distance` is the butteraugli distance aimed for: 1 is near what the eye can tell apart.
 /// The output does not depend on the thread count.
+///
+/// Screenshots and drawings come out exact where that is the smaller of the two.
 pub fn encode_lossy(
     rgb: &[u8],
     width: u32,
@@ -105,19 +139,49 @@ pub fn encode_lossy(
     threads: usize,
 ) -> Result<Vec<u8>, Error> {
     check(rgb, width, height, Layout::Rgb)?;
-    let style = if photographic(rgb, width as usize, height as usize) {
+    let (width, height, threads) = (width as usize, height as usize, threads.max(1));
+    let survey = Survey::of::<3>(rgb, width, height);
+    let lossy = || transformed(rgb, width, height, distance, &survey, threads);
+    if survey.photographic() {
+        return Ok(lossy());
+    }
+    let screen = screen::encode(rgb, width, height, Layout::Rgb, false, threads);
+    Ok(match screen {
+        Some(out) if distance <= EXACT_DISTANCE && survey.settled_by(&out, width * height) => out,
+        other => smaller(other, lossy()),
+    })
+}
+
+fn transformed(
+    rgb: &[u8],
+    width: usize,
+    height: usize,
+    distance: f32,
+    survey: &Survey,
+    threads: usize,
+) -> Vec<u8> {
+    let style = if survey.photographic() {
         vardct::Style::Photo
     } else {
         vardct::Style::Drawn
     };
-    Ok(vardct::encode(
-        rgb,
-        width as usize,
-        height as usize,
-        distance,
-        style,
-        threads.max(1),
-    ))
+    vardct::encode(rgb, width, height, distance, style, threads)
+}
+
+/// The lossy coder alone, for tests: [`encode_lossy`] without the screenshot coder.
+#[doc(hidden)]
+pub fn encode_lossy_transformed(
+    rgb: &[u8],
+    width: u32,
+    height: u32,
+    distance: f32,
+    threads: usize,
+) -> Result<Vec<u8>, Error> {
+    check(rgb, width, height, Layout::Rgb)?;
+    let (width, height) = (width as usize, height as usize);
+    let survey = Survey::of::<3>(rgb, width, height);
+    let threads = threads.max(1);
+    Ok(transformed(rgb, width, height, distance, &survey, threads))
 }
 
 /// As [`encode_lossy`], several times faster, with no search for the best way to code anything.
@@ -129,45 +193,85 @@ pub fn encode_lossy_fast(
     threads: usize,
 ) -> Result<Vec<u8>, Error> {
     check(rgb, width, height, Layout::Rgb)?;
+    let (width, height, threads) = (width as usize, height as usize, threads.max(1));
+    // A screenshot coded exactly is several times smaller than this mode would make it.
+    let survey = Survey::of::<3>(rgb, width, height);
+    if distance <= EXACT_DISTANCE
+        && survey.mostly_flat()
+        && let Some(out) = screen::encode(rgb, width, height, Layout::Rgb, false, threads)
+        && survey.settled_by(&out, width * height)
+    {
+        return Ok(out);
+    }
     Ok(vardct::encode(
         rgb,
-        width as usize,
-        height as usize,
+        width,
+        height,
         distance,
         vardct::Style::Fast,
-        threads.max(1),
+        threads,
     ))
 }
 
 /// Whether these pixels look like a camera photo. Screenshots, drawings and lettering have flat
 /// areas or hard edges, and are coded with settings of their own.
 pub fn photographic(rgb: &[u8], width: usize, height: usize) -> bool {
-    let stride = width * 3;
-    if width < 8 || height < 8 {
-        return false;
-    }
-    let (across, down) = (width / 8, height / 8);
-    // Blocks of one colour, and blocks where neighbours jump most of the way from black to white.
-    let (mut flat, mut hard) = (0usize, 0usize);
-    for band in rgb.chunks_exact(8 * stride).take(down) {
-        for x in 0..across {
-            let row = |y: usize| &band[y * stride + x * 24..][..24];
-            let first = row(0);
-            let mut one_colour = true;
-            let mut step = 0;
-            for y in 0..8 {
-                let row = row(y);
-                one_colour &= row.as_chunks::<3>().0.iter().all(|p| p == &first[..3]);
-                for i in 0..7 {
-                    step = step.max(row[i * 3 + 1].abs_diff(row[i * 3 + 4]));
+    Survey::of::<3>(rgb, width, height).photographic()
+}
+
+/// A picture's blocks of eight pixels a side, by what is in them.
+struct Survey {
+    blocks: usize,
+    /// Blocks of one colour.
+    flat: usize,
+    /// Blocks where neighbours jump most of the way from black to white.
+    hard: usize,
+}
+
+impl Survey {
+    fn of<const N: usize>(pixels: &[u8], width: usize, height: usize) -> Self {
+        let stride = width * N;
+        let (across, down) = (width / 8, height / 8);
+        let (mut flat, mut hard) = (0usize, 0usize);
+        if across > 0 && down > 0 {
+            for band in pixels.chunks_exact(8 * stride).take(down) {
+                for x in 0..across {
+                    let row = |y: usize| &band[y * stride + x * 8 * N..][..8 * N];
+                    let first = row(0);
+                    let mut one_colour = true;
+                    let mut step = 0;
+                    for y in 0..8 {
+                        let row = row(y);
+                        one_colour &= row.as_chunks::<N>().0.iter().all(|p| p == &first[..N]);
+                        for i in 0..7 {
+                            step = step.max(row[i * N + 1].abs_diff(row[i * N + N + 1]));
+                        }
+                    }
+                    flat += usize::from(one_colour);
+                    hard += usize::from(step > 160);
                 }
             }
-            flat += usize::from(one_colour);
-            hard += usize::from(step > 160);
+        }
+        Self {
+            blocks: across * down,
+            flat,
+            hard,
         }
     }
-    let blocks = across * down;
-    flat * 20 <= blocks && hard * 100 <= blocks * 3
+
+    fn photographic(&self) -> bool {
+        self.blocks > 0 && self.flat * 20 <= self.blocks && self.hard * 100 <= self.blocks * 3
+    }
+
+    fn mostly_flat(&self) -> bool {
+        self.blocks > 0 && self.flat * 4 >= self.blocks * 3
+    }
+
+    /// Whether a screen coding is so small that no other coder need be tried: under an eighth of a
+    /// bit a pixel, on a picture mostly of flat colour.
+    fn settled_by(&self, screen: &[u8], pixels: usize) -> bool {
+        self.mostly_flat() && screen.len() <= pixels / 64
+    }
 }
 
 fn check(pixels: &[u8], width: u32, height: u32, layout: Layout) -> Result<(), Error> {
