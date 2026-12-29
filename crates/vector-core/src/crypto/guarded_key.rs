@@ -430,10 +430,11 @@ pub struct GuardedKey {
 /// The process's standing vaults, always kept clear of whatever a caller passes, then the
 /// caller's own, each once. A standing vault a call site forgets can't then share its lane.
 fn partners<'a>(others: &'a [&'a GuardedKey]) -> impl Iterator<Item = &'a GuardedKey> {
-    let standing: [&'static GuardedKey; 3] = [
+    let standing: [&'static GuardedKey; 4] = [
         &crate::state::ENCRYPTION_KEY,
         &crate::state::MY_SECRET_KEY,
         &crate::state::PREVIOUS_AT_REST_KEY,
+        &crate::state::PENDING_SEED,
     ];
     let mut seen: Vec<usize> = Vec::with_capacity(standing.len() + others.len());
     standing.into_iter().chain(others.iter().copied()).filter(move |k| {

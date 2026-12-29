@@ -388,6 +388,20 @@ mod tests {
     }
 
     #[test]
+    fn a_screenshot_is_sent_exactly_and_reads_back() {
+        // Lettering on flat panels, wide enough for two groups.
+        let (w, h) = (1500u32, 900u32);
+        let shot = image::RgbImage::from_fn(w, h, |x, y| {
+            let ink = y % 64 >= 8 && y % 64 < 16 && (x / 3 * 7 + y / 64 * 11) % 5 < 2;
+            if ink { image::Rgb([30, 30, 40]) } else { image::Rgb([240, 240, 236]) }
+        });
+        for file in [crate::jxl::photo(&shot, w, h), crate::jxl::lossless(&shot, w, h, false)] {
+            let back = Picture::open(&file.expect("encodes")[..]).unwrap().bgr().unwrap();
+            assert!(back.pixels().zip(shot.pixels()).all(|(b, s)| [b[2], b[1], b[0]] == s.0));
+        }
+    }
+
+    #[test]
     fn a_photo_rendered_smaller_looks_like_the_whole_one_shrunk() {
         // Waves, hard edges and flat colour.
         let picture = |w, h| image::RgbImage::from_fn(w, h, |x, y| {
