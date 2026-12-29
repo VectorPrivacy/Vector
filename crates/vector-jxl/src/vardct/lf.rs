@@ -1,6 +1,8 @@
 //! What a 2048x2048 LF group sends: every block's DC, and the per-block choices, both as modular
 //! streams sharing one tree.
 
+use super::group::SKIP;
+use super::shape::SHAPES;
 use crate::ans::{Ans, Histograms, Token};
 use crate::bits::BitWriter;
 use crate::tree::{self, GRADIENT, LEFT, Node, ZERO, ladder, leaf, pack_signed, split};
@@ -25,6 +27,8 @@ pub(crate) struct LfGroup {
     pub bw: usize,
     pub bh: usize,
     pub dc: [Vec<i32>; 3],
+    /// The shape starting at each block, or [`SKIP`], and that shape's scale.
+    pub shapes: Vec<u8>,
     pub scales: Vec<u8>,
     /// Chroma prediction of each 64x64 tile.
     pub x_from_y: Vec<i8>,
@@ -109,7 +113,12 @@ pub(crate) fn dc_tokens(group: &LfGroup, tree: &Tree) -> Vec<Token> {
     tokens
 }
 
-/// The stream of choices: the chroma maps, every block an 8x8 transform, and each block's scale.
+/// How many shapes an LF group is cut into.
+fn count(group: &LfGroup) -> usize {
+    group.shapes.iter().filter(|&&s| s != SKIP).count()
+}
+
+/// The stream of choices: the chroma maps, each shape and its scale, and each block's filter.
 pub(crate) fn choice_tokens(group: &LfGroup, tree: &Tree) -> Vec<Token> {
     let (w, h) = (group.bw, group.bh);
     let blocks = w * h;
@@ -118,15 +127,18 @@ pub(crate) fn choice_tokens(group: &LfGroup, tree: &Tree) -> Vec<Token> {
     let token = |context: usize, v: i32| Token::new(tree.leaf_of[context], pack_signed(v));
     let maps = group.x_from_y.iter().chain(&group.b_from_y);
     tokens.extend(maps.map(|&v| token(MAPS, i32::from(v))));
-    tokens.resize(2 * tiles + blocks, token(TYPES, 0));
-    // Each scale is predicted from the one before, the first from the type above it, which is zero.
-    let mut before = 0;
-    for &scale in &group.scales {
+    let chosen = || group.shapes.iter().zip(&group.scales).filter(|&(&s, _)| s != SKIP);
+    tokens.extend(chosen().map(|(&s, _)| token(TYPES, i32::from(SHAPES[usize::from(s)].code()))));
+    // Each scale is predicted from the one before, the first from the type above it.
+    let mut before = chosen()
+        .next()
+        .map_or(0, |(&s, _)| i32::from(SHAPES[usize::from(s)].code()));
+    for (_, &scale) in chosen() {
         let value = i32::from(scale) - 1;
         tokens.push(token(SCALES, value - before));
         before = value;
     }
-    tokens.resize(2 * tiles + 3 * blocks, token(SHARPNESS, 0));
+    tokens.resize(tokens.len() + blocks, token(SHARPNESS, 0));
     tokens
 }
 
@@ -149,7 +161,7 @@ pub(crate) fn write(
     codes.write_stream(dc, w);
     let blocks = group.bw * group.bh;
     let bits = usize::BITS - (blocks - 1).leading_zeros();
-    w.put(bits, blocks as u64 - 1);
+    w.put(bits, count(group) as u64 - 1);
     stream_header(w);
     codes.write_stream(choices, w);
 }

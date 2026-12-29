@@ -2,19 +2,25 @@
 
 mod aq;
 mod color;
-mod dct;
 mod group;
 mod lf;
 mod order;
 mod quant;
+mod quantise;
+mod select;
+mod shape;
+mod tokens;
+mod transform;
 
 use crate::ans::{Ans, Histograms};
 use crate::bits::BitWriter;
 use crate::frame::{GROUP_SIDE, finish, xyb_header};
 use crate::par::parallel;
-use group::{AC_CONTEXTS, BLOCK_CONTEXTS, Group, Scratch, Source};
+use group::{Group, Scratch, Source};
 use lf::{LfGroup, Tree};
 use quant::Quant;
+use shape::Shape;
+use tokens::{AC_CONTEXTS, BLOCK_CONTEXTS};
 
 /// Groups along an LF group's side.
 const GROUPS_PER_LF: usize = lf::SIDE * 8 / GROUP_SIDE;
@@ -79,6 +85,7 @@ pub(crate) fn encode(
                 }
                 all
             };
+            let shapes = gather(1, &|g| &g.shapes);
             let scales = gather(1, &|g| &g.scales);
             let signed = |v: Vec<u8>| v.into_iter().map(|v| v as i8).collect::<Vec<i8>>();
             let x_from_y = signed(gather(8, &|g| &g.x_from_y));
@@ -89,6 +96,7 @@ pub(crate) fn encode(
                 bw,
                 bh,
                 dc: [y, x, b],
+                shapes,
                 scales,
                 x_from_y,
                 b_from_y,
@@ -114,13 +122,15 @@ pub(crate) fn encode(
             *total += part;
         }
     }
-    let fitted = order::fit(&used, blocks.0 * blocks.1);
-    let orders = fitted.unwrap_or([quant::ORDER; 3]);
+    let natural: [u16; 64] = std::array::from_fn(|i| quant.table(Shape::Square8).order[i]);
+    let squares = done.iter().map(|g| g.squares).sum();
+    let fitted = order::fit(&used, squares, &natural);
+    let orders = fitted.unwrap_or([natural; 3]);
     let (tokens, counts) = parallel(
         groups,
         threads,
         || Histograms::new(AC_CONTEXTS),
-        |histograms, g| group::tokenise(&done[g], &orders, histograms),
+        |histograms, g| tokens::tokenise(&done[g], &quant, &orders, histograms),
     );
     let mut histograms = Histograms::new(AC_CONTEXTS);
     for part in &counts {
@@ -154,7 +164,7 @@ pub(crate) fn encode(
             Some(orders) => {
                 w.put(2, 3);
                 w.put(13, 1); // for the 8x8 transform alone
-                order::write(orders, w);
+                order::write(orders, &natural, w);
             }
             None => w.put(2, 2),
         }

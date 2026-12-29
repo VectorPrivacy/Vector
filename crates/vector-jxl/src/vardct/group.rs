@@ -1,11 +1,13 @@
-//! One 256x256 group: convert, sharpen against the decoder's blur, transform, quantise, and turn
-//! the AC coefficients into tokens. DC values are handed back for the LF group to code.
+//! One 256x256 group: convert, sharpen against the decoder's blur, choose each region's block
+//! shapes, transform and quantise. Tokens and DC are made from what this keeps.
 
 use super::aq::{self, Cells};
 use super::color::xyb;
-use super::dct::forward;
 use super::quant::{B, Quant, X, Y};
-use crate::ans::{Histograms, Token};
+use super::quantise::{CHROMA, LUMA, adjust, quantise, rebuild_luma, relaxed};
+use super::select::cost;
+use super::shape::{MOST, SHAPES, Shape};
+use super::transform;
 use crate::frame::GROUP_SIDE;
 use crate::simd::F8;
 
@@ -16,38 +18,10 @@ const BLOCKS: usize = GROUP_SIDE / 8;
 /// Blocks along the side of the tiles that chroma prediction is chosen for.
 const TILE: usize = 8;
 const COLOUR_FACTOR: f32 = 84.0;
-
-/// Block contexts: luma has its own, the two chroma channels share one.
-pub(crate) const BLOCK_CONTEXTS: usize = 2;
-const NONZERO_BUCKETS: usize = 37;
-const ZERO_CONTEXTS: usize = 458;
-pub(crate) const AC_CONTEXTS: usize = BLOCK_CONTEXTS * (NONZERO_BUCKETS + ZERO_CONTEXTS);
-
-/// Context offsets by coefficient position and by how many nonzeros remain.
-#[rustfmt::skip]
-const FREQUENCY: [u16; 64] = [
-    0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 15, 16, 16, 17, 17, 18, 18, 19, 19,
-    20, 20, 21, 21, 22, 22, 23, 23, 23, 23, 24, 24, 24, 24, 25, 25, 25, 25, 26, 26, 26, 26, 27, 27,
-    27, 27, 28, 28, 28, 28, 29, 29, 29, 29, 30, 30, 30, 30,
-];
-const REMAINING: [u16; 64] = {
-    let mut t = [0u16; 64];
-    let mut i = 1;
-    while i < 64 {
-        t[i] = match i {
-            1 => 0,
-            2 => 31,
-            3..5 => 62,
-            5..9 => 93,
-            9..13 => 123,
-            13..21 => 152,
-            21..33 => 180,
-            _ => 206,
-        };
-        i += 1;
-    }
-    t
-};
+/// Marks a block that an earlier one's shape covers.
+pub(crate) const SKIP: u8 = 255;
+/// The coefficients of one 8x8 block's three channels.
+const SMALL: usize = 3 * 64;
 
 /// Where a group sits and the picture it is cut from.
 pub(crate) struct Source<'a> {
@@ -60,25 +34,26 @@ pub(crate) struct Source<'a> {
 /// A group after quantisation: everything its sections are made from.
 pub(crate) struct Group {
     /// Blocks across and down.
-    bw: usize,
-    bh: usize,
+    pub bw: usize,
+    pub bh: usize,
     /// Quantised DC of each channel, one per block, row by row.
     pub dc: [Vec<i32>; 3],
-    /// The AC scale of each block.
+    /// The shape starting at each block, as an index into [`SHAPES`], or [`SKIP`].
+    pub shapes: Vec<u8>,
+    /// The AC scale of the block each shape starts at.
     pub scales: Vec<u8>,
     /// How much of the luma X and B are predicted by in each 64x64 tile, in 84ths.
     pub x_from_y: Vec<u8>,
     pub b_from_y: Vec<u8>,
-    /// Which AC coefficients of each block are not zero, for Y, X and B in turn.
-    masks: Vec<u64>,
-    /// Those coefficients, by position, in the same order.
-    values: Vec<i16>,
-    /// How many of each channel's blocks have a coefficient at each position.
+    /// How many AC coefficients are not zero in each shape, for Y, X and B in turn.
+    pub counts: Vec<u16>,
+    /// Those coefficients, each a position and a value, in the same order.
+    pub values: Vec<u32>,
+    /// How many of each channel's 8x8 blocks have a coefficient at each position, and how many
+    /// such blocks there are.
     pub used: [[u32; 64]; 3],
+    pub squares: usize,
 }
-
-/// The order each channel's AC coefficients are sent in; channels as Y, X, B.
-pub(crate) type Orders = [[u8; 64]; 3];
 
 /// Working memory one thread reuses from group to group.
 pub(crate) struct Scratch {
@@ -88,9 +63,20 @@ pub(crate) struct Scratch {
     sharp: [Vec<f32>; 3],
     cells: Cells,
     field: Vec<f32>,
-    /// One row of tiles' coefficients: X, Y and B of every block in turn.
-    coefficients: Vec<[[F8; 8]; 3]>,
+    /// One row of tiles' coefficients: every 8x8 block's, then those of the larger shapes chosen.
+    coefficients: Vec<f32>,
+    /// Where the shape starting at each block of the row of tiles has its coefficients.
+    offsets: Vec<usize>,
+    /// Coefficients of the shapes being compared.
+    trial: Vec<f32>,
 }
+
+/// Room in `trial` for two tall, two wide, one 16x16 and one 32x32 shape.
+const TALL_AT: usize = 0;
+const WIDE_AT: usize = TALL_AT + 2 * 2 * SMALL;
+const SQUARE16_AT: usize = WIDE_AT + 2 * 2 * SMALL;
+const SQUARE32_AT: usize = SQUARE16_AT + 4 * SMALL;
+const TRIAL: usize = SQUARE32_AT + 16 * SMALL;
 
 impl Scratch {
     pub fn new() -> Self {
@@ -100,7 +86,9 @@ impl Scratch {
             sharp: std::array::from_fn(|_| plane()),
             cells: Cells::new(),
             field: vec![0.0; BLOCKS * BLOCKS],
-            coefficients: vec![[[F8([0.0; 8]); 8]; 3]; TILE * BLOCKS],
+            coefficients: vec![0.0; 3 * TILE * BLOCKS * SMALL],
+            offsets: vec![0; TILE * BLOCKS],
+            trial: vec![0.0; TRIAL],
         }
     }
 }
@@ -180,143 +168,58 @@ fn sharpen(raw: &[f32], w: usize, h: usize, out: &mut [f32]) {
     }
 }
 
-/// Below these magnitudes a coefficient is dropped, by quadrant of the block: low frequencies,
-/// then the two mixed, then the highest.
-type Thresholds = [f32; 4];
-
-/// Rounds each coefficient, dropping those too small to be worth their bits.
+/// Transforms the three channels of the shape whose top left block is `(bx, by)`.
 #[inline(always)]
-fn quantise(
-    coefficients: &[F8; 8],
-    multipliers: &[f32],
-    qf: f32,
-    thresholds: &Thresholds,
-    out: &mut [i32; 64],
-) {
-    for u in 0..8 {
-        let v = coefficients[u] * F8::load(&multipliers[u * 8..]) * qf;
-        for j in 0..8 {
-            let value = v.0[j];
-            let threshold = thresholds[u / 4 * 2 + j / 4];
-            let rounded = (value + 0.5f32.copysign(value)) as i32;
-            out[u * 8 + j] = if value.abs() >= threshold { rounded } else { 0 };
+fn transform(sharp: &[Vec<f32>; 3], shape: Shape, bx: usize, by: usize, out: &mut [f32]) {
+    let at = by * 8 * STRIDE + bx * 8;
+    let (rows, columns) = shape.layout();
+    for (plane, out) in sharp.iter().zip(out.chunks_exact_mut(rows * columns)) {
+        let pixels = &plane[at..];
+        match shape {
+            Shape::Square8 => transform::forward8(pixels, STRIDE, out),
+            Shape::Square16 => transform::forward16(pixels, STRIDE, out),
+            Shape::Square32 => transform::forward32(pixels, STRIDE, out),
+            Shape::Tall => transform::forward8x16(pixels, STRIDE, out),
+            Shape::Wide => transform::forward16x8(pixels, STRIDE, out),
         }
     }
 }
 
-/// Looks at what one channel of a block would lose at the scale `qf`, and returns the scale it
-/// asks for instead: finer where a flat or lone detail would show, coarser where the block is busy.
-/// The rules and their constants are libjxl's (see LICENSE-libjxl).
+/// One scale for all the blocks a shape covers, leaning to the finest any asked for.
 #[inline(always)]
-fn adjust(
-    coefficients: &[F8; 8],
-    multipliers: &[f32],
-    qf: i32,
-    channel: usize,
-    thresholds: &mut Thresholds,
-) -> i32 {
-    // Sums of magnitudes kept, and the largest amount dropped to zero, by quadrant.
-    let mut kept = [0.0f32; 4];
-    let mut lost = [0.0f32; 4];
-    // How much sits in the corner of the highest frequencies.
-    let mut corner = 0.0f32;
-    for u in 0..8 {
-        let v = coefficients[u] * F8::load(&multipliers[u * 8..]) * qf as f32;
-        for j in 0..8 {
-            if u == 0 && j == 0 {
-                continue;
-            }
-            let value = v.0[j].abs();
-            let quadrant = u / 4 * 2 + j / 4;
-            if value >= thresholds[quadrant] {
-                let rounded = (value + 0.5) as i32 as f32;
-                kept[quadrant] += rounded;
-                if (u == 7 && j >= 4) || (j == 7 && u >= 4) {
-                    corner += value;
-                }
-            } else {
-                lost[quadrant] = lost[quadrant].max(value);
-            }
+fn shared_scale(scales: &[u8], bw: usize, at: usize, shape: Shape) -> i32 {
+    let (cx, cy) = shape.blocks();
+    let (mut most, mut sum) = (0, 0);
+    for row in scales[at..].chunks(bw).take(cy) {
+        for &s in &row[..cx] {
+            most = most.max(i32::from(s));
+            sum += i32::from(s);
         }
     }
-    let total: f32 = kept.iter().sum();
-    let mut scale = qf;
-    if channel == Y && total * 8.0 < 1.0 {
-        let worth = |i: usize| kept[i] == 0.0 && lost[i] > 0.46;
-        if (1..4).any(worth) {
-            scale += 1;
-        }
-        // Keep the largest of what would all have vanished.
-        let finer = scale as f32 / qf as f32 * 0.9999;
-        if worth(3) {
-            thresholds[3] = lost[3] * finer;
-        } else if worth(1) || worth(2) {
-            thresholds[1] = lost[1].max(lost[2]) * finer;
-            thresholds[2] = thresholds[1];
-        } else if worth(0) {
-            thresholds[0] = lost[0] * finer;
-        }
-    }
-    let weight = [70.0, 30.0, 60.0][channel];
-    if weight * corner >= total + 1.0 {
-        scale = (scale as f32 + weight * corner / (total + 1.0)) as i32;
-    }
-    if total < 11.0 {
-        scale += 1;
-    }
-    let activity = kept.iter().fold(15.0f32, |a, &k| a.min(k)) as i32;
-    if channel == Y {
-        for t in &mut thresholds[1..] {
-            *t += 0.01 * activity as f32;
-        }
-    }
-    (scale - activity).max((scale / 2).max(4)).min(255)
-}
-
-/// What the decoder will rebuild from `q`: small magnitudes are pulled toward zero.
-#[inline(always)]
-fn rebuild_luma(q: i32) -> f32 {
-    let f = q as f32;
-    match q {
-        0 => 0.0,
-        1 => 0.929_95,
-        -1 => -0.929_95,
-        _ => f - 0.145 / f,
-    }
-}
-
-/// Keeps the nonzero AC coefficients of one channel of one block.
-#[inline(always)]
-fn keep(q: &[i32; 64], group: &mut Group, channel: usize) {
-    let mut mask = 0u64;
-    for (i, &v) in q.iter().enumerate() {
-        mask |= u64::from(v != 0) << i;
-    }
-    mask &= !1;
-    group.masks.push(mask);
-    let mut left = mask;
-    while left != 0 {
-        let i = left.trailing_zeros() as usize;
-        group.values.push(q[i].clamp(-32767, 32767) as i16);
-        group.used[channel][i] += 1;
-        left &= left - 1;
+    let count = (cx * cy) as i32;
+    if count <= 2 {
+        most
+    } else {
+        (most + (sum + count / 2) / count + 1) / 2
     }
 }
 
 /// The least-squares share of luma in each chroma channel over a tile's AC coefficients,
 /// weighted as they will be quantised and leaning towards the default when there is little to go on.
 #[inline(always)]
-fn fit_chroma<'a>(blocks: impl Iterator<Item = &'a [[F8; 8]; 3]>, quant: &Quant) -> (i8, i8) {
+fn fit_chroma<'a>(blocks: impl Iterator<Item = &'a [f32]>, quant: &Quant) -> (i8, i8) {
     const LEAN: f32 = 1.0;
     let zero = F8([0.0; 8]);
     // Products with luma, and luma squared, under X's weights and under B's.
     let [mut xy, mut xx, mut by, mut bb] = [zero; 4];
     for block in blocks {
         for u in 0..8 {
-            let weigh = |c: usize| F8::load(&quant.ac[c][u * 8..]);
+            let multiply = &quant.table(Shape::Square8).multiply;
+            let weigh = |c: usize| F8::load(&multiply[c][u * 8..]);
             let (mx, mb) = (weigh(X), weigh(B));
-            let mut luma = block[Y][u];
-            let (mut x, mut b) = (block[X][u], block[B][u] - block[Y][u]);
+            let load = |c: usize| F8::load(&block[c * 64 + u * 8..]);
+            let mut luma = load(Y);
+            let (mut x, mut b) = (load(X), load(B) - load(Y));
             if u == 0 {
                 (luma.0[0], x.0[0], b.0[0]) = (0.0, 0.0, 0.0);
             }
@@ -334,68 +237,100 @@ fn fit_chroma<'a>(blocks: impl Iterator<Item = &'a [[F8; 8]; 3]>, quant: &Quant)
     (fit(xy, xx), fit(by, bb))
 }
 
-/// The group's AC tokens, each block's channels in turn, counted into `histograms`.
-pub(crate) fn tokenise(group: &Group, orders: &Orders, histograms: &mut Histograms) -> Vec<Token> {
-    let (bw, bh) = (group.bw, group.bh);
-    let mut tokens = Vec::with_capacity(group.values.len() * 2 + bw * bh * 3);
-    // Nonzero counts of the row of blocks above, then of this one as it is filled.
-    let mut counts = [[0u32; BLOCKS]; 3];
-    let mut dense = [0i16; 64];
-    let mut masks = group.masks.iter();
-    let mut values = group.values.iter();
-    for by in 0..bh {
-        for bx in 0..bw {
-            for c in 0..3 {
-                let mask = *masks.next().expect("a mask per block and channel");
-                let count = mask.count_ones();
-                let above = (by > 0).then(|| counts[c][bx]);
-                let beside = (bx > 0).then(|| counts[c][bx - 1]);
-                let predicted = match (beside, above) {
-                    (None, None) => 32,
-                    (None, Some(a)) => a,
-                    (Some(l), None) => l,
-                    (Some(l), Some(a)) => (l + a + 1) / 2,
-                };
-                counts[c][bx] = count;
-                let block_context = usize::from(c != 0);
-                let bucket = if predicted < 8 {
-                    predicted
-                } else {
-                    4 + predicted.min(64) / 2
-                };
-                tokens.push(Token::new(
-                    bucket as usize * BLOCK_CONTEXTS + block_context,
-                    count,
-                ));
-                let mut set = mask;
-                while set != 0 {
-                    dense[set.trailing_zeros() as usize] = *values.next().expect("a value");
-                    set &= set - 1;
+/// Chooses the shapes of one region of up to 4x4 blocks, whose top left is `(rx, ry)` within the
+/// row of tiles starting at block row `top`.
+#[inline(always)]
+fn choose(
+    quant: &Quant,
+    scratch: &mut Scratch,
+    group: &mut Group,
+    top: usize,
+    (rx, ry): (usize, usize),
+    rows: usize,
+    ratios: (f32, f32),
+    end: &mut usize,
+) {
+    let bw = group.bw;
+    // Compares a shape at a place: transforms it into the trial buffer and returns its cost.
+    let try_shape = |scratch: &mut Scratch, scales: &[u8], shape, x, y: usize, into: usize| {
+        let (cols, lines) = Shape::layout(shape);
+        let out = &mut scratch.trial[into..into + 3 * cols * lines];
+        transform(&scratch.sharp, shape, x, top + y, out);
+        let qf = shared_scale(scales, bw, (top + y) * bw + x, shape);
+        cost(out, quant, shape, qf as f32, ratios)
+    };
+    // Records a shape's place and keeps its coefficients.
+    let mut take = |scratch: &mut Scratch,
+                    group: &mut Group,
+                    shape: Shape,
+                    x: usize,
+                    y: usize,
+                    from: usize| {
+        let (cx, cy) = shape.blocks();
+        let at = (top + y) * bw + x;
+        for row in group.shapes[at..].chunks_mut(bw).take(cy) {
+            row[..cx].fill(SKIP);
+        }
+        group.shapes[at] = shape as u8;
+        let length = 3 * cx * cy * 64;
+        scratch.coefficients[*end..*end + length]
+            .copy_from_slice(&scratch.trial[from..from + length]);
+        scratch.offsets[y * BLOCKS + x] = *end;
+        *end += length;
+    };
+
+    let mut quadrants = 0.0;
+    let mut squares = 0;
+    for (qx, qy) in [(0, 0), (2, 0), (0, 2), (2, 2)] {
+        let (x, y) = (rx + qx, ry + qy);
+        if x + 2 > bw || y + 2 > rows {
+            continue;
+        }
+        let mut small = [0.0f32; 4];
+        for (i, cost8) in small.iter_mut().enumerate() {
+            let (x, y) = (x + i % 2, y + i / 2);
+            let at = (y * BLOCKS + x) * SMALL;
+            let qf = f32::from(group.scales[(top + y) * bw + x]);
+            let block = &scratch.coefficients[at..at + SMALL];
+            *cost8 = cost(block, quant, Shape::Square8, qf, ratios);
+        }
+        let tall: [f32; 2] = std::array::from_fn(|i| {
+            try_shape(scratch, &group.scales, Shape::Tall, x + i, y, TALL_AT + i * 2 * SMALL)
+        });
+        let wide: [f32; 2] = std::array::from_fn(|i| {
+            try_shape(scratch, &group.scales, Shape::Wide, x, y + i, WIDE_AT + i * 2 * SMALL)
+        });
+        let square = try_shape(scratch, &group.scales, Shape::Square16, x, y, SQUARE16_AT);
+
+        let columns = [small[0] + small[2], small[1] + small[3]];
+        let lines = [small[0] + small[1], small[2] + small[3]];
+        let by_columns = tall[0].min(columns[0]) + tall[1].min(columns[1]);
+        let by_lines = wide[0].min(lines[0]) + wide[1].min(lines[1]);
+        quadrants += square.min(by_columns).min(by_lines);
+        if square <= by_columns && square <= by_lines {
+            squares += 1;
+            take(scratch, group, Shape::Square16, x, y, SQUARE16_AT);
+        } else if by_columns <= by_lines {
+            for i in 0..2 {
+                if tall[i] < columns[i] {
+                    take(scratch, group, Shape::Tall, x + i, y, TALL_AT + i * 2 * SMALL);
                 }
-                let base = BLOCK_CONTEXTS * NONZERO_BUCKETS + ZERO_CONTEXTS * block_context;
-                let mut left = count;
-                let mut previous = usize::from(count <= 4);
-                let mut k = 1;
-                while left > 0 {
-                    let v = i32::from(dense[usize::from(orders[c][k]) & 63]);
-                    let context = base
-                        + (REMAINING[left as usize & 63] + FREQUENCY[k & 63]) as usize * 2
-                        + previous;
-                    tokens.push(Token::new(context, crate::tree::pack_signed(v)));
-                    previous = usize::from(v != 0);
-                    left -= previous as u32;
-                    k += 1;
-                }
-                let mut set = mask;
-                while set != 0 {
-                    dense[set.trailing_zeros() as usize] = 0;
-                    set &= set - 1;
+            }
+        } else {
+            for i in 0..2 {
+                if wide[i] < lines[i] {
+                    take(scratch, group, Shape::Wide, x, y + i, WIDE_AT + i * 2 * SMALL);
                 }
             }
         }
     }
-    histograms.count(&tokens);
-    tokens
+    // Only a region smooth all over is worth trying whole.
+    if squares == 4 {
+        let whole = try_shape(scratch, &group.scales, Shape::Square32, rx, ry, SQUARE32_AT);
+        if whole < quadrants {
+            take(scratch, group, Shape::Square32, rx, ry, SQUARE32_AT);
+        }
+    }
 }
 
 #[inline(always)]
@@ -430,91 +365,177 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
         .map(|&f| (f * quant.per_block + 0.5).clamp(1.0, 255.0) as u8)
         .collect();
 
+    let tiles = bw.div_ceil(TILE) * bh.div_ceil(TILE);
     let mut group = Group {
         bw,
         bh,
         dc: std::array::from_fn(|_| vec![0; bw * bh]),
+        shapes: vec![Shape::Square8 as u8; bw * bh],
         scales,
-        x_from_y: vec![0; bw.div_ceil(TILE) * bh.div_ceil(TILE)],
-        b_from_y: vec![0; bw.div_ceil(TILE) * bh.div_ceil(TILE)],
-        masks: Vec::with_capacity(bw * bh * 3),
+        x_from_y: vec![0; tiles],
+        b_from_y: vec![0; tiles],
+        counts: Vec::with_capacity(bw * bh * 3),
         values: Vec::with_capacity(bw * bh * 24),
         used: [[0; 64]; 3],
+        squares: 0,
     };
-    let mut inverse_luma = [0.0f32; 64];
-    for (out, &m) in inverse_luma.iter_mut().zip(&quant.ac[Y]) {
-        *out = 1.0 / m;
-    }
-    let mut q = [[0i32; 64]; 3];
-    for by in 0..bh {
-        if by % TILE == 0 {
-            // Transform a row of tiles, then fit each tile's chroma prediction.
-            let rows = TILE.min(bh - by);
-            for ty in 0..rows {
-                for bx in 0..bw {
-                    let at = (by + ty) * 8 * STRIDE + bx * 8;
-                    for c in [X, Y, B] {
-                        let block = &mut scratch.coefficients[ty * BLOCKS + bx][c];
-                        *block =
-                            std::array::from_fn(|r| F8::load(&scratch.sharp[c][at + r * STRIDE..]));
-                        forward(block);
-                    }
-                }
-            }
-            for tx in 0..bw.div_ceil(TILE) {
-                let tile = by / TILE * bw.div_ceil(TILE) + tx;
-                let blocks = (0..rows).flat_map(|ty| {
-                    let row = &scratch.coefficients[ty * BLOCKS..];
-                    row[tx * TILE..((tx + 1) * TILE).min(bw)].iter()
-                });
-                let (x, b) = fit_chroma(blocks, quant);
-                (group.x_from_y[tile], group.b_from_y[tile]) = (x as u8, b as u8);
+    for top in (0..bh).step_by(TILE) {
+        let rows = TILE.min(bh - top);
+        for ty in 0..rows {
+            for bx in 0..bw {
+                let at = (ty * BLOCKS + bx) * SMALL;
+                let out = &mut scratch.coefficients[at..at + SMALL];
+                transform(&scratch.sharp, Shape::Square8, bx, top + ty, out);
+                scratch.offsets[ty * BLOCKS + bx] = at;
             }
         }
-        for bx in 0..bw {
-            let index = by * bw + bx;
-            let tile = by / TILE * bw.div_ceil(TILE) + bx / TILE;
-            let x_ratio = f32::from(group.x_from_y[tile] as i8) / COLOUR_FACTOR;
-            let b_ratio = 1.0 + f32::from(group.b_from_y[tile] as i8) / COLOUR_FACTOR;
-            let [mut chroma, luma, mut blue] = scratch.coefficients[by % TILE * BLOCKS + bx];
-
-            // The finest scale any channel asks for serves the block.
-            let asked = i32::from(group.scales[index]);
-            let mut luma_thresholds = [0.58, 0.64, 0.64, 0.64];
-            let mut scale = adjust(&luma, &quant.ac[Y], asked, Y, &mut luma_thresholds);
-            for (coefficients, c) in [(&chroma, X), (&blue, B)] {
-                let mut unused = [0.58, 0.62, 0.62, 0.62];
-                scale = scale.max(adjust(coefficients, &quant.ac[c], asked, c, &mut unused));
+        let mut end = TILE * BLOCKS * SMALL;
+        for tx in 0..bw.div_ceil(TILE) {
+            let tile = top / TILE * bw.div_ceil(TILE) + tx;
+            let blocks = (0..rows).flat_map(|ty| {
+                (tx * TILE..((tx + 1) * TILE).min(bw)).map(move |bx| (ty * BLOCKS + bx) * SMALL)
+            });
+            let coefficients = &scratch.coefficients;
+            let (x, b) = fit_chroma(blocks.map(|at| &coefficients[at..at + SMALL]), quant);
+            (group.x_from_y[tile], group.b_from_y[tile]) = (x as u8, b as u8);
+            let ratios = ratios(x, b);
+            for ry in (0..rows).step_by(4) {
+                for rx in (tx * TILE..((tx + 1) * TILE).min(bw)).step_by(4) {
+                    choose(quant, scratch, &mut group, top, (rx, ry), rows, ratios, &mut end);
+                }
             }
-            group.scales[index] = scale as u8;
-            let qf = scale as f32;
-            let step = 1.0 / qf;
-
-            quantise(&luma, &quant.ac[Y], qf, &luma_thresholds, &mut q[Y]);
-            let luma_dc = round(luma[0].0[0] * quant.dc[Y]);
-            group.dc[Y][index] = luma_dc;
-
-            // X and B are coded as what is left after predicting them from the luma the
-            // decoder will have. Their DC takes a fixed prediction instead.
-            group.dc[X][index] = round(chroma[0].0[0] * quant.dc[X]);
-            group.dc[B][index] = round(blue[0].0[0] * quant.dc[B] - luma_dc as f32 * 0.5);
-            for u in 0..8 {
-                let rebuilt = F8(std::array::from_fn(|v| rebuild_luma(q[Y][u * 8 + v])))
-                    * F8::load(&inverse_luma[u * 8..])
-                    * step;
-                chroma[u] = chroma[u] - rebuilt * x_ratio;
-                blue[u] = blue[u] - rebuilt * b_ratio;
-            }
-            let flat = [0.58, 0.62, 0.62, 0.62];
-            quantise(&chroma, &quant.ac[X], qf, &flat, &mut q[X]);
-            quantise(&blue, &quant.ac[B], qf, &flat, &mut q[B]);
-
-            for (channel, c) in [Y, X, B].into_iter().enumerate() {
-                keep(&q[c], &mut group, channel);
+        }
+        for ty in 0..rows {
+            for bx in 0..bw {
+                let at = (top + ty) * bw + bx;
+                if group.shapes[at] == SKIP {
+                    continue;
+                }
+                let tile = top / TILE * bw.div_ceil(TILE) + bx / TILE;
+                let ratios = ratios(group.x_from_y[tile] as i8, group.b_from_y[tile] as i8);
+                let from = scratch.offsets[ty * BLOCKS + bx];
+                let shape = SHAPES[usize::from(group.shapes[at])];
+                let (rows, columns) = shape.layout();
+                let coefficients = &scratch.coefficients[from..from + 3 * rows * columns];
+                emit(quant, &mut group, at, shape, coefficients, ratios);
             }
         }
     }
     group
+}
+
+/// The chroma prediction a tile's factors stand for.
+#[inline(always)]
+fn ratios(x: i8, b: i8) -> (f32, f32) {
+    (
+        f32::from(x) / COLOUR_FACTOR,
+        1.0 + f32::from(b) / COLOUR_FACTOR,
+    )
+}
+
+/// Settles one shape's scale, quantises it, and keeps what the sections need.
+#[inline(always)]
+fn emit(
+    quant: &Quant,
+    group: &mut Group,
+    at: usize,
+    shape: Shape,
+    coefficients: &[f32],
+    ratios: (f32, f32),
+) {
+    let bw = group.bw;
+    let (rows, columns) = shape.layout();
+    let size = rows * columns;
+    let (cx, cy) = shape.blocks();
+    let table = quant.table(shape);
+    let plane = |c: usize| &coefficients[c * size..][..size];
+
+    // The finest scale any channel asks for serves the shape.
+    let asked = shared_scale(&group.scales, bw, at, shape);
+    let mut thresholds = LUMA;
+    let mut scale = adjust(plane(Y), &table.multiply[Y], asked, Y, shape, &mut thresholds);
+    for c in [X, B] {
+        let mut unused = CHROMA;
+        scale = scale.max(adjust(plane(c), &table.multiply[c], asked, c, shape, &mut unused));
+    }
+    group.scales[at] = scale as u8;
+    let qf = scale as f32;
+
+    let mut q = [0i32; MOST];
+    let mut rebuilt = [0.0f32; MOST];
+    let mut rest = [0.0f32; MOST];
+    let mut luma_means = [0.0; 16];
+    transform::means(plane(Y), cx, cy, &mut luma_means);
+    let mut chroma_means = [[0.0; 16]; 2];
+    transform::means(plane(X), cx, cy, &mut chroma_means[0]);
+    transform::means(plane(B), cx, cy, &mut chroma_means[1]);
+    for y in 0..cy {
+        for x in 0..cx {
+            let block = at + y * bw + x;
+            let luma = round(luma_means[y * cx + x] * quant.dc[Y]);
+            group.dc[Y][block] = luma;
+            group.dc[X][block] = round(chroma_means[0][y * cx + x] * quant.dc[X]);
+            // B's DC is predicted from the luma the decoder will have.
+            let blue = chroma_means[1][y * cx + x] * quant.dc[B] - luma as f32 * 0.5;
+            group.dc[B][block] = round(blue);
+        }
+    }
+
+    let count = quantise(
+        plane(Y),
+        &table.multiply[Y],
+        qf,
+        shape,
+        &relaxed(thresholds, shape),
+        &mut q[..size],
+    );
+    keep(&q[..size], count, group, shape, 0);
+    for i in 0..size {
+        rebuilt[i] = rebuild_luma(q[i]) * table.luma_step[i] * (1.0 / qf);
+    }
+    // X and B are coded as what is left after predicting them from that luma.
+    for (channel, c, ratio) in [(1, X, ratios.0), (2, B, ratios.1)] {
+        for ((out, &v), &luma) in rest[..size].iter_mut().zip(plane(c)).zip(&rebuilt[..size]) {
+            *out = v - luma * ratio;
+        }
+        let count = quantise(
+            &rest[..size],
+            &table.multiply[c],
+            qf,
+            shape,
+            &relaxed(CHROMA, shape),
+            &mut q[..size],
+        );
+        keep(&q[..size], count, group, shape, channel);
+    }
+}
+
+/// Keeps the nonzero coefficients of one channel of one shape.
+#[inline(always)]
+fn keep(q: &[i32], count: u32, group: &mut Group, shape: Shape, channel: usize) {
+    group.counts.push(count as u16);
+    let square = shape == Shape::Square8;
+    group.squares += usize::from(square && channel == 0);
+    let mut left = count;
+    for (chunk, values) in q.chunks_exact(8).enumerate() {
+        if left == 0 {
+            break;
+        }
+        if values.iter().fold(0, |any, &v| any | v) == 0 {
+            continue;
+        }
+        for (j, &v) in values.iter().enumerate() {
+            if v != 0 {
+                let i = chunk * 8 + j;
+                let value = v.clamp(-32767, 32767) as i16;
+                group.values.push((i as u32) << 16 | u32::from(value as u16));
+                if square {
+                    group.used[channel][i] += 1;
+                }
+                left -= 1;
+            }
+        }
+    }
 }
 
 #[inline(always)]
