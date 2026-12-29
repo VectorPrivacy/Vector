@@ -46,7 +46,70 @@ fn main() {
     if std::env::args_os().nth(1).is_some_and(|a| a == "--probe") {
         return;
     }
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--pick") {
+        std::process::exit(pick::run(&args[1..]));
+    }
     host::run();
+}
+
+/// `--pick <open|open-many|folder|save> <title> <accept> <cancel> <folder> <name> [<filter> <ext,ext>]…`:
+/// a file chooser for Gamescope, which shows only windows of the game's own processes, so never
+/// the system's. Prints what was picked, NUL after each.
+#[cfg(target_os = "linux")]
+mod pick {
+    use std::ffi::OsString;
+    use std::io::Write;
+    use std::os::unix::ffi::OsStrExt;
+
+    use gtk::prelude::*;
+
+    pub fn run(args: &[OsString]) -> i32 {
+        let [mode, title, accept, cancel, folder, name, filters @ ..] = args else { return 2 };
+        if gtk::init().is_err() {
+            return 2;
+        }
+        if let Some(settings) = gtk::Settings::default() {
+            settings.set_gtk_application_prefer_dark_theme(true);
+        }
+        let text = |s: &OsString| s.to_string_lossy().into_owned();
+        let action = match text(mode).as_str() {
+            "folder" => gtk::FileChooserAction::SelectFolder,
+            "save" => gtk::FileChooserAction::Save,
+            _ => gtk::FileChooserAction::Open,
+        };
+        let dialog = gtk::FileChooserDialog::new(Some(&text(title)), None::<&gtk::Window>, action);
+        dialog.add_button(&text(cancel), gtk::ResponseType::Cancel);
+        dialog.add_button(&text(accept), gtk::ResponseType::Accept);
+        dialog.set_select_multiple(mode == "open-many");
+        if !folder.is_empty() {
+            dialog.set_current_folder(folder);
+        }
+        if action == gtk::FileChooserAction::Save {
+            dialog.set_current_name(&*text(name));
+            dialog.set_do_overwrite_confirmation(true);
+        }
+        for pair in filters.chunks_exact(2) {
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some(&text(&pair[0])));
+            for ext in text(&pair[1]).split(',') {
+                let either: String = ext.chars().map(|c| if c.is_ascii_alphabetic() { format!("[{}{}]", c.to_ascii_lowercase(), c.to_ascii_uppercase()) } else { c.to_string() }).collect();
+                filter.add_pattern(&format!("*.{either}"));
+            }
+            dialog.add_filter(filter);
+        }
+        dialog.fullscreen();
+        if dialog.run() != gtk::ResponseType::Accept {
+            return 1;
+        }
+        let mut out = std::io::stdout().lock();
+        for path in dialog.filenames() {
+            if out.write_all(path.as_os_str().as_bytes()).and_then(|()| out.write_all(b"\0")).is_err() {
+                return 2;
+            }
+        }
+        0
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -185,6 +248,10 @@ mod host {
             ToHost::Focus { label, navigate } => with(&label, |o| {
                 if let Some(url) = navigate {
                     let _ = o.view.load_url(&url);
+                }
+                // Gamescope ignores activation and shows its newest window.
+                if std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some() { // i18n-exempt: environment name
+                    o.window.hide();
                 }
                 o.window.show();
                 o.window.present();
@@ -334,6 +401,7 @@ mod host {
         window.set_size_request(320, 480);
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         window.add(&body);
+        fill_under_gamescope(&window, &body, &spec.title);
         let (own_scheme, own_host) = origin(&spec.url);
         let ipc_label = spec.label.clone();
         let mut context = spec.isolated.as_ref().map(|i| WebContext::new(Some(i.data_dir.clone())));
@@ -462,6 +530,9 @@ mod host {
         window.set_default_size(size.0 as i32, size.1 as i32);
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         window.add(&body);
+        if !hidden {
+            fill_under_gamescope(&window, &body, title);
+        }
         let own = origin(url);
         let view = WebViewBuilder::new()
             .with_incognito(true)
@@ -492,6 +563,36 @@ mod host {
         }
         OPEN.with(|o| o.borrow_mut().insert(label.into(), Window { window, view, _context: None, overlaid: false, layer: RefCell::new(None) }));
         Ok(())
+    }
+
+    /// Gamescope draws no title bar and only scales a small window up, so there the window
+    /// fills the screen and carries its own way out, above the page rather than over it.
+    fn fill_under_gamescope(window: &gtk::Window, body: &gtk::Box, title: &str) {
+        if std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_none() {
+            return;
+        }
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let name = gtk::Label::new(Some(title));
+        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        name.set_margin_start(12);
+        bar.pack_start(&name, false, false, 0);
+        let close = gtk::Button::with_label("\u{2715}"); // i18n-exempt: a symbol
+        close.set_size_request(56, 36);
+        close.set_can_focus(false);
+        let w = window.clone();
+        close.connect_clicked(move |_| w.close());
+        bar.pack_end(&close, false, false, 0);
+        body.pack_start(&bar, false, false, 0);
+        let css = gtk::CssProvider::new();
+        // i18n-exempt: style sheet
+        let style = b"#game-bar{background:#0a0a0a;border-bottom:1px solid #1c1c1c}#game-bar label{color:#d0d0d0}#game-bar button{background:none;border:none;border-radius:0;box-shadow:none;text-shadow:none;color:#d0d0d0}#game-bar button:active{background:#c42b1c;color:#fff}";
+        if css.load_from_data(style).is_ok() {
+            bar.set_widget_name("game-bar");
+            for widget in [bar.upcast_ref::<gtk::Widget>(), name.upcast_ref(), close.upcast_ref()] {
+                widget.style_context().add_provider(&css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+            }
+        }
+        window.fullscreen();
     }
 
     /// The browser's menu only for text: over a game it offers Back and Reload. The page has

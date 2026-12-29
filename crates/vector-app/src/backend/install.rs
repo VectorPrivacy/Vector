@@ -186,13 +186,38 @@ fn target() -> Option<(Kind, PathBuf)> {
         }
         return linux_package(&exe).map(|kind| (kind, exe));
     }
-    let dir = exe.parent()?.to_path_buf();
-    // The NSIS installer leaves its uninstaller beside the exe; the MSI installs per machine.
-    if dir.join("uninstall.exe").is_file() {
-        return Some((Kind::Nsis, dir));
-    }
-    let under = ["ProgramW6432", "ProgramFiles"].iter().filter_map(std::env::var_os).any(|p| dir.starts_with(p));
-    under.then_some((Kind::Msi, dir))
+    windows_target(exe.parent()?)
+}
+
+#[cfg(windows)]
+fn windows_target(dir: &Path) -> Option<(Kind, PathBuf)> {
+    use vector_installer::sys::Installer;
+    // Asked on every Settings redraw, and fixed while this copy runs.
+    static TARGET: std::sync::OnceLock<Option<(Kind, PathBuf)>> = std::sync::OnceLock::new();
+    TARGET
+        .get_or_init(|| {
+            let kind = match vector_installer::sys::installed_by(dir)? {
+                Installer::Msi => Kind::Msi,
+                // A setup run as administrator can have used a folder this copy can't write.
+                Installer::Setup if writable(dir) => Kind::Nsis,
+                Installer::Setup => return None,
+            };
+            Some((kind, dir.to_path_buf()))
+        })
+        .clone()
+}
+
+#[cfg(windows)]
+fn writable(dir: &Path) -> bool {
+    let probe = dir.join(".vector-update-probe");
+    let made = std::fs::File::create(&probe).is_ok();
+    let _ = std::fs::remove_file(probe);
+    made
+}
+
+#[cfg(not(windows))]
+fn windows_target(_: &Path) -> Option<(Kind, PathBuf)> {
+    None
 }
 
 /// Which package manager owns `exe`, when one of the `vector` packages put it there.
@@ -390,12 +415,7 @@ fn install_at(bundle: &Path, app: &Path) -> Result<(), String> {
 
 #[cfg(windows)]
 fn install_at(bundle: &Path, dir: &Path) -> Result<(), String> {
-    // NSIS (scripts/installer.nsi): no pages, start the app again when done, into this copy's
-    // folder. `/D=` must come last and unquoted.
-    std::process::Command::new(bundle)
-        .args(["/P".into(), "/R".into(), format!("/D={}", dir.display())])
-        .spawn()
-        .map(|_| ())
+    vector_installer::sys::start_update(bundle, dir)
         .map_err(|e| crate::t::settings_update_installer_failed(e.to_string()).to_string())
 }
 

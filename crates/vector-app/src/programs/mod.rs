@@ -64,7 +64,9 @@ pub fn is_program(label: &str) -> bool {
 /// Whether this platform can follow a program's window.
 pub fn supported() -> bool {
     // Sandboxed, a program's window is only visible through X11.
-    cfg!(any(windows, target_os = "macos", target_os = "linux")) && (!crate::flatpak::sandboxed() || std::env::var_os("DISPLAY").is_some())
+    // Gamescope shows no other app's window over a game, and an unseen overlay would still take
+    // the controller.
+    cfg!(any(windows, target_os = "macos", target_os = "linux")) && !crate::steam::game_mode() && (!crate::flatpak::sandboxed() || std::env::var_os("DISPLAY").is_some())
 }
 
 static LIST: Mutex<Option<Vec<Program>>> = Mutex::new(None);
@@ -222,7 +224,9 @@ pub fn start(cx: &mut gpui::App) {
     {
         // The Steam game gets an overlay whether or not Playing is shared.
         crate::steam::start();
-        platform::start(cx);
+        if !crate::steam::game_mode() {
+            platform::start(cx);
+        }
     }
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let _ = cx;

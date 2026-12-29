@@ -500,7 +500,7 @@ impl EmojiPicker {
         {
             return;
         }
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             // Only macOS offers files and folders in one picker.
             directories: cfg!(target_os = "macos"),
@@ -728,7 +728,7 @@ impl EmojiPicker {
         if self.creator.as_ref().is_none_or(|cr| cr.saving) {
             return;
         }
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,

@@ -625,6 +625,10 @@ enum Mode {
     },
     Edit {
         id: String,
+        /// When the message being edited was sent (ms).
+        at: u64,
+        snippet: String,
+        tags: Vec<(String, String)>,
     },
 }
 
@@ -5184,7 +5188,7 @@ impl VectorApp {
                 }
             }
             "xdc_send_to_chat" => {
-                window.activate_window();
+                crate::steam::raise(window);
                 if let Some(chat) = payload.get("chat").and_then(Value::as_str).filter(|c| !c.is_empty()) {
                     self.open_chat(chat.to_string().into(), window, cx);
                 }
@@ -5210,7 +5214,7 @@ impl VectorApp {
                 p.text = Some(t::miniapp_public_text());
                 p.confirm = t::miniapp_public_confirm();
                 p.cancel = Some(t::dialog_cancel());
-                window.activate_window();
+                crate::steam::raise(window);
                 self.popup = Some((p, PopupAct::Then(Box::new(move |_, cx| {
                     let rx = backend::run(backend::gameinvite::go_public(label, chat, msg, topic, name, store));
                     cx.spawn(async move |this, cx| {
@@ -5231,7 +5235,7 @@ impl VectorApp {
                     .map(|a| a.iter().filter_map(Value::as_str).map(|e| SharedString::from(e.trim_start_matches('.').to_string())).collect())
                     .unwrap_or_default();
                 let multiple = filter.and_then(|f| f.get("multiple")).and_then(Value::as_bool).unwrap_or(false);
-                let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+                let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
                     files: true,
                     directories: false,
                     multiple,
@@ -5341,7 +5345,7 @@ impl VectorApp {
                 if let Some(lines) = self.store.borrow_mut().system.get_mut(&chat_id) {
                     lines.retain(|l| l.id != id);
                 }
-                if matches!(&self.mode, Mode::Reply { id: r, .. } | Mode::Edit { id: r } if *r == id)
+                if matches!(&self.mode, Mode::Reply { id: r, .. } | Mode::Edit { id: r, .. } if *r == id)
                 {
                     let editing = matches!(self.mode, Mode::Edit { .. });
                     self.mode = Mode::Normal;
@@ -6967,6 +6971,20 @@ impl VectorApp {
             .or_else(|| self.popout.item.as_ref().and_then(|i| find(&i.chat)))
     }
 
+    /// A message as the composer's bar quotes it: its words or what it carries, and their custom emoji.
+    fn quote_of(&self, m: &Message) -> (String, Vec<(String, String)>) {
+        let store = self.store.borrow();
+        let tags = m.emoji_tags.iter().map(|t| (t.shortcode.clone(), crate::timeline::emoji_source(&store, &t.url))).collect();
+        let snippet = if !m.content.is_empty() {
+            store.resolve_mentions(&m.content, None)
+        } else if let Some(a) = m.attachments.first() {
+            data::attachment_type(a).1.to_string()
+        } else {
+            String::new()
+        };
+        (snippet, tags)
+    }
+
     fn on_act(
         &mut self,
         id: String,
@@ -7249,14 +7267,7 @@ impl VectorApp {
                         .unwrap_or_else(|| self.open.as_deref().unwrap_or_default().to_string())
                 };
                 let name = self.store.borrow().name(&author);
-                let tags = m.emoji_tags.iter().map(|t| (t.shortcode.clone(), crate::timeline::emoji_source(&self.store.borrow(), &t.url))).collect();
-                let snippet = if !m.content.is_empty() {
-                    self.store.borrow().resolve_mentions(&m.content, None)
-                } else if let Some(a) = m.attachments.first() {
-                    data::attachment_type(a).1.to_string()
-                } else {
-                    String::new()
-                };
+                let (snippet, tags) = self.quote_of(&m);
                 self.mode = Mode::Reply { id, name, snippet, tags };
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
                 window.request_virtual_keyboard();
@@ -7271,7 +7282,8 @@ impl VectorApp {
                     self.edit_held = (!text.trim().is_empty() || reply)
                         .then(|| (text, if reply { self.mode.clone() } else { Mode::Normal }));
                 }
-                self.mode = Mode::Edit { id };
+                let (snippet, tags) = self.quote_of(&m);
+                self.mode = Mode::Edit { id, at: m.at, snippet, tags };
                 self.input.update(cx, |input, cx| {
                     input.set_text(&m.content, cx);
                     // A caption may be cleared: `send` refuses an edit that would leave nothing.
@@ -8115,7 +8127,7 @@ impl VectorApp {
                         Some((w, w / aspect)),
                         (0., 0.),
                         on,
-                        crate::video::Bar { pop: crate::mediawin::SUPPORTED, full: clip.big },
+                        crate::video::Bar { pop: crate::mediawin::supported(), full: clip.big },
                     ))),
             )
             .with_priority(30)
@@ -8404,7 +8416,7 @@ impl VectorApp {
                     .ok();
                     return;
                 }
-                let Ok(pick) = this.update(cx, |_, cx| cx.prompt_for_new_path(std::path::Path::new(""), Some(&name))) else { return };
+                let Ok(pick) = this.update(cx, |_, cx| crate::pick::new_path(cx, std::path::Path::new(""), Some(&name))) else { return };
                 let uri = match pick.await {
                     Ok(Ok(Some(uri))) => uri.to_string_lossy().into_owned(),
                     Ok(Err(e)) => {
@@ -8437,7 +8449,7 @@ impl VectorApp {
         #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         {
             let dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
-            let pick = cx.prompt_for_new_path(&dir, Some(&name));
+            let pick = crate::pick::new_path(cx, &dir, Some(&name));
             cx.spawn(async move |this, cx| {
                 let Ok(Ok(Some(dest))) = pick.await else {
                     return;
@@ -9185,7 +9197,7 @@ impl VectorApp {
         self.tracked = d.tracked;
         self.edit_held = d.held;
         let target = match &d.mode {
-            Mode::Reply { id, .. } | Mode::Edit { id } => Some(id.clone()),
+            Mode::Reply { id, .. } | Mode::Edit { id, .. } => Some(id.clone()),
             Mode::Normal => None,
         };
         if target.is_some_and(|t| self.message(&t).is_some()) {
@@ -9193,9 +9205,76 @@ impl VectorApp {
         }
     }
 
+    /// Words that never left, back into `chat`'s composer, or its draft when another chat is up.
+    fn give_back(&mut self, chat: &str, words: String, cx: &mut Context<Self>) {
+        if self.open.as_deref() != Some(chat) {
+            let d = self.drafts.entry(chat.to_string()).or_insert_with(|| Draft {
+                text: String::new(),
+                mode: Mode::Normal,
+                held: None,
+                tracked: Default::default(),
+                staged: Default::default(),
+            });
+            if d.text.is_empty() {
+                d.text = words;
+            }
+        } else if self.input.read(cx).text().is_empty() {
+            self.input.update(cx, |i, cx| i.set_text(&words, cx));
+        }
+    }
+
+    /// A refused edit reopens with the words typed for it, holding whatever was typed since.
+    fn report_edit(
+        &self,
+        rx: futures::channel::oneshot::Receiver<Result<(), String>>,
+        chat: String,
+        edit: Mode,
+        words: String,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this, cx| {
+            let Ok(Err(e)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                log::warn!("edit failed: {e}");
+                this.reopen_edit(&chat, edit, words, cx);
+                this.notice(&t::msg_edit_failed(), e, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn reopen_edit(&mut self, chat: &str, edit: Mode, words: String, cx: &mut Context<Self>) {
+        if self.open.as_deref() != Some(chat) {
+            let d = self.drafts.entry(chat.to_string()).or_insert_with(|| Draft {
+                text: String::new(),
+                mode: Mode::Normal,
+                held: None,
+                tracked: Default::default(),
+                staged: Default::default(),
+            });
+            if !matches!(d.mode, Mode::Edit { .. }) {
+                let held = (std::mem::replace(&mut d.text, words), std::mem::replace(&mut d.mode, edit));
+                d.held = (!held.0.is_empty() || held.1 != Mode::Normal).then_some(held);
+            }
+            return;
+        }
+        // Another edit under way keeps the composer.
+        if matches!(self.mode, Mode::Edit { .. }) {
+            return;
+        }
+        let text = self.input.read(cx).text().to_string();
+        self.edit_held = (!text.is_empty() || self.mode != Mode::Normal).then(|| (text, self.mode.clone()));
+        self.mode = edit;
+        self.input.update(cx, |i, cx| {
+            i.set_text(&words, cx);
+            i.set_submit_empty(true);
+        });
+    }
+
     fn send(&mut self, text: String, cx: &mut Context<Self>) {
         let Some(id) = self.open.clone() else { return };
-        if let Mode::Edit { id: msg } = &self.mode
+        if let Mode::Edit { id: msg, .. } = &self.mode
             && text.trim().is_empty()
             && let Some(m) = self.message(msg)
         {
@@ -9234,10 +9313,10 @@ impl VectorApp {
         let text = crate::mentions::resolve(&text, &std::mem::take(&mut self.tracked));
         self.sync_mentions(cx);
         let mode = std::mem::replace(&mut self.mode, Mode::Normal);
-        if let Mode::Edit { id: msg_id } = &mode {
+        if let Mode::Edit { id: msg_id, .. } = &mode {
             if self.live {
-                let rx = backend::run(backend::actions::edit(id.to_string(), msg_id.clone(), text));
-                self.report(rx, t::msg_edit_failed(), cx);
+                let rx = backend::run(backend::actions::edit(id.to_string(), msg_id.clone(), text.clone()));
+                self.report_edit(rx, id.to_string(), mode.clone(), text, cx);
             } else if let Some(m) = self
                 .store
                 .borrow_mut()
@@ -9258,9 +9337,9 @@ impl VectorApp {
             _ => String::new(),
         };
         if bot.is_none() && !vector_core::event_size::text_fits(&text) {
-            let path = backend::pasted::hold_named(text.into_bytes(), TYPED_TEXT);
+            let path = backend::pasted::hold_named(text.clone().into_bytes(), TYPED_TEXT);
             let file = backend::outbox::Outgoing { path, name: String::new(), compress: false, keep_metadata: false, precompressed: None };
-            return self.send_staged_with(id.to_string(), String::new(), reply, Some(file), cx);
+            return self.send_staged_with(id.to_string(), String::new(), reply, Some((file, text)), cx);
         }
         if self.has_staged() && bot.is_none() {
             return self.send_staged(id.to_string(), text, reply, cx);
@@ -9296,9 +9375,7 @@ impl VectorApp {
                         // A failed bubble offers its own retry; refused before one painted, the words go back.
                         if unsent(&this.store.borrow(), &receiver).is_subset(&before) {
                             this.show_toast(&t::msg_not_sent(e), cx);
-                            if this.open.as_deref() == Some(receiver.as_str()) && this.input.read(cx).text().is_empty() {
-                                this.input.update(cx, |i, cx| i.set_text(&words, cx));
-                            }
+                            this.give_back(&receiver, words, cx);
                         }
                         cx.notify()
                     })
@@ -10898,8 +10975,10 @@ fn chrome(window: &Window, login: bool, mark_only: bool) -> gpui::Div {
         };
         div()
             .id(id)
+            // Nothing in Game Mode can bring a minimised window back, or make it any other size.
+            .when(area != WindowControlArea::Close && crate::steam::game_mode(), |d| d.invisible().w_0())
             .tip(tip)
-            .w(px(37.))
+            .when(area == WindowControlArea::Close || !crate::steam::game_mode(), |d| d.w(px(37.)))
             .h_full()
             .flex()
             .items_center()
@@ -13038,7 +13117,7 @@ impl VectorApp {
 
     /// `startWallpaperChange`: pick a picture, stage it, and open the sliders.
     fn pick_wallpaper(&mut self, chat: String, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
@@ -13718,7 +13797,7 @@ impl VectorApp {
         });
         let picker = self.picker.clone();
         let replying = match &self.mode {
-            Mode::Reply { id, .. } | Mode::Edit { id } => Some(id.clone()),
+            Mode::Reply { id, .. } | Mode::Edit { id, .. } => Some(id.clone()),
             _ => None,
         };
         let fail_reasons = self.fail_reasons.clone();
@@ -15065,17 +15144,19 @@ fn composer(
     let eased = |id: &'static str, to: bool, secs: f32, curve: &dyn Fn(f32) -> f32| {
         if demo { 0. } else { crate::kit::ease(id.into(), if to { 1. } else { 0. }, secs, curve) }
     };
-    let opened = eased("reply-bar", replying, 0.22, &crate::kit::bezier(0.33, 1., 0.68, 1.));
+    // Replying and editing both raise the bar.
+    let barred = replying || editing;
+    let opened = eased("reply-bar", barred, 0.22, &crate::kit::bezier(0.33, 1., 0.68, 1.));
     let trayed = eased("staged-tray", tray.as_ref().is_some_and(|t| t.1) && !editing, 0.22, &crate::kit::bezier(0.33, 1., 0.68, 1.));
     let tray_h = crate::staged::TRAY * trayed;
-    let shown = eased("reply-bar-fade", replying, 0.18, &crate::kit::css_ease());
+    let shown = eased("reply-bar-fade", barred, 0.18, &crate::kit::css_ease());
     thread_local! {
-        // The bar keeps its last reply while it folds away.
+        // The bar keeps what it last quoted while it folds away.
         static LAST_REPLY: std::cell::RefCell<Option<Mode>> = const { std::cell::RefCell::new(None) };
     }
     let held = if demo {
         None
-    } else if replying {
+    } else if barred {
         LAST_REPLY.with_borrow_mut(|l| if l.as_ref() != Some(mode) { *l = Some(mode.clone()) });
         None
     } else if opened > 0. {
@@ -15084,7 +15165,7 @@ fn composer(
         LAST_REPLY.take();
         None
     };
-    let bar = if replying { Some(mode) } else { held.as_ref() };
+    let bar = if barred { Some(mode) } else { held.as_ref() };
     // A tap off the frame drops the keyboard, as a page blurs its field; its own buttons keep it.
     let blur_out = cfg!(target_os = "android") && picker.is_none() && attach.is_none() && popup.is_none();
     let typing = input.clone();
@@ -15116,7 +15197,15 @@ fn composer(
             linear_color_stop(c(INPUT_FROM), 0.),
             linear_color_stop(c(crate::theme::INPUT_TO), 1.),
         ));
-    if let Some(Mode::Reply { id, name, snippet, tags }) = bar {
+    let quoted = bar.and_then(|m| match m {
+        Mode::Reply { id, name, snippet, tags } => Some((id, t::composer_replying_to(kit::escape(name)), snippet, tags)),
+        Mode::Edit { id, at, snippet, tags } => {
+            let when = crate::forum::stamp(vector_core::clock::now_ms(), *at);
+            Some((id, t::composer_editing(kit::escape(&when)), snippet, tags))
+        }
+        Mode::Normal => None,
+    });
+    if let Some((id, label, snippet, tags)) = quoted {
         let look = crate::inline::Look::new(INTER, 13., 18., white_a(0.45));
         let mut atoms = crate::preview::reply_atoms(snippet, &look);
         if !tags.is_empty() {
@@ -15169,7 +15258,7 @@ fn composer(
                         .text_size(px(13.5))
                         .text_color(white_a(0.85))
                         .child(crate::kit::run_text(
-                            &t::composer_replying_to(kit::escape(&name)),
+                            &label,
                             gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(ACCENT)), ..Default::default() },
                         )),
                 )
@@ -15181,7 +15270,8 @@ fn composer(
                         .overflow_hidden()
                         .child(crate::inline::inline(atoms, look).single_line()),
                 )
-                .child(
+                // An edit's cross already stands where the attach button was.
+                .when(matches!(bar, Some(Mode::Reply { .. })), |d| d.child(
                     div()
                         .absolute()
                         .right(px(10.5))
@@ -15190,7 +15280,7 @@ fn composer(
                         .p(px(3.))
                         .opacity(shown)
                         .child(cancel("reply-cancel", 18., cx)),
-                ),
+                )),
         );
     }
     if let Some((tray, _)) = tray.filter(|_| trayed > 0.) {
@@ -15732,7 +15822,7 @@ impl VectorApp {
         }
         #[cfg(not(target_family = "wasm"))]
         {
-            let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+            let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
                 files: true,
                 directories: false,
                 multiple: true,
@@ -15821,7 +15911,7 @@ impl VectorApp {
         }
         // Android copies the whole folder before answering.
         self.folder_busy = cfg!(target_os = "android");
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
@@ -16104,13 +16194,15 @@ impl VectorApp {
     }
 
     /// As [`Self::send_staged`], with words too long for a message riding first as a file.
-    fn send_staged_with(&mut self, receiver: String, text: String, reply: String, words: Option<backend::outbox::Outgoing>, cx: &mut Context<Self>) {
+    fn send_staged_with(&mut self, receiver: String, text: String, reply: String, long: Option<(backend::outbox::Outgoing, String)>, cx: &mut Context<Self>) {
         let now = web_time::Instant::now();
         let thread = self.thread_target(cx);
         if matches!(thread, Some(backend::community::Thread::Post { .. })) {
             self.forum_sent(cx);
         }
-        let mut files: Vec<_> = words.into_iter().map(|o| (o, None)).collect();
+        // Words that only travel as a file come back if it can't be sent.
+        let (long, words) = long.map_or((None, None), |(o, words)| (Some(o), Some(words)));
+        let mut files: Vec<_> = long.into_iter().map(|o| (o, None)).collect();
         for s in self.staged.iter_mut().filter(|s| s.live()) {
             s.leaving = Some(now);
             let p = s.preview.read(cx);
@@ -16123,7 +16215,7 @@ impl VectorApp {
             }
             return;
         }
-        self.dispatch_files(receiver, text, reply, files, thread, cx);
+        self.dispatch_files(receiver, text, reply, files, thread, words, cx);
     }
 
     /// A keyboard's GIF or sticker goes out by itself, as the reply if one is being written.
@@ -16149,7 +16241,7 @@ impl VectorApp {
         // Uncompressed: it leaves at once, an animation as it is.
         let file = backend::outbox::Outgoing { path, name: String::new(), compress: false, keep_metadata: false, precompressed: None };
         let thread = self.thread_target(cx);
-        self.dispatch_files(chat.to_string(), String::new(), reply, vec![(file, None)], thread, cx);
+        self.dispatch_files(chat.to_string(), String::new(), reply, vec![(file, None)], thread, None, cx);
     }
 
     fn dispatch_files(
@@ -16159,8 +16251,10 @@ impl VectorApp {
         reply: String,
         files: Vec<(backend::outbox::Outgoing, Option<crate::filepreview::Compressed>)>,
         thread: Option<backend::community::Thread>,
+        words: Option<String>,
         cx: &mut Context<Self>,
     ) {
+        let chat = words.is_some().then(|| receiver.clone());
         cx.spawn(async move |this, cx| {
             let mut out = Vec::with_capacity(files.len());
             for (mut o, wait) in files {
@@ -16183,7 +16277,13 @@ impl VectorApp {
             if err.contains("Upload cancelled") {
                 return;
             }
-            this.update(cx, |this, cx| this.upload_failed(&err, cx)).ok();
+            this.update(cx, |this, cx| {
+                if let Some((chat, words)) = chat.zip(words) {
+                    this.give_back(&chat, words, cx);
+                }
+                this.upload_failed(&err, cx)
+            })
+            .ok();
         })
         .detach();
     }
@@ -17807,7 +17907,7 @@ impl VectorApp {
     /// The file picker for a form's upload: what fits its count, size and types is added.
     fn choose_form_files(&mut self, item: usize, cx: &mut Context<Self>) {
         let Some((room, types)) = self.bot_form.as_ref().and_then(|f| f.room(item)).filter(|(room, _)| *room > 0) else { return };
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: room > 1, prompt: None, filters: None });
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions { files: true, directories: false, multiple: room > 1, prompt: None, filters: None });
         cx.spawn(async move |this, cx| {
             let Some(paths) = rx.await.ok().and_then(Result::ok).flatten() else { return };
             let picked = cx
@@ -22946,8 +23046,8 @@ impl VectorApp {
             typing_own_text: presence.typing_own.clone(),
             typing_own: {
                 let own = cx.new(|cx| {
-                    let mut t = TextInput::localised(t::doing_own_hint, cx).assisted().max_chars(vector_core::activity::OWN_MAX).with_look(settings_search_look(false));
-                    t.set_text(&presence.typing_own, cx);
+                    let mut t = TextInput::localised(t::doing_own_hint, cx).assisted().max_chars(vector_core::activity::OWN_MAX).keeps(vector_core::activity::plain).with_look(settings_search_look(false));
+                    t.set_text(&vector_core::activity::plain(&presence.typing_own), cx);
                     t
                 });
                 cx.subscribe(&own, |app, input, _: &crate::composer::InputChanged, cx| {
@@ -24388,7 +24488,7 @@ impl VectorApp {
 
     /// Pick, check and store a custom notification sound.
     fn pick_sound(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
@@ -26237,7 +26337,7 @@ impl VectorApp {
 
     /// Pick a new banner or avatar in Edit Mode; an avatar is cropped square first.
     fn pick_picture(&mut self, banner: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
@@ -28316,6 +28416,38 @@ fn restyle(look: &mut crate::appearance::Look, live: bool, window: &mut Window, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn a_refused_edit_reopens_with_its_words(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats.iter().find(|c| c.messages.iter().any(|m| m.mine && !m.content.is_empty())).unwrap().id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        main.update(cx, |app, window, cx| {
+            app.open = Some(chat.clone().into());
+            let m = app.store.borrow().chat(&chat).unwrap().messages.iter().rev().find(|m| m.mine && !m.content.is_empty()).unwrap().clone();
+            app.on_act(m.id.clone(), timeline::Act::Edit, window, cx);
+            let edit = app.mode.clone();
+            assert!(matches!(&edit, Mode::Edit { id, at, snippet, .. } if *id == m.id && *at == m.at && !snippet.is_empty()));
+            app.cancel_mode(cx);
+
+            app.input.update(cx, |i, cx| i.set_text("typed since", cx));
+            app.reopen_edit(&chat, edit.clone(), "refused words".into(), cx);
+            assert!(app.mode == edit);
+            assert_eq!(app.input.read(cx).text(), "refused words");
+            app.cancel_mode(cx);
+            assert_eq!(app.input.read(cx).text(), "typed since");
+
+            // In a chat that isn't up, its draft takes the edit and keeps what it held.
+            app.drafts.insert("elsewhere".into(), Draft { text: "half".into(), mode: Mode::Normal, held: None, tracked: Default::default(), staged: Default::default() });
+            app.reopen_edit("elsewhere", edit.clone(), "refused words".into(), cx);
+            let d = &app.drafts["elsewhere"];
+            assert!(d.mode == edit && d.text == "refused words");
+            assert!(d.held.as_ref().is_some_and(|(t, m)| t == "half" && *m == Mode::Normal));
+        })
+        .unwrap();
+    }
 
     #[gpui::test]
     fn a_hidden_windows_camera_stops_with_the_call(cx: &mut gpui::TestAppContext) {

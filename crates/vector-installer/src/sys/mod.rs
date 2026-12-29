@@ -31,6 +31,72 @@ pub struct Survey {
     pub locale: String,
 }
 
+/// Which of Vector's installers put a copy where it is: an update has to come the same way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Installer {
+    Setup,
+    Msi,
+}
+
+/// `setup` and `msi` are the folders each one recorded. A portable or development copy matches
+/// neither.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn installer_of(dir: &str, setup: Option<&str>, msi: Option<&str>, program_files: bool) -> Option<Installer> {
+    let plain = |p: &str| p.trim().trim_matches('"').replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    let is_here = |record: Option<&str>| record.is_some_and(|r| plain(r) == plain(dir));
+    // The .msi takes over a setup's folder without clearing its record, never the other way round.
+    if is_here(msi) {
+        Some(Installer::Msi)
+    } else if is_here(setup) {
+        Some(Installer::Setup)
+    } else {
+        // An .msi installed for every user records its folder only for whoever ran it.
+        program_files.then_some(Installer::Msi)
+    }
+}
+
+/// How the copy in `dir` was installed.
+#[cfg(windows)]
+pub fn installed_by(dir: &std::path::Path) -> Option<Installer> {
+    windows::installed_by(dir)
+}
+
+/// Starts a downloaded setup over the copy in `dir`, silently; it starts Vector again when done.
+/// The caller must quit.
+#[cfg(windows)]
+pub fn start_update(setup: &std::path::Path, dir: &std::path::Path) -> std::io::Result<()> {
+    // `/D=` comes last: the rest of the line is its path.
+    std::process::Command::new(setup).args(["/P".into(), "/R".into(), format!("/D={}", dir.display())]).spawn().map(|_| ())
+}
+
+#[cfg(test)]
+mod installer_tests {
+    use super::{Installer, installer_of};
+
+    const USER: &str = r"C:\Users\a b\AppData\Local\Vector";
+    const PF: &str = r"C:\Program Files\Vector";
+
+    #[test]
+    fn a_setup_install_is_known_wherever_it_went() {
+        assert_eq!(installer_of(USER, Some(USER), None, false), Some(Installer::Setup));
+        assert_eq!(installer_of(r"D:\Apps\Vector", Some("\"d:/apps/vector\\\""), None, false), Some(Installer::Setup));
+        assert_eq!(installer_of(PF, Some(PF), None, true), Some(Installer::Setup));
+    }
+
+    #[test]
+    fn an_msi_install_is_known() {
+        assert_eq!(installer_of(PF, None, Some(r"C:\Program Files\Vector\"), true), Some(Installer::Msi));
+        assert_eq!(installer_of(PF, None, None, true), Some(Installer::Msi));
+        assert_eq!(installer_of(USER, Some(USER), Some(USER), false), Some(Installer::Msi));
+    }
+
+    #[test]
+    fn a_copy_nothing_installed_is_left_alone() {
+        assert_eq!(installer_of(r"D:\portable", Some(USER), Some(PF), false), None);
+        assert_eq!(installer_of(r"D:\portable", None, None, false), None);
+    }
+}
+
 /// The app the setup window works on outside `--setup`: none on Windows, a stand-in elsewhere.
 /// The user's language tag, such as `de-AT`.
 #[cfg(windows)]

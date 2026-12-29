@@ -102,6 +102,8 @@ settings-presence-sending-hint = Rough progress, never the file's name
 # The words others see in place of "typing".
 settings-typing-words = When I'm typing, show
 settings-typing-words-own = Your own words
+# Under the field for your own words: other emoji are removed as you type.
+settings-typing-words-plain = Plain text only, but a heart or two is fine.
 # Beside the setting above, for someone whose account has no badge.
 settings-typing-words-locked = Comes with any Vector badge
 settings-help-typing-words = Typing words
