@@ -76,16 +76,32 @@ for f in WebKitNetworkProcess WebKitWebProcess injected-bundle/libwebkit2gtkinje
   done
 done
 
+# WebKitGTK plays and decodes sound and video through these GStreamer plugins, and without them
+# every page is silent.
+gst="/usr/lib/$multiarch/gstreamer-1.0"
+plugins=()
+for p in coreelements typefindfunctions playback app gio \
+  audioconvert audioresample audiofx volume interleave autodetect pulseaudio alsa \
+  wavparse audioparsers id3demux mpg123 ogg vorbis opus flac isomp4 matroska \
+  opusparse vpx videoconvert videoscale opengl debugutilsbad; do
+  plugins+=(--library "$gst/libgst$p.so")
+done
+
 export PATH="$tools:$PATH" ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1
-# The TLS module is loaded at run time, so linuxdeploy can't find it by itself.
+# Loaded at run time, so linuxdeploy can't find the plugins or the TLS module by itself.
 "$tools/linuxdeploy-$arch.AppImage" --appimage-extract-and-run --appdir "$web" \
   --executable "$web/usr/bin/vector-app-miniapp" \
-  --library "/usr/lib/$multiarch/gio/modules/libgiognutls.so" --plugin gtk
+  --library "/usr/lib/$multiarch/gio/modules/libgiognutls.so" "${plugins[@]}" --plugin gtk
 
 # The system's graphics drivers load these, and need their own system's versions.
 rm -f "$web"/usr/lib/libwayland-*.so* "$web"/usr/lib/libxkbcommon*.so*
 mkdir -p "$web/usr/lib/gio-modules"
 mv "$web/usr/lib/libgiognutls.so" "$web/usr/lib/gio-modules/"
+mkdir -p "$web/usr/lib/gstreamer-1.0"
+for p in "${plugins[@]}"; do
+  [ "$p" = --library ] || mv "$web/usr/lib/${p##*/}" "$web/usr/lib/gstreamer-1.0/"
+done
+install -m755 "/usr/lib/$multiarch/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner" "$web/usr/lib/gstreamer-1.0/"
 # WebKitGTK names its helper processes by absolute path; this makes the path relative to
 # the working directory, at the same length.
 find "$web/usr/lib" -name 'libwebkit2gtk-4.1.so*' -type f \

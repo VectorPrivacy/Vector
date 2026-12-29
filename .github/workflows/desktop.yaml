@@ -491,6 +491,8 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf libasound2-dev \
             libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev \
             libvulkan-dev libssl-dev libzstd-dev clang cmake xdg-utils rpm squashfs-tools
+          # What the AppImage's own WebKitGTK plays sound and video through.
+          sudo apt-get install -y --no-install-recommends gstreamer1.0-alsa gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
 
       # whisper builds its Vulkan backend on x64 Linux, which needs glslc, as in the Tauri release.
       - name: Vulkan SDK (Linux x64)
