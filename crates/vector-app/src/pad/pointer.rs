@@ -109,6 +109,8 @@ pub fn start(keys: Rc<RefCell<Keymap>>, main: AnyWindowHandle, cx: &mut App) {
     source::start(tx);
     cx.spawn(async move |cx| {
         while let Some(pad) = rx.recv().await {
+            #[cfg(feature = "devctl")]
+            SIMULATED.set(false);
             cx.update(|cx| drive(pad, cx));
         }
     })
@@ -187,8 +189,21 @@ impl Pointer {
     }
 }
 
+#[cfg(feature = "devctl")]
+thread_local! {
+    static SIMULATED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A simulated state. It reaches Vector's window in the background too, so a test needn't take
+/// the screen from whoever is using it.
+#[cfg(feature = "devctl")]
+pub fn inject(pad: Pad, cx: &mut App) {
+    SIMULATED.set(true);
+    drive(pad, cx);
+}
+
 /// Takes a new controller state.
-pub fn drive(pad: Pad, cx: &mut App) {
+fn drive(pad: Pad, cx: &mut App) {
     let this = cursor(cx);
     let live = cx.global::<Shared>().live.clone();
     if live.read(cx).0 != pad {
@@ -347,6 +362,8 @@ fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
     source::grab(overlay.is_some());
     let (main, old) = this.read_with(cx, |p, _| (p.main, p.target));
     let active = |w: AnyWindowHandle, cx: &mut App| w.update(cx, |_, window, _| window.is_window_active()).unwrap_or(false);
+    #[cfg(feature = "devctl")]
+    let active = |w: AnyWindowHandle, cx: &mut App| SIMULATED.get() || active(w, cx);
     let target = overlay.or_else(|| main.filter(|&w| active(w, cx)));
     if target == old {
         return target;
