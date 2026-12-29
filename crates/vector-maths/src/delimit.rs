@@ -75,6 +75,35 @@ pub fn formula(s: &str, before: Option<char>) -> Option<Found<'_>> {
     None
 }
 
+/// Every formula in `src` outside code and links, for whatever must leave them alone.
+pub fn spans(src: &str) -> Vec<std::ops::Range<usize>> {
+    let b = src.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'`' => {
+                let ticks = b[i..].iter().take_while(|&&c| c == b'`').count();
+                i += ticks + src[i + ticks..].find(&src[i..i + ticks]).map_or(0, |at| at + ticks);
+            }
+            b'h' if b[i..].starts_with(b"http://") || b[i..].starts_with(b"https://") => {
+                i += b[i..].iter().position(u8::is_ascii_whitespace).unwrap_or(b.len() - i);
+            }
+            b'$' | b'\\' => match formula(&src[i..], src[..i].chars().next_back()) {
+                // A blank line ends a paragraph, and no formula crosses one.
+                Some(f) if !f.body.contains("\n\n") => {
+                    out.push(i..i + f.len);
+                    i += f.len;
+                }
+                // An escaped dollar or backslash opens nothing.
+                _ => i += if b[i] == b'\\' && matches!(b.get(i + 1), Some(b'$' | b'\\')) { 2 } else { 1 },
+            },
+            _ => i += 1,
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +121,13 @@ mod tests {
         assert_eq!(body("\\[x = 1\\]"), Some(("x = 1", true)));
         assert_eq!(body("$x$的值"), Some(("x", false)));
         assert_eq!(body("$a \\$ b$"), Some(("a \\$ b", false)));
+    }
+
+    #[test]
+    fn spans_skip_code_links_and_escapes() {
+        let src = "a $x_1$ `$y$` \\$z$ https://a.b/$c$ ```\n$d$\n``` $$\ne_2\n$$ é $f$";
+        let found: Vec<&str> = spans(src).into_iter().map(|r| &src[r]).collect();
+        assert_eq!(found, ["$x_1$", "$$\ne_2\n$$", "$f$"]);
     }
 
     #[test]

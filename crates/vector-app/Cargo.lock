@@ -14108,6 +14108,7 @@ dependencies = [
  "sha2 0.10.9",
  "unicode-general-category",
  "vector-ai",
+ "vector-maths",
  "web-time",
  "whisper-rs-sys",
 ]

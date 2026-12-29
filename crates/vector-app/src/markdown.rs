@@ -2103,11 +2103,26 @@ fn run(b: &mut Builder, chunks: &[(bool, String)]) {
 
 /// Plain text for a one-line preview: markdown and markers dropped (the reply quote's snippet).
 pub fn flatten(src: &str) -> String {
+    // Formulas go through as numbered private-use marks, so markdown can't eat their `_` and `*`.
+    let formulas = vector_maths::delimit::spans(src);
+    let held = formulas.len().min(crate::maths::MAX_PER_MESSAGE as usize);
+    let mark = |i: usize| char::from_u32(0x10F000 + i as u32).unwrap_or('\u{FFFD}');
+    let mut masked = String::with_capacity(src.len());
+    let mut at = 0;
+    for (i, r) in formulas[..held].iter().enumerate() {
+        masked.push_str(&src[at..r.start]);
+        masked.push(mark(i));
+        at = r.end;
+    }
+    masked.push_str(&src[at..]);
     let opts = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES;
     let mut out = String::new();
-    for ev in Parser::new_ext(src, opts) {
+    for ev in Parser::new_ext(&masked, opts) {
         match ev {
-            Event::Text(t) | Event::Code(t) => out.push_str(&t),
+            Event::Text(t) | Event::Code(t) => t.chars().for_each(|c| match (c as u32).checked_sub(0x10F000).map(|i| i as usize) {
+                Some(i) if i < held => out.push_str(&src[formulas[i].clone()]),
+                _ => out.push(c),
+            }),
             Event::SoftBreak
             | Event::HardBreak
             | Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item) => {

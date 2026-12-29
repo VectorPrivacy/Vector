@@ -59,7 +59,9 @@ impl Run {
     /// Height above and depth below the baseline, at `fit`, with a hair of air.
     pub fn extent(&self, fit: f32) -> (f32, f32) {
         let em = self.look.size * fit;
-        (self.piece().ascent * em + 1.5 + self.look.rise, self.piece().descent * em + 1.5 - self.look.rise)
+        // A formula on its own line stands clear of the lines around it.
+        let air = if self.display { self.look.size * 0.25 } else { 1.5 };
+        (self.piece().ascent * em + air + self.look.rise, self.piece().descent * em + air - self.look.rise)
     }
 
     pub fn bytes(&self) -> usize {
@@ -130,7 +132,7 @@ fn font(window: &Window, cx: &mut App) -> Option<FontId> {
 }
 
 /// Maths reads small beside the message face at the same size.
-const SCALE: f32 = 1.15;
+const SCALE: f32 = 1.2;
 
 /// A typeset formula, ready to become atoms.
 #[derive(Clone)]
@@ -267,6 +269,31 @@ mod tests {
         atoms(&parse("||the answer is $|x| = 2$ ok|| and $y$"), &mut all);
         let kinds: Vec<bool> = all.iter().filter_map(|a| match a { Atom::Maths(m) if m.first() => Some(matches!(m.kind, Kind::Spoiler { .. })), _ => None }).collect();
         assert_eq!(kinds, [true, false]);
+    }
+
+    #[test]
+    fn a_colour_span_paints_each_glyph_of_a_formula() {
+        for src in ["a $x+y$ b", "a ||$x+y$|| b", "$x+y$"] {
+            let spans = [vector_core::text_color::ColorSpan { from: 0, to: src.len() as u32, effect: vector_core::text_color::Effect::Rainbow, colors: Vec::new() }];
+            let (marked, _) = crate::textcolor::mark(src, &spans, &[]).expect(src);
+            let revealed = HashSet::new();
+            let base = Look::new("Rubik", 15., 21., gpui::white()); // i18n-exempt: font name
+            let ctx = markdown::Ctx { base, revealed: &revealed, custom: None, now: 0., mention: None, tags: &[], mask: None, colors: &spans, go: None };
+            let mut all = Vec::new();
+            atoms(&markdown::parse(&marked, &ctx), &mut all);
+            let run = all.iter().find_map(|a| match a { Atom::Maths(m) => Some(m), _ => None }).expect(src);
+            assert_eq!(run.alt.as_ref(), "$x+y$", "{src}");
+            // A spoiler keeps its own look, as its words do.
+            assert_eq!(run.paint.is_some(), !src.contains("||"), "{src}");
+        }
+    }
+
+    #[test]
+    fn the_composer_and_reply_line_leave_formulas_alone() {
+        let src = "**so** $a_1*b_2*c$ holds";
+        assert_eq!(crate::markdown::flatten(src), "so $a_1*b_2*c$ holds");
+        let styled = crate::decorate::tokenize(src, &[]);
+        assert!(styled.iter().all(|(r, _)| r.end <= src.find('$').unwrap()), "{styled:?}");
     }
 
     #[test]
