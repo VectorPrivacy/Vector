@@ -1,0 +1,7 @@
+Vector 0.6 Beta, Preview 23.
+- Our own on-screen keyboard, for controllers and mice
+- Much better Steam Deck Game Mode
+- Keyboard GIFs and stickers on Android
+- An editing bar, so edits are never a surprise
+- Smoother chat opening and slides
+- Windows setup.exe installs: download this one by hand once
