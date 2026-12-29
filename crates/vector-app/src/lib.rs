@@ -418,6 +418,10 @@ pub fn run() {
     handoff::apply_at_launch();
     crate::jxldec::register();
     fitcache::install();
+    #[cfg(feature = "devctl")]
+    if let Some(dir) = &args.data_dir {
+        capture::APART.set(dir.join("captures")).ok();
+    }
     let fixtures = args.fixtures.as_ref().map(|f| {
         let mut store = data::Store::from_fixtures(f).unwrap_or_else(|e| {
             eprintln!("fixtures {}: {e}", f.display());
