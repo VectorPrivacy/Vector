@@ -80,7 +80,17 @@ fn a_picture_wider_than_an_lf_group_decodes() {
 fn extreme_distances_decode() {
     let mut noise = Noise(11);
     let pixels = picture(0, 300, 200, 3, &mut noise);
-    for distance in [0.01, 0.1, 8.0, 25.0, 1000.0] {
+    for distance in [
+        0.01,
+        0.1,
+        8.0,
+        25.0,
+        1000.0,
+        0.0,
+        -1.0,
+        f32::INFINITY,
+        f32::NAN,
+    ] {
         error(300, 200, &pixels, distance, &format!("noise at {distance}"));
     }
 }

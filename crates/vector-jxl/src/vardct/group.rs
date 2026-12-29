@@ -480,7 +480,14 @@ fn encode_impl(src: &Source, quant: &Quant, x0: usize, y0: usize, scratch: &mut 
     let (full_w, full_h) = (bw * 8, bh * 8);
     convert(src, x0, y0, full_w, full_h, &mut scratch.raw);
     for c in 0..3 {
-        sharpen(&scratch.raw[c], full_w, full_h, &mut scratch.sharp[c]);
+        if quant.profile.flat.is_none() {
+            sharpen(&scratch.raw[c], full_w, full_h, &mut scratch.sharp[c]);
+        } else {
+            for y in 0..full_h {
+                let from = &scratch.raw[c][(y + BORDER) * STRIDE + BORDER..][..full_w];
+                scratch.sharp[c][y * STRIDE..][..full_w].copy_from_slice(from);
+            }
+        }
     }
 
     let planes = aq::Planes {
@@ -797,7 +804,7 @@ mod tests {
                             super::super::fast::group(
                                 &source,
                                 &quant,
-                                0.9,
+                                profile::FAST.flat.expect("the fast mode is flat"),
                                 x0,
                                 0,
                                 &mut Scratch::new(),

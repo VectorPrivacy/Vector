@@ -3,7 +3,7 @@
 
 use std::arch::x86_64::*;
 
-use super::group::{BLOCKS, BORDER, COLOUR_FACTOR, Group, SMALL, STRIDE, Scratch, Source, TILE};
+use super::group::{BLOCKS, COLOUR_FACTOR, Group, SMALL, STRIDE, Scratch, Source, TILE};
 use super::order::Used;
 use super::quant::{B, Quant, X, Y};
 use super::shape::{POSITIONS, Shape};
@@ -82,22 +82,19 @@ fn cbrt(x: __m256) -> __m256 {
 fn convert(src: &Source, x0: usize, y0: usize, w: usize, h: usize, planes: &mut [Vec<f32>; 3]) {
     const BIAS: f32 = 0.003_793_073_4;
     const ZERO: f32 = 0.155_954_2;
-    let across = w + 2 * BORDER;
     let mut linear = [[0.0f32; STRIDE]; 3];
-    for row in 0..h + 2 * BORDER {
-        let y = (y0 + row).saturating_sub(BORDER).min(src.height - 1);
+    for row in 0..h {
+        let y = (y0 + row).min(src.height - 1);
         let line = &src.pixels[y * src.width * 3..][..src.width * 3];
-        let first = x0.saturating_sub(BORDER);
-        let lead = BORDER - (x0 - first);
-        let count = (x0 + w + BORDER).min(src.width) - first;
+        let count = (x0 + w).min(src.width) - x0;
         let [r, g, b] = &mut linear;
-        for (((p, r), g), b) in line[first * 3..][..count * 3]
+        for (((p, r), g), b) in line[x0 * 3..][..count * 3]
             .as_chunks::<3>()
             .0
             .iter()
-            .zip(&mut r[lead..])
-            .zip(&mut g[lead..])
-            .zip(&mut b[lead..])
+            .zip(r.iter_mut())
+            .zip(g.iter_mut())
+            .zip(b.iter_mut())
         {
             (*r, *g, *b) = (
                 src.linear[usize::from(p[0])],
@@ -106,12 +103,11 @@ fn convert(src: &Source, x0: usize, y0: usize, w: usize, h: usize, planes: &mut 
             );
         }
         for plane in &mut linear {
-            let (left, right) = (plane[lead], plane[lead + count - 1]);
-            plane[..lead].fill(left);
-            plane[lead + count..across.next_multiple_of(8)].fill(right);
+            let right = plane[count - 1];
+            plane[count..w].fill(right);
         }
         let at = row * STRIDE;
-        for i in (0..across).step_by(8) {
+        for i in (0..w).step_by(8) {
             let r = load(&linear[0][i..]);
             let g = load(&linear[1][i..]);
             let b = load(&linear[2][i..]);
@@ -133,45 +129,6 @@ fn convert(src: &Source, x0: usize, y0: usize, w: usize, h: usize, planes: &mut 
                 sub(mul(add(l, m), splat(0.5)), splat(ZERO)),
             );
             store(&mut planes[B][at + i..], sub(s, splat(ZERO)));
-        }
-    }
-}
-
-/// The 5x5 filter of [`super::group`].
-#[target_feature(enable = "avx2")]
-fn sharpen(raw: &[f32], w: usize, h: usize, out: &mut [f32]) {
-    const K: [f32; 5] = [
-        -0.094_958_16,
-        -0.041_031_725,
-        0.013_710_005,
-        0.006_510_206,
-        -0.001_478_906_3,
-    ];
-    let norm = 1.0 / (1.0 + 4.0 * (K[0] + K[1] + K[2] + K[4] + 2.0 * K[3]));
-    let k = K.map(|k| splat(k));
-    let norm = splat(norm);
-    for y in 0..h {
-        let rows: [&[f32]; 5] = std::array::from_fn(|i| &raw[(y + i) * STRIDE..][..w + 12]);
-        let out = &mut out[y * STRIDE..][..w];
-        let mut x = 0;
-        while x < w {
-            let five: [&[f32; 12]; 5] =
-                std::array::from_fn(|i| rows[i][x..].first_chunk().expect("a window"));
-            let at = |row: usize, dx: usize| load(&five[row][dx..]);
-            let sum4 = |a, b, c, d| add(add(add(a, b), c), d);
-            let beside = sum4(at(1, 2), at(3, 2), at(2, 1), at(2, 3));
-            let diagonal = sum4(at(1, 1), at(1, 3), at(3, 1), at(3, 3));
-            let two = sum4(at(0, 2), at(4, 2), at(2, 0), at(2, 4));
-            let knight = add(sum4(at(0, 1), at(0, 3), at(1, 0), at(1, 4)), at(3, 0));
-            let knight = add(add(add(knight, at(3, 4)), at(4, 1)), at(4, 3));
-            let corner = sum4(at(0, 0), at(0, 4), at(4, 0), at(4, 4));
-            let sum = add(at(2, 2), mul(beside, k[0]));
-            let sum = add(sum, mul(diagonal, k[1]));
-            let sum = add(sum, mul(two, k[2]));
-            let sum = add(sum, mul(knight, k[3]));
-            let sum = add(sum, mul(corner, k[4]));
-            store(&mut out[x..], mul(sum, norm));
-            x += 8;
         }
     }
 }
@@ -359,10 +316,8 @@ pub(super) fn group(
         (src.height - y0).min(GROUP_SIDE),
     );
     let (bw, bh) = (w.div_ceil(8), h.div_ceil(8));
-    convert(src, x0, y0, bw * 8, bh * 8, &mut scratch.raw);
-    for c in 0..3 {
-        sharpen(&scratch.raw[c], bw * 8, bh * 8, &mut scratch.sharp[c]);
-    }
+    // No sharpening: the frame header asks the decoder not to blur.
+    convert(src, x0, y0, bw * 8, bh * 8, &mut scratch.sharp);
 
     let scale = (level * quant.per_block + 0.5).clamp(1.0, 255.0) as u8;
     let tiles = bw.div_ceil(TILE) * bh.div_ceil(TILE);

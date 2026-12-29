@@ -22,6 +22,8 @@ pub(crate) struct Profile {
     pub small: Option<Small>,
     /// For the fast mode: every block an 8x8 at this fineness, with no search of any kind.
     pub flat: Option<f32>,
+    /// What the asked distance is multiplied by, so each mode lands at about the same quality.
+    pub reach: f32,
 }
 
 pub(crate) struct Small {
@@ -44,6 +46,7 @@ pub(crate) const CAMERA: Profile = Profile {
     blue: 1.15,
     small: None,
     flat: None,
+    reach: 1.0,
 };
 
 pub(crate) const DRAWN: Profile = Profile {
@@ -61,10 +64,13 @@ pub(crate) const DRAWN: Profile = Profile {
         least: 100.0,
     }),
     flat: None,
+    reach: 1.0,
 };
 
 pub(crate) const FAST: Profile = Profile {
     small: None,
-    flat: Some(0.9),
+    flat: Some(0.7),
+    dc: 1.2,
+    reach: 0.55,
     ..CAMERA
 };

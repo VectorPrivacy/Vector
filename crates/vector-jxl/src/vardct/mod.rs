@@ -188,7 +188,8 @@ pub(crate) fn encode(
 
     let mut header = BitWriter::default();
     xyb_header(&mut header, width, height);
-    header.put(1, 1); // frame header all default: VarDCT with both smoothing filters
+    // The fast mode does not sharpen for the decoder's blur, so it asks for no blur.
+    write_frame_header(&mut header, profile.flat.is_none());
 
     if groups == 1 {
         let mut all = global;
@@ -226,6 +227,32 @@ pub(crate) fn encode(
     sections.push(w.finish());
     sections.extend(groups_coded);
     finish(header, &sections)
+}
+
+/// VarDCT with the edge-preserving filter, and the decoder's 3x3 blur if `blur`.
+fn write_frame_header(w: &mut BitWriter, blur: bool) {
+    if blur {
+        w.put(1, 1); // all default
+        return;
+    }
+    w.put(1, 0);
+    w.put(2, 0); // a regular frame
+    w.put(1, 0); // VarDCT
+    w.put(2, 0); // no flags
+    w.put(2, 0); // not upsampled
+    w.put(3, 3); // default chroma scales
+    w.put(3, 2);
+    w.put(2, 0); // one pass
+    w.put(1, 0); // not cropped
+    w.put(2, 0); // replaces the canvas
+    w.put(1, 1); // the last frame
+    w.put(2, 0); // unnamed
+    w.put(1, 0); // filters, not the default ones
+    w.put(1, 0); // no blur
+    w.put(2, 2); // two filter passes, the default
+    w.put(3, 0); // with default settings
+    w.put(2, 0); // no filter extensions
+    w.put(2, 0); // no frame extensions
 }
 
 fn write_scales(w: &mut BitWriter, quant: &Quant) {
