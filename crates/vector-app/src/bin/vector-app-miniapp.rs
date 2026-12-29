@@ -206,9 +206,10 @@ mod host {
         // SAFETY: single-threaded here; the getters read the linked WebKitGTK's version.
         unsafe {
             if !user_chose {
-                // DMA-BUF hand-off garbles on some GPUs; shared memory keeps acceleration on 2.54+.
+                // DMA-BUF hand-off garbles on some GPUs. Shared memory avoids it; with the renderer
+                // off instead, a page that captures the mouse is never painted again.
                 let webkit = (webkit2gtk::ffi::webkit_get_major_version(), webkit2gtk::ffi::webkit_get_minor_version());
-                if webkit >= (2, 54) {
+                if webkit >= (2, 44) {
                     std::env::set_var("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1");
                 } else {
                     std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
