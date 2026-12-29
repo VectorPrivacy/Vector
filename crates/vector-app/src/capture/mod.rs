@@ -206,7 +206,7 @@ pub static APART: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 pub fn clips_dir() -> PathBuf {
     #[cfg(target_family = "wasm")]
     return PathBuf::new();
-    #[cfg(feature = "devctl")]
+    #[cfg(all(feature = "devctl", not(target_family = "wasm")))]
     if let Some(dir) = APART.get() {
         return dir.join("clips");
     }
@@ -220,13 +220,13 @@ pub fn clips_dir() -> PathBuf {
 pub fn shots_dir() -> PathBuf {
     #[cfg(target_family = "wasm")]
     return PathBuf::new();
-    #[cfg(target_os = "android")]
-    // i18n-exempt: folder names
-    return vector_core::db::get_public_dir().join("Screenshots");
-    #[cfg(feature = "devctl")]
+    #[cfg(all(feature = "devctl", not(target_family = "wasm")))]
     if let Some(dir) = APART.get() {
         return dir.join("shots");
     }
+    #[cfg(target_os = "android")]
+    // i18n-exempt: folder names
+    return vector_core::db::get_public_dir().join("Screenshots");
     #[cfg(not(any(target_family = "wasm", target_os = "android")))]
     // i18n-exempt: folder names
     dirs::picture_dir().or_else(|| dirs::home_dir().map(|h| h.join("Pictures"))).unwrap_or_default().join("Vector Screenshots")
