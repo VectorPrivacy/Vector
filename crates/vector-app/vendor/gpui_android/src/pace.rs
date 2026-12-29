@@ -14,6 +14,12 @@ const UP_LATE: u32 = 3;
 const FAILED: Duration = Duration::from_secs(5);
 const MOST_BACKOFF: u32 = 8;
 
+/// The display rate to ask for when the fastest doesn't fit: half of it, but never under 60,
+/// since half of a 90 Hz screen is 45.
+pub(crate) fn slower(fastest: f32) -> f32 {
+    (fastest / 2.).max(60.)
+}
+
 pub(crate) struct Pace {
     half: bool,
     seen: u32,
@@ -74,6 +80,13 @@ mod tests {
 
     fn run(p: &mut Pace, took: Duration, n: u32) -> u32 {
         (0..n).filter(|_| p.note(took, V)).count() as u32
+    }
+
+    #[test]
+    fn the_slower_display_rate_never_drops_under_60() {
+        for (fastest, slow) in [(90., 60.), (120., 60.), (144., 72.), (165., 82.5)] {
+            assert_eq!(slower(fastest), slow);
+        }
     }
 
     #[test]
