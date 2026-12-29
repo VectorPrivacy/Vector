@@ -65,7 +65,8 @@ fn bundled_webkit(cmd: &mut Command, exe: &std::path::Path, helper: &std::path::
     }
     static SYSTEM: OnceLock<bool> = OnceLock::new();
     let system = *SYSTEM.get_or_init(|| {
-        // LD_BIND_NOW: a system WebKitGTK too old for the host fails here, not mid-game.
+        // LD_BIND_NOW: a system WebKitGTK too old for the host fails here, not mid-game. So does
+        // one without the GStreamer plugins that give a page its sound.
         Command::new(helper).arg("--probe").env("LD_BIND_NOW", "1").stderr(Stdio::null()).status().is_ok_and(|s| s.success()) // i18n-exempt: arguments
     });
     if system {
@@ -76,11 +77,18 @@ fn bundled_webkit(cmd: &mut Command, exe: &std::path::Path, helper: &std::path::
         search.push(":");
         search.push(old);
     }
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map_or_else(std::env::temp_dir, Into::into); // i18n-exempt: environment name
     // The working directory is what the bundled library's helper paths are relative to.
     cmd.current_dir(&root)
         .env("LD_LIBRARY_PATH", search) // i18n-exempt: environment name
         .env("GDK_BACKEND", "x11") // i18n-exempt: environment value
         .env("GIO_MODULE_DIR", lib.join("gio-modules")) // i18n-exempt: environment name
+        .env("GST_PLUGIN_SYSTEM_PATH_1_0", lib.join("gstreamer-1.0")) // i18n-exempt: environment name
+        .env("GST_PLUGIN_SCANNER_1_0", lib.join("gstreamer-1.0/gst-plugin-scanner")) // i18n-exempt: environment name
+        // The mount point is new on every start, so this list is never kept with the system's.
+        .env("GST_REGISTRY_1_0", runtime.join("vector-gstreamer.bin")) // i18n-exempt: environment name
+        .env_remove("GST_PLUGIN_PATH_1_0") // i18n-exempt: environment name
+        .env_remove("GST_PLUGIN_PATH") // i18n-exempt: environment name
         .env("GSETTINGS_SCHEMA_DIR", root.join("share/glib-2.0/schemas")) // i18n-exempt: environment name
         .env("GTK_PATH", lib.join("gtk-3.0")) // i18n-exempt: environment name
         .env("GTK_IM_MODULE_FILE", lib.join("gtk-3.0/3.0.0/immodules.cache")) // i18n-exempt: environment name

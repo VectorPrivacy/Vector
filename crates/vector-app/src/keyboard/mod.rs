@@ -141,6 +141,7 @@ fn show(pad: Option<crate::pad::Kind>, auto: bool, window: &mut Window, cx: &mut
     let field = current(window);
     let mode = field.as_ref().map_or(Mode::Text, |f| mode(f, cx));
     let fresh = !is_open(window);
+    let panel = crate::picker::open_panel(window, cx).is_some();
     if fresh && OPEN.get().is_some() {
         close(cx);
     }
@@ -159,6 +160,9 @@ fn show(pad: Option<crate::pad::Kind>, auto: bool, window: &mut Window, cx: &mut
                 k.board.nav = Nav::Sticks;
             }
             k.learn(cx);
+        }
+        if k.pad.is_some() && k.board.nav == Nav::None && !panel {
+            k.board.nav = Nav::Sticks;
         }
         k.field = field;
         let was = k.board.spec().mode;
@@ -188,6 +192,7 @@ pub fn close(cx: &mut App) {
         k.board.drop_holds();
         k.words = Default::default();
         k.offered.clear();
+        k.board.expect(Vec::new());
         k.field = None;
         k.timer = None;
         k.leaving = None;
@@ -291,6 +296,7 @@ impl Keyboard {
         };
         let Some(input) = input.filter(|_| self.board.spec().mode == Mode::Text) else {
             self.offered.clear();
+            self.board.expect(Vec::new());
             return;
         };
         let input = input.read(cx);
@@ -299,6 +305,8 @@ impl Keyboard {
         if self.board.shift != Shift::Lock {
             self.board.shift = if capital { Shift::Once } else { Shift::Off };
         }
+        let expected = if input.holds_words() && self.pad.is_some() { self.words.letters(before) } else { Vec::new() };
+        self.board.expect(expected);
         self.offered = if input.holds_words() {
             let up = |w: String| if capital { capitalised(&w, self.board.turkic) } else { w };
             self.words.suggest(before).into_iter().map(|w| up(w).into()).collect()
@@ -377,8 +385,17 @@ fn one(o: Out, window: &mut Window, cx: &mut App) {
         Out::Left => named("left"),
         Out::Right => named("right"),
         Out::Word(i) => return take_word(i, window, cx),
-        Out::Emoji => return crate::pad::press_shortcut(crate::keybinds::Action::EmojiPicker, window, cx),
+        Out::Emoji => {
+            let handle = window.window_handle();
+            return cx.defer(move |cx| {
+                if !crate::overlay::emoji(handle, cx) {
+                    let press = |window: &mut Window, cx: &mut App| crate::pad::press_shortcut(crate::keybinds::Action::EmojiPicker, window, cx);
+                    handle.update(cx, |_, window, cx| press(window, cx)).ok();
+                }
+            });
+        }
         Out::Hide => return close(cx),
+        Out::Paste => Keystroke::parse(if cfg!(target_os = "macos") { "cmd-v" } else { "ctrl-v" }).unwrap_or_default(),
     };
     window.dispatch_keystroke(stroke, cx);
 }
@@ -481,7 +498,15 @@ pub fn press_aimed(hand: usize, window: &mut Window, cx: &mut App) {
     act(window, cx, |b, now| {
         b.nav = Nav::Sticks;
         let src = if hand == 0 { Src::Left } else { Src::Right };
-        b.aim[b.thumb(hand)].map_or(Vec::new(), |cap| b.press(src, cap, 0., now))
+        b.chosen(hand, now).map_or(Vec::new(), |cap| b.press(src, cap, 0., now))
+    });
+}
+
+/// A trigger started down (`on`), or was let go before it pressed.
+pub fn squeeze(hand: usize, on: bool, window: &mut Window, cx: &mut App) {
+    act(window, cx, |b, now| {
+        if on { b.steady(hand, now) } else { b.ease(hand, now) }
+        Vec::new()
     });
 }
 
@@ -522,6 +547,22 @@ pub fn press_ring(window: &mut Window, cx: &mut App) {
 pub fn release_ring(window: &mut Window, cx: &mut App) {
     release(Src::Ring, window, cx);
     release(Src::Word, window, cx);
+}
+
+/// Something else on screen takes the ring, if a controller has the keyboard open here.
+pub fn rest(window: &Window, cx: &mut App) -> bool {
+    if !is_open(window) {
+        return false;
+    }
+    keyboard(cx).update(cx, |k, cx| {
+        let pad = k.pad.is_some() && k.board.nav != Nav::Pointer;
+        if pad {
+            k.board.nav = Nav::None;
+            k.board.resting = true;
+            cx.notify();
+        }
+        pad
+    })
 }
 
 /// A stick is choosing from a held key, or moving the caret.

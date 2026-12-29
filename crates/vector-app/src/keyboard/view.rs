@@ -146,6 +146,7 @@ impl Keyboard {
             Key::Shift => icon("ui/kb-shift.svg"),
             Key::Symbols => text(if self.board.spec().symbols { "abc" } else { "123" }.into(), 14.), // i18n-exempt: as printed on keyboards
             Key::Emoji => icon("icons/smile-face.svg"),
+            Key::Paste => icon("ui/kb-paste.svg"),
             Key::Hide => icon("icons/chevron-down.svg"),
             Key::Shuffle if self.board.spec().mode == Mode::Pin => icon("icons/shuffle.svg"),
             Key::Shuffle => div()

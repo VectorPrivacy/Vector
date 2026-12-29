@@ -11,6 +11,11 @@ docker run --rm -v "$image:/Vector.AppImage:ro" "$distro" bash -c '
   set -e
   pacman -Syu --noconfirm --needed --disable-sandbox xorg-server-xvfb dbus mesa vulkan-swrast \
     vulkan-icd-loader libxkbcommon-x11 alsa-lib glib2 >/tmp/pacman.log 2>&1 || { tail -20 /tmp/pacman.log; exit 1; }
+  # The bundled WebKitGTK must find every part a page needs for its sound.
+  cd /tmp && /Vector.AppImage --appimage-extract >/dev/null
+  lib=/tmp/squashfs-root/usr/vector-webkit/lib
+  LD_BIND_NOW=1 LD_LIBRARY_PATH=$lib GST_PLUGIN_SYSTEM_PATH_1_0=$lib/gstreamer-1.0 GST_REGISTRY_1_0=/tmp/gst.bin \
+    /tmp/squashfs-root/usr/bin/vector-app-miniapp --probe || { echo "Mini Apps would be silent."; exit 1; }
   Xvfb :50 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 &
   sleep 3
   rc=0

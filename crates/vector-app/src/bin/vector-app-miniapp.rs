@@ -42,15 +42,38 @@ mod program_host;
 
 #[cfg(target_os = "linux")]
 fn main() {
-    // The app asks whether this binary's libraries load at all.
+    // The app asks whether this binary's libraries load at all, and can play sound.
     if std::env::args_os().nth(1).is_some_and(|a| a == "--probe") {
-        return;
+        std::process::exit(if has_sound() { 0 } else { 1 });
     }
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|a| a == "--pick") {
         std::process::exit(pick::run(&args[1..]));
     }
     host::run();
+}
+
+/// Whether WebKitGTK's GStreamer has the parts a page's sound needs. Distros can leave them out.
+#[cfg(target_os = "linux")]
+fn has_sound() -> bool {
+    use std::ffi::{CStr, c_char, c_void};
+    unsafe {
+        // WebKitGTK has it loaded already.
+        let lib = libc::dlopen(c"libgstreamer-1.0.so.0".as_ptr(), libc::RTLD_NOW);
+        if lib.is_null() {
+            return false;
+        }
+        let init = libc::dlsym(lib, c"gst_init".as_ptr());
+        let find = libc::dlsym(lib, c"gst_element_factory_find".as_ptr());
+        if init.is_null() || find.is_null() {
+            return false;
+        }
+        let init: extern "C" fn(*mut c_void, *mut c_void) = std::mem::transmute(init);
+        let find: extern "C" fn(*const c_char) -> *mut c_void = std::mem::transmute(find);
+        init(std::ptr::null_mut(), std::ptr::null_mut());
+        let needs: [&CStr; 4] = [c"appsrc", c"audioconvert", c"autoaudiosink", c"decodebin"];
+        needs.iter().all(|name| !find(name.as_ptr()).is_null())
+    }
 }
 
 /// `--pick <open|open-many|folder|save> <title> <accept> <cancel> <folder> <name> [<filter> <ext,ext>]…`:

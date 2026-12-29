@@ -17,6 +17,8 @@ pub struct Typing {
     pad: Pad,
     /// Triggers held far enough to count.
     pulled: [bool; 2],
+    /// Triggers touched at all.
+    squeezed: [bool; 2],
     repeat: Option<(u32, Instant)>,
     /// Held as the keyboard opened: nothing until let go.
     stale: u32,
@@ -47,9 +49,20 @@ fn whole(s: [f32; 2]) -> [f32; 2] {
     [s[0] * k, s[1] * k]
 }
 
+/// The D-pad moves over an open emoji panel, else over the keys.
+fn step(dir: Dir, window: &mut Window, cx: &mut App) {
+    match crate::picker::open_panel(window, cx).filter(|_| !keyboard::steered(cx)) {
+        Some(panel) => {
+            keyboard::rest(window, cx);
+            panel.update(cx, |p, cx| p.ring_step(dir, cx));
+        }
+        None => keyboard::step(dir, window, cx),
+    }
+}
+
 impl Typing {
     pub fn begin(pad: Pad) -> Self {
-        Typing { pad: Pad { left: [0.; 2], right: [0.; 2], ..pad }, pulled: [pad.lt > 0.25, pad.rt > 0.25], stale: pad.buttons, ..Default::default() }
+        Typing { pad: Pad { left: [0.; 2], right: [0.; 2], ..pad }, pulled: [pad.lt > 0.25, pad.rt > 0.25], squeezed: [pad.lt > 0.08, pad.rt > 0.08], stale: pad.buttons, ..Default::default() }
     }
 
     /// Whether time alone changes something.
@@ -65,6 +78,10 @@ impl Typing {
             }
         }
         for (hand, v) in [pad.lt, pad.rt].into_iter().enumerate() {
+            let touched = v > if self.squeezed[hand] { 0.05 } else { 0.08 };
+            if std::mem::replace(&mut self.squeezed[hand], touched) != touched {
+                keyboard::squeeze(hand, touched, window, cx);
+            }
             let now = v > if self.pulled[hand] { 0.25 } else { 0.4 };
             if std::mem::replace(&mut self.pulled[hand], now) != now {
                 if now {
@@ -77,6 +94,7 @@ impl Typing {
         let down = pad.buttons & !was.buttons;
         let up = was.buttons & !pad.buttons;
         let paired = pad.buttons & VIEW != 0;
+        let panel = crate::picker::open_panel(window, cx);
         if down != 0 {
             self.view = pad.buttons == VIEW;
         }
@@ -86,21 +104,27 @@ impl Typing {
         }
         for (bit, src) in BUTTONS {
             if down & bit != 0 && !paired {
-                keyboard::press_button(src, window, cx);
+                match &panel {
+                    Some(panel) if src == Src::Hide => panel.update(cx, |p, cx| p.ring_back(cx)),
+                    _ => keyboard::press_button(src, window, cx),
+                }
             }
             if up & bit & !self.stale != 0 {
                 keyboard::release(src, window, cx);
             }
         }
         if down & A != 0 && !paired {
-            keyboard::press_ring(window, cx);
+            match &panel {
+                Some(panel) => panel.update(cx, |p, cx| p.ring_press(cx)),
+                None => keyboard::press_ring(window, cx),
+            }
         }
         if up & A & !self.stale != 0 {
             keyboard::release_ring(window, cx);
         }
         for (bit, dir) in DIRS {
             if down & bit != 0 {
-                keyboard::step(dir, window, cx);
+                step(dir, window, cx);
                 self.repeat = Some((bit, Instant::now() + REPEAT_AFTER));
             }
             if up & bit != 0 && self.repeat.is_some_and(|r| r.0 == bit) {
@@ -126,7 +150,7 @@ impl Typing {
         let now = Instant::now();
         if let Some((bit, at)) = self.repeat.filter(|r| r.1 <= now) {
             if let Some((_, dir)) = DIRS.into_iter().find(|d| d.0 == bit) {
-                keyboard::step(dir, window, cx);
+                step(dir, window, cx);
             }
             self.repeat = Some((bit, (at + REPEAT_EVERY).max(now)));
         }

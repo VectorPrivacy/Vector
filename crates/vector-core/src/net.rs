@@ -1222,6 +1222,18 @@ pub async fn egress(url: &str) -> Egress {
     }
 }
 
+/// `url` with a query that changes each minute, for a fixed address whose contents get
+/// replaced: a caching proxy would otherwise answer with the old file for as long as it holds it.
+pub fn current_copy(url: &str) -> String {
+    let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    at_minute(url, now / 60)
+}
+
+fn at_minute(url: &str, minute: u64) -> String {
+    let join = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{join}t={minute}")
+}
+
 /// A request for `url` on `client`, already pointed at the right place and
 /// carrying the proxy authorization when there is one.
 pub async fn proxied_request(client: &HttpClient, method: reqwest::Method, url: &str) -> Req {
@@ -1406,6 +1418,18 @@ mod tls_tests {
         assert!(!c.opts.http1_only);
         assert!(c.http1_only().opts.http1_only);
         assert_ne!(c.opts, c.http1_only().opts, "h1 and h2 clients never share a pool");
+    }
+}
+
+#[cfg(test)]
+mod current_copy_tests {
+    use super::*;
+
+    #[test]
+    fn the_query_joins_whatever_the_url_has() {
+        assert_eq!(at_minute("https://a.example/latest.json", 7), "https://a.example/latest.json?t=7");
+        assert_eq!(at_minute("https://a.example/get?f=1", 7), "https://a.example/get?f=1&t=7");
+        assert!(current_copy("https://a.example/x").starts_with("https://a.example/x?t="));
     }
 }
 
