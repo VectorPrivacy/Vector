@@ -531,7 +531,12 @@ pub async fn open(
             label: label.clone(),
             title: package.name.to_string(),
             url,
-            init: format!("{}\n{IPC_SHIM}\n{}\n{init}", crate::capture::AUDIO_TAP, presence::VECTOR_API),
+            init: format!(
+                "{}\n{IPC_SHIM}\n{}\n{}\n{init}",
+                crate::capture::AUDIO_TAP,
+                presence::VECTOR_API,
+                if crate::pad::SUPPORTED { crate::overlay::pads_js() } else { String::new() },
+            ),
             farewell: format!("{base}webxdc.js"),
             proxy,
             isolated,
@@ -955,6 +960,17 @@ pub async fn any_open() -> bool {
 #[cfg(feature = "devctl")]
 pub fn eval_in(label: &str, js: String) {
     host::eval(label, js);
+}
+
+/// Every open game learns the controller buttons that open its overlay now.
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+pub fn pads_rebound() {
+    // spawn-detached: open games belong to the window, whichever account is live.
+    tauri::async_runtime::spawn(async {
+        for label in open_labels().await {
+            host::eval(&label, crate::overlay::pads_combo_js());
+        }
+    });
 }
 
 pub async fn open_labels() -> Vec<String> {

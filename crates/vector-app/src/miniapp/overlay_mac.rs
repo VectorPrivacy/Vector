@@ -300,6 +300,10 @@ pub struct MacHost {
 }
 
 impl Host for MacHost {
+    fn quit(&self, _: &mut App) {
+        super::close(&self.label);
+    }
+
     fn backdrop(&self, px: u8, instant: bool) {
         let to = f64::from(px);
         let Some((web, from)) = PAGES.with(|p| {

@@ -25,10 +25,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, ITaskbarList2, RemoveWindowSubclass, SetWindowSubclass, TaskbarList};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EnumWindows,
-    GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClientRect, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, OBJID_WINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
-    SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_HOTKEY, WS_EX_TOOLWINDOW,
+    EnumWindows, GetAncestor, GetClientRect, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
+    IsWindowVisible, PostMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND,
+    EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER, OBJID_WINDOW, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
+    SW_HIDE, SW_SHOWNOACTIVATE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE, WM_HOTKEY, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, HSTRING, PWSTR};
 
@@ -483,6 +483,14 @@ fn close(label: &str, cx: &mut App) {
     crate::capture::stop(label);
 }
 
+pub fn quit(label: &str) {
+    let Some(game) = LIVE.with(|l| l.borrow().get(label).map(|l| l.game)) else { return };
+    // SAFETY: a message posted to a window; one already gone, or run as administrator, refuses it.
+    if let Err(e) = unsafe { PostMessageW(Some(HWND(game as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0)) } {
+        log::warn!("program not asked to close: {e}");
+    }
+}
+
 /// Foreground and minimise changes anywhere: which overlay shows, and which holds the hotkeys.
 pub(crate) fn global_hooks() {
     if GLOBAL_HOOKS.with(|g| g.replace(true)) {
@@ -707,6 +715,10 @@ fn feed(label: &str, px: u8) {
 }
 
 impl Host for ProgramHost {
+    fn quit(&self, _: &mut App) {
+        quit(&self.label);
+    }
+
     fn backdrop(&self, px: u8, _instant: bool) {
         feed(&self.label, px);
     }

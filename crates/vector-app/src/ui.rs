@@ -1860,7 +1860,8 @@ impl VectorApp {
         }
         if let Ok(mode) = std::env::var("VECTOR_LOGIN") {
             let signer = mode.strip_prefix("signer");
-            app.show_login((mode != "welcome" && signer.is_none()).then_some("pin"), window, cx);
+            let kind = if mode == "password" { "password" } else { "pin" };
+            app.show_login((mode != "welcome" && signer.is_none()).then_some(kind), window, cx);
             if let (Some(rest), Screen::Login(view)) = (signer, &app.screen) {
                 view.clone().update(cx, |v, cx| v.fixture_signer(rest, window, cx));
             }
@@ -8739,7 +8740,7 @@ impl VectorApp {
     /// single-item removal (Discord's Shift-to-skip).
     fn ask(&mut self, mut popup: kit::Popup, act: PopupAct, window: &mut Window, cx: &mut Context<Self>) {
         let skippable = act.shift_skips();
-        if skippable && popup.fine.is_none() && !cfg!(target_os = "android") {
+        if skippable && popup.fine.is_none() && !cfg!(target_os = "android") && !crate::pad::in_use() {
             popup.fine = Some(t::dialog_shift_skip());
         }
         self.popup = Some((popup, act));
@@ -9484,11 +9485,17 @@ impl Render for VectorApp {
         self.mirror_place();
         // Child views (the login screen's) render after this one returns: an ease they start
         // still needs a next frame, which only a display link would otherwise bring.
-        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all()).child(crate::pad::cursor(cx));
+        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all());
         if kit::easing() {
             window.request_animation_frame();
         }
-        safe_area(el, self.mobile_overlay.is_some(), window)
+        div()
+            .size_full()
+            .relative()
+            .child(crate::keyboard::catch(false, window, cx))
+            .child(safe_area(el, self.mobile_overlay.is_some(), window))
+            .child(crate::pad::cursor(cx))
+            .child(crate::keyboard::keyboard(cx))
     }
 }
 
@@ -9534,9 +9541,10 @@ fn safe_area(el: impl IntoElement, overlaid: bool, window: &Window) -> gpui::Any
         .into_any_element()
 }
 
+/// Clear of Vector's own keyboard, the only thing a desktop draws over the window.
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-fn safe_area<E: IntoElement>(el: E, _: bool, _: &Window) -> E {
-    el
+fn safe_area(el: impl IntoElement, _: bool, window: &Window) -> impl IntoElement {
+    div().size_full().bg(c(APP_BG)).pb(window.insets().ime.bottom).child(el)
 }
 
 /// Under the overlay, the strips the system bars cover take its ground, not the app's.
@@ -22811,6 +22819,7 @@ impl VectorApp {
             translate: self.translate_view.clone(),
             keys: self.keys.clone(),
             pad_panel: crate::pad::panel(cx),
+            tab: crate::settings::keys_tab(),
             key_filter: {
                 let filter = cx.new(|cx| TextInput::localised(t::keys_search, cx).with_look(settings_search_look(false)));
                 cx.subscribe(&filter, |app, input, _: &crate::composer::InputChanged, cx| {
@@ -24404,7 +24413,8 @@ impl VectorApp {
         let Some(cat) = cats.iter().find(|c| c.id == s.cat) else {
             return;
         };
-        let Some(id) = anchor.or(cat.anchors.first().map(|a| a.id)) else {
+        let first = if s.cat == crate::settings::KEYBOARD { Some(s.tab) } else { cat.anchors.first().map(|a| a.id) };
+        let Some(id) = anchor.or(first) else {
             return;
         };
         if !s.fresh_ids(&cats).contains(&id) {
@@ -24619,6 +24629,7 @@ impl VectorApp {
                     drop(g);
                     if s.slim_open.is_some() {
                         s.cat = id;
+                        s.tab = crate::settings::keys_tab();
                         self.mark_settings_seen(None);
                     }
                 } else if let Some(i) = s.slim_shut.iter().position(|x| *x == id) {
@@ -24633,6 +24644,7 @@ impl VectorApp {
                 s.slim_open = Some(id);
                 if s.cat != id {
                     s.cat = id;
+                    s.tab = crate::settings::keys_tab();
                     s.scroll = gpui::ScrollHandle::new();
                     self.mark_settings_seen(None);
                 }
@@ -24640,12 +24652,13 @@ impl VectorApp {
             Act::Anchor(cat, anchor) => {
                 s.open_select = None;
                 s.slim_open = Some(cat);
-                if s.cat != cat {
-                    s.cat = cat;
+                let tab = [crate::settings::KEYBOARD, crate::settings::CONTROLLER].into_iter().find(|t| *t == anchor).unwrap_or(s.tab);
+                if s.cat != cat || s.tab != tab {
+                    (s.cat, s.tab) = (cat, tab);
                     s.scroll = gpui::ScrollHandle::new();
                 }
                 let cats = crate::settings::categories(&s.offers);
-                if let Some(ix) = cats.iter().find(|c| c.id == cat).and_then(|c| c.anchors.iter().position(|a| a.id == anchor)) {
+                if let Some(ix) = cats.iter().find(|c| c.id == cat && !c.tabbed()).and_then(|c| c.anchors.iter().position(|a| a.id == anchor)) {
                     s.scroll.scroll_to_top_of_item(ix);
                 }
                 s.jumped = Some(anchor);

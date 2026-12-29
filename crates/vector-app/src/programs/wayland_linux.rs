@@ -102,6 +102,15 @@ fn sway_walk(node: &serde_json::Value, pid: u32, mut output: Option<(String, [i3
     ["nodes", "floating_nodes"].iter().filter_map(|k| node[*k].as_array()).flatten().find_map(|n| sway_walk(n, pid, output.clone()))
 }
 
+/// Asks Sway or Hyprland to close `pid`'s windows, as their close keys do. Other desktops give
+/// no way to ask.
+pub fn close_window(pid: u32) -> bool {
+    // Sway's `kill` is a close request to the window, not a signal to its process.
+    sway_run(&format!("[pid={pid}] kill")) // i18n-exempt: desktop protocol
+        || hypr_ok(format!("dispatch closewindow pid:{pid}")) // i18n-exempt: desktop protocol
+        || hypr_ok(format!("dispatch hl.dsp.window.close({{ window = \"pid:{pid}\" }})")) // i18n-exempt: desktop protocol
+}
+
 /// Hyprland's windows and monitors, from its `j/clients` and `j/monitors`.
 pub fn hypr_tree() -> Option<(serde_json::Value, serde_json::Value)> {
     let ask = |q| serde_json::from_slice(&hypr(q)?).ok();

@@ -448,6 +448,10 @@ struct WinHost {
 }
 
 impl Host for WinHost {
+    fn quit(&self, _: &mut App) {
+        super::close(&self.label);
+    }
+
     fn backdrop(&self, px: u8, instant: bool) {
         super::host::eval(&self.label, crate::overlay::backdrop_js(px, instant));
     }

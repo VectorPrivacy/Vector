@@ -537,6 +537,10 @@ pub fn toast_key() -> u64 {
     NEXT_TOAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+const QUIT_ARMED_FOR: std::time::Duration = std::time::Duration::from_secs(4);
+/// How long a program is given to close before it's called still running.
+const QUIT_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
+
 /// What the host hears from its overlay.
 pub trait Host: 'static {
     /// The overlay opened or closed: input and focus move between it and the game.
@@ -553,11 +557,11 @@ pub trait Host: 'static {
     fn captures_backdrop(&self) -> bool {
         true
     }
-    /// Whether the overlay offers Quit: the host has no window of its own to close.
     /// Nothing of the game shows behind the overlay: see-through surfaces would cost for nothing.
     fn alone(&self) -> bool {
         false
     }
+    /// A phone's host: Quit sits on its rail or footer, with no layout editor or shortcut hint.
     fn quits(&self) -> bool {
         false
     }
@@ -576,11 +580,21 @@ pub const PAGE_PAUSE_JS: &str = "(function(){if(window.__vectorHold)return;var h
 // i18n-exempt: script
 pub const PAGE_RESUME_JS: &str = "(function(){var h=window.__vectorHold;if(!h)return;window.__vectorHold=null;['mousemove','mousedown','mouseup','click','dblclick','contextmenu','wheel','pointermove','pointerdown','pointerup','pointerrawupdate'].forEach(function(t){window.removeEventListener(t,h,true)});var l=window.__vectorLock;window.__vectorLock=null;if(l&&l.isConnected&&!document.pointerLockElement){try{var p=l.requestPointerLock();if(p&&p.catch)p.catch(function(){})}catch(e){}}})()";
 
-/// Hides controllers from the page while its overlay has them, and gives them back.
+/// Keeps controllers at rest for the page while its overlay has them, and gives them back.
 // i18n-exempt: script
-pub const PADS_HOLD_JS: &str = "(function(){if(navigator.getGamepads)Object.defineProperty(navigator,'getGamepads',{configurable:true,value:function(){return[]}})})()";
+pub const PADS_HOLD_JS: &str = "window.__vectorPads&&__vectorPads.hold(true)";
 // i18n-exempt: script
-pub const PADS_FREE_JS: &str = "(function(){delete navigator.getGamepads})()";
+pub const PADS_FREE_JS: &str = "window.__vectorPads&&__vectorPads.hold(false)";
+
+/// What a game's page starts with, so it never sees the controller buttons that open its overlay.
+pub fn pads_js() -> String {
+    format!("{};{}", include_str!("pads.js"), pads_combo_js())
+}
+
+/// Tells a game's page which buttons those are now.
+pub fn pads_combo_js() -> String {
+    format!("window.__vectorPads&&(__vectorPads.kept={})", serde_json::json!(crate::pad::kept_buttons())) // i18n-exempt: script
+}
 
 /// The page script behind [`Host::backdrop`]: a filter on the page's body, eased, and removed
 /// once cleared so an unblurred game pays nothing for it.
@@ -621,6 +635,7 @@ pub struct Overlay {
     pub(crate) lock_seen: Option<(bool, Instant)>,
     pub(crate) lock_open: bool,
     pub(crate) editing: bool,
+    quit_armed: Option<Instant>,
     /// How far Edit layout has eased in: its parts fade out after `editing` ends.
     pub(crate) edit_k: f32,
     pub(crate) edit_folded: bool,
@@ -764,6 +779,7 @@ impl Overlay {
             lock_seen: None,
             lock_open: false,
             editing: false,
+            quit_armed: None,
             edit_k: 0.,
             edit_folded: false,
             selected: None,
@@ -852,6 +868,9 @@ impl Overlay {
         }
         if !open {
             self.entrance_at_close = self.since_open();
+            if crate::keyboard::is_open(window) {
+                crate::keyboard::close(cx);
+            }
         }
         self.open = open;
         crate::pad::overlays_changed(cx);
@@ -860,6 +879,7 @@ impl Overlay {
         self.lock_open = false;
         self.picker = false;
         self.react_for = None;
+        self.quit_armed = None;
         self.library_fresh = false;
         if !open {
             self.hovered = None;
@@ -1018,10 +1038,24 @@ impl Overlay {
                 self.posts_back(window, cx);
             }
             Act::Close => self.set_open(false, window, cx),
+            // A program may hold unsaved progress, so one stray press mustn't end it.
+            Act::Quit if !self.phone() && crate::programs::is_program(&self.game.label) && !self.quit_armed() => {
+                self.quit_armed = Some(Instant::now());
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(QUIT_ARMED_FOR).await;
+                    this.update(cx, |_, cx| cx.notify()).ok();
+                })
+                .detach();
+            }
             Act::Quit => {
-                self.discard_draft(cx);
+                if self.phone() {
+                    self.discard_draft(cx);
+                }
                 if let Some(h) = self.host.clone() {
                     h.quit(cx);
+                }
+                if crate::programs::is_program(&self.game.label) {
+                    self.watch_quit(cx);
                 }
                 self.set_open(false, window, cx);
             }
@@ -1468,6 +1502,26 @@ impl Overlay {
         self.host.as_ref().is_some_and(|h| h.quits())
     }
 
+    /// Quit was pressed once and waits for the second press.
+    pub(crate) fn quit_armed(&self) -> bool {
+        self.quit_armed.is_some_and(|t| t.elapsed() < QUIT_ARMED_FOR)
+    }
+
+    /// A program is only asked to close: says so if it's still running a while later.
+    fn watch_quit(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(QUIT_GRACE).await;
+            this.update(cx, |o, cx| {
+                if crate::programs::running().contains(&o.game.label) {
+                    let title = crate::t::overlay_quit_stuck(o.game.name.clone());
+                    o.push_toast(Toast { key: toast_key(), npub: None, title, body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: Instant::now(), file: None }, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Opens a capture over the overlay.
     fn view(&mut self, file: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let picture = cx.background_executor().spawn(async move {
@@ -1744,9 +1798,20 @@ impl Overlay {
             .absolute()
             .inset_0()
             .size_full()
+            .children(self.open.then(|| crate::keyboard::catch(true, window, cx)))
             .children(self.open.then(|| crate::pad::cursor(cx)))
-            .children(under)
-            .children(over)
+            .children(self.open.then(|| crate::keyboard::keyboard(cx)))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    // A phone's whole window clears its keyboard instead.
+                    .bottom(if crate::keyboard::HERE { window.insets().ime.bottom } else { px(0.) })
+                    .children(under)
+                    .children(over),
+            )
             .children(self.viewing.as_ref().filter(|_| open).map(|(v, _)| v.clone()))
             .children(self.trimming.as_ref().filter(|_| open).map(|(e, _)| e.clone()))
             .child(crate::kit::pump_all())

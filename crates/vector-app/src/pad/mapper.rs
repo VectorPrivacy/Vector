@@ -48,11 +48,11 @@ pub struct Mapper {
     scrolling: bool,
     clicked: Option<(Instant, [f32; 2])>,
     clicks: usize,
-    repeat: Option<(u16, Instant)>,
+    repeat: Option<(u32, Instant)>,
     /// Halves of a pair that was pressed: their own actions stay quiet until let go.
-    spent: u16,
+    spent: u32,
     /// The button holding the right click down.
-    right_held: Option<u16>,
+    right_held: Option<u32>,
 }
 
 /// Squared, so a slight tilt is precise.
@@ -63,7 +63,7 @@ fn curve(s: [f32; 2]) -> [f32; 2] {
 
 fn act(action: PadAction) -> Option<Out> {
     Some(match action {
-        PadAction::Overlay => return None,
+        PadAction::Overlay | PadAction::Shot | PadAction::Clip => return None,
         PadAction::Menu => Out::Press { right: true, clicks: 1 },
         PadAction::Back => Out::Key("escape"),
         PadAction::Keyboard => Out::Keyboard,
@@ -74,7 +74,7 @@ fn act(action: PadAction) -> Option<Out> {
     })
 }
 
-const ARROWS: [(u16, &str); 4] = [(UP, "up"), (DOWN, "down"), (LEFT, "left"), (RIGHT, "right")];
+const ARROWS: [(u32, &str); 4] = [(UP, "up"), (DOWN, "down"), (LEFT, "left"), (RIGHT, "right")];
 
 impl Mapper {
     /// Whether time alone still changes things, so another frame is wanted.
@@ -123,8 +123,8 @@ impl Mapper {
             if pad.buttons & mask == mask && before & mask != mask {
                 self.spent |= mask;
                 self.repeat = None;
-                // The overlay is the driver's to open: it works with the window unfocused.
-                if action != PadAction::Overlay {
+                // The overlay and captures are the driver's: they work with the window unfocused.
+                if action != PadAction::Overlay && !action.captures() {
                     out.extend(act(action));
                     if action == PadAction::Menu {
                         out.push(Out::Release { right: true, clicks: 1 });
@@ -133,7 +133,7 @@ impl Mapper {
             }
         }
         let chorded = self.binds.chorded();
-        for bit in (1..16).map(|i| 1u16 << i) {
+        for bit in (1..17).map(|i| 1u32 << i) {
             let action = self.binds.single(bit);
             let arrow = ARROWS.iter().find(|a| a.0 == bit).map(|a| a.1);
             let waits = chorded & bit != 0;
@@ -217,7 +217,7 @@ impl Mapper {
 mod tests {
     use super::*;
 
-    fn pad(buttons: u16) -> Pad {
+    fn pad(buttons: u32) -> Pad {
         Pad { buttons, ..Pad::default() }
     }
 
@@ -290,6 +290,18 @@ mod tests {
         assert_eq!(m.change(pad(0), t), vec![]);
         assert_eq!(m.change(pad(START), t), vec![]);
         assert_eq!(m.change(pad(0), t), vec![Out::Shortcut(Shortcut::Switcher)]);
+    }
+
+    #[test]
+    fn a_capture_pair_leaves_its_bumper_quick_and_spends_both() {
+        let mut m = Mapper::default();
+        m.binds.fit(&Pad { kind: Kind::Xbox, ..Pad::default() });
+        let t = Instant::now();
+        assert_eq!(m.change(pad(RB), t), vec![Out::Shortcut(Shortcut::Next)]);
+        assert_eq!(m.change(pad(0), t), vec![]);
+        assert_eq!(m.change(pad(VIEW), t), vec![]);
+        assert_eq!(m.change(pad(VIEW | RB), t), vec![]);
+        assert_eq!(m.change(pad(0), t), vec![]);
     }
 
     #[test]

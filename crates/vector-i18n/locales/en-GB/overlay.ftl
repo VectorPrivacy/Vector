@@ -57,8 +57,12 @@ overlay-badge-bughunter = Bug Hunter Tier 3
 overlay-premium-free = Layouts for each game, snap spots and showing or hiding widgets are free for everyone.
 overlay-got-it = Got it
 overlay-close = Close
-# Ends the running Mini App from the overlay on a phone, where there is no window to close.
+# Closes the game under the overlay.
 overlay-quit = Quit
+# The Quit button after one press, asking for a second one before a game is closed.
+overlay-quit-again = Press again to quit
+# A notice: the game was asked to close and hasn't. $game is its name.
+overlay-quit-stuck = { $game } is still running
 
 ## The bar under the header on a phone while a game waits behind Vector
 

@@ -3,6 +3,7 @@
 ## Settings
 
 settings-page-keybinds = Keybinds
+settings-page-controller = Controller Binds
 settings-section-keybinds = Keyboard Shortcuts
     .keys = keyboard shortcuts keybinds hotkeys keys bind rebind shortcut discord cheat sheet
 
@@ -103,8 +104,24 @@ keys-key-end = End
 ## Game controller
 
 keys-pad-title = Controller
+    .keys = controller gamepad game pad joystick joypad xbox playstation dualsense nintendo switch steam deck buttons sticks triggers binds keybinds bind rebind
+keys-tab-keyboard = Keyboard
+# Under the results of a search of the keyboard's shortcuts.
+# $count is how many of the controller's own the same words found.
+keys-in-controller = { $count ->
+    [one] 1 match in Controller
+   *[other] { $count } matches in Controller
+}
+keys-pad-missing = No controller connected. Plug one in or pair it with Bluetooth to change its buttons.
 keys-pad-hint = Click a shortcut, then press one button, or two together.
 keys-pad-press = Press buttons…
+# A tooltip while a controller is in use. $what is what the button on screen does; $button is
+# the controller's button that does the same, such as B.
+keys-pad-tip = { $what } ({ $button })
+# On a controller's button: hold it down rather than tap it. $button is what is printed on it, such as Share.
+keys-pad-hold = Hold { $button }
+# What the controller's Share button does while playing: tapped, or held down for a second.
+keys-pad-capture = Tap for a screenshot, hold for a clip
 keys-pad-click = Click
 keys-pad-move = Move the Pointer
 keys-pad-scroll = Scroll

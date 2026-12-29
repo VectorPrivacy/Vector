@@ -773,7 +773,11 @@ pub fn translate_strip(to: &str, on_cancel: impl Fn(&mut Window, &mut App) + 'st
                 .text_right()
                 .text_size(px(12.))
                 .text_color(white_a(0.45))
-                .child(t::composer_translating_hint()),
+                .child(match crate::pad::name(crate::pad::PadAction::Enter) {
+                    Some(button) => t::composer_translating_hint_pad(button),
+                    None if crate::pad::in_use() => SharedString::default(),
+                    None => t::composer_translating_hint(),
+                }),
         )
         .child(
             div()

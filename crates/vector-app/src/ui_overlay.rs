@@ -2143,6 +2143,52 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_programs_quit_takes_two_presses_and_a_mini_apps_one(cx: &mut gpui::TestAppContext) {
+        struct Counts(Rc<std::cell::Cell<usize>>);
+        impl crate::overlay::Host for Counts {
+            fn opened(&self, _: bool, _: &mut Window, _: &mut App) {}
+            fn quit(&self, _: &mut App) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+        let _app = hooks(cx);
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity().downgrade()).unwrap();
+        crate::overlay::set_app(app);
+        for (label, presses) in [("program:/games/dig", 2), ("game", 1)] {
+            let game = crate::overlay::Game { label: label.into(), ..Default::default() };
+            let over = cx.add_window(|_, cx| Overlay::new(game, cx));
+            let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+            let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+            let asked = Rc::new(std::cell::Cell::new(0));
+            for size in [(1600., 1000.), (900., 600.), (520., 700.)] {
+                cx.simulate_resize(gpui::size(px(size.0), px(size.1)));
+                overlay.update_in(&mut cx, |o, window, cx| {
+                    o.set_host(Rc::new(Counts(asked.clone())));
+                    o.set_open(true, window, cx);
+                });
+                cx.run_until_parked();
+                let quit = cx.debug_bounds("overlay-quit").unwrap();
+                assert!(quit.left() >= px(0.) && quit.right() <= px(size.0) && quit.bottom() <= px(size.1), "{size:?} {quit:?}");
+            }
+            for press in 1..=presses {
+                assert_eq!(asked.get(), 0);
+                let at = cx.debug_bounds("overlay-quit").unwrap();
+                overlay.update_in(&mut cx, |o, window, cx| o.act(Act::Quit, window, cx));
+                cx.run_until_parked();
+                if press < presses {
+                    assert!(overlay.read_with(&cx, |o, _| o.is_open() && o.quit_armed()));
+                    assert_eq!(cx.debug_bounds("overlay-quit").unwrap(), at, "the second press lands where the first did");
+                }
+            }
+            assert_eq!(asked.get(), 1);
+            assert!(!overlay.read_with(&cx, |o, _| o.is_open()));
+        }
+    }
+
+    #[gpui::test]
     fn a_landscape_phone_keeps_its_ring_round_and_takes_back_a_layer_at_a_time(cx: &mut gpui::TestAppContext) {
         let _app = hooks(cx);
         crate::overlay::FORCE_PHONE.set(true);

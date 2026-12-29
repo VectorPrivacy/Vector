@@ -388,6 +388,14 @@ struct LinuxHost {
 }
 
 impl Host for LinuxHost {
+    fn quit(&self, _: &mut App) {
+        if crate::programs::is_program(&self.label) {
+            crate::programs::quit(&self.label);
+        } else {
+            super::close(&self.label);
+        }
+    }
+
     fn backdrop(&self, px: u8, instant: bool) {
         super::host::eval(&self.label, crate::overlay::backdrop_js(px, instant));
     }

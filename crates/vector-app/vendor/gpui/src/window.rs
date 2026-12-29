@@ -1712,6 +1712,7 @@ pub struct Window {
     quiet_refused: bool,
     /// A press went down whose release hasn't come.
     press_held: bool,
+    keyboard_inset: Pixels,
     modifiers: Modifiers,
     capslock: Capslock,
     scale_factor: f32,
@@ -3029,6 +3030,7 @@ impl Window {
             quiet: None,
             quiet_refused: false,
             press_held: false,
+            keyboard_inset: px(0.),
             modifiers,
             capslock,
             scale_factor,
@@ -4097,7 +4099,16 @@ impl Window {
     /// Returns the regions of this window obscured by system UI and the keyboard.
     pub fn insets(&self) -> WindowInsets {
         self.reads(Facts::INSETS);
-        self.platform_window.insets()
+        let mut insets = self.platform_window.insets();
+        insets.ime.bottom = insets.ime.bottom.max(self.keyboard_inset);
+        insets
+    }
+
+    /// The height of a keyboard the app draws itself, told to whoever asks for [`Self::insets`].
+    pub fn set_keyboard_inset(&mut self, height: Pixels) {
+        if std::mem::replace(&mut self.keyboard_inset, height) != height {
+            self.fact_changed(Facts::INSETS);
+        }
     }
 
     /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
