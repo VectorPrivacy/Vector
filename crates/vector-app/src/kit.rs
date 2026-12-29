@@ -1686,6 +1686,20 @@ thread_local! {
     static EASING: std::cell::RefCell<Vec<Option<gpui::EntityId>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Held by a test, so the frames an ease draws don't depend on the machine's speed.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static EASE_CLOCK: std::cell::Cell<Option<web_time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+fn ease_now() -> web_time::Instant {
+    #[cfg(test)]
+    if let Some(now) = EASE_CLOCK.get() {
+        return now;
+    }
+    web_time::Instant::now()
+}
+
 /// A render-time transition: `key` eased toward `to` over `secs` along `curve`, from wherever it
 /// stood when `to` last changed, as CSS retargets one. The first sight takes `to` as is.
 pub fn ease(key: SharedString, to: f32, secs: f32, curve: impl Fn(f32) -> f32) -> f32 {
@@ -1693,7 +1707,7 @@ pub fn ease(key: SharedString, to: f32, secs: f32, curve: impl Fn(f32) -> f32) -
         return to;
     }
     EASES.with_borrow_mut(|all| {
-        let now = web_time::Instant::now();
+        let now = ease_now();
         let at = |e: &(f32, f32, web_time::Instant)| e.0 + (e.1 - e.0) * curve(((now - e.2).as_secs_f32() / secs).min(1.));
         let e = all.entry(key).or_insert((to, to, now));
         if e.1 != to {
