@@ -759,7 +759,7 @@ pub(crate) fn encode(
     if groups == 1 {
         // A picture of one group is coded whole in the global section.
         ans.write_stream(&coded[0], &mut global);
-        return assemble(width, height, layout, &[global.finish()]);
+        return assemble(width, height, layout, 1, &[global.finish()]);
     }
     let lf_groups = width.div_ceil(LF_GROUP_SIDE) * height.div_ceil(LF_GROUP_SIDE);
     let mut sections = Vec::with_capacity(2 + lf_groups + groups);
@@ -780,5 +780,5 @@ pub(crate) fn encode(
         },
     );
     sections.extend(streams);
-    assemble(width, height, layout, &sections)
+    assemble(width, height, layout, 1, &sections)
 }

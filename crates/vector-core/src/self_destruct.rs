@@ -48,7 +48,8 @@ pub fn resolve_send_expiry(chat_id: &str) -> Option<u64> {
 /// after its upload, so the clock starts at publish, not at the moment the send was asked
 /// for.
 pub fn expiry_after(duration_secs: u64) -> Option<u64> {
-    Some(crate::clock::now_secs() + duration_secs)
+    // A Channel's timer comes off the network, and the database holds no expiry past i64.
+    crate::clock::now_secs().checked_add(duration_secs).filter(|&at| at <= i64::MAX as u64)
 }
 
 /// The NIP-40 expiry an edit of `message_id` carries: the message's own, so the edit
@@ -266,5 +267,17 @@ pub async fn target_expiry(target_id: &str) -> Option<u64> {
     match resident {
         Some(exp) => exp,
         None => crate::db::events::event_expiration(target_id).ok().flatten(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_span_past_the_end_of_time_never_expires() {
+        assert_eq!(expiry_after(u64::MAX), None);
+        assert_eq!(expiry_after(i64::MAX as u64), None);
+        assert!(expiry_after(60).is_some());
     }
 }

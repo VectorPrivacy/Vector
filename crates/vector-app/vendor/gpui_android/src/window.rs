@@ -113,7 +113,7 @@ pub(crate) struct WindowState {
     /// When the last frame ended, and how long it took.
     pace: RefCell<crate::pace::Pace>,
     /// Whether motion fits the display's fastest rate, and what was last asked of Android.
-    rate: RefCell<crate::pace::Pace>,
+    rate: RefCell<crate::pace::Rate>,
     rate_asked: Cell<Option<(Instant, f32)>>,
     /// A finger landed or lifted since the last frame: the next one is not paced.
     touched: Cell<bool>,
@@ -193,6 +193,13 @@ impl FrameStats {
 
 thread_local! {
     static FRAME_WINDOW: RefCell<Weak<WindowState>> = const { RefCell::new(Weak::new()) };
+}
+
+static FIT: std::sync::Mutex<crate::pace::RateFit> = std::sync::Mutex::new(crate::pace::RateFit::new());
+
+/// Frames of motion since launch against the display's fastest rate.
+pub fn rate_fit() -> crate::pace::RateFit {
+    *FIT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Wakes the looper for a frame that should not wait for vsync.
@@ -297,7 +304,7 @@ impl AndroidWindow {
             again: Cell::new(false),
             last_frame: Cell::new(None),
             pace: RefCell::new(crate::pace::Pace::new()),
-            rate: RefCell::new(crate::pace::Pace::new()),
+            rate: RefCell::new(crate::pace::Rate::new()),
             rate_asked: Cell::new(None),
             touched: Cell::new(false),
             drawn_at: Cell::new(0),
@@ -369,18 +376,32 @@ impl WindowState {
         }
     }
 
-    /// Asks for the display's fastest rate while things move, or a slower one once frames stop
+    /// The display's fastest rate, and the rate to aim for on it.
+    fn aim(&self) -> (f32, f32) {
+        let (top, saving) = self.platform.upgrade().map_or((60., false), |p| {
+            let config = p.config.get();
+            (config.fastest_hz, config.power_save)
+        });
+        (top, gpui::frame_target::ceiling(gpui::frame_target::chosen(), saving, top))
+    }
+
+    /// Asks the display for the rate aimed for while things move, or a slower one once frames stop
     /// fitting: an even 60 looks smoother than a 120 that keeps slipping.
-    fn ask_rate(&self, took: Option<Duration>) {
-        let fastest = self.platform.upgrade().map_or(60., |p| p.config.get().fastest_hz);
-        if fastest < 70. {
+    fn ask_rate(&self, took: Duration) {
+        let (top, aim) = self.aim();
+        // A 60 Hz display left to itself has nothing to ask for.
+        if top < 70. && aim > top - 1. {
             return;
         }
-        let mut rate = self.rate.borrow_mut();
-        if let Some(took) = took {
-            rate.note(took, Duration::from_secs_f32(1. / fastest));
+        let mut hz = aim;
+        if aim >= 70. {
+            let mut rate = self.rate.borrow_mut();
+            rate.note(took, Duration::from_secs_f32(1. / aim));
+            if rate.slow() {
+                hz = crate::pace::slower(aim);
+            }
+            FIT.lock().unwrap_or_else(|e| e.into_inner()).note(took, aim, !rate.slow());
         }
-        let hz = if rate.half() { crate::pace::slower(fastest) } else { fastest };
         let now = Instant::now();
         if self.rate_asked.get().is_none_or(|(at, was)| was != hz || now - at > Duration::from_secs(1)) {
             self.rate_asked.set(Some((now, hz)));
@@ -403,7 +424,9 @@ impl WindowState {
         // after it, until the motion ends, is shown that one later too, so the next to run over
         // still arrives in time. A finger waits for nothing.
         let free = moving && !touched && !self.halved() && self.fingers.borrow().is_empty();
-        self.behind.set(free && (self.behind.get() || self.overran.get() || at - last >= vsync * 3 / 2));
+        // Frames held to a rate under the display's are far apart by design, not late.
+        let held = self.aim().1 < 0.9e9 / vsync as f32;
+        self.behind.set(free && !held && (self.behind.get() || self.overran.get() || at - last >= vsync * 3 / 2));
         // The halves keep each time clear of the refresh it is after. At half rate it is the
         // fourth: with the GPU clocked down for half the frames, many are not ready for the third.
         let later = match () {
@@ -473,8 +496,11 @@ impl WindowState {
         let took = started.elapsed();
         self.overran.set(now_ns() - self.drawn_at.get() > self.vsync().as_nanos() as i64);
         self.last_frame.set(Some((Instant::now(), took)));
-        if moving {
-            self.ask_rate(Some(took));
+        // A tick the frame limit passed over drew nothing to judge.
+        if moving && self.drawn.get().is_some() {
+            self.ask_rate(took);
+        } else if !moving {
+            self.rate.borrow_mut().settle();
         }
         if moving && STEADY.load(Ordering::Relaxed) {
             let mut pace = self.pace.borrow_mut();
