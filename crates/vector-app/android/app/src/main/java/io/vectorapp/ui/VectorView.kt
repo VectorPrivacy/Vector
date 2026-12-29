@@ -368,9 +368,15 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, revision: Int) {
         this.revision = revision
         val changed = fresh || field.toString() != text
-        // A keyboard mid-word holds its own idea of the text, which only a restart resets. Not one
-        // whose own key made the change: it knows.
-        val restart = fresh || (changed && !deleting)
+        // A keyboard mid-word holds its own idea of the text, which a restart resets. Not for its own
+        // key, nor around an emptied field: the new selection tells it, and a restart drops the next key.
+        if (fresh) emptiedAt = -STALE_MS
+        val late = SystemClock.uptimeMillis() - emptiedAt < STALE_MS
+        val restart = fresh || (changed && !deleting && text.isNotEmpty() && !late)
+        if (changed && text.isEmpty() && !restart && !deleting) {
+            emptied = composingText()
+            emptiedAt = SystemClock.uptimeMillis()
+        }
         fresh = false
         if (changed) field.replace(0, field.length, text)
         Selection.setSelection(field, selStart.coerceIn(0, field.length), selEnd.coerceIn(0, field.length))
@@ -385,6 +391,26 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
             imm.updateSelection(this, selStart, selEnd, compStart, compEnd)
             tellMonitor()
         }
+    }
+
+    private var emptied: String? = null
+    private var emptiedAt = -STALE_MS
+
+    private fun composingText(): String? {
+        val start = BaseInputConnection.getComposingSpanStart(field)
+        val end = BaseInputConnection.getComposingSpanEnd(field)
+        return if (start in 0 until end) field.substring(start, end) else null
+    }
+
+    /** A word sent off the keyboard's hands can still be in an edit it made before it heard. */
+    fun unsent(text: CharSequence?): CharSequence? {
+        val word = emptied ?: return text
+        val late = SystemClock.uptimeMillis() - emptiedAt > STALE_MS
+        if (late || text == null || !text.startsWith(word) || (word.length < 2 && text.length == word.length)) {
+            emptied = null
+            return text
+        }
+        return text.subSequence(word.length, text.length)
     }
 
     fun extracted(of: CharSequence) = ExtractedText().apply {
@@ -415,9 +441,14 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         deleting = false
         serial += 1
         Bridge.nativeImeState(now[0] as String, now[1] as Int, now[2] as Int, now[3] as Int, now[4] as Int, serial, revision)
+        // As EditText does. A keyboard only takes in an emptied field if it knew where its cursor was.
+        imm.updateSelection(this, now[1] as Int, now[2] as Int, now[3] as Int, now[4] as Int)
         tellMonitor()
     }
 }
+
+// Longer than an edit takes to arrive, shorter than typing the same word again.
+private const val STALE_MS = 150L
 
 private val PICTURES = arrayOf("image/gif", "image/webp", "image/png", "image/jpeg")
 private const val PICTURE_LIMIT = 64 * 1024 * 1024
@@ -455,10 +486,11 @@ class KeyboardConnection(private val view: VectorView) : BaseInputConnection(vie
         return result
     }
 
-    override fun commitText(text: CharSequence?, newCursorPosition: Int) = edit(super.commitText(text, newCursorPosition))
+    override fun commitText(text: CharSequence?, newCursorPosition: Int) =
+        edit(super.commitText(view.unsent(text), newCursorPosition))
 
     override fun setComposingText(text: CharSequence?, newCursorPosition: Int) =
-        edit(super.setComposingText(text, newCursorPosition))
+        edit(super.setComposingText(view.unsent(text), newCursorPosition))
 
     override fun setComposingRegion(start: Int, end: Int) = edit(super.setComposingRegion(start, end))
 
