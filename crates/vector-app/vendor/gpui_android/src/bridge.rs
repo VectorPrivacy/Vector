@@ -32,7 +32,7 @@ pub(crate) enum Event {
     OpenUrl(String),
     /// The keyboard's view of the focused field after an edit, in UTF-16 offsets; a
     /// composing region of -1 is none. `serial` counts the keyboard's edits.
-    ImeState { text: String, selection: (i32, i32), composing: (i32, i32), serial: i32 },
+    ImeState { text: String, selection: (i32, i32), composing: (i32, i32), serial: i32, seen: i32 },
     /// A GIF or sticker picked on the keyboard.
     ImePicture { format: gpui::ImageFormat, bytes: Vec<u8> },
     /// The keyboard's action key (send, done, go…): GPUI's fields all take it as Enter.
@@ -366,6 +366,7 @@ pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeImeState<'l>(
     composing_start: jint,
     composing_end: jint,
     serial: jint,
+    seen: jint,
 ) {
     let text = string(&mut env, &text);
     push(Event::ImeState {
@@ -373,6 +374,7 @@ pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeImeState<'l>(
         selection: (selection_start, selection_end),
         composing: (composing_start, composing_end),
         serial,
+        seen,
     });
 }
 
@@ -476,9 +478,8 @@ pub(crate) fn clipboard() -> Option<String> {
 }
 
 /// The field the keyboard edits, as GPUI holds it: UTF-16 offsets, -1 for no composing region.
-/// `serial` is the last keyboard edit GPUI has applied, so the keyboard can tell this state
-/// from one that predates its newer edits.
-pub(crate) fn set_text_state(text: &str, selection: (i32, i32), composing: (i32, i32), serial: i32) {
+/// The keyboard's edits name `revision` back, as the state they were made on.
+pub(crate) fn set_text_state(text: &str, selection: (i32, i32), composing: (i32, i32), revision: i32) {
     with_env(|env, class| {
         let text = env.new_string(text)?;
         env.call_static_method(
@@ -491,7 +492,7 @@ pub(crate) fn set_text_state(text: &str, selection: (i32, i32), composing: (i32,
                 selection.1.into(),
                 composing.0.into(),
                 composing.1.into(),
-                serial.into(),
+                revision.into(),
             ],
         )
         .map(drop)

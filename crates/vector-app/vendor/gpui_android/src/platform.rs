@@ -235,9 +235,9 @@ impl PlatformState {
                     self.pending_urls.borrow_mut().push(url);
                 }
             }
-            Event::ImeState { text, selection, composing, serial } => {
+            Event::ImeState { text, selection, composing, serial, seen } => {
                 if let Some(window) = &window {
-                    window.handle_ime_state(Field::from_keyboard(&text, selection, composing), serial);
+                    window.handle_ime_state(Field::from_keyboard(&text, selection, composing), serial, seen);
                 }
             }
             Event::ImePicture { format, bytes } => {

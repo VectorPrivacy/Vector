@@ -103,8 +103,8 @@ object Bridge {
     @JvmStatic external fun nativeBack()
     @JvmStatic external fun nativeTrimMemory(level: Int)
     @JvmStatic external fun nativeOpenUrl(url: String)
-    /** The keyboard's copy of the focused field after its edit number `serial`; -1 is no composing region. */
-    @JvmStatic external fun nativeImeState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int)
+    /** The keyboard's copy of the focused field after its edit number `serial`, made on GPUI's state `seen`; -1 is no composing region. */
+    @JvmStatic external fun nativeImeState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int, seen: Int)
     /** A GIF or sticker picked on the keyboard, for the focused field. */
     @JvmStatic external fun nativeImePicture(bytes: ByteArray, mime: String)
     @JvmStatic external fun nativeImeAction(action: Int)
@@ -205,9 +205,9 @@ object Bridge {
         return clip.getItemAt(0).coerceToText(context)?.toString()
     }
 
-    /** GPUI's field, after the keyboard edits up to `serial`; -1 is no composing region. */
-    @JvmStatic fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int) =
-        ui { it.view.setTextState(text, selStart, selEnd, compStart, compEnd, serial) }
+    /** GPUI's field, numbered `revision`; -1 is no composing region. */
+    @JvmStatic fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, revision: Int) =
+        ui { it.view.setTextState(text, selStart, selEnd, compStart, compEnd, revision) }
 
     @JvmStatic fun newField(serial: Int) = ui { it.view.newField(serial) }
 
