@@ -6531,6 +6531,13 @@ impl VectorApp {
         self.rows.iter().position(|r| matches!(r, Row::Message { index, .. } if chat.messages.get(*index).is_some_and(|m| m.id == id)))
     }
 
+    /// Whether any of `id`'s row shows in the timeline.
+    fn on_screen(&self, id: &str) -> bool {
+        let view = self.timeline.viewport_bounds();
+        let row = self.row_of(id).and_then(|ix| self.timeline.bounds_for_item(ix));
+        row.is_some_and(|b| b.bottom() > view.top() && b.top() < view.bottom())
+    }
+
     /// Messages from the database folded into the open chat, in order; how many were new.
     fn merge_messages(&mut self, chat: &str, views: Vec<Message>) -> usize {
         let mut store = self.store.borrow_mut();
@@ -9361,7 +9368,12 @@ impl VectorApp {
                 m.edited = true;
             }
             self.unhold_edit(cx);
+            let unseen = !self.on_screen(msg_id);
             self.refresh_rows(false);
+            // Words sent into a message scrolled away look like words lost.
+            if unseen {
+                self.jump_to_message(msg_id.clone(), cx);
+            }
             cx.notify();
             return;
         }
@@ -28481,6 +28493,35 @@ mod tests {
             assert!(d.held.as_ref().is_some_and(|(t, m)| t == "half" && *m == Mode::Normal));
         })
         .unwrap();
+    }
+
+    #[gpui::test]
+    fn a_sent_edit_scrolled_away_comes_into_view(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let ix = store.chats.iter().position(|c| c.id.starts_with("npub1") && c.messages.iter().any(|m| m.mine && !m.content.is_empty())).unwrap();
+        let chat = store.chats[ix].id.clone();
+        let old = store.chats[ix].messages.iter().find(|m| m.mine && !m.content.is_empty()).unwrap().clone();
+        let newest = store.chats[ix].messages.last().unwrap().at;
+        for n in 1..=80 {
+            let mut m = old.clone();
+            (m.id, m.at) = (format!("later-{n}"), newest + n);
+            store.chats.edit()[ix].messages.push(m);
+        }
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(chat.clone().into(), window, cx));
+        cx.run_until_parked();
+        assert!(!app.read_with(&cx, |a, _| a.on_screen(&old.id)), "it starts far above");
+        app.update_in(&mut cx, |a, window, cx| {
+            a.on_act(old.id.clone(), timeline::Act::Edit, window, cx);
+            a.send("new words".into(), cx);
+        });
+        cx.executor().advance_clock(std::time::Duration::from_millis(50));
+        cx.run_until_parked();
+        assert!(app.read_with(&cx, |a, _| a.on_screen(&old.id)), "the edited message is in view");
     }
 
     #[gpui::test]
