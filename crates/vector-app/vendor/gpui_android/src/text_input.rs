@@ -79,6 +79,22 @@ fn marked_span(old: &[u16], new: &[u16], (cs, ce): (usize, usize)) -> (usize, us
 
 /// Applies the keyboard's edit from `old` to `new` to GPUI's field.
 pub(crate) fn apply(handler: &mut PlatformInputHandler, old: &Field, new: &Field) {
+    edit(handler, old, new);
+    place_caret(handler, new);
+}
+
+/// A keyboard moves the cursor without editing (a slide along its space bar).
+fn place_caret(handler: &mut PlatformInputHandler, new: &Field) {
+    // Its positions mean nothing in text the field rewrote.
+    if let Some(now) = Field::read(handler)
+        && now.text == new.text
+        && now.selection != new.selection
+    {
+        handler.set_selected_text_range(new.selection.0..new.selection.1);
+    }
+}
+
+fn edit(handler: &mut PlatformInputHandler, old: &Field, new: &Field) {
     let (old_range, new_range) = changed(&old.text, &new.text);
     if let Some((cs, ce)) = new.composing {
         // The marked text is the replacement, so the change widens to the composing region.
