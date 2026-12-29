@@ -3927,13 +3927,20 @@ impl Window {
         self.on_next_frame(move |window, _| window.rerender_soon(view));
     }
 
+    /// The longest that work waits for a slide to end.
+    pub(crate) const SLIDE_PATIENCE: Duration = Duration::from_millis(600);
+
+    /// Something asked for a slide's next frame in this draw.
+    pub(crate) fn sliding(&self) -> bool {
+        self.slid.get() == self.draw_count
+    }
+
     /// Notifies `view` of motion once the slide under way has stopped, or next frame if nothing
     /// slides: for work a moving frame has no time to spare for.
     pub(crate) fn notify_when_still(&self, view: EntityId) {
-        const PATIENCE: Duration = Duration::from_millis(600);
         fn wait(window: &Window, view: EntityId, since: Instant) {
             window.on_next_frame(move |window, cx| {
-                if window.slid.get() == window.draw_count && since.elapsed() < PATIENCE {
+                if window.sliding() && since.elapsed() < Window::SLIDE_PATIENCE {
                     wait(window, view, since);
                 } else {
                     cx.notify_motion(view);
@@ -15982,9 +15989,14 @@ fn draw_held(handle: &AnyWindowHandle, cx: &mut crate::AsyncApp, force_render: b
                 if let Some(a) = arena.take() {
                     a.clear(cx);
                 }
+                let sliding = window.sliding();
                 window.draws_again = true;
                 let arena = window.draw(cx);
                 window.draws_again = false;
+                // A slide under way is not over for a draw that had nothing of it to redo.
+                if sliding {
+                    window.slid.set(window.draw_count);
+                }
                 arena
             })
             .log_err();

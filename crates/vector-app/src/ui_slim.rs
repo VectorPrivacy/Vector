@@ -148,7 +148,12 @@ impl Slim {
 
     /// Nothing of the list shows beside an open chat, nor is on its way back in.
     pub(super) fn chat_alone(&self) -> bool {
-        !self.drawer && !self.on_list && self.details.is_none() && !self.drawer_pull.pulling() && self.drawer_p.target() <= 0. && self.drawer_p.value() <= 0.
+        self.chat_arriving() && self.drawer_p.value() <= 0.
+    }
+
+    /// An open chat covers the list, or is sliding over it.
+    pub(super) fn chat_arriving(&self) -> bool {
+        !self.drawer && !self.on_list && self.details.is_none() && !self.drawer_pull.pulling() && self.drawer_p.target() <= 0.
     }
 
     /// The tabs on offer: communities live on the rail while it shows.

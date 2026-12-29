@@ -97,6 +97,10 @@ fn never_sent(m: &Message, att: &Attachment) -> bool {
 }
 
 fn source(ctx: &Ctx, att: &Attachment) -> Source {
+    source_in(&ctx.store.media_root, att)
+}
+
+fn source_in(root: &std::path::Path, att: &Attachment) -> Source {
     if att.resident || att.path.is_empty() {
         if let Some(h) = vector_core::simd::hex::hex_to_bytes_32_checked(&att.id) {
             return Source::Held(h);
@@ -106,8 +110,34 @@ fn source(ctx: &Ctx, att: &Attachment) -> Source {
     Source::File(if p.is_absolute() {
         p.to_path_buf()
     } else {
-        ctx.store.media_root.join(p)
+        root.join(p)
     })
+}
+
+/// The size a picture is decoded at, in device pixels.
+fn decoded_at(content_w: f32, scale: f32, att: &Attachment) -> (u32, u32) {
+    let meta = att.img_meta.as_ref().filter(|i| i.width > 0 && i.height > 0);
+    let (w, h) = meta.map_or((media::MAX_W, media::MAX_H), |i| within(content_w, media::fit(i.width, i.height)));
+    (((w * scale).ceil() as u32).max(1), ((h * scale).ceil() as u32).max(1))
+}
+
+/// Has the pictures a chat opens on read before it does: those of its newest `messages` (newest
+/// first) that fit a `tall` screen.
+pub fn read_ahead(media: &mut Media, root: &std::path::Path, messages: &[Message], (content_w, tall): (f32, f32), scale: f32, live: bool) {
+    /// The least a message takes.
+    const ROW: f32 = 24.;
+    let mut left = tall;
+    for m in messages {
+        for att in m.attachments.iter().filter(|a| crate::formats::picture(&ext(a)) && (a.downloaded || held(a)) && !spoiler(a)) {
+            let max = decoded_at(content_w, scale, att);
+            media.read_ahead(&att.id, source_in(root, att), &ext(att), max, live);
+            left -= max.1 as f32 / scale;
+        }
+        left -= ROW;
+        if left <= 0. {
+            break;
+        }
+    }
 }
 
 /// `.dmsg-attachments`: each attachment in the state it is in.
@@ -209,7 +239,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 match media.videos.clip(&att.id) {
                     Some(clip) => {
                         let (on_act, msg, aid) = (ctx.on_act.clone(), m.id.clone(), att.id.clone());
-                        let size = clip.info.as_ref().map(|i| within(ctx, crate::video::fit(i.w, i.h)));
+                        let size = clip.info.as_ref().map(|i| within(ctx.content_w, crate::video::fit(i.w, i.h)));
                         let on: crate::video::OnAct = std::rc::Rc::new(move |a, w, cx| on_act(&msg, Act::Video(aid.clone(), a), w, cx));
                         // Drawn by its own window alone: its frames live in that window's atlas.
                         let view = if media.videos.popped(&att.id) {
@@ -536,9 +566,9 @@ pub fn ext_badge(ext: &str, w: f32, h: f32) -> Option<AnyElement> {
 }
 
 /// A fitted size scaled down, aspect kept, to the row it sits in.
-fn within(ctx: &Ctx, (w, h): (f32, f32)) -> (f32, f32) {
-    if ctx.content_w > 0. && w > ctx.content_w {
-        (ctx.content_w, h * ctx.content_w / w)
+fn within(content_w: f32, (w, h): (f32, f32)) -> (f32, f32) {
+    if content_w > 0. && w > content_w {
+        (content_w, h * content_w / w)
     } else {
         (w, h)
     }
@@ -548,7 +578,7 @@ fn within(ctx: &Ctx, (w, h): (f32, f32)) -> (f32, f32) {
 /// blurred when the message carries one, and what it is waiting on.
 fn video_card(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment, phase: Phase, failed: Option<&str>) -> AnyElement {
     let meta = att.img_meta.as_ref().filter(|i| i.width > 0 && i.height > 0);
-    let (w, h) = within(ctx, meta.map_or((crate::video::MAX_W, (crate::video::MAX_W * 9. / 16.).round()), |i| crate::video::fit(i.width, i.height)));
+    let (w, h) = within(ctx.content_w, meta.map_or((crate::video::MAX_W, (crate::video::MAX_W * 9. / 16.).round()), |i| crate::video::fit(i.width, i.height)));
     let blur = meta.and_then(|i| media.thumb(&i.thumbhash));
     let uploading = m.mine && m.pending;
     let unsent = never_sent(m, att);
@@ -655,7 +685,7 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
     let veiled = spoiler(att) && !media.revealed.contains(&att.id);
     if veiled
         && let Some(meta) = meta
-        && let (w, h) = within(ctx, blur_size(meta))
+        && let (w, h) = within(ctx.content_w, blur_size(meta))
         && let Some(thumb) = media.thumb(&meta.thumbhash)
     {
         return Some(
@@ -694,23 +724,11 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
                 .into_any_element(),
         );
     }
-    let max = |w: f32, h: f32| {
-        (
-            ((w * ctx.scale).ceil() as u32).max(1),
-            ((h * ctx.scale).ceil() as u32).max(1),
-        )
-    };
-    let want = match meta {
-        Some(i) => {
-            let (w, h) = within(ctx, media::fit(i.width, i.height));
-            max(w, h)
-        }
-        None => max(media::MAX_W, media::MAX_H),
-    };
+    let want = decoded_at(ctx.content_w, ctx.scale, att);
     let pending = m.mine && m.pending;
     match media.image(&att.id, source(ctx, att), &ext(att), want) {
         Slot::Ready { image, w, h } => {
-            let (fw, fh) = within(ctx, media::fit(w, h));
+            let (fw, fh) = within(ctx.content_w, media::fit(w, h));
             let (hash, path) = match source(ctx, att) {
                 Source::Held(h) => (Some(h), None),
                 Source::File(p) => (None, Some(p)),
@@ -759,7 +777,7 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
         // Holds the size it will draw, so the row doesn't grow under the reader.
         Slot::Loading => Some(match meta {
             Some(i) => {
-                let (w, h) = within(ctx, media::fit(i.width, i.height));
+                let (w, h) = within(ctx.content_w, media::fit(i.width, i.height));
                 div().w(px(w)).h(px(h)).into_any_element()
             }
             None => div().into_any_element(),
@@ -792,7 +810,7 @@ fn blur(
         .img_meta
         .as_ref()
         .filter(|i| i.width > 0 && i.height > 0)?;
-    let (w, h) = within(ctx, blur_size(meta));
+    let (w, h) = within(ctx.content_w, blur_size(meta));
     let thumb = media.thumb(&meta.thumbhash)?;
     let downloading = phase == Phase::Downloading;
     let running = media.transfers.contains_key(&att.id);

@@ -130,6 +130,7 @@ impl VectorApp {
                 if this.pins.channel != chat {
                     return;
                 }
+                let had = !this.pins.list.is_empty() || this.pins.shown.get(&chat) == Some(&true);
                 this.pins.local.clear();
                 this.pins.list = found
                     .into_iter()
@@ -142,8 +143,11 @@ impl VectorApp {
                         row
                     })
                     .collect();
-                this.pins.shown.insert(chat.clone(), !this.pins.list.is_empty());
-                cx.notify();
+                let has = !this.pins.list.is_empty();
+                this.pins.shown.insert(chat.clone(), has);
+                if had || has {
+                    cx.notify();
+                }
             })
             .ok();
         })

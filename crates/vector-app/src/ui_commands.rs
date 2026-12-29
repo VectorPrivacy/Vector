@@ -136,8 +136,10 @@ impl VectorApp {
             let snap = rx.await.unwrap_or_default();
             this.update(cx, |app, cx| {
                 app.cmd_loading.remove(chat.as_str());
-                app.cmd_snaps.insert(chat.to_string(), snap);
-                if app.open.as_deref() == Some(chat.as_ref()) {
+                let none = snap.is_empty();
+                let had_none = app.cmd_snaps.insert(chat.to_string(), snap).is_none_or(|old| old.is_empty());
+                // Most chats have no bot, and this lands as one slides in.
+                if app.open.as_deref() == Some(chat.as_ref()) && !(none && had_none) {
                     app.refresh_rows(false);
                     cx.notify();
                 }

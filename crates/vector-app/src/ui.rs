@@ -47,6 +47,13 @@ const OPEN_HOLD: std::time::Duration = std::time::Duration::from_millis(100);
 /// A chat's page as read: its messages, newest first, and the pictures its link cards show.
 type Page = (Result<Vec<Message>, String>, Vec<(String, Option<crate::media::Picture>)>);
 
+/// Around a message's body: 3px border, 12px padding and the 56px gutter on its left; 12px and
+/// the body's 12px on its right.
+const TIMELINE_GUTTERS: f32 = 95.;
+
+/// The emoji a page opens on, and its newest messages.
+type Newest = (Vec<(SharedString, f32)>, Vec<Message>);
+
 /// A page read while the press that may open its chat was still down.
 struct PageAhead {
     id: SharedString,
@@ -4553,7 +4560,8 @@ impl VectorApp {
             crate::overlay::refresh_all(cx);
             return;
         }
-        if self.just_the_list() {
+        // The list a chat slides over keeps the drawing it left with, and catches up after.
+        if self.just_the_list() || (self.is_slim && self.just_a_chat() && self.slim.chat_arriving()) {
             crate::pane::notify_keyed(&self.panes.drawer, cx);
             crate::pane::notify_keyed(&self.panes.side, cx);
         } else if self.is_slim || self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
@@ -6170,7 +6178,11 @@ impl VectorApp {
         messaging::set_active_chat(Some(chat_id.clone()));
         // A Forum is read post by post, never by opening it.
         let posts = self.forum_mode().is_some();
-        self.page_ahead_task = None;
+        // What the page's first pictures were read ahead for is drawn by then.
+        self.page_ahead_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(OPEN_HOLD * 4).await;
+            this.update(cx, |this, _| this.media.borrow_mut().drop_ahead()).ok();
+        }));
         let ahead = self.page_ahead.take().filter(|a| a.id == id && a.heard == self.heard);
         let (mut rx, early) = match ahead {
             Some(a) => (a.rx, true),
@@ -6191,17 +6203,19 @@ impl VectorApp {
         .detach();
     }
 
-    /// Chat `id`'s newest page, with the pictures its link cards show; `art` hears which emoji
-    /// it opens on as soon as it is read.
-    fn read_page(&self, id: &SharedString, art: Option<futures::channel::oneshot::Sender<Vec<(SharedString, f32)>>>) -> futures::channel::oneshot::Receiver<Page> {
+    /// Chat `id`'s newest page, with the pictures its link cards show; `newest` hears what it
+    /// opens on as soon as it is read.
+    fn read_page(&self, id: &SharedString, newest: Option<futures::channel::oneshot::Sender<Newest>>) -> futures::channel::oneshot::Receiver<Page> {
         let (id, ready, boxes) = {
             let media = self.media.borrow();
             (id.to_string(), media.linked_ready(), media.card_boxes())
         };
         backend::run(async move {
             let views = messaging::message_views(id, 200, 0).await;
-            if let (Some(art), Ok(v)) = (art, &views) {
-                let _ = art.send(crate::emoji::art_of(v));
+            if let (Some(newest), Ok(v)) = (newest, &views) {
+                /// Rows even a tall screen has no room for.
+                const SCREENFUL: usize = 40;
+                let _ = newest.send((crate::emoji::art_of(v), v.iter().take(SCREENFUL).cloned().collect()));
             }
             let pics = match &views {
                 Ok(v) => crate::media::held_linked(v, &ready, boxes).await,
@@ -6269,21 +6283,41 @@ impl VectorApp {
                 if finger && !window.touch_may_tap() {
                     return None;
                 }
-                let (tx, art) = futures::channel::oneshot::channel();
+                let (tx, newest) = futures::channel::oneshot::channel();
                 let rx = this.read_page(&id, Some(tx));
                 this.page_ahead = Some(PageAhead { id, rx, heard: this.heard });
-                Some(art)
+                Some(newest)
             });
-            if let Ok(Some(art)) = read {
+            if let Ok(Some(newest)) = read {
                 // Drawn already when the chat is, which else draws a second time with them.
-                for (name, size) in art.await.unwrap_or_default() {
+                let (art, messages) = newest.await.unwrap_or_default();
+                this.update_in(cx, |this, window, _| this.read_pictures_ahead(&messages, window)).ok();
+                for (name, size) in art {
                     let name = crate::pic::name_at(&name, crate::scale::chat_f(size));
                     cx.update(|_, cx| cx.fetch_asset::<gpui::ImgResourceLoader>(&gpui::Resource::Embedded(name))).ok();
                 }
                 cx.background_executor().timer(KEPT).await;
-                this.update(cx, |this, _| this.page_ahead = None).ok();
+                this.update(cx, |this, _| {
+                    this.page_ahead = None;
+                    this.media.borrow_mut().drop_ahead();
+                })
+                .ok();
             }
         }));
+    }
+
+    fn read_pictures_ahead(&self, messages: &[Message], window: &Window) {
+        let view = window.viewport_size();
+        let width = match self.is_slim {
+            true => f32::from(view.width),
+            false => self.timeline_w.borrow().get(&(false, None)).copied().unwrap_or_default(),
+        };
+        let mut media = self.media.borrow_mut();
+        media.drop_ahead();
+        if width > TIMELINE_GUTTERS {
+            let room = (width - TIMELINE_GUTTERS, f32::from(view.height));
+            crate::attachments::read_ahead(&mut media, &self.store.borrow().media_root, messages, room, window.scale_factor(), self.live);
+        }
     }
 
     fn history_landed(
@@ -13720,7 +13754,6 @@ impl VectorApp {
         let cmd_names = self.command_names();
         // `.history-edge.alone`: a chat with nothing yet has its beginning mid-view.
         let anchors = self.anchors.clone();
-        // 3px border, 12px padding and the 56px gutter on the left; 12px and the body's 12px on the right.
         let vw = f32::from(window.viewport_size().width);
         // Width-sized media drawn at a stale width would jump a frame later; slim's timeline is the window's width.
         let layout = (self.is_slim, self.community.as_ref().map(|v| v.panel));
@@ -13733,7 +13766,7 @@ impl VectorApp {
         } else {
             self.timeline_w.borrow().get(&layout).copied().unwrap_or(measured)
         };
-        let content_w = (timeline_w - 95.).max(0.);
+        let content_w = (timeline_w - TIMELINE_GUTTERS).max(0.);
         // Slim's header floats 60px over a list padded 75px; a voice stage takes that place in flow.
         let top_pad = {
             let top = if self.is_slim && !staged_voice { 15. } else { 12. };
@@ -13806,9 +13839,9 @@ impl VectorApp {
             crate::media::pump(&media, app_media.clone(), live, cx);
             Self::start_row_work(&media, &app_media, live, cx);
         });
-        // The width a row is measured at: the list's, once it has laid out.
-        let row_w = self.timeline.viewport_bounds().size.width;
+        let sized = self.timeline.clone();
         let list = list(self.timeline.clone(), move |i, window, cx| {
+            let row_w = sized.item_width();
             let mut jumped_here = false;
             let mut arrived_row = None;
             let mut ident = None;
@@ -14231,7 +14264,6 @@ impl VectorApp {
             [Row::Edge(edge)] if !self.bot.ephemeral.contains_key(id.as_ref()) => store.chat(&id).map(|chat| history_edge(store, chat, &on_act, *edge)),
             _ => None,
         };
-        // 3px border, 12px padding and the 56px gutter on the left; 12px and the body's 12px on the right.
         // Slim's header floats 60px over a list padded 75px; a voice stage takes that place in flow.
         let top_pad = {
             let top = if self.is_slim && !staged_voice { 15. } else { 12. };

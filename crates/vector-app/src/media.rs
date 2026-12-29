@@ -257,6 +257,8 @@ fn most_shown(boxes: &[Shown], natural: (u32, u32)) -> Option<(u32, u32)> {
 const SHRINKS_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 const GROWS_AFTER: std::time::Duration = std::time::Duration::from_millis(150);
 
+type Decoding = futures::channel::oneshot::Receiver<Option<Picture>>;
+
 struct Want {
     key: String,
     hash: Option<[u8; 32]>,
@@ -265,6 +267,12 @@ struct Want {
     max: (u32, u32),
     still: bool,
     plays: u32,
+}
+
+impl Want {
+    fn same(&self, other: &Self) -> bool {
+        (self.max, self.still, self.plays) == (other.max, other.still, other.plays)
+    }
 }
 
 /// A link card's video playing inside the window, below its drawing.
@@ -330,6 +338,8 @@ pub struct Media {
     /// Downloads stopped part-way with their bytes kept on disk, by attachment id: (bytes, total).
     pub paused: HashMap<String, (u64, Option<u64>)>,
     wants: Vec<Want>,
+    /// Being read before anything shows them, by picture key: [`Media::read_ahead`].
+    ahead: HashMap<String, (Want, Decoding)>,
     /// Counts `forget_pictures`: a decode begun before the last one lands nothing.
     plays: u32,
     /// Downloads the renderer asks the app to start: (chat id, msg id, attachment id).
@@ -632,12 +642,7 @@ impl Media {
         let now = web_time::Instant::now();
         self.asked = Some(now);
         self.used.insert((1, key.to_string()), now);
-        let ready = if !still && let Some(s) = self.streams.get_mut(key) {
-            s.seen = now;
-            Some(Slot::Ready { image: s.current.clone(), w: s.w, h: s.h })
-        } else {
-            self.images.get(key).cloned()
-        };
+        let ready = self.shown(key, still);
         if let Some(s) = &ready {
             let again = match s {
                 Slot::Ready { image, w, h } => self.resizes((1, key.to_string()), held_size(image), within_max((*w, *h), max)),
@@ -650,15 +655,41 @@ impl Media {
                 return s.clone();
             }
         }
+        let want = self.wanted(key, source, ext, max, still);
+        if ready.is_none()
+            && let Some((w, rx)) = self.ahead.get_mut(key)
+            && w.same(&want)
+            && let Ok(Some(decoded)) = rx.try_recv()
+        {
+            self.ahead.remove(key);
+            land(self, want.key.clone(), want.plays, decoded);
+            if let Some(s) = self.shown(key, still) {
+                return s;
+            }
+        }
         self.awaited(1, key);
         if ready.is_none() {
             self.images.insert(key.to_string(), Slot::Loading);
         }
+        self.wants.push(want);
+        ready.unwrap_or(Slot::Loading)
+    }
+
+    /// What there is to show of a picture, a stream counting as seen.
+    fn shown(&mut self, key: &str, still: bool) -> Option<Slot> {
+        if !still && let Some(s) = self.streams.get_mut(key) {
+            s.seen = web_time::Instant::now();
+            return Some(Slot::Ready { image: s.current.clone(), w: s.w, h: s.h });
+        }
+        self.images.get(key).cloned()
+    }
+
+    fn wanted(&self, key: &str, source: Source, ext: &str, max: (u32, u32), still: bool) -> Want {
         let (hash, path) = match source {
             Source::Held(h) => (Some(h), None),
             Source::File(p) => (None, Some(p)),
         };
-        self.wants.push(Want {
+        Want {
             key: key.to_string(),
             hash,
             path,
@@ -666,8 +697,22 @@ impl Media {
             max,
             still: still || !crate::motion::gifs(),
             plays: self.plays,
-        });
-        ready.unwrap_or(Slot::Loading)
+        }
+    }
+
+    /// Reads and decodes a picture nothing shows yet, for the ask that [`Self::image`] is about
+    /// to get. Kept until [`Self::drop_ahead`].
+    pub fn read_ahead(&mut self, key: &str, source: Source, ext: &str, max: (u32, u32), live: bool) {
+        if self.images.contains_key(key) || self.streams.contains_key(key) || self.ahead.contains_key(key) {
+            return;
+        }
+        let want = self.wanted(key, source, ext, max, false);
+        let rx = read_now(&want, live);
+        self.ahead.insert(key.to_string(), (want, rx));
+    }
+
+    pub fn drop_ahead(&mut self) {
+        self.ahead.clear();
     }
 }
 
@@ -1164,7 +1209,7 @@ fn land(m: &mut Media, key: String, plays: u32, decoded: Option<Picture>) {
 }
 
 /// `w` read and decoded off this thread.
-fn read_now(w: &Want, live: bool) -> futures::channel::oneshot::Receiver<Option<Picture>> {
+fn read_now(w: &Want, live: bool) -> Decoding {
     let (ext, max, still) = (w.ext.clone(), w.max, w.still);
     if live {
         let (hash, path) = (w.hash, w.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
@@ -1211,7 +1256,8 @@ pub fn pump<V: 'static>(
     // A held frame shows the pictures it asked for: read and decoded at once, waited on together.
     if cx.frame_hold_deadline().is_some() {
         for w in wants.drain(..) {
-            let mut rx = read_now(&w, live);
+            let ahead = media.borrow_mut().ahead.remove(&w.key).filter(|(a, _)| a.same(&w));
+            let mut rx = ahead.map_or_else(|| read_now(&w, live), |(_, rx)| rx);
             let (media, app) = (media.clone(), app.clone());
             cx.wait_in_hold(move |cx, deadline| {
                 if let Some(decoded) = crate::kit::recv_until(&mut rx, deadline) {
@@ -4514,6 +4560,31 @@ mod auto_tests {
         assert!(!media.want_auto("c", "m", "a"));
         media.auto_arrived("a");
         assert!(media.want_auto("c", "m", "a"), "held once, then let go");
+    }
+}
+
+#[cfg(test)]
+mod ahead_tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_read_ahead_is_there_when_first_asked_for() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/testdata/stripe.jxl");
+        let mut media = Media::default();
+        for key in ["a", "b", "c"] {
+            media.read_ahead(key, Source::File(file.clone()), "jxl", (31, 31), false);
+        }
+        assert_eq!(media.ahead.len(), 3);
+        let shown = (0..500).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            // Asked for afresh: a picture asked for too early is read by `pump`.
+            media.images.clear();
+            matches!(media.image("a", Source::File(file.clone()), "jxl", (31, 31)), Slot::Ready { .. })
+        });
+        assert!(shown);
+        assert!(matches!(media.image("b", Source::File(file.clone()), "jxl", (7, 7)), Slot::Loading), "read for another size");
+        media.drop_ahead();
+        assert!(matches!(media.image("c", Source::File(file), "jxl", (31, 31)), Slot::Loading));
     }
 }
 

@@ -15,7 +15,7 @@ use crate::{
 };
 use collections::VecDeque;
 use refineable::Refineable as _;
-use std::{cell::RefCell, ops::Range, rc::Rc};
+use std::{cell::{Cell, RefCell}, ops::Range, rc::Rc};
 use sum_tree::{Bias, Dimensions, SumTree};
 
 type RenderItemFn = dyn FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static;
@@ -51,7 +51,7 @@ impl List {
 
 /// The list state that views must hold on behalf of the list element.
 #[derive(Clone)]
-pub struct ListState(Rc<RefCell<StateInner>>);
+pub struct ListState(Rc<RefCell<StateInner>>, Rc<Cell<Pixels>>);
 
 impl std::fmt::Debug for ListState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -90,6 +90,8 @@ struct Ahead {
     still: u8,
     /// Rows drawn past the visible ones in the last layout.
     drawn: [Range<usize>; 2],
+    /// Since when measuring at rest has made way for a slide.
+    held: Option<scheduler::Instant>,
     /// Hidden rows measured by this layout.
     fresh: usize,
     /// Measured rows this layout may still build early, so that the drawn ones come to meet
@@ -391,7 +393,7 @@ impl ListState {
             item_measurement_ready: None,
             follow_state: FollowState::default(),
             ahead: Ahead::default(),
-        })));
+        })), Rc::default());
         state.splice(0..0, item_count);
         state
     }
@@ -882,6 +884,12 @@ impl ListState {
         Point::new(px(0.), -offset)
     }
 
+    /// The width given to the items, already this draw's while it builds them. Zero before the
+    /// first layout, and in a list sized by its items.
+    pub fn item_width(&self) -> Pixels {
+        self.1.get()
+    }
+
     /// Return the bounds of the viewport in pixels.
     pub fn viewport_bounds(&self) -> Bounds<Pixels> {
         self.0.borrow().last_layout_bounds.unwrap_or_default()
@@ -1357,8 +1365,17 @@ impl StateInner {
         let mut above = Vec::new();
         // At rest, rows above are measured a few a layout, and none in the one that first builds
         // the rows shown: it is the slowest already. A scroll needs their heights at once.
+        if !window.sliding() {
+            self.ahead.held = None;
+        }
         let mut slice = match (self.ahead.step == px(0.), arriving) {
             (true, true) => 0,
+            (true, false)
+                if window.sliding()
+                    && self.ahead.held.get_or_insert_with(scheduler::Instant::now).elapsed() < Window::SLIDE_PATIENCE =>
+            {
+                0
+            }
             (true, false) => Ahead::SLICE,
             (false, _) => usize::MAX,
         };
@@ -1374,6 +1391,7 @@ impl StateInner {
                         break;
                     }
                     slice -= 1;
+                    self.ahead.held = None;
                 }
                 if let Some(item) = cursor.item() {
                     let index = cursor.start().0;
@@ -1818,6 +1836,7 @@ impl Element for List {
             state.measuring_behavior.reset();
         }
 
+        self.state.1.set(bounds.size.width - padding.along(Axis::Horizontal));
         let mut autoscroll = true;
         let layout = loop {
             match state.prepaint_items(

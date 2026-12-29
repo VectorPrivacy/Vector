@@ -1820,4 +1820,30 @@ mod tests {
         assert_eq!(kinds(cx, || clip(0.)), [Opaque, Full], "the clip's corner cuts only its rim");
         assert_eq!(kinds(cx, || clip(20.)), [Opaque]);
     }
+
+    struct Widths(gpui::ListState, std::rc::Rc<std::cell::RefCell<Vec<gpui::Pixels>>>);
+
+    impl Render for Widths {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (rows, seen) = (self.0.clone(), self.1.clone());
+            gpui::list(self.0.clone(), move |_, _, _| {
+                seen.borrow_mut().push(rows.item_width());
+                div().h(px(10.)).w_full().into_any_element()
+            })
+            .size_full()
+            .px(px(5.))
+        }
+    }
+
+    #[gpui::test]
+    fn a_list_knows_its_width_as_it_builds_its_first_rows(cx: &mut gpui::TestAppContext) {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let cx = cx.add_empty_window();
+        cx.draw(gpui::point(px(0.), px(0.)), gpui::size(px(100.), px(60.)), |_, cx| {
+            let state = gpui::ListState::new(3, gpui::ListAlignment::Top, px(10.));
+            cx.new(|_| Widths(state, seen.clone())).into_any_element()
+        });
+        let seen = seen.borrow();
+        assert!(!seen.is_empty() && seen.iter().all(|w| *w == px(90.)), "{seen:?}");
+    }
 }

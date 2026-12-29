@@ -362,6 +362,13 @@ pub struct Snapshot {
     pub fresh: bool,
 }
 
+impl Snapshot {
+    /// No bot here to offer anything.
+    pub fn is_empty(&self) -> bool {
+        self.bots == 0 && self.commands.is_empty() && self.menus.is_empty()
+    }
+}
+
 /// A bot command offered on a message's or a member's menu, under Apps.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MenuCmd {
