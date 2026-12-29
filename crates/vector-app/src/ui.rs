@@ -10370,11 +10370,11 @@ impl VectorApp {
                     })
                     .when(self.settings.is_none() && self.nexus.is_some(), |row| {
                         let width = f32::from(window.viewport_size().width) - rail_mode.width();
-                        row.child(div().flex_1().min_w_0().h_full().children(self.nexus_view(width, window, cx)))
+                        row.child(div().flex_1().min_w_0().h_full().child(self.page_cached(true, width, cx)))
                     })
                     .when(self.settings.is_none() && self.nexus.is_none() && self.hub.is_some(), |row| {
                         let width = f32::from(window.viewport_size().width) - rail_mode.width();
-                        row.child(div().flex_1().min_w_0().h_full().children(self.hub_view(width, window, cx)))
+                        row.child(div().flex_1().min_w_0().h_full().child(self.page_cached(false, width, cx)))
                     })
                     // Creating a Community has nothing to do with the list beside it: it takes
                     // everything right of the rail.
@@ -13669,6 +13669,19 @@ impl VectorApp {
                     Some(width) => crate::settings::view(settings, width, &on, cx).into_any_element(),
                     None => crate::settings::slim_view(settings, &on, cx).into_any_element(),
                 }
+            },
+            cx,
+        )
+    }
+
+    /// The App Store when `store`, else Vector Hub, `width` wide, as a pane of its own.
+    pub(super) fn page_cached(&mut self, store: bool, width: f32, cx: &mut Context<Self>) -> AnyElement {
+        crate::pane::cached(
+            &self.panes.page,
+            gpui::StyleRefinement::default().size_full(),
+            move |app, window, cx| {
+                let view = if store { app.nexus_view(width, window, cx) } else { app.hub_view(width, window, cx) };
+                view.unwrap_or_else(|| div().into_any_element())
             },
             cx,
         )

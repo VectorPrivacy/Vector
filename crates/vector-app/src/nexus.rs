@@ -628,6 +628,10 @@ pub fn app_icon(n: &Nexus, app: &MarketplaceApp, size: f32) -> gpui::Div {
 }
 
 fn icon(n: &Nexus, app: &MarketplaceApp, size: f32) -> gpui::Div {
+    icon_of(n.icon_path(app), &app.name, size)
+}
+
+fn icon_of(path: Option<PathBuf>, name: &str, size: f32) -> gpui::Div {
     let radius = size * 0.225;
     let base = div()
         .relative()
@@ -636,11 +640,10 @@ fn icon(n: &Nexus, app: &MarketplaceApp, size: f32) -> gpui::Div {
         .rounded(px(radius))
         .overflow_hidden()
         .bg(c(0x161616));
-    let face = match n.icon_path(app) {
+    let face = match path {
         Some(p) => crate::pic::img_face(p, size).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).into_any_element(),
         None => {
-            let initial = app
-                .name
+            let initial = name
                 .chars()
                 .find(|c| c.is_alphanumeric())
                 .map(|c| c.to_uppercase().collect::<String>())
@@ -670,11 +673,10 @@ fn icon(n: &Nexus, app: &MarketplaceApp, size: f32) -> gpui::Div {
 
 /// `AppAction`: Install, Update, or Play / Open once it's here; the download's ring meanwhile.
 fn app_action(n: &Nexus, app: &MarketplaceApp, lg: bool, on: &OnAct, key: &str) -> AnyElement {
-    action_button(n, app, lg, on, key).into_any_element()
+    action_button(n.actions.get(&app.id), app, lg, on, key).into_any_element()
 }
 
-fn action_button(n: &Nexus, app: &MarketplaceApp, lg: bool, on: &OnAct, key: &str) -> gpui::Stateful<gpui::Div> {
-    let action = n.actions.get(&app.id);
+fn action_button(action: Option<&Action>, app: &MarketplaceApp, lg: bool, on: &OnAct, key: &str) -> gpui::Stateful<gpui::Div> {
     let downloading = action.is_some_and(|a| matches!(a.kind, Kind::Installing | Kind::Updating));
     let busy = action.is_some_and(|a| a.kind != Kind::Failed);
     let failed = action.is_some_and(|a| a.kind == Kind::Failed);
@@ -1104,7 +1106,31 @@ fn nav(n: &Nexus, on: &OnAct, cx: &App) -> AnyElement {
 // ---- pages ----
 
 /// `AppRow`: icon, name, what it is, a line about it, and its action.
-fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnAct, key: &str) -> AnyElement {
+/// A row's height: the icon's 56 and its padding.
+const ROW_TALL: f32 = 76.;
+
+/// A row as a keyed subtree: a scroll or a hover elsewhere replays it. Any notify of the page
+/// builds it again, so the key only has to tell apart what a move alone could show stale.
+fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnAct, key: &'static str) -> AnyElement {
+    use std::hash::{Hash, Hasher};
+    let action = n.actions.get(&app.id).cloned();
+    let path = n.icon_path(app);
+    let (device, library) = (n.device, matches!(n.view, View::Library));
+    let mut seen = std::hash::DefaultHasher::new();
+    (&app.name, &note, &path, library, app.installed, app.update_available).hash(&mut seen);
+    action.as_ref().map(|a| (&a.label, a.pct.to_bits())).hash(&mut seen);
+    let style = gpui::StyleRefinement::default().h(px(ROW_TALL)).mx(px(-10.));
+    let held = (app.clone(), on.clone());
+    let el = gpui::keyed(SharedString::from(format!("nx-row-{key}-{}", app.id)), seen.finish(), style, move |_, _| {
+        let (app, on) = held;
+        row_face(&app, note, path, action, device, library, &on, key)
+    });
+    let delay = i.min(14) as f32 * 0.018;
+    rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn row_face(app: &MarketplaceApp, note: Option<String>, path: Option<PathBuf>, action: Option<Action>, device: Device, library: bool, on: &OnAct, key: &str) -> AnyElement {
     let id = app.id.clone();
     let menu_id = app.id.clone();
     let mut sub = div()
@@ -1122,7 +1148,7 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
     let dot = || div().size(px(3.)).rounded_full().bg(c(MUTE)).opacity(0.6);
     if app.update_available {
         sub = sub.child(dot()).child(div().text_color(c(PRIMARY)).child(t::store_update_ready()));
-    } else if !fits(app, n.device) {
+    } else if !fits(app, device) {
         sub = sub.child(dot()).child(div().text_color(c(FAIR)).child(t::store_for(&needs_label(app))));
     }
     let on2 = on.clone();
@@ -1131,15 +1157,14 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
         .flex()
         .items_center()
         .gap(px(14.))
-        .min_w_0()
-        .mx(px(-10.))
+        .size_full()
         .p(px(10.))
         .rounded(px(14.))
         .cursor_pointer()
         .hover(|s| s.bg(c(RAISE_2)))
         .on_click(click(on, move || Act::Details(id.clone())))
         .on_mouse_down(gpui::MouseButton::Right, move |e, w, cx| on2(Act::Menu(menu_id.clone(), e.position), w, cx))
-        .child(icon(n, app, 56.))
+        .child(icon_of(path, &app.name, 56.))
         .child(
             div()
                 .flex_1()
@@ -1164,13 +1189,12 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
                         .child(note.unwrap_or_else(|| crate::kit::one_line(&app.description).into_owned())),
                 ),
         )
-        .children((matches!(n.view, View::Library) && is_installed(app) && overlay_switchable()).then(|| {
+        .children((library && is_installed(app) && overlay_switchable()).then(|| {
             let hash = Some(app.blossom_hash.to_lowercase()).filter(|h| !h.is_empty());
             overlay_switch(app.id.clone(), hash, app.name.clone(), on)
         }))
-        .child(app_action(n, app, false, on, key));
-    let delay = i.min(14) as f32 * 0.018;
-    rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
+        .child(action_button(action.as_ref(), app, false, on, key));
+    el.into_any_element()
 }
 
 /// All, then a chip for each kind of game the Library holds, shown once it holds more than one.
@@ -1390,10 +1414,22 @@ fn rows(items: Vec<AnyElement>, width: f32) -> AnyElement {
     grid.into_any_element()
 }
 
-fn tile(n: &Nexus, app: &MarketplaceApp, sub: Option<String>, on: &OnAct, key: &str) -> AnyElement {
-    let id = app.id.clone();
-    let menu_id = app.id.clone();
-    let group = SharedString::from(format!("nx-tile-{key}-{}", app.id));
+/// A tile as a keyed subtree, as [`row`].
+fn tile(n: &Nexus, app: &MarketplaceApp, sub: Option<String>, on: &OnAct, key: &'static str) -> AnyElement {
+    use std::hash::{Hash, Hasher};
+    let path = n.icon_path(app);
+    let sub = sub.unwrap_or_else(|| tag_label(&lead_tag(app)));
+    let narrow = n.narrow;
+    let mut seen = std::hash::DefaultHasher::new();
+    (&app.name, &sub, &path).hash(&mut seen);
+    let style = gpui::StyleRefinement::default().w(px(if narrow { 84. } else { 100. })).h(px(if narrow { 113. } else { 125. })).flex_shrink_0();
+    let (id, name, on) = (app.id.clone(), app.name.clone(), on.clone());
+    gpui::keyed(SharedString::from(format!("nx-tile-{key}-{id}")), seen.finish(), style, move |_, _| tile_face(id, name, sub, path, narrow, &on, key)).into_any_element()
+}
+
+fn tile_face(id: String, name: String, sub: String, path: Option<PathBuf>, narrow: bool, on: &OnAct, key: &str) -> AnyElement {
+    let menu_id = id.clone();
+    let group = SharedString::from(format!("nx-tile-{key}-{id}"));
     let on2 = on.clone();
     div()
         .id(group.clone())
@@ -1401,12 +1437,11 @@ fn tile(n: &Nexus, app: &MarketplaceApp, sub: Option<String>, on: &OnAct, key: &
         .flex()
         .flex_col()
         .items_start()
-        .flex_shrink_0()
-        .w(px(if n.narrow { 84. } else { 100. }))
+        .size_full()
         .cursor_pointer()
         .on_click(click(on, move || Act::Details(id.clone())))
         .on_mouse_down(gpui::MouseButton::Right, move |e, w, cx| on2(Act::Menu(menu_id.clone(), e.position), w, cx))
-        .child(icon(n, app, if n.narrow { 72. } else { 84. }).group_hover(group, |s| {
+        .child(icon_of(path, &name, if narrow { 72. } else { 84. }).group_hover(group, |s| {
             s.top(px(-3.)).shadow(vec![gpui::BoxShadow {
                 color: ca(0, 0, 0, 0.55),
                 offset: gpui::point(px(0.), px(10.)),
@@ -1424,7 +1459,7 @@ fn tile(n: &Nexus, app: &MarketplaceApp, sub: Option<String>, on: &OnAct, key: &
                 .line_height(px(16.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(c(0xffffff))
-                .child(app.name.clone()),
+                .child(name.clone()),
         )
         .child(
             div()
@@ -1433,7 +1468,7 @@ fn tile(n: &Nexus, app: &MarketplaceApp, sub: Option<String>, on: &OnAct, key: &
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .text_color(c(MUTE))
-                .child(sub.unwrap_or_else(|| tag_label(&lead_tag(app)))),
+                .child(sub),
         )
         .into_any_element()
 }
@@ -2091,7 +2126,7 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
         .flex_wrap()
         .gap(px(10.))
         .mt(px(if narrow { 18. } else { 16. }))
-        .child(fill(action_button(n, app, true, on, "detail")));
+        .child(fill(action_button(n.actions.get(&app.id), app, true, on, "detail")));
     if is_multiplayer(app) {
         let id = app.id.clone();
         let b = fill(soft("nx-d-friends", Some("users-multi"), t::store_play_with_friends(), busy));
