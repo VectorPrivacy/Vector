@@ -159,6 +159,8 @@ fn same_shape(a: (usize, usize), b: (usize, usize)) -> bool {
 
 /// Pictures a hardware encoder may hold before captures are dropped rather than queued.
 const HARDWARE_DEPTH: usize = 2;
+/// How often a wasteful picture of one may be withheld.
+const WITHHOLD_EVERY_US: u64 = 1_000_000;
 /// The longest a picture may stay in one: its first waits for the hardware to wake.
 const HARDWARE_STALL_US: u64 = 1_000_000;
 
@@ -539,6 +541,11 @@ pub struct Sender {
     scaler: Scaler,
     scaled: Vec<u8>,
     last_len: usize,
+    /// What the last keyframe came to.
+    key_len: usize,
+    /// A hardware picture was withheld: those that build on it go nowhere until a keyframe.
+    broken: bool,
+    withheld_at: Option<u64>,
     failed: bool,
     /// The machine's hardware encoders, and the one on its way. OpenH264 carries the picture until
     /// that is ready.
@@ -565,7 +572,7 @@ pub struct Sender {
 
 impl Sender {
     pub fn new(kind: VideoKind) -> Self {
-        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, failed: false, hw: None, opening: None, software: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false, sharpening: false }
+        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, key_len: 0, broken: false, withheld_at: None, failed: false, hw: None, opening: None, software: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false, sharpening: false }
     }
 
     pub fn kind(&self) -> VideoKind {
@@ -590,6 +597,7 @@ impl Sender {
         self.still_from = None;
         self.sharpened = false;
         self.sharpening = false;
+        (self.key_len, self.broken, self.withheld_at) = (0, false, None);
         self.enc = None;
         self.hw = HARDWARE.get().copied();
         self.opening = None;
@@ -908,14 +916,33 @@ impl Sender {
         if self.sharpening { (spec.kbps as usize * SHARP_BUDGET_MS / 8).clamp(usual, SHARP_BUDGET_MAX) } else { usual }
     }
 
+    /// Whether hardware's picture is one a keyframe would replace for much less. Phones' rate control
+    /// opens with such a picture, a second or more of the rate, and everything behind it waits.
+    fn wasteful(&self, len: usize, allowed: usize, ts_us: u64) -> bool {
+        len > allowed && self.key_len > 0 && len > self.key_len * 2 && self.withheld_at.is_none_or(|t| ts_us.saturating_sub(t) > WITHHOLD_EVERY_US)
+    }
+
     /// Accounts for an encoded picture and heads it for the link.
     fn finish(&mut self, mut buf: Vec<u8>, Coded { ts_us, key }: Coded, spec: Rate) -> Option<Vec<u8>> {
         let allowed = if key { self.key_budget(spec) } else { budget(spec.kbps, false) };
         let sharp = key && std::mem::take(&mut self.sharpening);
+        let wasteful = self.wasteful(buf.len() - 1 - VIDEO_HEADER_LEN, allowed, ts_us);
         let enc = self.enc.as_mut()?;
         let hardware = enc.hardware();
         let len = buf.len() - 1 - VIDEO_HEADER_LEN;
+        if hardware && !key {
+            if !self.broken && wasteful {
+                self.withheld_at = Some(ts_us);
+                self.broken = true;
+                self.force_key = true;
+            }
+            if self.broken {
+                return None;
+            }
+        }
+        self.broken = false;
         if len == 0 || buf.len() > MAX_VIDEO_FRAME {
+            self.broken = hardware;
             // The encoder counts this frame as sent: only a keyframe can follow it.
             self.force_key = true;
             enc.floor_after(len, budget(spec.kbps, key));
@@ -944,6 +971,9 @@ impl Sender {
         self.owed += len.min(budget(spec.kbps, true));
         self.resize_after(over, cheap, ts_us);
         self.last_len = len;
+        if key {
+            self.key_len = len;
+        }
         let flags = if key { VIDEO_KEY } else { 0 } | if self.kind == VideoKind::Screen { VIDEO_SCREEN } else { 0 };
         VideoHeader { seq: self.seq, ts_us, flags, codec: VideoCodec::H264 }.write(&mut buf[1..1 + VIDEO_HEADER_LEN]);
         self.seq = self.seq.wrapping_add(1);
@@ -1312,6 +1342,29 @@ mod tests {
             most = most.max(s.shrunk);
         }
         most
+    }
+
+    #[test]
+    fn a_picture_dearer_than_a_keyframe_is_replaced_by_one() {
+        let mut s = Sender::new(VideoKind::Camera);
+        s.start(30, 800);
+        let inner = Encoder::new(VideoKind::Camera, (640, 352), 800, 30).unwrap();
+        let fake = Fake { inner, queue: VecDeque::new(), fault: Fault::None };
+        s.enc = Some(Encoder::on_chip(Box::new(Priced { inner: fake }), (640, 352), 800, 30));
+        let mut sent = Vec::new();
+        for t in 0..40 {
+            let mut pic = moving(640, 352, t);
+            pic[0] = if t == 6 { 255 } else { 0 };
+            sent.extend(s.frame(&pic, 640, 352, t as u64 * 34_000, H264));
+        }
+        assert!(sent.len() >= 36 && sent.iter().all(|f| f.len() < 80_000), "{} sent", sent.len());
+        let keys: Vec<_> = sent.iter().map(|f| header(f)).filter(|h| h.is_key()).map(|h| h.ts_us / 34_000).collect();
+        assert!(keys.len() == 2 && (7..10).contains(&keys[1]), "{keys:?}");
+        let mut dec = openh264::decoder::Decoder::new().unwrap();
+        for (i, f) in sent.iter().enumerate() {
+            assert_eq!(header(f).seq, i as u32);
+            assert!(decode_means(&mut dec, &f[1 + VIDEO_HEADER_LEN..]).is_some(), "frame {i}");
+        }
     }
 
     #[test]
