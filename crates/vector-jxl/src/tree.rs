@@ -99,7 +99,7 @@ pub(crate) fn write(w: &mut BitWriter, tokens: &[u32]) {
         counts[CONFIG.split(t).0 as usize] += 1;
     }
     let code = PrefixCode::from_counts(&counts);
-    write_codes(w, false, &[0; 6], CONFIG, std::slice::from_ref(&code));
+    write_codes(w, &[0; 6], CONFIG, std::slice::from_ref(&code));
     for &t in tokens {
         let (token, n, bits) = CONFIG.split(t);
         code.put(w, token);

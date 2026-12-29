@@ -5,9 +5,6 @@ use crate::bits::BitWriter;
 
 /// Longest prefix code the format allows.
 pub(crate) const MAX_CODE_LENGTH: u32 = 15;
-/// Symbols from here up are run lengths.
-pub(crate) const LZ77_SYMBOL: u32 = 224;
-pub(crate) const LZ77_MIN_LENGTH: u32 = 3;
 
 /// How an integer splits into a coded token and raw bits.
 #[derive(Clone, Copy)]
@@ -240,21 +237,14 @@ fn put_varlen16(w: &mut BitWriter, value: u32) {
     }
 }
 
-/// Declares `codes`, and which of them each context uses (annex C.2). Runs, if `lz77`, take their
-/// length from the context's own code and their distance from the last context's.
+/// Declares `codes`, and which of them each context uses (annex C.2), without run lengths.
 pub(crate) fn write_codes(
     w: &mut BitWriter,
-    lz77: bool,
     context_map: &[u8],
     config: UintConfig,
     codes: &[PrefixCode],
 ) {
-    w.put(1, lz77 as u64);
-    if lz77 {
-        w.put(2, 0); // min_symbol 224
-        w.put(2, 0); // min_length 3
-        LENGTH_CONFIG.write(w, 8);
-    }
+    w.put(1, 0); // no LZ77
     if context_map.len() > 1 {
         write_context_map(w, context_map);
     }
@@ -276,11 +266,6 @@ fn write_prefix_codes(w: &mut BitWriter, config: UintConfig, codes: &[PrefixCode
     }
 }
 
-pub(crate) const LENGTH_CONFIG: UintConfig = UintConfig {
-    split_exponent: 4,
-    msb: 0,
-    lsb: 0,
-};
 pub(crate) const CONFIG: UintConfig = UintConfig {
     split_exponent: 4,
     msb: 2,
@@ -361,7 +346,11 @@ mod tests {
     fn a_hybrid_integer_comes_back_from_its_parts() {
         for config in [
             CONFIG,
-            LENGTH_CONFIG,
+            UintConfig {
+                split_exponent: 4,
+                msb: 0,
+                lsb: 0,
+            },
             UintConfig {
                 split_exponent: 4,
                 msb: 1,

@@ -6,13 +6,14 @@
 
 mod ans;
 mod bits;
+mod dense;
 mod entropy;
 mod frame;
-mod modular;
 mod par;
 mod simd;
 mod tree;
 mod vardct;
+mod weighted;
 
 /// Why a picture was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +62,7 @@ pub fn encode_lossless(
     threads: usize,
 ) -> Result<Vec<u8>, Error> {
     check(pixels, width, height, layout)?;
-    Ok(modular::encode(
+    Ok(dense::encode(
         pixels,
         width as usize,
         height as usize,
