@@ -49,6 +49,8 @@ settings-section-performance = Performance Report
     .keys = performance benchmark speed frames hitch lag stutter report
 settings-section-tradeoffs = Memory and Speed
     .keys = memory ram speed performance cache pictures images gifs animations models whisper translation
+settings-section-frame-rate = Frame Rate
+    .keys = fps frames per second refresh rate hz smooth battery saver power
 settings-section-logs = Logs
     .keys = copy logs crash debug
 settings-section-logout = Logout
@@ -184,6 +186,10 @@ settings-copy-logs-button = Copy
 
 ## Memory and Speed: where Vector trades memory for speed. Each row is a choice of three or two.
 
+settings-frame-rate = Target Frame Rate
+settings-frame-rate-auto = Auto
+# One choice of target frame rate. { $rate } is a number such as 60.
+settings-frame-rate-fps = { $rate } FPS
 settings-perf-pictures = Picture Memory
 settings-perf-pictures-lean = Lean
 settings-perf-pictures-balanced = Balanced

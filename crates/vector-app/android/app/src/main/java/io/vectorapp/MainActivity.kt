@@ -2,6 +2,10 @@ package io.vectorapp
 
 import android.Manifest
 import android.content.Intent
+import android.os.PowerManager
+import android.content.IntentFilter
+import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
@@ -277,8 +281,19 @@ class MainActivity : ComponentActivity() {
         configuration(newConfig)
     }
 
+    private val saver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = powerSave()
+    }
+
+    private fun powerSave() {
+        Bridge.nativePowerSave((getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode)
+    }
+
     override fun onStart() {
         super.onStart()
+        // Only the system can send this one, so it needs no exported flag.
+        registerReceiver(saver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        powerSave()
         Bridge.nativeLifecycle(1)
     }
 
@@ -299,6 +314,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         Bridge.nativeLifecycle(4)
+        unregisterReceiver(saver)
         super.onStop()
     }
 

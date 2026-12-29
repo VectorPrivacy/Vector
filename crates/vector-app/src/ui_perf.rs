@@ -723,6 +723,11 @@ impl VectorApp {
             ),
             format!("frames reach the screen by: {}", crate::handoff::describe()), // i18n-exempt: diagnostic report
             format!(
+                "frame rate: {}{}", // i18n-exempt: diagnostic report
+                crate::tradeoffs::get(crate::tradeoffs::FRAMES),
+                if cx.power_mode() == gpui::PowerMode::LowPower { ", saving power" } else { "" } // i18n-exempt: diagnostic report
+            ),
+            format!(
                 "accessibility tree: {}, instances: {}", // i18n-exempt: diagnostic report
                 if window.a11y_active() { "on (no replay)" } else { "off" }, // i18n-exempt: diagnostic report
                 match gpui::draw_stats::instance_transport() {

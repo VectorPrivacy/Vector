@@ -23010,6 +23010,10 @@ impl VectorApp {
         self.settings = Some(Settings {
             cat,
             composer_demo,
+            screen_hz: window
+                .display(cx)
+                .and_then(|d| d.fastest_interval())
+                .map_or(60, |d| (1. / d.as_secs_f32()).round() as u32),
             search,
             scroll: gpui::ScrollHandle::new(),
             offers: crate::settings::Offers {
@@ -25180,6 +25184,10 @@ impl VectorApp {
                         if self.live {
                             backend::prefs::set_sql(crate::message::video_compression::QUALITY_SETTING, value.to_string());
                         }
+                    }
+                    "perf-frames" => {
+                        crate::tradeoffs::set(crate::tradeoffs::FRAMES, value);
+                        window.refresh();
                     }
                     "perf-pictures" | "perf-animations" | "perf-rest" | "perf-models" => {
                         let key = match id {
