@@ -1398,6 +1398,7 @@ pub async fn seal_or_reuse(
     #[cfg(target_arch = "wasm32")]
     let outgoing = crate::db::current_account_dir().map(|d| d.join("outgoing")).unwrap_or_default();
     // Only a streamed seal can count its progress; bytes in hand are sealed in one go.
+    let t = web_time::Instant::now();
     callback.on_upload_stage(pending_id, "encrypting", matches!(plain, FileSource::Path(_) | FileSource::Saved(_)).then_some(0));
     let sealed = match plain {
         FileSource::Bytes(bytes) => {
@@ -1436,6 +1437,7 @@ pub async fn seal_or_reuse(
             Sealed::Body(crate::blossom::UploadBody::file(out, len, &sealed_hash)?, Some(guard))
         }
     };
+    crate::log_warn!("[send-time] encrypt {} ms", t.elapsed().as_millis());
     callback.on_upload_stage(pending_id, "starting", None);
     Ok(sealed)
 }
@@ -1715,6 +1717,7 @@ pub async fn send_file_dm_from(
         }
         Some(encrypted) => {
             let body = encrypted.clone();
+            let t = web_time::Instant::now();
             let accepted = match crate::blossom::upload_body_with_progress_and_failover(
                 signer.clone(), servers, encrypted, Some(mime_type),
                 /* is_encrypted */ true,
@@ -1730,6 +1733,7 @@ pub async fn send_file_dm_from(
                     return Err(mark_send_failed(&callback, receiver_npub, &pending_id, format!("Upload failed: {}", e)).await);
                 }
             };
+            crate::log_warn!("[send-time] upload {} ms", t.elapsed().as_millis());
             // The account keeps media: the blob just uploaded is the copy it keeps.
             #[cfg(not(target_arch = "wasm32"))]
             let kept = crate::media::keep_media() && keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type);

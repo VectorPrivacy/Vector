@@ -85,6 +85,8 @@ pub fn savings_percent(c: &types::CachedCompressedImage) -> u32 {
 /// A picked image compressed as a default send would: resized, stripped and re-encoded.
 pub fn precompress(path: &std::path::Path) -> Result<types::CachedCompressedImage, String> {
     let _trim = crate::trim::OnDrop;
+    let t = web_time::Instant::now();
+    let _timed = Timed(t, "staged photo ready");
     if let Some(bytes) = crate::backend::pasted::get(path) {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
         return compression::compress_bytes_internal(bytes, &ext, None).map(crate::jxl::outbound);
@@ -93,6 +95,14 @@ pub fn precompress(path: &std::path::Path) -> Result<types::CachedCompressedImag
     #[cfg(target_os = "android")]
     let _held = Held::new(&key)?;
     compression::compress_image_internal(&key).map(crate::jxl::outbound)
+}
+
+struct Timed(web_time::Instant, &'static str);
+
+impl Drop for Timed {
+    fn drop(&mut self) {
+        vector_core::log_warn!("[send-time] {} {} ms", self.1, self.0.elapsed().as_millis());
+    }
 }
 
 /// The desktop's Android path reads its picker cache before a content URI; a picked file here is
@@ -140,7 +150,10 @@ pub(crate) fn encode_photo(img: &::image::DynamicImage) -> Result<crate::shared:
                 ::image::DynamicImage::ImageRgb8(rgb) => std::borrow::Cow::Borrowed(rgb),
                 i => std::borrow::Cow::Owned(i.to_rgb8()),
             };
-            if let Some(bytes) = crate::jxl::photo(rgb.as_raw(), w, h) {
+            let t = web_time::Instant::now();
+            let coded = crate::jxl::photo(rgb.as_raw(), w, h);
+            vector_core::log_warn!("[send-time] encode {} ms, {w}x{h}, {} bytes", t.elapsed().as_millis(), coded.as_ref().map_or(0, Vec::len));
+            if let Some(bytes) = coded {
                 return Ok(crate::shared::image::EncodedImage { bytes, extension: "jxl" });
             }
         }
@@ -158,6 +171,7 @@ pub fn process_image_for_send(
     precompressed: Option<types::CachedCompressedImage>,
 ) -> Result<types::CachedCompressedImage, String> {
     let _trim = crate::trim::OnDrop;
+    let _timed = Timed(web_time::Instant::now(), "processing after Send");
     let out = compression::process_image_for_send(bytes, extension, compress, keep_metadata, precompressed)?;
     Ok(if compress { crate::jxl::outbound(out) } else { out })
 }
