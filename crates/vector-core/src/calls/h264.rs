@@ -161,6 +161,11 @@ fn same_shape(a: (usize, usize), b: (usize, usize)) -> bool {
 const HARDWARE_DEPTH: usize = 2;
 /// How often a wasteful picture of one may be withheld.
 const WITHHOLD_EVERY_US: u64 = 1_000_000;
+/// Phones' encoders can spend a third more than they are asked. One whose pictures leave a debt is
+/// asked for less, a step at a time and never below the least percentage.
+const TRIM_EVERY_US: u64 = 300_000;
+const TRIM_STEP: u32 = 10;
+const TRIM_LEAST: u32 = 60;
 /// The longest a picture may stay in one: its first waits for the hardware to wake.
 const HARDWARE_STALL_US: u64 = 1_000_000;
 
@@ -546,6 +551,9 @@ pub struct Sender {
     /// A hardware picture was withheld: those that build on it go nowhere until a keyframe.
     broken: bool,
     withheld_at: Option<u64>,
+    /// The percentage of the rate hardware is asked for, and when that last moved.
+    trim: u32,
+    trimmed_at: u64,
     failed: bool,
     /// The machine's hardware encoders, and the one on its way. OpenH264 carries the picture until
     /// that is ready.
@@ -572,7 +580,7 @@ pub struct Sender {
 
 impl Sender {
     pub fn new(kind: VideoKind) -> Self {
-        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, key_len: 0, broken: false, withheld_at: None, failed: false, hw: None, opening: None, software: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false, sharpening: false }
+        Self { kind, spec: None, asked: None, enc: None, seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, scaler: Scaler::default(), scaled: Vec::new(), last_len: 0, key_len: 0, broken: false, withheld_at: None, trim: 100, trimmed_at: 0, failed: false, hw: None, opening: None, software: false, owed: 0, paid_at: 0, shrunk: 0, strain: 0, calm_from: None, blurred: false, still_from: None, sharpened: false, sharpening: false }
     }
 
     pub fn kind(&self) -> VideoKind {
@@ -598,6 +606,7 @@ impl Sender {
         self.sharpened = false;
         self.sharpening = false;
         (self.key_len, self.broken, self.withheld_at) = (0, false, None);
+        (self.trim, self.trimmed_at) = (100, 0);
         self.enc = None;
         self.hw = HARDWARE.get().copied();
         self.opening = None;
@@ -620,9 +629,14 @@ impl Sender {
     pub fn set_rate(&mut self, r: Rate) {
         self.asked = Some(r);
         let Some(spec) = self.spec.as_mut() else { return };
+        if r.kbps < spec.kbps {
+            // Owed as time, not bytes: at a lower rate the same bytes would stop the picture for longer.
+            self.owed = (self.owed as u64 * r.kbps as u64 / spec.kbps as u64) as usize;
+        }
         *spec = r;
         if let Some(enc) = self.enc.as_mut() {
-            if let Err(e) = enc.set_rate(r.kbps, r.fps) {
+            let kbps = if enc.hardware() { r.kbps * self.trim / 100 } else { r.kbps };
+            if let Err(e) = enc.set_rate(kbps, r.fps) {
                 crate::log_warn!("[video] {e}; rebuilding the encoder");
                 self.enc = None;
             }
@@ -723,7 +737,7 @@ impl Sender {
             Ok(Some(enc)) => {
                 let mut enc = Encoder::on_chip(enc, size, rate.0, rate.1);
                 match enc.set_rate(spec.kbps, spec.fps) {
-                    Ok(()) => (self.enc, self.force_key, self.failed) = (Some(enc), true, false),
+                    Ok(()) => (self.enc, self.force_key, self.failed, self.trim) = (Some(enc), true, false, 100),
                     Err(e) => self.leave_hardware(&e),
                 }
             }
@@ -904,6 +918,29 @@ impl Sender {
         self.enc.as_ref().is_some_and(Encoder::holding)
     }
 
+    /// Asks hardware for less while its pictures leave a debt, and for its full rate back once they don't.
+    fn trim_after(&mut self, ts_us: u64, spec: Rate) {
+        if ts_us.saturating_sub(self.trimmed_at) < TRIM_EVERY_US {
+            return;
+        }
+        let most = budget(spec.kbps, false);
+        let trim = if self.owed > most / 2 {
+            self.trim.saturating_sub(TRIM_STEP).max(TRIM_LEAST)
+        } else if self.owed < most / 8 {
+            (self.trim + TRIM_STEP / 2).min(100)
+        } else {
+            self.trim
+        };
+        if trim == self.trim {
+            return;
+        }
+        let Some(enc) = self.enc.as_mut().filter(|e| e.hardware()) else { return };
+        self.trimmed_at = ts_us;
+        if enc.set_rate(spec.kbps * trim / 100, spec.fps).is_ok() {
+            self.trim = trim;
+        }
+    }
+
     /// Hardware that fails mid-call is not asked again before the next start.
     fn leave_hardware(&mut self, why: &str) {
         crate::log_warn!("[video] {why}; encoding in software");
@@ -969,6 +1006,9 @@ impl Sender {
         enc.floor_after(len, allowed);
         // A sharp picture is paid for like any keyframe: what moves next is not made to wait for it.
         self.owed += len.min(budget(spec.kbps, true));
+        if hardware {
+            self.trim_after(ts_us, spec);
+        }
         self.resize_after(over, cheap, ts_us);
         self.last_len = len;
         if key {
@@ -1365,6 +1405,66 @@ mod tests {
             assert_eq!(header(f).seq, i as u32);
             assert!(decode_means(&mut dec, &f[1 + VIDEO_HEADER_LEN..]).is_some(), "frame {i}");
         }
+    }
+
+    /// Hardware that spends a third more than it is asked for, whatever the picture.
+    struct Spender {
+        inner: Fake,
+        each: usize,
+    }
+
+    impl Hardware for Spender {
+        fn set_rate(&mut self, kbps: u32, fps: u32) -> bool {
+            self.each = (kbps * 1000 / 8 / fps) as usize * 4 / 3;
+            true
+        }
+
+        fn push(&mut self, pic: &[u8], ts_us: u64, key: bool) -> Result<bool, ()> {
+            let pushed = self.inner.push(pic, ts_us, key);
+            let (au, _) = self.inner.queue.back_mut().unwrap();
+            if au.len() + 6 < self.each {
+                au.extend_from_slice(&[0, 0, 0, 1, 12]);
+                au.resize(self.each - 1, 0xFF);
+                au.push(0x80);
+            }
+            pushed
+        }
+
+        fn pull(&mut self, out: &mut Vec<u8>) -> Result<Option<Coded>, ()> {
+            self.inner.pull(out)
+        }
+    }
+
+    #[test]
+    fn hardware_that_overspends_keeps_its_pictures_through_a_rate_cut() {
+        let mut s = Sender::new(VideoKind::Camera);
+        s.start(30, 800);
+        let inner = Encoder::new(VideoKind::Camera, (640, 352), 200, 30).unwrap();
+        let fake = Fake { inner, queue: VecDeque::new(), fault: Fault::None };
+        s.enc = Some(Encoder::on_chip(Box::new(Spender { inner: fake, each: 4444 }), (640, 352), 800, 30));
+        let mut sent = Vec::new();
+        for t in 0..240u64 {
+            if t == 60 {
+                s.set_rate(Rate { kbps: 400, width: 640, height: 352, fps: 30 });
+            }
+            sent.extend(s.frame(&moving(640, 352, t as usize), 640, 352, t * 33_333, H264));
+        }
+        let times: Vec<_> = sent.iter().map(|f| header(f).ts_us / 33_333).collect();
+        let gap = times.windows(2).map(|w| w[1] - w[0]).max().unwrap();
+        assert!(times.len() >= 230 && gap <= 2, "{} sent, {gap} apart at most", times.len());
+        let late: usize = sent.iter().filter(|f| header(f).ts_us > 4_000_000).map(Vec::len).sum();
+        assert!((160_000..=215_000).contains(&late), "{late} bytes in 4 s at 400 kbps");
+    }
+
+    #[test]
+    fn a_rate_cut_does_not_pause_what_was_owed_at_the_old_rate() {
+        let mut s = Sender::new(VideoKind::Camera);
+        s.start(30, 800);
+        let mut at = |s: &mut Sender, t: u64| s.frame(&moving(640, 360, t as usize), 640, 360, t * 33_333, H264).is_some();
+        assert!((0..10).all(|t| at(&mut s, t)));
+        s.owed = budget(800, false);
+        s.set_rate(Rate { kbps: 400, width: 640, height: 360, fps: 30 });
+        assert!((10..20).all(|t| at(&mut s, t)));
     }
 
     #[test]
