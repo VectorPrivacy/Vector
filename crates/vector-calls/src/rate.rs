@@ -56,7 +56,7 @@ impl Backlog {
         match floor {
             None => self.held = false,
             Some(_) if rtt_ms == 0 => {}
-            Some(f) => self.held = rtt_ms > f + if self.held { RESUME_ABOVE_MS } else { HOLD_ABOVE_MS },
+            Some(f) => self.held = rtt_ms > f.saturating_add(if self.held { RESUME_ABOVE_MS } else { HOLD_ABOVE_MS }),
         }
         self.secs = if self.held { self.secs + 1 } else { 0 };
         if self.secs > HOLD_MAX_SECS {
@@ -957,5 +957,18 @@ mod mesh_tests {
         mesh.observe(&[sample(1, 0, 0)]);
         // A link whose connection already lost packets before the call saw it.
         assert_eq!(mesh.observe(&[sample(1, 50, 0), sample(3, 9_000, 900)]), None, "its history is not this second's loss");
+    }
+}
+
+#[cfg(test)]
+mod extreme_tests {
+    use super::*;
+
+    #[test]
+    fn an_absurd_round_trip_is_no_overflow() {
+        let mut call = RateControl::new();
+        for sent in 1..40 {
+            call.observe(sent * 50, 0, u32::MAX - 2, false);
+        }
     }
 }

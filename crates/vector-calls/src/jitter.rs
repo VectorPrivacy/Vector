@@ -69,13 +69,13 @@ impl Freshness {
         }
         self.rotate(now);
         let late = now as i64 - unwrapped;
-        let behind = self.buckets.iter().flatten().min().map_or(0, |floor| (late - floor).max(0));
+        let behind = self.buckets.iter().flatten().min().map_or(0, |floor| late.saturating_sub(*floor).max(0));
         if behind > limit {
             let (since, then) = *self.stale_since.get_or_insert((now, late));
             if now.saturating_sub(since) < STALE_RESET_MS {
                 return (behind, true);
             }
-            if (late - then).abs() > STEADY_MS {
+            if late.saturating_sub(then).saturating_abs() > STEADY_MS {
                 self.stale_since = Some((now, late));
                 return (behind, true);
             }
