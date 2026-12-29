@@ -23,15 +23,18 @@ pub(crate) struct Planes<'a> {
     pub border: usize,
 }
 
-/// Working memory: one value per 4x4 cell of a group.
+/// Working memory: two values per 4x4 cell of a group.
 pub(crate) struct Cells {
     erosion: Vec<f32>,
+    eroded: Vec<f32>,
 }
 
 impl Cells {
     pub fn new() -> Self {
         Self {
             erosion: vec![0.0; 64 * 64],
+            // Rows are written eight cells at a time, the last one past its end.
+            eroded: vec![0.0; 64 * 64 + 8],
         }
     }
 }
@@ -52,17 +55,14 @@ fn contrast(planes: &Planes, w: usize, h: usize, cells: &mut [f32]) {
                     + F8::load(&planes.y[at - stride..])
                     + F8::load(&planes.y[at + stride..]))
                     * 0.25;
-                let v = F8(std::array::from_fn(|i| (here.0[i] + GAMMA_OFFSET).max(0.0)));
+                let v = here.map(|v| (v + GAMMA_OFFSET).max(0.0));
                 let v2 = v * v;
-                let steep = F8(std::array::from_fn(|i| {
-                    (v2.0[i] * v.0[i] * DENOMINATOR + OFFSET) / (v2.0[i] * NUMERATOR + 0.01)
-                }));
+                let steep = v2.zip(v, |v2, v| {
+                    (v2 * v * DENOMINATOR + OFFSET) / (v2 * NUMERATOR + 0.01)
+                });
                 let difference = (here - around) * steep;
                 let squared = difference * difference;
-                sum = sum
-                    + F8(std::array::from_fn(|i| {
-                        (squared.0[i].min(0.2) * 1.455_05e5 + 27.505_837).sqrt() * 0.25
-                    }));
+                sum = sum + squared.map(|s| (s.min(0.2) * 1.455_05e5 + 27.505_837).sqrt() * 0.25);
             }
             for half in 0..2 {
                 let quarter: f32 = sum.0[half * 4..half * 4 + 4].iter().sum();
@@ -72,22 +72,39 @@ fn contrast(planes: &Planes, w: usize, h: usize, cells: &mut [f32]) {
     }
 }
 
-/// The weighted four smallest of a cell and its neighbours: one quiet neighbour keeps the error
-/// visible, however busy the rest.
+/// For every cell, the weighted four smallest of it and its neighbours: one quiet neighbour keeps
+/// the error visible, however busy the rest.
 #[inline(always)]
-fn erode(cells: &[f32], across: usize, down: usize, x: usize, y: usize, weights: &[f32; 4]) -> f32 {
-    let mut least = [f32::MAX; 4];
-    for ny in [y.saturating_sub(1), y, (y + 1).min(down - 1)] {
-        for nx in [x.saturating_sub(1), x, (x + 1).min(across - 1)] {
-            let mut v = cells[ny * across + nx];
-            for slot in &mut least {
-                let smaller = v.min(*slot);
-                v = v.max(*slot);
-                *slot = smaller;
+fn erode(cells: &[f32], across: usize, down: usize, weights: &[f32; 4], out: &mut [f32]) {
+    // Three rows, each with its end cells repeated past its ends.
+    let mut padded = [[0.0f32; 64 + 9]; 3];
+    for y in 0..down {
+        let near = [y.saturating_sub(1), y, (y + 1).min(down - 1)];
+        for (row, ny) in padded.iter_mut().zip(near) {
+            let from = &cells[ny * across..][..across];
+            row[0] = from[0];
+            row[1..=across].copy_from_slice(from);
+            row[across + 1..across + 9].fill(from[across - 1]);
+        }
+        for x in (0..across).step_by(8) {
+            let mut least = [F8::splat(f32::MAX); 4];
+            for row in &padded {
+                for dx in 0..3 {
+                    let mut v = F8::load(&row[x + dx..]);
+                    for slot in &mut least {
+                        let smaller = v.min(*slot);
+                        v = v.max(*slot);
+                        *slot = smaller;
+                    }
+                }
             }
+            let mut sum = F8::ZERO;
+            for (v, &weight) in least.iter().zip(weights) {
+                sum = sum + *v * weight;
+            }
+            sum.store(&mut out[y * across + x..]);
         }
     }
-    least.iter().zip(weights).map(|(v, w)| v * w).sum()
 }
 
 /// The exponent a block's masking level earns.
@@ -110,10 +127,10 @@ fn brightness(planes: &Planes, at: usize) -> f32 {
         let x = F8::load(&planes.x[row..]);
         for v in [y - x, y + x] {
             sum = sum
-                + F8(std::array::from_fn(|i| {
-                    let v = v.0[i].max(0.0);
+                + v.map(|v| {
+                    let v = v.max(0.0);
                     (v * v * NUMERATOR + 0.01) / (v * v * v * DENOMINATOR + OFFSET)
-                }));
+                });
         }
     }
     let mean = sum.0.iter().sum::<f32>() * (0.5 / 64.0);
@@ -130,15 +147,16 @@ fn detail(planes: &Planes, at: usize) -> f32 {
         let here = F8::load(&planes.y[row..]);
         let right = F8::load(&planes.y[row + 1..]);
         let below = F8::load(&planes.y[row + if dy == 7 { 0 } else { planes.stride }..]);
-        sum = sum
-            + F8(std::array::from_fn(|i| {
-                let across = if i == 7 {
-                    0.0
-                } else {
-                    (here.0[i] - right.0[i]).abs().min(MOST)
-                };
-                across + (here.0[i] - below.0[i]).abs().min(MOST)
-            }));
+        let mut steps = [0.0f32; 8];
+        for i in 0..8 {
+            let across = if i == 7 {
+                0.0
+            } else {
+                (here.0[i] - right.0[i]).abs().min(MOST)
+            };
+            steps[i] = across + (here.0[i] - below.0[i]).abs().min(MOST);
+        }
+        sum = sum + F8(steps);
     }
     0.42 - 0.38 * sum.0.iter().sum::<f32>()
 }
@@ -165,12 +183,13 @@ pub(crate) fn field(
     // Far from the original, evening out the blocks matters more than following the model.
     let follow = (1.0 - (distance - 2.0) / 12.0).clamp(0.0, 1.0);
     let (across, down) = (bw * 2, bh * 2);
+    erode(&cells.erosion, across, down, &weights, &mut cells.eroded);
     for by in 0..bh {
         for bx in 0..bw {
             let mut level = 0.0;
             for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 let (x, y) = (bx * 2 + dx, by * 2 + dy);
-                level += erode(&cells.erosion, across, down, x, y, &weights);
+                level += cells.eroded[y * across + x];
             }
             let at = (planes.border + by * 8) * planes.stride + planes.border + bx * 8;
             let exponent = mask(level) 

@@ -342,6 +342,10 @@ impl FilePreview {
                     .inspect_err(|e| log::warn!("precompress {}: {e}", file.display()))
                     .ok()
             });
+            // A `Shared` takes a std mutex as it is polled, which the page's thread may not wait
+            // for: there the result crosses over before it is shared.
+            #[cfg(target_family = "wasm")]
+            let task = cx.foreground_executor().spawn(task);
             let shared = task.shared();
             let watch = shared.clone();
             if video {

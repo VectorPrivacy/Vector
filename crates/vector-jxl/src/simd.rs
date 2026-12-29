@@ -91,6 +91,11 @@ impl F8 {
         self.zip(other, |a, b| if a > b { a } else { b })
     }
 
+    #[inline(always)]
+    pub fn min(self, other: F8) -> F8 {
+        self.zip(other, |a, b| if a < b { a } else { b })
+    }
+
     /// One in each lane where `self` is at least `other`, zero elsewhere.
     #[inline(always)]
     pub fn at_least(self, other: F8) -> F8 {

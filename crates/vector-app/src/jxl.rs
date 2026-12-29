@@ -5,13 +5,24 @@ use crate::message::types::CachedCompressedImage;
 use std::sync::Arc;
 use vector_jxl::Layout;
 
+#[cfg(target_family = "wasm")]
+#[path = "jxlweb.rs"]
+mod web;
+
 /// Butteraugli distance for compressed photo sends: the same median SSIMULACRA2 as JPEG q85 4:4:4
 /// repacked, about 13% smaller.
 const PHOTO_DISTANCE: f32 = 1.2;
 
 /// Four at most: a send shouldn't take the whole machine.
 fn threads() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
+    #[cfg(not(target_family = "wasm"))]
+    let cores = std::thread::available_parallelism();
+    #[cfg(target_family = "wasm")]
+    let cores = {
+        web::install();
+        wasm_thread::available_parallelism()
+    };
+    cores.map_or(1, |n| n.get().min(4))
 }
 
 /// 8-bit sRGB pixels, RGB or RGBA, as lossless JPEG XL.

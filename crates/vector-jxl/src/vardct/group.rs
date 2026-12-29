@@ -662,8 +662,14 @@ fn emit(
         &mut q[..size],
     );
     keep(&q[..size], count, group, shape, 0);
-    for i in 0..size {
-        rebuilt[i] = rebuild_luma(q[i]) * table.luma_step[i] * (1.0 / qf);
+    let fine = 1.0 / qf;
+    let steps = table.luma_step[..size].as_chunks::<8>().0;
+    let lanes = q[..size].as_chunks::<8>().0;
+    let into = rebuilt[..size].as_chunks_mut::<8>().0;
+    for ((out, q), step) in into.iter_mut().zip(lanes).zip(steps) {
+        for i in 0..8 {
+            out[i] = rebuild_luma(q[i]) * step[i] * fine;
+        }
     }
     // X and B are coded as what is left after predicting them from that luma.
     for (channel, c, ratio) in [(1, X, ratios.0), (2, B, ratios.1)] {
@@ -697,16 +703,20 @@ fn keep(q: &[i32], count: u32, group: &mut Group, shape: Shape, channel: usize) 
         if values.iter().fold(0, |any, &v| any | v) == 0 {
             continue;
         }
+        let mut some = 0u32;
         for (j, &v) in values.iter().enumerate() {
-            if v != 0 {
-                let i = chunk * 8 + j;
-                let value = v.clamp(-32767, 32767) as i16;
-                group
-                    .values
-                    .push((i as u32) << 16 | u32::from(value as u16));
-                used[i] += 1;
-                left -= 1;
-            }
+            some |= u32::from(v != 0) << j;
+        }
+        left -= some.count_ones();
+        while some != 0 {
+            let j = some.trailing_zeros() as usize;
+            some &= some - 1;
+            let i = chunk * 8 + j;
+            let value = values[j].clamp(-32767, 32767) as i16;
+            group
+                .values
+                .push((i as u32) << 16 | u32::from(value as u16));
+            used[i] += 1;
         }
     }
 }

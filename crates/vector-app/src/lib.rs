@@ -33,12 +33,8 @@ mod audit;
 mod autolock;
 mod autostart;
 mod flatpak;
-#[cfg(not(target_family = "wasm"))]
 mod jxl;
 mod jxldec;
-#[cfg(target_family = "wasm")]
-#[path = "jxlweb.rs"]
-mod jxl;
 mod backend;
 #[cfg(test)]
 mod voice_opus_tests;
@@ -647,6 +643,7 @@ fn launch_web(query: &str, build: impl FnOnce(&mut gpui::Window, &mut gpui::Cont
         gpui_web::WebBackendPreference::Auto
     };
     let probe = query.contains("probe");
+    crate::jxldec::register();
     gpui_platform::application_with_web_backend(backend).with_assets(assets::Assets).run(move |cx: &mut App| {
         cx.text_system().add_fonts(assets::fonts()).expect("bundled fonts");
         composer::bind_keys(cx);

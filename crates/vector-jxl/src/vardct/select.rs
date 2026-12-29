@@ -46,7 +46,9 @@ pub(crate) fn cost(
             kept.0[..columns / 8].fill(0.0);
         }
     }
+    // One, two or four rows of lanes make a row of coefficients.
     let lines = columns / 8;
+    let across = lines.trailing_zeros();
     let (luma, _) = coefficients[size..2 * size].as_chunks::<8>();
     let mut total = 0.0;
     for (c, ratio) in [(X, ratios.0), (Y, 0.0), (B, ratios.1)] {
@@ -57,8 +59,8 @@ pub(crate) fn cost(
         let mut count = F8::ZERO;
         for (i, ((v, y), m)) in plane.iter().zip(luma).zip(multiply).enumerate() {
             let mut v = (F8(*v) - F8(*y) * ratio) * F8(*m) * qf;
-            if i % lines == 0 && i / lines < rows / 8 {
-                v = v * kept[i / lines];
+            if i & (lines - 1) == 0 && i >> across < rows / 8 {
+                v = v * kept[(i >> across) & 3];
             }
             let v = v.abs();
             let near = (v + F8::splat(0.5)).floor() * v.at_least(F8::splat(ZERO));

@@ -186,6 +186,8 @@ fn normalise(counts: &[u32; ALPHABET]) -> [u16; ALPHABET] {
 /// One distribution ready to encode with: where each symbol's states sit among the 4096.
 struct Code {
     freq: [u16; ALPHABET],
+    /// `ceil(2^44 / freq)` for each symbol.
+    reciprocal: [u64; ALPHABET],
     start: [u16; ALPHABET],
     /// Indexed by `start[symbol] + offset`: the state residue the decoder maps back to them.
     residue: Vec<u16>,
@@ -211,6 +213,7 @@ impl Code {
             }
             debug_assert_eq!(start[only], 0);
             return Self {
+                reciprocal: reciprocals(&freq),
                 freq,
                 start,
                 residue,
@@ -257,6 +260,7 @@ impl Code {
             }
         }
         Self {
+            reciprocal: reciprocals(&freq),
             freq,
             start,
             residue,
@@ -328,6 +332,10 @@ impl Code {
             }
         }
     }
+}
+
+fn reciprocals(freq: &[u16; ALPHABET]) -> [u64; ALPHABET] {
+    freq.map(|f| (1u64 << 44).div_ceil(u64::from(f.max(1))))
 }
 
 /// How many of the bits below its top one a frequency of `1 << code` or more sends.
@@ -450,9 +458,13 @@ impl Ans {
                 len += 16;
                 state >>= 16;
             }
-            let offset = state % freq;
+            // `state / freq` as a multiplication: exact, since the state is now under
+            // `freq << 20` and so the product fits.
+            let quotient =
+                (u64::from(state).wrapping_mul(code.reciprocal[symbol as usize]) >> 44) as u32;
+            let offset = state - quotient * freq;
             let residue = code.residue[usize::from(code.start[symbol as usize]) + offset as usize];
-            state = (state / freq) << PRECISION | u32::from(residue);
+            state = quotient << PRECISION | u32::from(residue);
             chunks.push((bits, len));
         }
         w.put(32, u64::from(state));

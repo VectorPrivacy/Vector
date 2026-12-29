@@ -17,6 +17,7 @@ mod vardct;
 mod weighted;
 
 pub use container::with_exif;
+pub use par::{Spread, set_spread};
 
 /// Why a picture was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

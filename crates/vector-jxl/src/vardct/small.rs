@@ -89,7 +89,10 @@ fn forward_row(row: F8) -> F8 {
 #[inline(always)]
 fn halves_forward(rows: &[F8; 8], out: &mut [[f32; 8]]) {
     for half in 0..2 {
-        let across: [F8; 4] = std::array::from_fn(|j| forward_row(rows[half * 4 + j]));
+        let mut across = [F8::ZERO; 4];
+        for j in 0..4 {
+            across[j] = forward_row(rows[half * 4 + j]);
+        }
         for (v, wave) in FOUR.iter().enumerate() {
             let mut sum = F8::ZERO;
             for (row, &w) in across.iter().zip(wave) {
@@ -107,7 +110,10 @@ fn halves_forward(rows: &[F8; 8], out: &mut [[f32; 8]]) {
 fn halves_inverse(coefficients: &[[f32; 8]], out: &mut [F8; 8]) {
     let (mean, difference) = (coefficients[0][0], coefficients[1][0]);
     for half in 0..2 {
-        let mut rows: [F8; 4] = std::array::from_fn(|v| F8(coefficients[half + v * 2]));
+        let mut rows = [F8::ZERO; 4];
+        for v in 0..4 {
+            rows[v] = F8(coefficients[half + v * 2]);
+        }
         rows[0].0[0] = if half == 0 {
             mean + difference
         } else {

@@ -80,11 +80,12 @@ fn halves(thresholds: &Thresholds, columns: usize) -> [[F8; 2]; 2] {
 #[inline(always)]
 pub(crate) fn rebuild_luma(q: i32) -> f32 {
     let f = q as f32;
-    match q {
-        0 => 0.0,
-        1 => 0.929_95,
-        -1 => -0.929_95,
-        _ => f - 0.145 / f,
+    // Both sides are worked out and one picked, so eight go at once.
+    let pulled = f - 0.145 / f;
+    if q.unsigned_abs() > 1 {
+        pulled
+    } else {
+        f * 0.929_95
     }
 }
 

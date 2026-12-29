@@ -81,8 +81,10 @@ macro_rules! forward {
             // Down the columns, eight at a time, keeping the result transposed.
             let mut turned = [0.0f32; $w * $h];
             for x in (0..$w).step_by(8) {
-                let mut column: [F8; $h] =
-                    std::array::from_fn(|y| F8::load(&pixels[y * stride + x..]));
+                let mut column = [F8::ZERO; $h];
+                for y in 0..$h {
+                    column[y] = F8::load(&pixels[y * stride + x..]);
+                }
                 $down(&mut column);
                 for (v0, rows) in column.chunks_exact(8).enumerate() {
                     let rows: &[F8; 8] = rows.try_into().expect("eight rows");
@@ -95,7 +97,10 @@ macro_rules! forward {
             let scale = 1.0 / ($w * $h) as f32;
             let mut square = [0.0f32; $w * $h];
             for v in (0..$h).step_by(8) {
-                let mut column: [F8; $w] = std::array::from_fn(|x| F8::load(&turned[x * $h + v..]));
+                let mut column = [F8::ZERO; $w];
+                for x in 0..$w {
+                    column[x] = F8::load(&turned[x * $h + v..]);
+                }
                 $across(&mut column);
                 for (u, row) in column.iter().enumerate() {
                     (*row * scale).store(&mut square[u * $h + v..]);

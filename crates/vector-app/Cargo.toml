@@ -98,6 +98,7 @@ rayon = "1.11.0"
 # AV1 (AVIF pictures and sequences, AV1 video): the Rust port of dav1d, its assembly included.
 libc = "0.2"
 jxl = "0.8"
+vector-jxl = { path = "../vector-jxl" }
 fast_image_resize = "5.5"
 crc32fast = "1.5"
 simd-adler32 = "0.3"
@@ -130,7 +131,6 @@ tauri = { package = "vector-tauri-shim", path = "tauri-shim" }
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 # Hy-MT runs on whisper.cpp's ggml, which has no wasm32-unknown-unknown build.
 vector-translate = { path = "../vector-translate", features = ["hy"] }
-vector-jxl = { path = "../vector-jxl" }
 tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 dirs = "6"
