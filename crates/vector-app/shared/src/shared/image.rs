@@ -153,7 +153,7 @@ fn turn<const N: usize>(src: &[u8], w: u32, h: u32, orientation: image::metadata
     if dw == 0 {
         return out;
     }
-    out.par_chunks_mut(dw * N * SIDE).enumerate().for_each(|(band, rows)| {
+    let fill = |(band, rows): (usize, &mut [u8])| {
         let top = (band * SIDE) as isize;
         let (rows, _) = rows.as_chunks_mut::<N>();
         for left in (0..dw).step_by(SIDE) {
@@ -166,7 +166,13 @@ fn turn<const N: usize>(src: &[u8], w: u32, h: u32, orientation: image::metadata
                 }
             }
         }
-    });
+    };
+    // Small pictures stay on the calling thread, as they do in the resizer.
+    if w * h < 1 << 20 {
+        out.chunks_mut(dw * N * SIDE).enumerate().for_each(fill);
+    } else {
+        out.par_chunks_mut(dw * N * SIDE).enumerate().for_each(fill);
+    }
     out
 }
 
@@ -2508,7 +2514,8 @@ mod upright_tests {
             O::Rotate90FlipH,
             O::Rotate270FlipH,
         ];
-        for (w, h) in [(1, 1), (1, 70), (70, 1), (97, 33), (64, 64), (131, 200)] {
+        // The last is past a megapixel, where the blocks spread over threads.
+        for (w, h) in [(1, 1), (1, 70), (70, 1), (97, 33), (64, 64), (131, 200), (1210, 901)] {
             let rgb = image::RgbImage::from_fn(w, h, |x, y| image::Rgb([x as u8, y as u8, (x * 7 + y * 13) as u8]));
             let grey = image::GrayImage::from_fn(w, h, |x, y| image::Luma([(x * 5 + y * 11) as u8]));
             for img in [image::DynamicImage::ImageRgb8(rgb), image::DynamicImage::ImageLuma8(grey)] {
