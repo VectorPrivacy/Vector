@@ -264,6 +264,7 @@ pub struct VectorApp {
     nexus_leaving: Option<(Box<crate::nexus::Nexus>, web_time::Instant)>,
     launch: Option<miniapps_ops::Launch>,
     perm_prompt: Option<nexus_ops::PermPrompt>,
+    prompt_keys: kit::PromptKeys,
     publish: Option<publish_ops::PublishForm>,
     file_preview: Option<Entity<crate::filepreview::FilePreview>>,
     /// The avatar cropper, and the picked file it cuts.
@@ -1519,6 +1520,7 @@ impl VectorApp {
             nexus_leaving: None,
             launch: None,
             perm_prompt: None,
+            prompt_keys: Default::default(),
             publish: None,
             file_preview: None,
             profile: None,
@@ -10128,7 +10130,10 @@ impl VectorApp {
         }
         let launch = self.launch_view(cx);
         let pick = self.nexus_picker_view(window, cx);
-        let perm = self.perm_prompt_view(window, cx);
+        // After the menu's: a prompt asked from a menu returns to what the menu would have.
+        let asks = self.popup.as_ref().is_some_and(|(p, _)| p.input.is_none()) || self.perm_prompt.is_some();
+        let prompt = self.prompt_keys.sync(asks, window, cx);
+        let perm = self.perm_prompt_view(&prompt, window, cx);
         let publish = self.publish_view(window, cx);
         let root = div()
             .track_focus(&self.root_focus)
@@ -10229,7 +10234,7 @@ impl VectorApp {
                     .children(self.qr_scanner_view(window, cx).map(crate::kit::lit))
                     .children(self.popup.as_ref().map(|(p, _)| {
                         let app = cx.entity().downgrade();
-                        gpui::deferred(kit::popup(p, move |yes, window, cx| {
+                        gpui::deferred(kit::popup(p, &prompt, move |yes, window, cx| {
                             app.update(cx, |app, cx| app.answer_popup(yes, window, cx)).ok();
                         }))
                         .with_priority(15)
@@ -10294,7 +10299,7 @@ impl VectorApp {
         let popup_gone = kit::popup_gone(&self.fades.popup, self.popup.is_some(), window);
         let popup = self.popup.as_ref().map(|(p, _)| {
             let app = cx.entity().downgrade();
-            kit::popup(p, move |yes, window, cx| {
+            kit::popup(p, &prompt, move |yes, window, cx| {
                 app.update(cx, |app, cx| app.answer_popup(yes, window, cx))
                     .ok();
             })
@@ -21453,8 +21458,8 @@ impl VectorApp {
         .detach();
     }
 
-    /// Enter confirms an open popup and Escape dismisses it; a popup's field, while it has focus,
-    /// answers both itself.
+    /// Escape dismisses an open popup, and Enter confirms one that lost its focus to the window;
+    /// a popup's field, while it has focus, answers both itself.
     fn popup_key(&mut self, e: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((p, _)) = self.popup.as_ref() else { return false };
         let typing = p.input.as_ref().is_some_and(|i| i.focus_handle(cx).is_focused(window));
@@ -21462,7 +21467,7 @@ impl VectorApp {
             return false;
         }
         let yes = match e.keystroke.key.as_str() {
-            "enter" if p.input.is_none() => true,
+            "enter" if p.input.is_none() && !e.is_held && self.root_focus.is_focused(window) => true,
             "escape" => p.cancel.is_none(),
             _ => return false,
         };

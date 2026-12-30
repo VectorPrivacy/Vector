@@ -1308,15 +1308,55 @@ pub fn dialog_button(id: &'static str, label: SharedString, primary: bool) -> gp
         .child(label)
 }
 
-/// `#popup-container.active` and its `.popup`. `answer(true)` confirms.
+/// A plain Enter, which answers a prompt. A held key's repeats don't, so the press that asked
+/// can't also answer.
+pub fn confirms(e: &gpui::KeyDownEvent) -> bool {
+    e.keystroke.key == "enter" && !e.keystroke.modifiers.modified() && !e.is_held
+}
+
+/// The keyboard of a prompt while it is up, so keys reach it and not whatever lies under it.
+#[derive(Default)]
+pub struct PromptKeys {
+    focus: Option<gpui::FocusHandle>,
+    open: bool,
+    back_to: std::rc::Rc<std::cell::RefCell<Option<gpui::FocusHandle>>>,
+}
+
+impl PromptKeys {
+    /// Once per render of the prompt's owner; the prompt tracks the handle returned.
+    pub fn sync(&mut self, open: bool, window: &mut Window, cx: &mut App) -> gpui::FocusHandle {
+        let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        if open != self.open {
+            self.open = open;
+            if open {
+                let (take, back) = (focus.clone(), self.back_to.clone());
+                // Read late: a closing menu hands focus back first.
+                window.defer(cx, move |w, cx| {
+                    back.replace(w.focused(cx));
+                    w.move_focus(Some(&take), cx);
+                });
+            } else if focus.contains_focused(window, cx)
+                && let Some(back) = self.back_to.take()
+            {
+                window.defer(cx, move |w, cx| w.move_focus(Some(&back), cx));
+            }
+        }
+        focus
+    }
+}
+
 /// The widest an info or alert popup grows.
 pub const POPUP_MAX_W: f32 = 520.;
 
+/// `#popup-container.active` and its `.popup`. `answer(true)` confirms. Enter and Escape answer
+/// while `focus` itself holds the keyboard; a button tabbed to answers for itself.
 pub fn popup(
     p: &Popup,
+    focus: &gpui::FocusHandle,
     answer: impl Fn(bool, &mut Window, &mut App) + 'static + Clone,
 ) -> AnyElement {
     let ok = answer.clone();
+    let (keys, held, dismiss) = (answer.clone(), focus.clone(), p.cancel.is_none());
     let mut content = div().flex().flex_col().items_center().p(px(5.));
     if let Some(picture) = &p.picture {
         let path = std::path::PathBuf::from(picture.as_str());
@@ -1405,6 +1445,19 @@ pub fn popup(
     gpui::deferred(
         div()
             .id("popup-container")
+            .track_focus(focus)
+            .on_key_down(move |e, window, cx| {
+                if !held.is_focused(window) {
+                    return;
+                }
+                let yes = match e.keystroke.key.as_str() {
+                    _ if confirms(e) => true,
+                    "escape" if !e.keystroke.modifiers.modified() => dismiss,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                keys(yes, window, cx);
+            })
             .absolute()
             .inset_0()
             .flex()
@@ -3113,6 +3166,79 @@ mod tests {
         cx.simulate_input("ya");
         cx.simulate_keystrokes("backspace enter");
         assert_eq!(view.read_with(cx, |v, _| (v.picked, v.open)), ("yak", false));
+    }
+
+    struct Asked {
+        input: gpui::Entity<crate::composer::TextInput>,
+        keys: super::PromptKeys,
+        open: bool,
+        answers: Vec<bool>,
+    }
+
+    impl gpui::Render for Asked {
+        fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            use gpui::prelude::*;
+            let keys = self.keys.sync(self.open, window, cx);
+            let view = cx.weak_entity();
+            let popup = self.open.then(|| {
+                let mut p = super::Popup::notice("Delete?");
+                p.cancel = Some("Cancel".into());
+                super::popup(&p, &keys, move |yes, _, cx| {
+                    view.update(cx, |v, cx| {
+                        v.answers.push(yes);
+                        v.open = false;
+                        cx.notify();
+                    })
+                    .ok();
+                })
+            });
+            gpui::div().size_full().child(self.input.clone()).children(popup)
+        }
+    }
+
+    /// Enter answers the prompt, not the field under it, which gets the keyboard back.
+    #[gpui::test]
+    fn enter_confirms_a_prompt_over_a_focused_field(cx: &mut gpui::TestAppContext) {
+        use gpui::Focusable as _;
+        cx.update(crate::composer::bind_keys);
+        use gpui::AppContext as _;
+        let (view, cx) = cx.add_window_view(|_, cx| Asked {
+            input: cx.new(|cx| crate::composer::TextInput::new("", cx)),
+            keys: Default::default(),
+            open: false,
+            answers: Vec::new(),
+        });
+        let input = view.read_with(cx, |v, _| v.input.clone());
+        let sent = std::rc::Rc::new(std::cell::Cell::new(0));
+        let count = sent.clone();
+        cx.update(|window, cx| {
+            cx.subscribe(&input, move |_, _: &crate::composer::SendText, _| count.set(count.get() + 1)).detach();
+            window.focus(&input.focus_handle(cx), cx);
+        });
+        let ask = |cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |v, cx| {
+                v.open = true;
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        let typing = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| input.focus_handle(cx).is_focused(window));
+        cx.simulate_input("draft");
+        ask(cx);
+        assert!(!typing(cx));
+        // A held key's repeat answers nothing.
+        cx.simulate_event(gpui::KeyDownEvent { keystroke: gpui::Keystroke::parse("enter").unwrap(), is_held: true, prefer_character_input: false });
+        assert!(view.read_with(cx, |v, _| v.answers.is_empty()));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(view.read_with(cx, |v, _| v.answers.clone()), [true]);
+        assert!(typing(cx));
+        ask(cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert_eq!(view.read_with(cx, |v, _| v.answers.clone()), [true, false]);
+        assert!(typing(cx));
+        assert_eq!(sent.get(), 0);
     }
 
     /// Frames are asked for only while something moves: not when it is first shown.
