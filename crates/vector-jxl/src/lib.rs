@@ -74,13 +74,17 @@ pub fn encode_lossless(
         Layout::Rgb => Survey::of::<3>(pixels, width, height),
         Layout::Rgba => Survey::of::<4>(pixels, width, height),
     };
-    let screen = screen::encode(pixels, width, height, layout, survey.photographic(), threads);
+    let screen = screen::encode(
+        pixels,
+        width,
+        height,
+        layout,
+        survey.photographic(),
+        threads,
+    );
     Ok(match screen {
         Some(out) if survey.settled_by(&out, width * height) => out,
-        other => smaller(
-            other,
-            dense::encode(pixels, width, height, layout, threads),
-        ),
+        other => smaller(other, dense::encode(pixels, width, height, layout, threads)),
     })
 }
 
@@ -195,9 +199,9 @@ pub fn encode_lossy_fast(
     check(rgb, width, height, Layout::Rgb)?;
     let (width, height, threads) = (width as usize, height as usize, threads.max(1));
     // A screenshot coded exactly is several times smaller than this mode would make it.
-    let survey = Survey::of::<3>(rgb, width, height);
     if distance <= EXACT_DISTANCE
-        && survey.mostly_flat()
+        && may_be_mostly_flat(rgb, width, height)
+        && let survey = Survey::of::<3>(rgb, width, height)
         && let Some(out) = screen::encode(rgb, width, height, Layout::Rgb, false, threads)
         && survey.settled_by(&out, width * height)
     {
@@ -211,6 +215,26 @@ pub fn encode_lossy_fast(
         vardct::Style::Fast,
         threads,
     ))
+}
+
+/// [`Survey::mostly_flat`], answered no as soon as it is certain, so that a photograph is turned
+/// away without being read through.
+fn may_be_mostly_flat(rgb: &[u8], width: usize, height: usize) -> bool {
+    let (across, stride) = (width / 8, width * 3);
+    let blocks = across * (height / 8);
+    let mut busy = 0usize;
+    for band in rgb.chunks_exact(8 * stride).take(height / 8) {
+        for x in 0..across {
+            let row = |y: usize| &band[y * stride + x * 24..][..24];
+            let first = &row(0)[..3];
+            let one_colour = (0..8).all(|y| row(y).as_chunks::<3>().0.iter().all(|p| p == first));
+            busy += usize::from(!one_colour);
+        }
+        if busy * 4 > blocks {
+            return false;
+        }
+    }
+    blocks > 0
 }
 
 /// Whether these pixels look like a camera photo. Screenshots, drawings and lettering have flat

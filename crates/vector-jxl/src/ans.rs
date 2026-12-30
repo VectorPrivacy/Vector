@@ -43,7 +43,6 @@ pub(crate) struct Symbol {
 }
 
 impl Symbol {
-
     #[inline(always)]
     pub fn new(context: usize, (symbol, n, extra): (u32, u32, u32)) -> Self {
         Self {
@@ -80,21 +79,28 @@ impl Histograms {
     }
 }
 
-/// `count * log2(count)` summed, subtracted from the total's: the bits an ideal code spends.
-fn entropy_bits(h: &[u32; ALPHABET]) -> f32 {
-    let (mut total, mut sum) = (0u32, 0f32);
-    for &c in h {
-        if c != 0 {
-            total += c;
-            sum += c as f32 * log2(c as f32);
+/// The bits an ideal code would spend on two histograms taken as one:
+/// `total * log2(total)` less each `count * log2(count)`.
+#[inline(always)]
+fn entropy_bits(a: &[[u32; LANES]], b: &[[u32; LANES]]) -> f32 {
+    let (mut total, mut sum) = ([0u32; LANES], [0f32; LANES]);
+    for (a, b) in a.iter().zip(b) {
+        for i in 0..LANES {
+            let c = a[i] + b[i];
+            total[i] += c;
+            // Zero comes out as zero, so there is nothing to branch on.
+            sum[i] += c as f32 * log2(c as f32);
         }
     }
+    let total: u32 = total.iter().sum();
     if total == 0 {
         0.0
     } else {
-        total as f32 * log2(total as f32) - sum
+        total as f32 * log2(total as f32) - sum.iter().sum::<f32>()
     }
 }
+
+const LANES: usize = 8;
 
 /// Groups contexts whose statistics are near enough to share one code.
 fn cluster(h: &Histograms) -> (Vec<u8>, Vec<[u32; ALPHABET]>) {
@@ -103,7 +109,18 @@ fn cluster(h: &Histograms) -> (Vec<u8>, Vec<[u32; ALPHABET]>) {
         h.0.iter()
             .map(|x| x.iter().map(|&c| u64::from(c)).sum())
             .collect();
-    let own: Vec<f32> = h.0.iter().map(entropy_bits).collect();
+    // No context's symbols reach past this many eights.
+    let reach =
+        h.0.iter()
+            .filter_map(|x| x.iter().rposition(|&c| c != 0))
+            .max()
+            .map_or(0, |top| top / LANES + 1);
+    fn eights(x: &[u32; ALPHABET], reach: usize) -> &[[u32; LANES]] {
+        &x.as_chunks::<LANES>().0[..reach]
+    }
+    let none = [0u32; ALPHABET];
+    let bits_of = |x: &[u32; ALPHABET]| entropy_bits(eights(x, reach), eights(&none, reach));
+    let own: Vec<f32> = h.0.iter().map(bits_of).collect();
     let used: Vec<usize> = (0..n).filter(|&i| totals[i] > 0).collect();
     let mut map = vec![0u8; n];
     let Some(&first) = used.iter().max_by_key(|&&i| totals[i]) else {
@@ -111,11 +128,7 @@ fn cluster(h: &Histograms) -> (Vec<u8>, Vec<[u32; ALPHABET]>) {
     };
     // What merging two histograms costs over coding them apart.
     let distance = |a: &[u32; ALPHABET], a_bits: f32, b: &[u32; ALPHABET], b_bits: f32| {
-        let mut sum = *a;
-        for (s, v) in sum.iter_mut().zip(b) {
-            *s += v;
-        }
-        entropy_bits(&sum) - a_bits - b_bits
+        entropy_bits(eights(a, reach), eights(b, reach)) - a_bits - b_bits
     };
     let mut centers = vec![first];
     let mut near: Vec<f32> = vec![f32::MAX; n];
@@ -154,7 +167,7 @@ fn cluster(h: &Histograms) -> (Vec<u8>, Vec<[u32; ALPHABET]>) {
         for (s, v) in sums[best.1].iter_mut().zip(&h.0[i]) {
             *s += v;
         }
-        bits[best.1] = entropy_bits(&sums[best.1]);
+        bits[best.1] = bits_of(&sums[best.1]);
         map[i] = best.1 as u8;
     }
     // Contexts never used cost least in the context map when they repeat their neighbour.
