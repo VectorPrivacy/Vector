@@ -21,6 +21,7 @@ presence-device-desktop = Arvuti
 presence-device-mobile = Mobiil
 
 presence-device-web = Veeb
+presence-device-handheld = Pihukonsool
 
 presence-playing = Mängib: { $name }
 

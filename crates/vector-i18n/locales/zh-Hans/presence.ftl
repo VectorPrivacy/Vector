@@ -10,6 +10,7 @@ presence-status = 你的状态
 presence-device-desktop = 桌面端
 presence-device-mobile = 手机端
 presence-device-web = 网页端
+presence-device-handheld = 掌机
 presence-playing = 正在玩 { $name }
 presence-listening = 正在听 { $title }
 presence-listening-by = 正在听 { $title } - { $artist }

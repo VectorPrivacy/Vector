@@ -21,6 +21,7 @@ presence-device-desktop = Kompüter
 presence-device-mobile = Mobil
 
 presence-device-web = Veb
+presence-device-handheld = Portativ konsol
 
 presence-playing = { $name } oynayır
 

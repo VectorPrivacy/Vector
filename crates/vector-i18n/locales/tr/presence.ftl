@@ -11,6 +11,7 @@ presence-status = Durumun
 presence-device-desktop = Masaüstü
 presence-device-mobile = Mobil
 presence-device-web = Web
+presence-device-handheld = El konsolu
 
 presence-playing = { $name } oynuyor
 presence-listening = { $title } dinliyor

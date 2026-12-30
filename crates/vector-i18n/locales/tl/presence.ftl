@@ -11,6 +11,7 @@ presence-status = Status mo
 presence-device-desktop = Desktop
 presence-device-mobile = Mobile
 presence-device-web = Web
+presence-device-handheld = Handheld
 
 presence-playing = Naglalaro ng { $name }
 presence-listening = Nakikinig sa { $title }

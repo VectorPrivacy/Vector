@@ -21,6 +21,7 @@ presence-device-desktop = ਡੈਸਕਟਾਪ
 presence-device-mobile = ਮੋਬਾਈਲ
 
 presence-device-web = ਵੈੱਬ
+presence-device-handheld = ਹੈਂਡਹੈਲਡ
 
 presence-playing = ਹੁਣ ਖੇਡ ਰਹੇ ਹਨ: { $name }
 

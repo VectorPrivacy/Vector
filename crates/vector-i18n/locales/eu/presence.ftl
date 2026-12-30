@@ -21,6 +21,7 @@ presence-device-desktop = Ordenagailua
 presence-device-mobile = Mugikorra
 
 presence-device-web = Weba
+presence-device-handheld = Eskuko kontsola
 
 presence-playing = Jokatzen: { $name }
 

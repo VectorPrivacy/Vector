@@ -11,6 +11,7 @@ presence-status = आपका स्टेटस
 presence-device-desktop = डेस्कटॉप
 presence-device-mobile = मोबाइल
 presence-device-web = वेब
+presence-device-handheld = हैंडहेल्ड
 
 ## What someone is doing, under their name
 

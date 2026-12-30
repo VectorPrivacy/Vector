@@ -10,6 +10,7 @@ presence-status = Statusen din
 presence-device-desktop = Datamaskin
 presence-device-mobile = Mobil
 presence-device-web = Nett
+presence-device-handheld = Håndholdt
 
 presence-playing = Spiller { $name }
 presence-listening = Hører på { $title }

@@ -11,6 +11,7 @@ presence-status = ನಿಮ್ಮ ಸ್ಥಿತಿ
 presence-device-desktop = ಡೆಸ್ಕ್‌ಟಾಪ್
 presence-device-mobile = ಮೊಬೈಲ್
 presence-device-web = ವೆಬ್
+presence-device-handheld = ಹ್ಯಾಂಡ್‌ಹೆಲ್ಡ್
 presence-playing = ಆಡುತ್ತಿದ್ದಾರೆ: { $name }
 presence-listening = ಕೇಳುತ್ತಿದ್ದಾರೆ: { $title }
 presence-listening-by = ಕೇಳುತ್ತಿದ್ದಾರೆ: { $title } — { $artist }

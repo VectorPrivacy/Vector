@@ -21,6 +21,7 @@ presence-device-desktop = Računar
 presence-device-mobile = Mobitel
 
 presence-device-web = Web
+presence-device-handheld = Prijenosna konzola
 
 presence-playing = Igra { $name }
 

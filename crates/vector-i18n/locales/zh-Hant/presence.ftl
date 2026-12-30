@@ -11,6 +11,7 @@ presence-status = 你的狀態
 presence-device-desktop = 電腦
 presence-device-mobile = 手機
 presence-device-web = 網頁
+presence-device-handheld = 掌機
 
 ## What someone is doing, under their name
 

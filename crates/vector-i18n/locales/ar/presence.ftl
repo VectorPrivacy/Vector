@@ -10,6 +10,7 @@ presence-status = حالتك
 presence-device-desktop = كمبيوتر
 presence-device-mobile = الهاتف
 presence-device-web = ويب
+presence-device-handheld = جهاز محمول للألعاب
 presence-playing = يلعب { $name }
 presence-listening = يستمع إلى { $title }
 presence-listening-by = يستمع إلى { $title } لـ { $artist }

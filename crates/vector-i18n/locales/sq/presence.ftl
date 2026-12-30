@@ -21,6 +21,7 @@ presence-device-desktop = Kompjuter
 presence-device-mobile = Celular
 
 presence-device-web = Ueb
+presence-device-handheld = Konsolë dore
 
 presence-playing = Po luan { $name }
 

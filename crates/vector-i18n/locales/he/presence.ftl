@@ -9,6 +9,7 @@ presence-status = הסטטוס שלך
 presence-device-desktop = מחשב
 presence-device-mobile = נייד
 presence-device-web = אינטרנט
+presence-device-handheld = קונסולה ניידת
 presence-playing = במשחק: { $name }
 presence-listening = האזנה ל-{ $title }
 presence-listening-by = האזנה ל-{ $title } מאת { $artist }

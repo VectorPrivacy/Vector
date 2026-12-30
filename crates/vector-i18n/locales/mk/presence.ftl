@@ -21,6 +21,7 @@ presence-device-desktop = Компјутер
 presence-device-mobile = Мобилен
 
 presence-device-web = Веб
+presence-device-handheld = Преносна конзола
 
 presence-playing = Игра { $name }
 

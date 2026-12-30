@@ -9,6 +9,7 @@ presence-status = Tvoj stav
 presence-device-desktop = Počítač
 presence-device-mobile = Mobil
 presence-device-web = Web
+presence-device-handheld = Herný handheld
 
 presence-playing = Hrá { $name }
 presence-listening = Počúva { $title }

@@ -11,6 +11,7 @@ presence-status = 내 상태
 presence-device-desktop = 데스크톱
 presence-device-mobile = 모바일
 presence-device-web = 웹
+presence-device-handheld = 휴대용 게임기
 
 ## What someone is doing, under their name
 

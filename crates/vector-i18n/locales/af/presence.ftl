@@ -21,6 +21,7 @@ presence-device-desktop = Rekenaar
 presence-device-mobile = Selfoon
 
 presence-device-web = Web
+presence-device-handheld = Handtoestel
 
 presence-playing = Speel { $name }
 

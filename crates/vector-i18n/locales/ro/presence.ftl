@@ -21,6 +21,7 @@ presence-device-desktop = Desktop
 presence-device-mobile = Mobil
 
 presence-device-web = Web
+presence-device-handheld = Consolă portabilă
 
 presence-playing = Joacă { $name }
 

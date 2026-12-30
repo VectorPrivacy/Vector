@@ -21,6 +21,7 @@ presence-device-desktop = Kwamfuta
 presence-device-mobile = Waya
 
 presence-device-web = Yanar Gizo
+presence-device-handheld = Na’urar hannu
 
 presence-playing = Yana wasa { $name }
 
