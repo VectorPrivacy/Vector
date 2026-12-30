@@ -2586,7 +2586,9 @@ impl Window {
                 )
                 .max(aimed);
 
-                let now = Instant::now();
+                // The tick's own time: a late dispatch read as `now` would move the deadlines
+                // off the vsyncs, and frames would land a refresh early then late.
+                let now = request_frame_options.vsync_at.unwrap_or_else(Instant::now);
                 // Idle display-link ticks must neither consume a frame slot nor
                 // wake a demand-driven frame source.
                 if has_frame_demand && frame_pacer.should_defer(now, min_frame_interval) {
