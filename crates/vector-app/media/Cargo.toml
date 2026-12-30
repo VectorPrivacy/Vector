@@ -10,6 +10,9 @@ publish = false
 [dependencies]
 vector-ai = { path = "../../vector-ai", optional = true }
 sha2 = "0.10.9"
+# Telegram's recogniser (Apache-2.0, no dependencies of its own).
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f2", optional = true }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"], optional = true }
 tauri = { package = "vector-tauri-shim", path = "../tauri-shim" }
 vector-core = { path = "../../vector-core", features = ["calls", "xdc"] }
 anyhow = "1"
@@ -54,7 +57,7 @@ web-time = "1"
 
 [features]
 default = ["whisper"]
-whisper = ["dep:whisper-rs", "dep:vector-ai"]
+whisper = ["dep:whisper-rs", "dep:vector-ai", "dep:tinyasr", "dep:flate2"]
 # The F-Droid flavour: its store installs every update, so no in-app installer.
 fdroid = []
 

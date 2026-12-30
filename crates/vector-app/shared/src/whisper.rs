@@ -175,6 +175,33 @@ pub struct TranscriptionResult {
     pub confidence: f32, // overall average confidence across all sections
 }
 
+/// The country whose flag stands for a language, by Whisper's id for it.
+pub(crate) fn country(id: i32) -> &'static str {
+    match id {
+            0 => "GB",  1 => "CN",  2 => "DE",  3 => "ES",  4 => "RU",
+            5 => "KR",  6 => "FR",  7 => "JP",  8 => "PT",  9 => "TR",
+            10 => "PL", 11 => "ES", 12 => "NL", 13 => "SA", 14 => "SE",
+            15 => "IT", 16 => "ID", 17 => "IN", 18 => "FI", 19 => "VN",
+            20 => "IL", 21 => "UA", 22 => "GR", 23 => "MY", 24 => "CZ",
+            25 => "RO", 26 => "DK", 27 => "HU", 28 => "IN", 29 => "NO",
+            30 => "TH", 31 => "PK", 32 => "HR", 33 => "BG", 34 => "LT",
+            35 => "VA", 36 => "NZ", 37 => "IN", 38 => "GB", 39 => "SK",
+            40 => "IN", 41 => "IR", 42 => "LV", 43 => "BD", 44 => "RS",
+            45 => "AZ", 46 => "SI", 47 => "IN", 48 => "EE", 49 => "MK",
+            50 => "FR", 51 => "ES", 52 => "IS", 53 => "AM", 54 => "NP",
+            55 => "MN", 56 => "BA", 57 => "KZ", 58 => "AL", 59 => "TZ",
+            60 => "ES", 61 => "IN", 62 => "IN", 63 => "LK", 64 => "KH",
+            65 => "ZW", 66 => "NG", 67 => "SO", 68 => "ZA", 69 => "FR",
+            70 => "GE", 71 => "BY", 72 => "TJ", 73 => "PK", 74 => "IN",
+            75 => "ET", 76 => "IL", 77 => "LA", 78 => "UZ", 79 => "FO",
+            80 => "HT", 81 => "AF", 82 => "TM", 83 => "NO", 84 => "MT",
+            85 => "IN", 86 => "LU", 87 => "MM", 88 => "CN", 89 => "PH",
+            90 => "MG", 91 => "IN", 92 => "RU", 93 => "US", 94 => "CD",
+            95 => "NG", 96 => "RU", 97 => "ID", 98 => "ID", 99 => "HK",
+            _ => "auto",
+    }
+}
+
 /// Whisper model information
 #[derive(Serialize, Clone)]
 pub struct WhisperModel {
@@ -244,7 +271,7 @@ fn is_acft(path: &str) -> bool {
 
 /// Threads for whisper.cpp. Phones skip their efficiency cluster: ggml splits most work evenly,
 /// so every op waits on the slowest core.
-fn whisper_threads() -> i32 {
+pub(crate) fn whisper_threads() -> i32 {
     let all = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4);
     #[cfg(target_os = "android")]
     {
@@ -531,29 +558,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
         let num_segments = state.full_n_segments();
         let detected_lang = state.full_lang_id_from_state();
         let language = whisper_rs::get_lang_str(detected_lang).unwrap_or("");
-        let lang_str = match detected_lang {
-            0 => "GB",  1 => "CN",  2 => "DE",  3 => "ES",  4 => "RU",
-            5 => "KR",  6 => "FR",  7 => "JP",  8 => "PT",  9 => "TR",
-            10 => "PL", 11 => "ES", 12 => "NL", 13 => "SA", 14 => "SE",
-            15 => "IT", 16 => "ID", 17 => "IN", 18 => "FI", 19 => "VN",
-            20 => "IL", 21 => "UA", 22 => "GR", 23 => "MY", 24 => "CZ",
-            25 => "RO", 26 => "DK", 27 => "HU", 28 => "IN", 29 => "NO",
-            30 => "TH", 31 => "PK", 32 => "HR", 33 => "BG", 34 => "LT",
-            35 => "VA", 36 => "NZ", 37 => "IN", 38 => "GB", 39 => "SK",
-            40 => "IN", 41 => "IR", 42 => "LV", 43 => "BD", 44 => "RS",
-            45 => "AZ", 46 => "SI", 47 => "IN", 48 => "EE", 49 => "MK",
-            50 => "FR", 51 => "ES", 52 => "IS", 53 => "AM", 54 => "NP",
-            55 => "MN", 56 => "BA", 57 => "KZ", 58 => "AL", 59 => "TZ",
-            60 => "ES", 61 => "IN", 62 => "IN", 63 => "LK", 64 => "KH",
-            65 => "ZW", 66 => "NG", 67 => "SO", 68 => "ZA", 69 => "FR",
-            70 => "GE", 71 => "BY", 72 => "TJ", 73 => "PK", 74 => "IN",
-            75 => "ET", 76 => "IL", 77 => "LA", 78 => "UZ", 79 => "FO",
-            80 => "HT", 81 => "AF", 82 => "TM", 83 => "NO", 84 => "MT",
-            85 => "IN", 86 => "LU", 87 => "MM", 88 => "CN", 89 => "PH",
-            90 => "MG", 91 => "IN", 92 => "RU", 93 => "US", 94 => "CD",
-            95 => "NG", 96 => "RU", 97 => "ID", 98 => "ID", 99 => "HK",
-            _ => "auto",
-        };
+        let lang_str = country(detected_lang);
 
         let mut sections = Vec::new();
         for i in 0..num_segments {
@@ -741,7 +746,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
 /// # Returns
 /// * `bool` - true if the model is already downloaded, false otherwise
 /// Where models live: the app's local data `whisper` folder (`VECTOR_WHISPER_DIR` for test copies).
-fn models_dir<R: Runtime>(handle: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
+pub(crate) fn models_dir<R: Runtime>(handle: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
     if let Some(dir) = std::env::var_os("VECTOR_WHISPER_DIR") {
         return Ok(dir.into());
     }

@@ -8337,11 +8337,34 @@ impl VectorApp {
         })
     }
 
+    /// Who sent attachment `att` of the open chat, where that was someone else.
+    fn sender_of(&self, att: &str) -> Option<String> {
+        let store = self.store.borrow();
+        let chat = store.chat(self.open.as_deref()?)?;
+        let m = chat.messages.iter().rev().find(|m| !m.mine && m.attachments.iter().any(|a| a.id == att))?;
+        m.npub.clone().or_else(|| (chat.chat_type == vector_core::ChatType::DirectMessage).then(|| chat.id.clone()))
+    }
+
     fn audio_work(&mut self, work: Vec<crate::audio::Work>, cx: &mut Context<Self>) {
-        for w in work {
-            let rx = crate::audio::run(w);
+        for mut w in work {
+            // TinyASR leans on what is known of the sender to name the language they speak.
+            let mut writes = None;
+            if let crate::audio::Work::Transcribe(att, _, hint) = &mut w
+                && crate::backend::transcribe::leans_on_sender()
+                && let Some(who) = self.sender_of(att)
+            {
+                writes = Some(crate::backend::translate::writes(translate_ops::writer_of(&self.store.borrow(), &who)));
+                let account = vector_core::db::current_session();
+                hint.speaker = Some(crate::backend::transcribe::Speaker { contact: who, account });
+            }
             cx.spawn(async move |this, cx| {
-                let Ok(done) = rx.await else { return };
+                if let Some(writes) = writes
+                    && let Ok(shares) = writes.await
+                    && let crate::audio::Work::Transcribe(_, _, hint) = &mut w
+                {
+                    hint.writes = shares;
+                }
+                let Ok(done) = crate::audio::run(w).await else { return };
                 this.update(cx, |this, cx| {
                     let mut media = this.media.borrow_mut();
                     match done {

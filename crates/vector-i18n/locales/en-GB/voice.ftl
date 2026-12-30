@@ -102,3 +102,6 @@ voice-here-you = You are in a voice call here
 voice-here-someone = Someone is in a voice call
 voice-restore = Back to the channel (Esc)
 voice-back = Back to the channel
+
+# $language is the name of the language heard in a voice message.
+voice-uncovered = TinyASR can't hear { $language } yet. Download a Whisper model to transcribe it.

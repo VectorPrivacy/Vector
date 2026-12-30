@@ -1,7 +1,10 @@
-//! Whisper on the desktop client's module: the account's model choice, the download, and a
-//! transcription of an attachment off the UI thread. Vector Web runs it in the page's workers.
+//! Speech to text: the account's model choice, the download, and a transcription of an attachment
+//! off the UI thread. Whisper, or TinyASR with Whisper for the languages it lacks; Vector Web
+//! runs Whisper in the page's workers.
 
 use vector_media::whisper;
+#[cfg(not(target_family = "wasm"))]
+use vector_media::tinyasr;
 
 pub const DEFAULT_MODEL: &str = "small";
 
@@ -26,13 +29,28 @@ pub fn choice() -> (String, bool) {
     (model, translate)
 }
 
+/// Whether the chosen engine names the language better for knowing what its speaker writes.
+pub fn leans_on_sender() -> bool {
+    cfg!(not(target_family = "wasm")) && choice().0 == "tinyasr"
+}
+
 pub fn auto_transcribe() -> bool {
     setting("whisper_auto_transcribe").as_deref() == Some("true")
 }
 
 #[cfg(not(target_family = "wasm"))]
 fn is_downloaded(model: &str) -> bool {
-    app().is_ok_and(|a| whisper::is_model_downloaded(&a, model))
+    app().is_ok_and(|a| match model {
+        tinyasr::NAME => tinyasr::is_downloaded(&a),
+        _ => whisper::is_model_downloaded(&a, model),
+    })
+}
+
+/// The Whisper model that hears what TinyASR can't: the best one here.
+#[cfg(not(target_family = "wasm"))]
+fn fallback() -> Option<&'static str> {
+    let memory = memory_mb();
+    whisper::MODELS.iter().rev().find(|m| m.ram_required as u64 <= memory && is_downloaded(m.name)).map(|m| m.name)
 }
 
 #[cfg(target_family = "wasm")]
@@ -57,9 +75,18 @@ pub struct Model {
 
 pub fn models() -> Vec<Model> {
     let fixture = fixture().is_some();
-    whisper::MODELS
-        .iter()
-        .map(|m| Model {
+    #[cfg(not(target_family = "wasm"))]
+    let tiny = Some(Model {
+        name: tinyasr::NAME,
+        display: "TinyASR",
+        size: tinyasr::SIZE_MB,
+        ram: tinyasr::RAM_MB,
+        downloaded: !fixture && is_downloaded(tinyasr::NAME),
+    });
+    #[cfg(target_family = "wasm")]
+    let tiny: Option<Model> = None;
+    tiny.into_iter()
+        .chain(whisper::MODELS.iter().map(|m| Model {
             name: m.name,
             display: m.display_name,
             size: m.size,
@@ -69,7 +96,7 @@ pub fn models() -> Vec<Model> {
             } else {
                 is_downloaded(m.name)
             },
-        })
+        }))
         .collect()
 }
 
@@ -107,6 +134,9 @@ pub fn set(key: &'static str, value: impl ToString) {
 #[cfg(not(target_family = "wasm"))]
 pub async fn download(model: String) -> Result<(), String> {
     let app = app()?;
+    if model == tinyasr::NAME {
+        return tinyasr::download(&app).await;
+    }
     whisper::download_whisper_model(&app, &model).await.map(|_| ()).map_err(|e| e.to_string())
 }
 
@@ -118,6 +148,7 @@ pub async fn download(model: String) -> Result<(), String> {
 #[cfg(not(target_family = "wasm"))]
 pub async fn delete(model: String) -> bool {
     match app() {
+        Ok(app) if model == tinyasr::NAME => tinyasr::delete(&app),
         Ok(app) => whisper::delete_whisper_model(app, model).await,
         Err(_) => false,
     }
@@ -130,6 +161,7 @@ pub async fn delete(model: String) -> bool {
 
 #[cfg(not(target_family = "wasm"))]
 pub fn cancel_download() {
+    tinyasr::cancel_download();
     tauri::async_runtime::spawn(whisper::cancel_whisper_download());
 }
 
@@ -157,16 +189,114 @@ async fn audio(input: vector_media::audio_engine::AudioInput) -> Result<Audio, S
     input.read_all().map(whisper::Audio::File)
 }
 
+/// What is known about a recording before it is heard.
+#[derive(Clone, Default)]
+pub struct Hint {
+    /// The language it is in, where an earlier pass found it.
+    pub language: Option<String>,
+    /// The shares of the languages its speaker writes: the lean until they have been heard.
+    pub writes: Vec<(String, f32)>,
+    /// Who is speaking and for which account, so what they speak is remembered.
+    pub speaker: Option<Speaker>,
+}
+
+#[derive(Clone)]
+pub struct Speaker {
+    pub contact: String,
+    pub account: std::sync::Arc<vector_core::db::Session>,
+}
+
 #[cfg(not(target_family = "wasm"))]
-async fn run(model: &str, translate: bool, audio: Audio) -> Result<whisper::TranscriptionResult, String> {
+impl Speaker {
+    /// The languages they have been heard in.
+    async fn spoken(&self) -> Vec<(String, f32)> {
+        vector_core::db::with_session(self.account.clone(), async { vector_core::voice_languages::spoken(&self.contact) }).await
+    }
+
+    async fn heard(&self, language: &str, seconds: f32) {
+        let done = vector_core::db::with_session(self.account.clone(), async {
+            vector_core::voice_languages::heard(&self.contact, language, seconds)
+        });
+        if let Err(e) = done.await {
+            vector_core::log_warn!("voice languages: {e}");
+        }
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn run(model: &str, translate: bool, audio: Audio, hint: &Hint) -> Result<whisper::TranscriptionResult, String> {
     let app = app()?;
-    let r = whisper::transcribe(&app, model, translate, audio).await.map_err(|e| e.to_string());
+    let r = match model {
+        tinyasr::NAME => tiny(&app, audio, hint, None).await.map(|t| match t {
+            Tiny::Heard(r) => Ok(r),
+            Tiny::Uncovered(language, audio) => Err((language, audio)),
+        })?,
+        _ => Ok(whisper(&app, model, translate, audio, hint.language.clone()).await?),
+    };
+    let r = match r {
+        Ok(r) => r,
+        Err((language, audio)) => {
+            let model = fallback().ok_or_else(|| crate::t::voice_uncovered(crate::backend::translate::name(&language)).to_string())?;
+            whisper(&app, model, translate, audio, Some(language)).await?
+        }
+    };
     linger();
-    r
+    Ok(r)
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn whisper(app: &tauri::AppHandle, model: &str, translate: bool, audio: Audio, language: Option<String>) -> Result<whisper::TranscriptionResult, String> {
+    match language {
+        None => whisper::transcribe(app, model, translate, audio).await,
+        language => {
+            let w = whisper::Window { language, threads: None, cancel: None, sounds: false };
+            whisper::transcribe_window(app, model, translate, audio, w).await
+        }
+    }
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_family = "wasm"))]
+enum Tiny {
+    Heard(whisper::TranscriptionResult),
+    /// Speech in a language TinyASR has no model for, handed back with its audio.
+    Uncovered(String, Vec<f32>),
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn tiny(
+    app: &tauri::AppHandle,
+    pcm: Vec<f32>,
+    hint: &Hint,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<Tiny, String> {
+    let silence = || Tiny::Heard(whisper::TranscriptionResult { sections: Vec::new(), lang: "auto".into(), language: String::new(), confidence: 0.0 });
+    let (language, sure) = match &hint.language {
+        Some(l) => (l.clone(), 1.0),
+        None => {
+            // How they sound beats how they write, once they have been heard.
+            let mut usual = match &hint.speaker {
+                Some(s) => s.spoken().await,
+                None => Vec::new(),
+            };
+            if usual.is_empty() {
+                usual = hint.writes.clone();
+            }
+            let Some(found) = tinyasr::detect(app, &pcm, &usual).await? else { return Ok(silence()) };
+            if let (Some(s), Some((language, seconds))) = (&hint.speaker, &found.clear) {
+                s.heard(language, *seconds).await;
+            }
+            (found.language, found.sure)
+        }
+    };
+    if !tinyasr::covers(&language) {
+        return Ok(Tiny::Uncovered(language, pcm));
+    }
+    tinyasr::transcribe(app, &pcm, &language, sure, cancel).await.map(Tiny::Heard)
 }
 
 #[cfg(target_family = "wasm")]
-async fn run(model: &str, translate: bool, audio: Audio) -> Result<whisper::TranscriptionResult, String> {
+async fn run(model: &str, translate: bool, audio: Audio, _: &Hint) -> Result<whisper::TranscriptionResult, String> {
     whisper::transcribe(model, translate, audio).await
 }
 
@@ -184,6 +314,19 @@ pub async fn window(
     let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(2)) as i32;
     let w = whisper::Window { language, threads: Some(threads), cancel: Some(cancel), sounds };
     let app = app()?;
+    let (model, pcm, w) = match model.as_str() {
+        tinyasr::NAME => match tiny(&app, pcm, &Hint { language: w.language.clone(), ..Hint::default() }, w.cancel.as_deref()).await? {
+            Tiny::Heard(r) => {
+                linger();
+                return Ok(r);
+            }
+            Tiny::Uncovered(language, pcm) => {
+                let model = fallback().ok_or_else(|| crate::t::voice_uncovered(crate::backend::translate::name(&language)).to_string())?;
+                (model.to_string(), pcm, whisper::Window { language: Some(language), ..w })
+            }
+        },
+        _ => (model, pcm, w),
+    };
     let r = whisper::transcribe_window(&app, &model, english, pcm, w).await.map_err(|e| e.to_string());
     linger();
     r
@@ -207,7 +350,7 @@ pub async fn transcribe_with(input: vector_media::audio_engine::AudioInput, mode
     if let Some(r) = fixture() {
         return Ok(r);
     }
-    run(&model, false, audio(input).await?).await
+    run(&model, false, audio(input).await?, &Hint::default()).await
 }
 
 /// The model (about 470 MB at small) stays loaded only through a burst of voice notes: it is let
@@ -225,7 +368,8 @@ fn linger() {
     // spawn-detached: a timer over the process-wide model cache, no account state.
     vector_core::rt::spawn(async move {
         vector_core::rt::time::sleep(ttl + std::time::Duration::from_millis(250)).await;
-        if whisper::check_ctx_idle(ttl) {
+        let tiny = tinyasr::check_idle(ttl);
+        if whisper::check_ctx_idle(ttl) || tiny {
             crate::trim::soon();
         }
     });
@@ -297,14 +441,14 @@ async fn translate(text: String, from: &str, to: &str) -> Option<String> {
 /// A voice note transcribed in its own language and, with Auto-Translate on, read into the
 /// reader's: through the translation models where its transcript is good, else through
 /// Whisper's English. Neither model ready leaves the transcript as it was said.
-pub async fn voice(input: vector_media::audio_engine::AudioInput) -> Result<Voice, String> {
+pub async fn voice(input: vector_media::audio_engine::AudioInput, hint: Hint) -> Result<Voice, String> {
     let (model, on) = choice();
     let (native, audio) = match fixture() {
         Some(r) => (r, None),
         None => {
             let audio = audio(input).await?;
             let keep = on.then(|| audio.clone());
-            (run(&model, false, audio).await?, keep)
+            (run(&model, false, audio, &hint).await?, keep)
         }
     };
     if !on || native.sections.is_empty() {
@@ -316,6 +460,12 @@ pub async fn voice(input: vector_media::audio_engine::AudioInput) -> Result<Voic
     if from == to || text.is_empty() {
         return Ok(Voice { native, translated: None });
     }
+    // What TinyASR handed to Whisper is translated as Whisper's.
+    #[cfg(not(target_family = "wasm"))]
+    let model = match model.as_str() {
+        tinyasr::NAME if !tinyasr::covers(&native.language) => fallback().map_or(model, String::from),
+        _ => model,
+    };
     if !whisper_first(&model, &native.language, &to)
         && let Some(t) = translate(text, &from, &to).await
     {
@@ -323,7 +473,8 @@ pub async fn voice(input: vector_media::audio_engine::AudioInput) -> Result<Voic
     }
     let english = match audio.filter(|_| translates(&model) && native.language != "en") {
         Some(audio) => {
-            let r = run(&model, true, audio).await;
+            let said = Hint { language: Some(native.language.clone()), ..Hint::default() };
+            let r = run(&model, true, audio, &said).await;
             r.ok()
                 .map(|r| sentences_in(&r, "en"))
                 .filter(|s| !s.is_empty())
@@ -345,7 +496,14 @@ pub async fn transcribe_recording() -> Result<String, String> {
             let pcm = vector_media::voice::AudioRecorder::global().pending_for_whisper()?;
             #[cfg(target_family = "wasm")]
             let pcm = whisper::Audio::Pcm(pcm);
-            run(&model, false, pcm).await?
+            // Dictation is the reader speaking, most often their own language.
+            let me = vector_core::my_public_key().and_then(|k| nostr_sdk::prelude::ToBech32::to_bech32(&k).ok());
+            let hint = Hint {
+                writes: vec![(super::translate::target(), 1.0)],
+                speaker: me.map(|contact| Speaker { contact, account: vector_core::db::current_session() }),
+                ..Hint::default()
+            };
+            run(&model, false, pcm, &hint).await?
         }
     };
     Ok(r.sections.iter().map(|s| s.text.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" "))
