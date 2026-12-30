@@ -567,7 +567,8 @@ impl Pointer {
     fn host(&self, window: &Window) -> bool {
         #[cfg(target_os = "linux")]
         {
-            let k = gpui::ui_zoom() * window.scale_factor();
+            // The window's scale already counts the interface zoom.
+            let k = window.scale_factor();
             let [x, y] = self.mapper.at;
             let at = (self.shown && !self.resting(window)).then(|| [x, y, self.size(), 2.].map(|v| v * k));
             crate::miniapp::overlay::cursor(window.window_handle(), at)

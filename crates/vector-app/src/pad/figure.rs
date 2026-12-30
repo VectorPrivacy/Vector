@@ -9,7 +9,7 @@ use futures::StreamExt;
 use glam::{EulerRot, Quat, Vec2, Vec3, vec2, vec3};
 use gpui::{
     Bounds, Context, Corners, CursorStyle, Entity, FontWeight, HighlightStyle, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, PathBuilder, Pixels,
-    Render, RenderImage, SharedString, StyledText, Window, canvas, div, point, prelude::*, px,
+    Render, RenderImage, SharedString, StyledText, Window, canvas, div, point, prelude::*, px, relative,
 };
 use web_time::Instant;
 
@@ -22,8 +22,10 @@ use crate::model3d::scene::{Image, Trs, srgb_to_linear};
 use crate::model3d::{Made, Out, Shot, Staged};
 use crate::theme::{ACCENT, c, white_a};
 
-pub const W: f32 = 588.;
+const W: f32 = 588.;
 const H: f32 = 350.;
+/// Narrower pages show the controller without its callouts, which may hang a little into the margins.
+const LABELLED: f32 = 550.;
 const COLUMN: f32 = 134.;
 const ROW: f32 = 28.;
 
@@ -189,6 +191,8 @@ pub struct Stage {
     label: u32,
     over: u32,
     origin: Rc<Cell<gpui::Point<Pixels>>>,
+    /// How wide the page is.
+    room: Rc<Cell<f32>>,
     drag: Option<Drag>,
     lean: [Spring; 2],
     sticks: [[Spring; 2]; 2],
@@ -203,7 +207,8 @@ pub struct Stage {
 }
 
 impl Stage {
-    pub fn new(pointer: Entity<Pointer>, live: Entity<Live>, cx: &mut Context<Self>) -> Self {
+    /// `room` is about how wide the page will be, until it has been laid out.
+    pub fn new(pointer: Entity<Pointer>, live: Entity<Live>, room: Pixels, cx: &mut Context<Self>) -> Self {
         cx.observe(&live, |_, _, cx| cx.notify()).detach();
         cx.observe(&pointer, |_, _, cx| cx.notify()).detach();
         pointer.update(cx, |p, _| p.trying = true);
@@ -230,6 +235,7 @@ impl Stage {
             label: 0,
             over: 0,
             origin: Default::default(),
+            room: Rc::new(Cell::new(room.into())),
             drag: None,
             lean: Default::default(),
             sticks: Default::default(),
@@ -263,7 +269,8 @@ impl Stage {
         let (wake, mut woken) = futures::channel::mpsc::unbounded();
         let layout = self.layout;
         let names = [A, B, X, Y].map(|b| (button_name(b, kind), button_ink(b, kind).unwrap_or([234; 3])));
-        self.made = Some(Made::new(move || sculpt::build(layout, names, mark()), wake));
+        // Tests lay the stage out without a GPU.
+        self.made = (!cfg!(test)).then(|| Made::new(move || sculpt::build(layout, names, mark()), wake));
         cx.spawn(async move |this, cx| {
             while woken.next().await.is_some() {
                 if this.update(cx, |s, cx| s.take(cx)).is_err() {
@@ -655,14 +662,29 @@ impl Render for Stage {
             window.request_animation_frame();
         }
 
-        let mut el = div().relative().w(px(W)).h(px(H)).opacity(fade);
-        let Some(frame) = self.frame.clone() else { return div().flex().justify_center().child(el).into_any_element() };
-        let calls = self.callouts(&binds);
+        let (room, stage) = (self.room.clone(), cx.entity_id());
+        let measure = canvas(
+            move |bounds, _, cx| {
+                let wide = f32::from(bounds.size.width);
+                if (room.replace(wide) >= LABELLED) != (wide >= LABELLED) {
+                    cx.defer(move |cx| cx.notify(stage));
+                }
+            },
+            |_, _, _, _| {},
+        );
+        let labelled = self.room.get() >= LABELLED;
+        let (top, tall) = self.crop(labelled);
+        // Out of the flow, so a page narrower than the stage isn't stretched by it.
+        let place = div().debug_selector(|| "pad-stage".into()).relative().w_full().h(px(tall)).mb(px(12.)).child(measure.absolute().size_full());
+        let mut el = div().absolute().top(px(-top)).left(relative(0.5)).ml(px(-W / 2.)).w(px(W)).h(px(H)).opacity(fade);
+        let Some(frame) = self.frame.clone() else { return place.into_any_element() };
+        let calls = if labelled { self.callouts(&binds) } else { Vec::new() };
         let lit = |mask: u32| hint == mask || held(&pad, mask);
         let lines: Vec<(Vec<Vec<Vec2>>, bool)> = calls.iter().map(|call| (call.lines.clone(), lit(call.mask))).collect();
+        let origin = self.origin.clone();
         el = el.child(
             canvas(
-                |_, _, _| {},
+                move |bounds, _, _| origin.set(bounds.origin),
                 move |bounds: Bounds<Pixels>, _, window, _| {
                     let _ = window.paint_image(bounds, bounds, Corners::default(), frame, 0, false);
                     for (paths, lit) in &lines {
@@ -696,6 +718,7 @@ impl Render for Stage {
             el = el.child(
                 div()
                     .id(("pad-call", i))
+                    .debug_selector(move || format!("pad-call-{i}"))
                     .absolute()
                     .left(px(call.at.x))
                     .top(px(call.at.y - ROW / 2.))
@@ -718,17 +741,17 @@ impl Render for Stage {
                     .child(div().min_w_0().line_clamp(2).when(call.side == Side::Left, |d| d.text_right()).child(words)),
             );
         }
-        let origin = self.origin.clone();
+        let from = top.max(28.);
         el = el.child(
             div()
                 .id("pad-model")
+                .debug_selector(|| "pad-model".into())
                 .absolute()
                 .left(px(COLUMN))
-                .top(px(28.))
+                .top(px(from))
                 .w(px(W - COLUMN * 2.))
-                .h(px(H - 50.))
+                .h(px(if labelled && !self.layout.handheld { H - 50. } else { top + tall - from }))
                 .cursor(if self.over != 0 { CursorStyle::PointingHand } else { CursorStyle::OpenHand })
-                .child(canvas(move |bounds, _, _| origin.set(bounds.origin), |_, _, _, _| {}).size_full())
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|s, e: &MouseDownEvent, _, _| {
@@ -745,15 +768,26 @@ impl Render for Stage {
                     }
                 })),
         );
-        div().mb(px(12.)).flex().justify_center().child(el).into_any_element()
+        place.child(el).into_any_element()
     }
 }
 
 impl Stage {
+    /// The part of the stage's height the page makes room for, from its top and how much: a
+    /// handheld has nothing below its body, and without callouts there is only the body.
+    fn crop(&self, labelled: bool) -> (f32, f32) {
+        match (labelled, self.layout.handheld) {
+            (true, false) => (0., H),
+            (true, true) => (0., 262.),
+            (false, false) => (30., 260.),
+            (false, true) => (50., 190.),
+        }
+    }
+
     /// Where the mouse is on the stage.
     fn local(&self, at: gpui::Point<Pixels>) -> Vec2 {
         let o = self.origin.get();
-        vec2(f32::from(at.x - o.x) + COLUMN, f32::from(at.y - o.y) + 28.)
+        vec2(f32::from(at.x - o.x), f32::from(at.y - o.y))
     }
 
     /// Points at the control under the mouse, or turns the controller with a drag.
@@ -819,5 +853,58 @@ mod tests {
         let mut x = 0.;
         while ease(&mut x, 1., 0.025, 0.12, 0.016) {}
         assert_eq!(x, 1.);
+    }
+
+    /// The margins the settings page keeps around its column at its narrowest.
+    struct Page(gpui::AnyView);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().px(px(18.)).flex().flex_col().child(self.0.clone())
+        }
+    }
+
+    const WIDTHS: [f32; 6] = [1360., 1024., 712., 588., 480., 360.];
+
+    #[gpui::test]
+    fn the_controller_tab_draws_its_controller_in_a_window_of_any_width(cx: &mut gpui::TestAppContext) {
+        crate::backend::fixture_runtime();
+        let panel = cx.update(crate::pad::panel);
+        let window = cx.add_window(|_, _| Page(panel));
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+        for wide in WIDTHS {
+            cx.simulate_resize(gpui::size(px(wide), px(640.)));
+            cx.run_until_parked();
+            let stage = cx.debug_bounds("pad-stage").unwrap_or_else(|| panic!("no controller at {wide}"));
+            assert_eq!(stage.size.width, px(wide - 36.));
+            assert_eq!(stage.size.height, px(if wide - 36. >= LABELLED { H } else { 260. }));
+        }
+    }
+
+    #[gpui::test]
+    fn callouts_stand_beside_the_controller_only_where_they_fit(cx: &mut gpui::TestAppContext) {
+        crate::backend::fixture_runtime();
+        let stage = cx.update(|cx| {
+            let pointer = crate::pad::cursor(cx);
+            let live = cx.new(|_| Live(Pad::default()));
+            cx.new(|cx| Stage::new(pointer, live, px(0.), cx))
+        });
+        let window = cx.add_window(|_, _| Page(stage.clone().into()));
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+        cx.run_until_parked();
+        stage.update(&mut cx, |s, cx| {
+            s.frame = Some(Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(1, 1))])));
+            cx.notify();
+        });
+        for wide in WIDTHS.into_iter().chain([1024.]) {
+            cx.simulate_resize(gpui::size(px(wide), px(640.)));
+            cx.run_until_parked();
+            let within = |b: Bounds<Pixels>| b.left() >= px(0.) && b.right() <= px(wide);
+            let model = cx.debug_bounds("pad-model").unwrap();
+            assert!(within(model) && (f32::from(model.center().x) - wide / 2.).abs() < 1., "{wide} {model:?}");
+            let call = cx.debug_bounds("pad-call-0");
+            assert_eq!(call.is_some(), wide - 36. >= LABELLED, "{wide}");
+            assert!(call.is_none_or(within), "{wide} {call:?}");
+        }
     }
 }

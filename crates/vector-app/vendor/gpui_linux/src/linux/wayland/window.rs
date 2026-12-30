@@ -144,6 +144,8 @@ pub struct WaylandWindowState {
     presentation: PresentationState,
     pending_frame_callback: Option<wl_callback::WlCallback>,
     in_progress_configure: Option<InProgressConfigure>,
+    /// The most the compositor says a window can take here, panels left out.
+    configure_bounds: Option<Size<Pixels>>,
     resize_throttle: bool,
     in_progress_window_controls: Option<WindowControls>,
     window_controls: WindowControls,
@@ -564,6 +566,22 @@ pub struct WaylandWindowStatePtr {
 }
 
 impl WaylandWindowState {
+    /// Holds the opening size, and a minimum the screen can't give, inside the compositor's bounds.
+    fn fit_to_configure_bounds(&mut self) {
+        let Some(bounds) = self.configure_bounds else {
+            return;
+        };
+        self.window_bounds.size = fit_within(self.window_bounds.size, bounds);
+        let Some(min) = self.min_size else { return };
+        let fitted = fit_within(min, bounds);
+        if fitted != min {
+            self.min_size = Some(fitted);
+            if let Some(toplevel) = self.surface_state.toplevel() {
+                toplevel.set_min_size(f32::from(fitted.width) as i32, f32::from(fitted.height) as i32);
+            }
+        }
+    }
+
     fn restate(&self) {
         let Some(toplevel) = self.surface_state.toplevel() else {
             return;
@@ -666,6 +684,7 @@ impl WaylandWindowState {
             tiling: Tiling::default(),
             window_bounds: options.bounds,
             in_progress_configure: None,
+            configure_bounds: None,
             resize_throttle: false,
             client,
             appearance,
@@ -1139,6 +1158,7 @@ impl WaylandWindowStatePtr {
 
     pub fn handle_xdg_surface_event(&self, event: xdg_surface::Event) {
         if let xdg_surface::Event::Configure { serial } = event {
+            let initial_configure = self.frame_loop.get() == FrameLoop::Unconfigured;
             {
                 let mut state = self.state.borrow_mut();
                 if let Some(window_controls) = state.in_progress_window_controls.take() {
@@ -1166,11 +1186,18 @@ impl WaylandWindowStatePtr {
                     if throttled {
                         state.surface_state.ack_configure(serial);
                     } else {
+                        // The size a window opens at is the client's, and may not fit a small screen.
+                        let unsized_by_compositor = configure.size.is_none();
+                        if initial_configure {
+                            state.fit_to_configure_bounds();
+                        }
                         if configure.resizing {
                             state.resize_throttle = true;
                         }
                         if !configure.fullscreen && !configure.maximized {
-                            configure.size = if got_unmaximized {
+                            configure.size = if got_unmaximized
+                                || (initial_configure && unsized_by_compositor)
+                            {
                                 Some(state.window_bounds.size)
                             } else {
                                 compute_outer_size(state.inset(), configure.size, state.tiling)
@@ -1213,7 +1240,6 @@ impl WaylandWindowStatePtr {
                 window_geometry.size.height,
             );
 
-            let initial_configure = self.frame_loop.get() == FrameLoop::Unconfigured;
             update_window(state);
             if initial_configure {
                 self.frame(None, FrameRequestSource::NativeCallback);
@@ -1266,6 +1292,12 @@ impl WaylandWindowStatePtr {
 
     pub fn handle_toplevel_event(&self, event: xdg_toplevel::Event) -> bool {
         match event {
+            xdg_toplevel::Event::ConfigureBounds { width, height } => {
+                // Zero means the compositor has no bounds to give.
+                self.state.borrow_mut().configure_bounds = (width > 0 && height > 0)
+                    .then(|| size(px(width as f32), px(height as f32)));
+                false
+            }
             xdg_toplevel::Event::Configure {
                 width,
                 height,
@@ -2694,6 +2726,10 @@ impl ResizeEdgeWaylandExt for ResizeEdge {
             ResizeEdge::TopLeft => xdg_toplevel::ResizeEdge::TopLeft,
         }
     }
+}
+
+fn fit_within(wanted: Size<Pixels>, bounds: Size<Pixels>) -> Size<Pixels> {
+    size(wanted.width.min(bounds.width), wanted.height.min(bounds.height))
 }
 
 /// The configuration event is in terms of the window geometry, which we are constantly
