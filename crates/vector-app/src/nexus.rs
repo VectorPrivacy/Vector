@@ -124,6 +124,8 @@ pub struct Nexus {
     pub wash: HashMap<String, Hsla>,
     pub scroll: ScrollHandle,
     pub shelves: HashMap<&'static str, ScrollHandle>,
+    /// Where each phone shelf, and each row, stands in the page.
+    places: std::cell::RefCell<HashMap<(&'static str, String), crate::lazy::Place>>,
     /// When the page last changed: it rises in.
     pub turned: Instant,
     /// The page turned back to the list an app opened over (`.nx-page.pop`).
@@ -406,6 +408,10 @@ fn source_url(url: &str) -> String {
 }
 
 impl Nexus {
+    fn place(&self, key: &'static str, id: &str) -> crate::lazy::Place {
+        self.places.borrow_mut().entry((key, id.to_string())).or_default().clone()
+    }
+
     pub fn new(search: Entity<TextInput>, root: Option<PathBuf>) -> Self {
         let fit_only = crate::backend::device::get("nexus_fit_only").as_deref() != Some("false");
         Self {
@@ -427,6 +433,7 @@ impl Nexus {
             wash: HashMap::new(),
             scroll: ScrollHandle::new(),
             shelves: ["pad", "touch", "keys", "recent", "together", "tools"].into_iter().map(|k| (k, ScrollHandle::new())).collect(),
+            places: Default::default(),
             turned: Instant::now(),
             returning: false,
             opened: Instant::now(),
@@ -1112,6 +1119,15 @@ const ROW_TALL: f32 = 76.;
 /// A row as a keyed subtree: a scroll or a hover elsewhere replays it. Any notify of the page
 /// builds it again, so the key only has to tell apart what a move alone could show stale.
 fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnAct, key: &'static str) -> AnyElement {
+    let place = n.place(key, &app.id);
+    let child = place.near(&n.scroll).then(|| row_held(n, app, note, on, key));
+    let slot = gpui::StyleRefinement::default().h(px(ROW_TALL)).mx(px(-10.));
+    let el = crate::lazy::lazy_near(slot, child, Some((place, n.scroll.clone())));
+    let delay = i.min(14) as f32 * 0.018;
+    rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
+}
+
+fn row_held(n: &Nexus, app: &MarketplaceApp, note: Option<String>, on: &OnAct, key: &'static str) -> AnyElement {
     use std::hash::{Hash, Hasher};
     let action = n.actions.get(&app.id).cloned();
     let path = n.icon_path(app);
@@ -1122,16 +1138,13 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
     (library, app.installed, app.update_available, device.touch, device.keys, device.pad, overlay, overlay_switchable()).hash(&mut seen);
     action.as_ref().map(|a| (std::mem::discriminant(&a.kind), &a.label, a.pct.to_bits())).hash(&mut seen);
     let style = gpui::StyleRefinement::default().w_full().h(px(ROW_TALL));
-    let slot = gpui::StyleRefinement::default().h(px(ROW_TALL)).mx(px(-10.));
     let held = (app.clone(), on.clone());
-    let el = gpui::keyed(SharedString::from(format!("nx-row-{key}-{}", app.id)), seen.finish(), style, move |_, _| {
+    gpui::keyed(SharedString::from(format!("nx-row-{key}-{}", app.id)), seen.finish(), style, move |_, _| {
         let (app, on) = held;
         row_face(&app, note, path, action, device, library, &on, key)
     })
-    .pure();
-    let el = crate::lazy::lazy(slot, el.into_any_element());
-    let delay = i.min(14) as f32 * 0.018;
-    rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
+    .pure()
+    .into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1427,11 +1440,21 @@ fn tile(n: &Nexus, app: &MarketplaceApp, sub: Option<String>, on: &OnAct, key: &
     let narrow = n.narrow;
     let mut seen = std::hash::DefaultHasher::new();
     (&app.name, &sub, &path).hash(&mut seen);
-    let style = gpui::StyleRefinement::default().w(px(if narrow { 84. } else { 100. })).h(px(if narrow { 113. } else { 125. })).flex_shrink_0();
     let (id, name, on) = (app.id.clone(), app.name.clone(), on.clone());
-    let slot = style.clone();
-    let tile = gpui::keyed(SharedString::from(format!("nx-tile-{key}-{id}")), seen.finish(), style, move |_, _| tile_face(id, name, sub, path, narrow, &on, key));
-    crate::lazy::lazy(slot, tile.pure().into_any_element()).into_any_element()
+    gpui::keyed(SharedString::from(format!("nx-tile-{key}-{id}")), seen.finish(), tile_style(narrow), move |_, _| tile_face(id, name, sub, path, narrow, &on, key))
+        .pure()
+        .into_any_element()
+}
+
+/// A tile's width and height, and the gap between two.
+fn tile_size(narrow: bool) -> (f32, f32) {
+    if narrow { (84., 113.) } else { (100., 125.) }
+}
+const TILE_GAP: f32 = 18.;
+
+fn tile_style(narrow: bool) -> gpui::StyleRefinement {
+    let (w, h) = tile_size(narrow);
+    gpui::StyleRefinement::default().w(px(w)).h(px(h)).flex_shrink_0()
 }
 
 fn tile_face(id: String, name: String, sub: String, path: Option<PathBuf>, narrow: bool, on: &OnAct, key: &str) -> AnyElement {
@@ -1481,16 +1504,39 @@ fn tile_face(id: String, name: String, sub: String, path: Option<PathBuf>, narro
 }
 
 /// `Shelf`: a titled row that scrolls sideways, with See All and arrows.
+/// A shelf of `apps`, each with when it was last played where its tile says so. Built only near
+/// the screen, as each of its tiles is.
 fn shelf(
-    narrow: bool,
+    n: &Nexus,
     key: &'static str,
     title: &str,
     glyph_name: Option<&str>,
     more: Option<Act>,
-    tiles: Vec<AnyElement>,
-    handle: &ScrollHandle,
+    apps: Vec<(&MarketplaceApp, Option<i64>)>,
     on: &OnAct,
 ) -> AnyElement {
+    let place = n.place("shelf", key);
+    let child = place.near(&n.scroll).then(|| shelf_held(n, key, title, glyph_name, more, apps, on));
+    let slot = gpui::StyleRefinement::default().w_full().h(px(28. + 12. + tile_size(n.narrow).1)).mt(px(if n.narrow { 30. } else { 36. }));
+    crate::lazy::lazy_near(slot, child, Some((place, n.scroll.clone()))).into_any_element()
+}
+
+fn shelf_held(
+    n: &Nexus,
+    key: &'static str,
+    title: &str,
+    glyph_name: Option<&str>,
+    more: Option<Act>,
+    apps: Vec<(&MarketplaceApp, Option<i64>)>,
+    on: &OnAct,
+) -> AnyElement {
+    let handle = &n.shelves.get(key).cloned().unwrap_or_default();
+    let wide = tile_size(n.narrow).0;
+    let tiles = apps.into_iter().enumerate().map(|(i, (app, played))| {
+        let near = crate::lazy::near_across(handle, i as f32 * (wide + TILE_GAP), wide);
+        let child = near.then(|| tile(n, app, played.map(|at| played_ago(at, n.now_ms)), on, key));
+        crate::lazy::lazy_near(tile_style(n.narrow), child, None)
+    });
     let at = crate::kit::scrolled(handle);
     let max = f32::from(handle.max_offset().x);
     let at_start = at <= 2.;
@@ -1529,7 +1575,6 @@ fn shelf(
     }
     head = head.child(div().flex().gap(px(6.)).child(arrow(-1., at_start)).child(arrow(1., at_end)));
     div()
-        .mt(px(if narrow { 30. } else { 36. }))
         .child(head)
         .child(
             div()
@@ -1540,7 +1585,7 @@ fn shelf(
                     div()
                         .id(SharedString::from(format!("nx-track-{key}")))
                         .flex()
-                        .gap(px(18.))
+                        .gap(px(TILE_GAP))
                         .pt(px(6.))
                         .pb(px(10.))
                         .overflow_x_scroll()
@@ -1755,6 +1800,10 @@ fn spotlight(n: &Nexus, apps: &[&MarketplaceApp], on: &OnAct) -> Option<AnyEleme
     )
 }
 
+fn unplayed<'a>(apps: &[&'a MarketplaceApp]) -> Vec<(&'a MarketplaceApp, Option<i64>)> {
+    apps.iter().map(|a| (*a, None)).collect()
+}
+
 fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
     let fit: Vec<&MarketplaceApp> = n.apps.iter().filter(|a| n.shows(a)).collect();
     let newest = newest_first(fit.iter().copied());
@@ -1774,25 +1823,19 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
         picks.push(("keys", t::store_shelf_keys(), "keyboard", "keyboard", newest.iter().copied().filter(|a| controls_of(a).keys).collect()));
     }
     for (key, title, g, tag, apps) in picks.into_iter().filter(|p| !p.4.is_empty()) {
-        let tiles = apps.iter().map(|a| tile(n, a, None, on, key)).collect();
-        let h = n.shelves.get(key).cloned().unwrap_or_default();
-        out.push(shelf(n.narrow, key, &title, Some(g), Some(Act::Show(View::Category(tag.into()))), tiles, &h, on));
+        out.push(shelf(n, key, &title, Some(g), Some(Act::Show(View::Category(tag.into()))), unplayed(&apps), on));
     }
-    let recent: Vec<(&MarketplaceApp, i64)> = n
+    let recent: Vec<(&MarketplaceApp, Option<i64>)> = n
         .played
         .iter()
-        .filter_map(|(id, at, _)| n.app(id).filter(|a| is_installed(a)).map(|a| (a, *at)))
+        .filter_map(|(id, at, _)| n.app(id).filter(|a| is_installed(a)).map(|a| (a, Some(*at))))
         .take(12)
         .collect();
     if !recent.is_empty() {
-        let tiles = recent.iter().map(|(a, at)| tile(n, a, Some(played_ago(*at, n.now_ms)), on, "recent")).collect();
-        let h = n.shelves.get("recent").cloned().unwrap_or_default();
-        out.push(shelf(n.narrow, "recent", &t::store_shelf_recent(), None, Some(Act::Show(View::Library)), tiles, &h, on));
+        out.push(shelf(n, "recent", &t::store_shelf_recent(), None, Some(Act::Show(View::Library)), recent, on));
     }
     if !together.is_empty() {
-        let tiles = together.iter().map(|a| tile(n, a, None, on, "together")).collect();
-        let h = n.shelves.get("together").cloned().unwrap_or_default();
-        out.push(shelf(n.narrow, "together", &t::store_shelf_together(), None, Some(Act::Show(View::Category("multiplayer".into()))), tiles, &h, on));
+        out.push(shelf(n, "together", &t::store_shelf_together(), None, Some(Act::Show(View::Category("multiplayer".into()))), unplayed(&together), on));
     }
     let arrivals: Vec<AnyElement> = newest.iter().take(6).enumerate().map(|(i, a)| row(n, a, i, None, on, "new")).collect();
     let gap = if n.narrow { 30. } else { 36. };
@@ -1813,10 +1856,8 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
             .into_any_element(),
     );
     if !tools.is_empty() {
-        let tiles = tools.iter().map(|a| tile(n, a, None, on, "tools")).collect();
-        let h = n.shelves.get("tools").cloned().unwrap_or_default();
         let more = (tools.len() > 6).then(|| Act::Show(View::Category("app".into())));
-        out.push(shelf(n.narrow, "tools", &t::store_apps_tools(), None, more, tiles, &h, on));
+        out.push(shelf(n, "tools", &t::store_apps_tools(), None, more, unplayed(&tools), on));
     }
     let cats: Vec<(String, usize)> = genre_counts(fit.iter().copied())
         .into_iter()
