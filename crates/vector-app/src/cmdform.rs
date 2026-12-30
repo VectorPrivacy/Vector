@@ -106,7 +106,7 @@ impl CommandForm {
                         let words = a.kind == ArgType::String;
                         let grow = words && i + 1 == n;
                         let input = cx.new(|cx| {
-                            let t = TextInput::new(placeholder, cx).edges().keep_on_submit().max_chars(max).with_look(input_look(false));
+                            let t = TextInput::new(placeholder, cx).edges().submit_empty().max_chars(max).with_look(input_look(false));
                             let t = if words { t.assisted() } else { t };
                             if grow { t.multiline(px(160.)).enter_submits() } else { t }
                         });

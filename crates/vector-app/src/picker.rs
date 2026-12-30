@@ -469,7 +469,7 @@ impl EmojiPicker {
         let search = cx.new(|cx| {
             TextInput::localised(t::picker_search_emojis, cx)
                 .with_look(look)
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty()
         });
         cx.subscribe(&search, |this, input, _: &InputChanged, cx| {

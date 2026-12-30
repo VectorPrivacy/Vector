@@ -345,7 +345,7 @@ impl VectorApp {
             };
             let mut t = TextInput::new(placeholder.to_string(), cx)
                 .with_look(look)
-                .keep_on_submit();
+                .submit_empty();
             if multiline {
                 t = t.multiline(px(220.));
             }

@@ -187,19 +187,19 @@ impl LoginView {
         let key = cx.new(|cx| {
             TextInput::localised(t::login_key_placeholder, cx)
                 .with_look(field.clone())
-                .keep_on_submit()
+                .submit_empty()
         });
         let password = cx.new(|cx| {
             TextInput::localised(t::login_password_placeholder, cx)
                 .with_look(field.clone())
-                .keep_on_submit()
+                .submit_empty()
                 // A tap on its own eye or arrow mustn't drop the phone's keyboard.
                 .held()
         });
         let bunker_url = cx.new(|cx| {
             TextInput::localised(t::login_bunker_placeholder, cx)
                 .with_look(Look { masked: false, masked_size: None, ..field.clone() })
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe_in(&bunker_url, window, |this, _, _: &SendText, window, cx| {
             this.signer_connect(window, cx)

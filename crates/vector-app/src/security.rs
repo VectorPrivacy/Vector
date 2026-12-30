@@ -119,7 +119,7 @@ impl SecurityFlow {
         let password = cx.new(|cx| {
             TextInput::localised(t::security_password, cx)
                 .with_look(look)
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe_in(&password, window, |f, _, _: &SendText, window, cx| {
             f.submit_password(window, cx)
