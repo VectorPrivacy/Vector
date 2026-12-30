@@ -541,6 +541,9 @@ impl super::Device {
             naga::back::glsl::Version::Desktop(version) => format!("{version}"),
         };
         let program = unsafe { gl.create_program() }.unwrap();
+        let born = std::time::Instant::now();
+        let label_for_log = label.unwrap_or("?").to_string();
+        let _timed = DropLog(born, label_for_log, program.0.get());
         #[cfg(native)]
         if let Some(label) = label {
             if private_caps.contains(PrivateCapabilities::DEBUG_FNS) {
@@ -1903,3 +1906,10 @@ impl crate::Device for super::Device {
 unsafe impl Sync for super::Device {}
 #[cfg(send_sync)]
 unsafe impl Send for super::Device {}
+
+struct DropLog(std::time::Instant, String, u32);
+impl Drop for DropLog {
+    fn drop(&mut self) {
+        log::warn!("gl program #{} {} built in {:.1} ms on {:?}", self.2, self.1, self.0.elapsed().as_secs_f32() * 1e3, std::thread::current().name());
+    }
+}
