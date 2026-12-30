@@ -7456,7 +7456,7 @@ impl Window {
         draw_stats::probe_since("set_media_layers", probe);
         for (id, data, frame) in fresh {
             let key = frame_key(&data, frame);
-            if data.with_media_frame(frame, |pixels| self.platform_window.show_media_frame_keyed(id, key, pixels)).is_some() {
+            if self.platform_window.show_media_image(id, key, &data, frame) {
                 self.media_frames.insert(id, (data.id, frame));
                 frame_trace::shown(id, &data, frame);
             }
@@ -7485,7 +7485,7 @@ impl Window {
                 }
                 let probe = draw_stats::probe_start();
                 let key = frame_key(&now, 0);
-                if now.with_media_frame(0, |frame| self.platform_window.show_media_frame_keyed(id, key, frame)).is_some() {
+                if self.platform_window.show_media_image(id, key, &now, 0) {
                     draw_stats::probe_since("show_media_frame", probe);
                     self.media_frames.insert(id, (now.id, 0));
                 }
@@ -8188,7 +8188,11 @@ impl Window {
         // On a compositor layer the window only punches its hole: the frame its tile already
         // holds will do, rather than one decoded and uploaded for nothing. Should it come off
         // the layer, `draw_held_frames` puts its due frame in.
-        let drawn = self.media_held.get(&data.id).copied().unwrap_or(frame_index);
+        // One yet to go on a layer holds none at first.
+        let drawn = self.media_held.get(&data.id).copied().unwrap_or_else(|| {
+            let layers = self.media_layers && data.frame_count() > 1 && data.is_known_opaque() && self.platform_window.media_layers_below();
+            if layers { UNDRAWN } else { frame_index }
+        });
         let before = self.next_frame.scene.recorded.polychrome_sprites.len();
         // A layer takes its picture's one sprite; a window that draws them all may cut it up.
         let solid = !self.media_layers && data.is_known_opaque();
@@ -8346,7 +8350,7 @@ impl Window {
                 {
                     let probe = draw_stats::probe_start();
                     let key = frame_key(&r.data, ix);
-                    if r.data.with_media_frame(ix, |frame| self.platform_window.show_media_frame_keyed(id, key, frame)).is_some() {
+                    if self.platform_window.show_media_image(id, key, &r.data, ix) {
                         draw_stats::probe_since("show_media_frame", probe);
                         self.media_frames.insert(id, (r.data.id, ix));
                         frame_trace::shown(id, &r.data, ix);
@@ -8417,6 +8421,10 @@ impl Window {
                 swaps.push((r.tile, r.at, sub));
                 r.tile = sub;
                 r.drawn = frame;
+            } else if r.drawn == UNDRAWN
+                && let Ok(clear) = self.stand_in_tile(size(DevicePixels(1), DevicePixels(1)))
+            {
+                swaps.push((r.tile, r.at, clear));
             }
         }
         self.rendered_frame.animated = records;
@@ -8632,8 +8640,11 @@ impl Window {
             return Ok(());
         }
 
-        let tile = image_tile(&*self.sprite_atlas, &data, frame_index)?
-            .expect("It's the caller's job to pass a valid frame index");
+        let tile = if frame_index == UNDRAWN {
+            self.stand_in_tile(data.size(0))?
+        } else {
+            image_tile(&*self.sprite_atlas, &data, frame_index)?.expect("It's the caller's job to pass a valid frame index")
+        };
         self.anim_painted.insert(data.id, (self.last_full_draw, data.frame_count()));
 
         let mut visible_bounds_snapped = self.snap_bounds(visible_bounds);
@@ -8669,6 +8680,15 @@ impl Window {
             opacity,
         });
         Ok(())
+    }
+
+    /// A tile that reads as `size` large and holds no pixels: only for a sprite that ends up a hole
+    /// or is given its own tile by [`Self::draw_held_frames`] before the scene is drawn.
+    fn stand_in_tile(&self, size: Size<DevicePixels>) -> Result<AtlasTile> {
+        static CLEAR: std::sync::LazyLock<RenderImage> =
+            std::sync::LazyLock::new(|| RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(1, 1))]));
+        let tile = image_tile(&*self.sprite_atlas, &CLEAR, 0)?.context("the stand-in tile")?;
+        Ok(AtlasTile { bounds: Bounds { origin: tile.bounds.origin, size }, ..tile })
     }
 
     /// Paints `data`, the part at `at` of a `whole`-sized image shown at `image_bounds`, on the
@@ -14608,6 +14628,9 @@ mod inspector_tests {
         .expect("closed inspector has no bookkeeping and no style overrides");
     }
 }
+
+/// In place of a frame's index: its sprite holds a stand-in, no frame.
+const UNDRAWN: usize = usize::MAX;
 
 /// An image frame's tile, bordered by its own edges: the linear sampler at the edge of a scaled
 /// sprite then reads the image, never a neighbouring tile or the leftovers of a freed one.

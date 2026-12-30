@@ -475,6 +475,14 @@ impl RenderImage {
         })
     }
 
+    /// The frame nearest before `frame_index` that shows without unpacking others first.
+    pub fn quick_frame(&self, frame_index: usize) -> usize {
+        match self.data.get(frame_index) {
+            Some(ImageFrame::Packed(f)) if f.strip.rests() => frame_index - f.index,
+            _ => frame_index,
+        }
+    }
+
     /// A frame's BGRA pixels: borrowed when held so, expanded otherwise. None for one only the
     /// GPU converts.
     pub fn as_bytes(&self, frame_index: usize) -> Option<Cow<'_, [u8]>> {

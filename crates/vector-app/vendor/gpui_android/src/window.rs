@@ -1026,6 +1026,16 @@ impl PlatformWindow for AndroidWindow {
         }
     }
 
+    fn show_media_image(&self, id: u64, _key: u64, image: &std::sync::Arc<gpui::RenderImage>, frame: usize) -> bool {
+        if frame >= image.frame_count() {
+            return false;
+        }
+        if let Some(s) = self.0.surfaces.borrow_mut().as_mut() {
+            s.show_image(id, image.clone(), frame);
+        }
+        true
+    }
+
     fn bounds(&self) -> Bounds<Pixels> {
         Bounds {
             origin: Point::default(),

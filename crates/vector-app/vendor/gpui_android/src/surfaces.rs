@@ -11,7 +11,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use gpui::{MediaFrame, MediaLayer, Scene};
+use gpui::{MediaFrame, MediaLayer, RenderImage, Scene};
 use gpui_wgpu::WgpuRenderer;
 use gpui_wgpu::hardware_buffers::gl::GpuWait;
 use gpui_wgpu::hardware_buffers::{self, Done, Handoff, Target};
@@ -187,12 +187,153 @@ struct Picture {
 }
 
 struct Layer {
+    pictures: Arc<Pictures>,
+    size: (u32, u32),
+    /// The size its last frame was asked for at.
+    shown_size: Option<(u32, u32)>,
+    geometry: Option<(ARect, ARect)>,
+    /// Whether the window's drawing waits for its first picture: the hole over it would show
+    /// nothing until then.
+    first: bool,
+}
+
+/// A layer's surface and the buffers that go on it, written by whichever thread shows a frame.
+struct Pictures {
+    api: &'static Api,
     sc: *mut Sc,
+    written: Mutex<Written>,
+    /// The frame to write next, a newer one taking its place.
+    due: Mutex<Option<Due>>,
+    ready: Mutex<bool>,
+    readied: Condvar,
+}
+
+// SAFETY: a surface and its buffers belong to no thread; `written` admits one at a time.
+unsafe impl Send for Pictures {}
+unsafe impl Sync for Pictures {}
+
+#[derive(Default)]
+struct Written {
     size: (u32, u32),
     buffers: Vec<Picture>,
     /// The buffer on the surface.
     shown: Option<usize>,
-    geometry: Option<(ARect, ARect)>,
+}
+
+struct Due {
+    image: Arc<RenderImage>,
+    frame: usize,
+    size: (u32, u32),
+}
+
+impl Pictures {
+    fn write_due(&self, swap: bool, tally: &Mutex<Tally>) {
+        let Some(Due { image, frame, size }) = self.due.lock().unwrap().take() else { return };
+        let write = |frame| image.with_media_frame(frame, |pixels| self.show(pixels, size, swap, tally));
+        // The window's drawing waits for a first picture: one that takes a single unpacking goes
+        // on, the frame due after it.
+        let quick = if *self.ready.lock().unwrap() { frame } else { image.quick_frame(frame) };
+        write(quick);
+        self.set_ready(true);
+        if quick != frame {
+            write(frame);
+        }
+    }
+
+    fn set_ready(&self, ready: bool) {
+        *self.ready.lock().unwrap() = ready;
+        self.readied.notify_all();
+    }
+
+    fn wait_ready(&self) {
+        let ready = self.ready.lock().unwrap();
+        drop(self.readied.wait_timeout_while(ready, Duration::from_millis(100), |ready| !*ready));
+    }
+
+    /// Writes `frame` into a buffer that SurfaceFlinger doesn't hold, and shows it.
+    fn show(&self, frame: MediaFrame<'_>, size: (u32, u32), swap: bool, tally: &Mutex<Tally>) {
+        let started = Instant::now();
+        let mut written = self.written.lock().unwrap();
+        let written = &mut *written;
+        if written.size != size {
+            written.size = size;
+            written.shown = None;
+            // The surface holds its own reference to any shown.
+            written.buffers.clear();
+        }
+        let (w, h) = size;
+        let free = match written.buffers.iter().position(|b| !b.hold.is_held()) {
+            Some(i) => i,
+            None if written.buffers.len() < 3 => match allocate(w, h, USAGE_CPU_WRITE_OFTEN | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY) {
+                Some(buffer) => {
+                    written.buffers.push(Picture { buffer, hold: Arc::default() });
+                    written.buffers.len() - 1
+                }
+                None => return,
+            },
+            None => {
+                tally.lock().unwrap().skipped += 1;
+                return;
+            }
+        };
+        let picture = &written.buffers[free];
+        picture.hold.wait_free(Duration::ZERO);
+        let buffer = picture.buffer;
+        let mut desc = AHardwareBuffer_Desc { width: 0, height: 0, layers: 0, format: 0, usage: 0, stride: 0, rfu0: 0, rfu1: 0 };
+        let mut at: *mut c_void = std::ptr::null_mut();
+        // SAFETY: our buffer, which SurfaceFlinger has let go of, locked for CPU writes for the
+        // length of the copy.
+        unsafe {
+            ndk_sys::AHardwareBuffer_describe(buffer, &mut desc);
+            if ndk_sys::AHardwareBuffer_lock(buffer, USAGE_CPU_WRITE_OFTEN, -1, std::ptr::null(), &mut at) != 0 || at.is_null() {
+                return;
+            }
+            let stride = desc.stride as usize * 4;
+            let dst = std::slice::from_raw_parts_mut(at.cast::<u8>(), stride * h as usize);
+            frame.premultiplied_rows(!swap, w as usize, h as usize, |y, row| dst[y * stride..][..row.len()].copy_from_slice(row));
+            ndk_sys::AHardwareBuffer_unlock(buffer, std::ptr::null_mut());
+            picture.hold.take();
+            let previous = written.shown.replace(free).map(|p| written.buffers[p].hold.clone());
+            let t = (self.api.txn_create)();
+            (self.api.set_buffer)(t, self.sc, buffer, -1);
+            apply(self.api, t, Completion { submitted: started, sc: self.sc, previous, tally: None });
+        }
+        let mut t = tally.lock().unwrap();
+        t.pictures += 1;
+        t.picture += started.elapsed();
+        log_tally(&mut t);
+    }
+}
+
+impl Drop for Pictures {
+    fn drop(&mut self) {
+        // SAFETY: ours, and off screen: the last to hold it lets go once a transaction hid it.
+        unsafe { (self.api.release)(self.sc) };
+    }
+}
+
+impl Drop for Picture {
+    fn drop(&mut self) {
+        // SAFETY: ours; SurfaceFlinger keeps its own reference while it needs one.
+        unsafe { ndk_sys::AHardwareBuffer_release(self.buffer) };
+    }
+}
+
+/// The thread that unpacks and writes pictures' frames, so the window's never waits for them.
+struct Writer {
+    due: Sender<Arc<Pictures>>,
+    thread: JoinHandle<()>,
+}
+
+impl Writer {
+    fn new(swap: bool, tally: Arc<Mutex<Tally>>) -> Option<Self> {
+        let (due, pictures) = channel::<Arc<Pictures>>();
+        let thread = std::thread::Builder::new()
+            .name("gpui-pictures".into())
+            .spawn(move || pictures.into_iter().for_each(|p| p.write_due(swap, &tally)))
+            .ok()?;
+        Some(Self { due, thread })
+    }
 }
 
 /// Measured per second and logged.
@@ -233,6 +374,8 @@ pub(crate) struct Surfaces {
     drawn: u64,
     /// Started by the first frame that has to be waited for.
     presenter: Option<Presenter>,
+    /// Started by the first picture.
+    writer: Option<Writer>,
 }
 
 struct Completion {
@@ -279,6 +422,8 @@ struct Pending {
     wait: GpuWait,
     txn: *mut Txn,
     completion: Completion,
+    /// Pictures it uncovers, whose first frames go on first.
+    first: Vec<Arc<Pictures>>,
     /// Surfaces the transaction takes off screen.
     gone: Vec<Layer>,
 }
@@ -300,11 +445,10 @@ impl Presenter {
             .spawn(move || {
                 for p in pending {
                     p.wait.wait();
+                    p.first.iter().for_each(|f| f.wait_ready());
                     // SAFETY: the live transaction the drawing thread built and gave up.
                     unsafe { apply(api, p.txn, Completion { submitted: Instant::now(), ..p.completion }) };
-                    for layer in p.gone {
-                        release_layer(api, layer);
-                    }
+                    drop(p.gone);
                 }
             })
             .ok()?;
@@ -356,6 +500,7 @@ impl Surfaces {
             tally: Arc::default(),
             drawn: 0,
             presenter: None,
+            writer: None,
         };
         // One on screen, one with the compositor, one the GPU is drawing and one to draw next: with
         // three, a GE8300 scrolling media waited for a buffer and missed every third refresh.
@@ -438,6 +583,7 @@ impl Surfaces {
         if wait.is_some() && self.presenter.is_none() {
             self.presenter = Presenter::new(api);
         }
+        let mut first = Vec::new();
         // SAFETY: a transaction on our own surfaces; the fence's ownership passes to it.
         let t = unsafe {
             let t = (api.txn_create)();
@@ -449,12 +595,15 @@ impl Surfaces {
             if std::mem::take(&mut self.moved) {
                 for layer in self.layers.values_mut() {
                     if let Some((src, dst)) = &layer.geometry {
-                        (api.set_geometry)(t, layer.sc, src, dst, 0);
-                        (api.set_visibility)(t, layer.sc, 1);
+                        if std::mem::take(&mut layer.first) {
+                            first.push(layer.pictures.clone());
+                        }
+                        (api.set_geometry)(t, layer.pictures.sc, src, dst, 0);
+                        (api.set_visibility)(t, layer.pictures.sc, 1);
                     }
                 }
                 for layer in &self.gone {
-                    (api.reparent)(t, layer.sc, std::ptr::null_mut());
+                    (api.reparent)(t, layer.pictures.sc, std::ptr::null_mut());
                 }
             }
             t
@@ -464,17 +613,16 @@ impl Surfaces {
         match (wait, &self.presenter) {
             (Some(wait), Some(presenter)) => {
                 // Its receiver lives as long as the sender does.
-                let _ = presenter.frames.send(Pending { wait, txn: t, completion, gone });
+                let _ = presenter.frames.send(Pending { wait, txn: t, completion, first, gone });
             }
             (wait, _) => {
                 if let Some(wait) = wait {
                     wait.wait();
                 }
+                first.iter().for_each(|f| f.wait_ready());
                 // SAFETY: the transaction built above.
                 unsafe { apply(api, t, completion) };
-                for layer in gone {
-                    release_layer(api, layer);
-                }
+                drop(gone);
             }
         }
         self.next = (self.next + 1) % self.slots.len();
@@ -516,17 +664,18 @@ impl Surfaces {
                         (self.api.txn_apply)(t);
                         (self.api.txn_delete)(t);
                     }
-                    e.insert(Layer { sc, size, buffers: Vec::new(), shown: None, geometry: None })
+                    let pictures = Pictures {
+                        api: self.api,
+                        sc,
+                        written: Mutex::default(),
+                        due: Mutex::default(),
+                        ready: Mutex::new(true),
+                        readied: Condvar::new(),
+                    };
+                    e.insert(Layer { pictures: Arc::new(pictures), size, shown_size: None, geometry: None, first: false })
                 }
             };
-            if layer.size != size {
-                layer.size = size;
-                layer.shown = None;
-                for b in layer.buffers.drain(..) {
-                    // SAFETY: ours; the surface holds its own reference to any shown.
-                    unsafe { ndk_sys::AHardwareBuffer_release(b.buffer) };
-                }
-            }
+            layer.size = size;
             let geometry = geometry(l);
             if layer.geometry.as_ref().map(corners) != Some(corners(&geometry)) {
                 layer.geometry = Some(geometry);
@@ -538,60 +687,35 @@ impl Surfaces {
         }
     }
 
-    /// Writes `frame` into a buffer of layer `id` that SurfaceFlinger doesn't hold, and shows it.
+    /// Shows `frame` in layer `id` now, on this thread.
     pub(crate) fn show(&mut self, id: u64, frame: MediaFrame<'_>) {
-        let started = Instant::now();
-        let Some(layer) = self.layers.get_mut(&id) else { return };
-        let (w, h) = layer.size;
-        let free = match layer.buffers.iter().position(|b| !b.hold.is_held()) {
-            Some(i) => i,
-            None if layer.buffers.len() < 3 => match allocate(w, h, USAGE_CPU_WRITE_OFTEN | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY) {
-                Some(buffer) => {
-                    layer.buffers.push(Picture { buffer, hold: Arc::default() });
-                    layer.buffers.len() - 1
-                }
-                None => return,
-            },
-            None => {
-                self.tally.lock().unwrap().skipped += 1;
-                return;
-            }
-        };
-        let picture = &layer.buffers[free];
-        picture.hold.wait_free(Duration::ZERO);
-        let buffer = picture.buffer;
-        let mut desc = AHardwareBuffer_Desc { width: 0, height: 0, layers: 0, format: 0, usage: 0, stride: 0, rfu0: 0, rfu1: 0 };
-        let mut at: *mut c_void = std::ptr::null_mut();
-        // SAFETY: our buffer, which SurfaceFlinger has let go of, locked for CPU writes for the
-        // length of the copy.
-        unsafe {
-            ndk_sys::AHardwareBuffer_describe(buffer, &mut desc);
-            if ndk_sys::AHardwareBuffer_lock(buffer, USAGE_CPU_WRITE_OFTEN, -1, std::ptr::null(), &mut at) != 0 || at.is_null() {
-                return;
-            }
-            let stride = desc.stride as usize * 4;
-            let dst = std::slice::from_raw_parts_mut(at.cast::<u8>(), stride * h as usize);
-            frame.premultiplied_rows(!self.swap, w as usize, h as usize, |y, row| dst[y * stride..][..row.len()].copy_from_slice(row));
-            ndk_sys::AHardwareBuffer_unlock(buffer, std::ptr::null_mut());
-            picture.hold.take();
-            let previous = layer.shown.replace(free).map(|p| layer.buffers[p].hold.clone());
-            let t = (self.api.txn_create)();
-            (self.api.set_buffer)(t, layer.sc, buffer, -1);
-            apply(self.api, t, Completion { submitted: started, sc: layer.sc, previous, tally: None });
+        if let Some(layer) = self.layers.get(&id) {
+            layer.pictures.show(frame, layer.size, self.swap, &self.tally);
         }
-        let mut t = self.tally.lock().unwrap();
-        t.pictures += 1;
-        t.picture += started.elapsed();
-        log_tally(&mut t);
     }
-}
 
-fn release_layer(api: &Api, layer: Layer) {
-    // SAFETY: off screen, by a transaction already applied.
-    unsafe { (api.release)(layer.sc) };
-    for b in layer.buffers {
-        // SAFETY: ours; SurfaceFlinger keeps its own reference while it needs one.
-        unsafe { ndk_sys::AHardwareBuffer_release(b.buffer) };
+    /// Shows frame `frame` of `image` in layer `id` once the writer has got to it.
+    pub(crate) fn show_image(&mut self, id: u64, image: Arc<RenderImage>, frame: usize) {
+        let Some(layer) = self.layers.get_mut(&id) else { return };
+        if self.writer.is_none() {
+            self.writer = Writer::new(self.swap, self.tally.clone());
+        }
+        let pictures = &layer.pictures;
+        if layer.shown_size != Some(layer.size) {
+            layer.shown_size = Some(layer.size);
+            layer.first = true;
+            // The window's next frame uncovers it, or shows it at its new size.
+            self.moved = true;
+            pictures.set_ready(false);
+        }
+        let waiting = pictures.due.lock().unwrap().replace(Due { image, frame, size: layer.size }).is_some();
+        if waiting {
+            return;
+        }
+        let sent = self.writer.as_ref().is_some_and(|w| w.due.send(pictures.clone()).is_ok());
+        if !sent {
+            pictures.write_due(self.swap, &self.tally);
+        }
     }
 }
 
@@ -654,6 +778,10 @@ fn log_tally(t: &mut Tally) {
 impl Drop for Surfaces {
     fn drop(&mut self) {
         let api = self.api;
+        if let Some(Writer { due, thread }) = self.writer.take() {
+            drop(due);
+            let _ = thread.join();
+        }
         // Every pending frame is shown before its surfaces go.
         if let Some(Presenter { frames, thread }) = self.presenter.take() {
             drop(frames);
@@ -664,7 +792,7 @@ impl Drop for Surfaces {
         unsafe {
             let t = (api.txn_create)();
             for layer in &layers {
-                (api.reparent)(t, layer.sc, std::ptr::null_mut());
+                (api.reparent)(t, layer.pictures.sc, std::ptr::null_mut());
             }
             if !self.main.is_null() {
                 (api.reparent)(t, self.main, std::ptr::null_mut());
@@ -672,9 +800,7 @@ impl Drop for Surfaces {
             (api.txn_apply)(t);
             (api.txn_delete)(t);
         }
-        for layer in layers {
-            release_layer(api, layer);
-        }
+        drop(layers);
         if !self.main.is_null() {
             // SAFETY: ours, off screen.
             unsafe { (api.release)(self.main) };

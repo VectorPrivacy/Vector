@@ -187,6 +187,11 @@ impl Strip {
         self.packed(index).len() + fresh.as_ref().map_or(0, ImageFrame::held_bytes)
     }
 
+    /// Whether no unpacked frame is held to step from.
+    pub(crate) fn rests(&self) -> bool {
+        self.at.lock().unwrap_or_else(|e| e.into_inner()).is_none()
+    }
+
     pub(crate) fn is_opaque(&self) -> bool {
         self.channels == 3
     }
