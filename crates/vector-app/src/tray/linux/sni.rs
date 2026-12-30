@@ -124,7 +124,9 @@ impl Item {
 
     fn scroll(&self, _delta: i32, _orientation: &str) {}
 
-    fn provide_xdg_activation_token(&self, _token: String) {}
+    fn provide_xdg_activation_token(&self, token: String) {
+        gpui::hand_activation_token(token);
+    }
 
     #[zbus(signal)]
     async fn new_icon(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;

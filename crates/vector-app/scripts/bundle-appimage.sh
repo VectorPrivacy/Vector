@@ -54,6 +54,7 @@ Icon=Vector
 Categories=Network;InstantMessaging;
 MimeType=x-scheme-handler/vector;
 StartupWMClass=io.vectorapp
+StartupNotify=true
 DESKTOP
 cp /usr/bin/xdg-open /usr/bin/xdg-mime "$app/usr/bin/"
 
