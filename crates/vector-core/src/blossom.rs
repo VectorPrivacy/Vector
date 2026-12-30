@@ -1140,7 +1140,7 @@ where
             signer.clone(),
             &server_url,
             body.clone(),
-            mime_type,
+            declared_type(&server_url, is_encrypted, mime_type),
             progress_callback.clone(),
             retry_count,
             retry_spacing,
@@ -1305,6 +1305,16 @@ pub fn parse_blob_url(url_str: &str) -> Result<(Url, Sha256Hash), String> {
 /// for a URL that isn't content-addressed.
 pub fn blob_hash(url_str: &str) -> Option<String> {
     parse_blob_url(url_str).ok().map(|(_, hash)| hash.to_string())
+}
+
+/// The type an upload is announced as. Our own servers take any, so ciphertext goes to them
+/// without naming the file's kind, which also keeps a cache from compressing it. Other servers
+/// may refuse the generic type.
+fn declared_type<'a>(server: &Url, is_encrypted: bool, mime: Option<&'a str>) -> Option<&'a str> {
+    match server.host_str() {
+        Some(host) if is_encrypted && crate::proxy::is_own_host(host) => Some("application/octet-stream"),
+        _ => mime,
+    }
 }
 
 /// Whether plaintext from `url` hashing to `sha256` (hex) is the file the message named: it
@@ -1860,6 +1870,16 @@ mod hash_extract_tests {
         assert!(extract_hash_from_blossom_url("https://srv.example/").is_none());
         assert!(extract_hash_from_blossom_url("not a url").is_none());
         assert!(extract_hash_from_blossom_url("https://srv.example/notahash").is_none());
+    }
+
+    #[test]
+    fn only_ciphertext_bound_for_our_servers_loses_its_type() {
+        use super::{declared_type, Url};
+        let ours = Url::parse("https://magnitude.vectorapp.io").unwrap();
+        let theirs = Url::parse("https://blossom.example").unwrap();
+        assert_eq!(declared_type(&ours, true, Some("text/html")), Some("application/octet-stream"));
+        assert_eq!(declared_type(&ours, false, Some("image/png")), Some("image/png"));
+        assert_eq!(declared_type(&theirs, true, Some("text/html")), Some("text/html"));
     }
 
     #[test]

@@ -155,7 +155,7 @@ pub fn proxy_url(server: &str, url: &str) -> String {
 /// Magnitude would be Magnitude proxying Magnitude.
 const OWN_DOMAINS: &[&str] = &["vectorapp.io", "jskitty.com"];
 
-fn is_own_host(host: &str) -> bool {
+pub(crate) fn is_own_host(host: &str) -> bool {
     let h = host.to_ascii_lowercase();
     OWN_DOMAINS.iter().any(|d| h == *d || h.ends_with(&format!(".{d}")))
 }
