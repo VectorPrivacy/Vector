@@ -1845,10 +1845,13 @@ pub async fn send_file_dm_from(
     let built_rumor = file_rumor.finalize_unsigned_with_id(my_pk);
     let event_id = built_rumor.id.ok_or("Rumor has no id")?.to_hex();
 
-    retry_send_gift_wrap(
+    let t = web_time::Instant::now();
+    let sent = retry_send_gift_wrap(
         &client, &receiver, receiver_npub, &pending_id,
         built_rumor, &event_id, config, callback, None,
-    ).await
+    ).await;
+    crate::log_warn!("[send-time] wrap and publish {} ms", t.elapsed().as_millis());
+    sent
 }
 
 // ============================================================================
