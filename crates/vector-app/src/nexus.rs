@@ -629,6 +629,9 @@ fn rise(id: impl Into<SharedString>, el: impl IntoElement, delay: f32, dur: f32,
         .into_any_element()
 }
 
+/// How long a page's rows take to rise, all told. One built later just stands there.
+const RISING: f32 = 1.;
+
 /// `AppIcon`: the icon, or its initial on a grey tile.
 pub fn app_icon(n: &Nexus, app: &MarketplaceApp, size: f32) -> gpui::Div {
     icon(n, app, size)
@@ -1126,7 +1129,11 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
     let slot = gpui::StyleRefinement::default().h(px(ROW_TALL)).mx(px(-10.));
     let el = crate::lazy::lazy_near(slot, child, Some((place, n.scroll.clone())));
     let delay = i.min(14) as f32 * 0.018;
-    rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
+    let id = SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned));
+    if n.turned.elapsed().as_secs_f32() > RISING {
+        return div().id(id).child(el).into_any_element();
+    }
+    rise(id, el, delay, 0.4, 8.)
 }
 
 fn row_held(n: &Nexus, app: &MarketplaceApp, note: Option<String>, on: &OnAct, key: &'static str) -> AnyElement {
@@ -1419,9 +1426,13 @@ fn steam_row(n: &Nexus, s: &SteamApp, i: usize, on: &OnAct) -> AnyElement {
     rise(SharedString::from(format!("nx-rise-steam-{app}-{:?}", n.turned)), el, delay, 0.4, 8.)
 }
 
+fn columns(width: f32) -> usize {
+    (((width + 18.) / (320. + 18.)).floor() as usize).max(1)
+}
+
 /// `.nx-rows`: as many 320px-or-wider columns as fit, 18px apart.
 fn rows(items: Vec<AnyElement>, width: f32) -> AnyElement {
-    let cols = (((width + 18.) / (320. + 18.)).floor() as usize).max(1);
+    let cols = columns(width);
     let mut grid = div().flex().flex_col().gap(px(2.));
     let mut it = items.into_iter().peekable();
     while it.peek().is_some() {
@@ -1434,15 +1445,55 @@ fn rows(items: Vec<AnyElement>, width: f32) -> AnyElement {
     grid.into_any_element()
 }
 
+/// [`rows`] of `apps` alone, however many: only the lines near the screen are laid out.
+fn app_rows(n: &Nexus, apps: &[&MarketplaceApp], note: &dyn Fn(&MarketplaceApp) -> Option<String>, width: f32, on: &OnAct, key: &'static str) -> AnyElement {
+    const GAP: f32 = 2.;
+    let cols = columns(width);
+    let (lines, pitch) = (apps.len().div_ceil(cols), ROW_TALL + GAP);
+    let place = n.place("rows", key);
+    // The page's first lines stay while they rise: built again, they would rise again.
+    let opening = 2000.;
+    let mut near = place.lines(&n.scroll, lines, pitch, opening);
+    if n.turned.elapsed().as_secs_f32() <= RISING {
+        near = 0..near.end.max((opening / pitch) as usize).min(lines);
+    }
+    let mut grid = div().w_full().pt(px(near.start as f32 * pitch)).flex().flex_col().gap(px(GAP));
+    for line in near {
+        let mut el = div().flex().flex_shrink_0().h(px(ROW_TALL)).gap(px(18.));
+        for i in line * cols..(line + 1) * cols {
+            el = el.child(div().flex_1().min_w_0().children(apps.get(i).map(|a| row(n, a, i, note(a), on, key))));
+        }
+        grid = grid.child(el);
+    }
+    let slot = gpui::StyleRefinement::default().w_full().h(px((lines as f32 * pitch - GAP).max(0.)));
+    crate::lazy::lazy_near(slot, Some(grid.into_any_element()), Some((place, n.scroll.clone()))).into_any_element()
+}
+
+/// What a tile shows, owned.
+#[derive(Hash)]
+struct TileFace {
+    id: String,
+    name: String,
+    sub: String,
+    path: Option<PathBuf>,
+}
+
+fn tile_of(n: &Nexus, app: &MarketplaceApp, sub: Option<String>) -> TileFace {
+    TileFace {
+        id: app.id.clone(),
+        name: app.name.clone(),
+        sub: sub.unwrap_or_else(|| tag_label(&lead_tag(app))),
+        path: n.icon_path(app),
+    }
+}
+
 /// A tile as a keyed subtree, as [`row`].
-fn tile(n: &Nexus, app: &MarketplaceApp, sub: Option<String>, on: &OnAct, key: &'static str) -> AnyElement {
+fn tile(face: TileFace, narrow: bool, on: &OnAct, key: &'static str) -> AnyElement {
     use std::hash::{Hash, Hasher};
-    let path = n.icon_path(app);
-    let sub = sub.unwrap_or_else(|| tag_label(&lead_tag(app)));
-    let narrow = n.narrow;
     let mut seen = std::hash::DefaultHasher::new();
-    (&app.name, &sub, &path).hash(&mut seen);
-    let (id, name, on) = (app.id.clone(), app.name.clone(), on.clone());
+    face.hash(&mut seen);
+    let TileFace { id, name, sub, path } = face;
+    let on = on.clone();
     gpui::keyed(SharedString::from(format!("nx-tile-{key}-{id}")), seen.finish(), tile_style(narrow), move |_, _| tile_face(id, name, sub, path, narrow, &on, key))
         .pure()
         .into_any_element()
@@ -1533,17 +1584,50 @@ fn shelf_held(
     apps: Vec<(&MarketplaceApp, Option<i64>)>,
     on: &OnAct,
 ) -> AnyElement {
-    let handle = &n.shelves.get(key).cloned().unwrap_or_default();
-    let wide = tile_size(n.narrow).0;
-    let tiles = apps.into_iter().enumerate().map(|(i, (app, played))| {
-        let near = crate::lazy::near_across(handle, i as f32 * (wide + TILE_GAP), wide, crate::lazy::UNSEEN);
-        let child = near.then(|| tile(n, app, played.map(|at| played_ago(at, n.now_ms)), on, key));
-        crate::lazy::lazy_near(tile_style(n.narrow), child, None)
-    });
-    let at = crate::kit::scrolled(handle);
+    use std::hash::{Hash, Hasher};
+    let handle = n.shelves.get(key).cloned().unwrap_or_default();
+    let narrow = n.narrow;
+    let (wide, tall) = tile_size(narrow);
+    let faces: Vec<Option<TileFace>> = apps
+        .into_iter()
+        .enumerate()
+        .map(|(i, (app, played))| {
+            let near = crate::lazy::near_across(&handle, i as f32 * (wide + TILE_GAP), wide, crate::lazy::UNSEEN);
+            near.then(|| tile_of(n, app, played.map(|at| played_ago(at, n.now_ms))))
+        })
+        .collect();
+    let at = crate::kit::scrolled(&handle);
     let max = f32::from(handle.max_offset().x);
-    let at_start = at <= 2.;
-    let at_end = at >= max - 2.;
+    let (at_start, at_end) = (at <= 2., at >= max - 2.);
+    let mut seen = std::hash::DefaultHasher::new();
+    (&faces, title, narrow, more.is_some(), at_start, at_end, f32::from(handle.offset().x).to_bits()).hash(&mut seen);
+    let style = gpui::StyleRefinement::default().w_full().h(px(28. + 12. + tall));
+    let (title, glyph_name, on) = (title.to_string(), glyph_name.map(str::to_string), on.clone());
+    gpui::keyed(SharedString::from(format!("nx-shelf-{key}")), seen.finish(), style, move |_, _| {
+        shelf_face(key, title, glyph_name.as_deref(), more, faces, narrow, at_start, at_end, &handle, &on)
+    })
+    .pure()
+    .into_any_element()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn shelf_face(
+    key: &'static str,
+    title: String,
+    glyph_name: Option<&str>,
+    more: Option<Act>,
+    faces: Vec<Option<TileFace>>,
+    narrow: bool,
+    at_start: bool,
+    at_end: bool,
+    handle: &ScrollHandle,
+    on: &OnAct,
+) -> AnyElement {
+    let (wide, tall) = tile_size(narrow);
+    let tiles = faces.into_iter().map(|f| match f {
+        Some(f) => tile(f, narrow, on, key),
+        None => div().w(px(wide)).h(px(tall)).flex_shrink_0().into_any_element(),
+    });
     let arrow = |dir: f32, disabled: bool| {
         div()
             .id(SharedString::from(format!("nx-arrow-{key}-{dir}")))
@@ -1562,7 +1646,7 @@ fn shelf_held(
             .child(glyph(if dir < 0. { "chevron-left" } else { "chevron-right" }, 14., c(0xffffff)))
     };
     let mut head = div().flex().items_center().gap(px(14.)).mb(px(12.)).h(px(28.));
-    let mut title_el = h3(title.to_string());
+    let mut title_el = h3(title);
     if let Some(g) = glyph_name {
         title_el = div().flex().items_center().child(glyph(g, 18., c(PRIMARY)).mr(px(8.))).child(title_el);
     }
@@ -1815,7 +1899,7 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
     let tools: Vec<&MarketplaceApp> = newest.iter().copied().filter(|a| !is_game(a)).collect();
     let d = n.device;
     let mut out = Vec::new();
-    out.extend(spotlight(n, &n.spotlight(), on));
+    out.push(tall_block(n, "spot", 0., || spotlight(n, &n.spotlight(), on)));
     let mut picks: Vec<(&'static str, SharedString, &str, &str, Vec<&MarketplaceApp>)> = Vec::new();
     if d.pad {
         picks.push(("pad", t::store_shelf_controller(), "gamepad", "controller", games.iter().copied().filter(|a| controls_of(a).pad).collect()));
@@ -1840,11 +1924,10 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
     if !together.is_empty() {
         out.push(shelf(n, out.len(), "together", &t::store_shelf_together(), None, Some(Act::Show(View::Category("multiplayer".into()))), unplayed(&together), on));
     }
-    let arrivals: Vec<AnyElement> = newest.iter().take(6).enumerate().map(|(i, a)| row(n, a, i, None, on, "new")).collect();
     let gap = if n.narrow { 30. } else { 36. };
-    out.push(
-        div()
-            .mt(px(gap))
+    out.push(tall_block(n, "arrivals", gap, || {
+        let arrivals: Vec<AnyElement> = newest.iter().take(6).enumerate().map(|(i, a)| row(n, a, i, None, on, "new")).collect();
+        let block = div()
             .child(
                 div()
                     .flex()
@@ -1856,17 +1939,30 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
                     .child(link("nx-new-all", t::store_see_all()).on_click(click(on, || Act::Show(View::All)))),
             )
             .child(rows(arrivals, width))
-            .into_any_element(),
-    );
+            .into_any_element();
+        Some(block)
+    }));
     if !tools.is_empty() {
         let more = (tools.len() > 6).then(|| Act::Show(View::Category("app".into())));
         out.push(shelf(n, out.len(), "tools", &t::store_apps_tools(), None, more, unplayed(&tools), on));
     }
-    let cats: Vec<(String, usize)> = genre_counts(fit.iter().copied())
-        .into_iter()
-        .filter(|(_, c)| *c > 1)
-        .take(8)
-        .collect();
+    out.push(tall_block(n, "cats", gap, || categories(n, &fit, &newest, width, on)));
+    out
+}
+
+/// A block of the page whose height only its drawing tells, built near the screen.
+fn tall_block(n: &Nexus, key: &str, gap: f32, build: impl FnOnce() -> Option<AnyElement>) -> AnyElement {
+    let place = n.place("block", key);
+    let child = place.near(&n.scroll, 0.).then(build);
+    if matches!(child, Some(None)) {
+        return div().into_any_element();
+    }
+    let child = child.flatten();
+    crate::lazy::lazy_tall(gpui::StyleRefinement::default().w_full().mt(px(gap)), place, n.scroll.clone(), child).into_any_element()
+}
+
+fn categories(n: &Nexus, fit: &[&MarketplaceApp], newest: &[&MarketplaceApp], width: f32, on: &OnAct) -> Option<AnyElement> {
+    let cats: Vec<(String, usize)> = genre_counts(fit.iter().copied()).into_iter().filter(|(_, c)| *c > 1).take(8).collect();
     if !cats.is_empty() {
         let narrow = n.narrow;
         let (cols, cat_gap, face) = if narrow { (2, 8., 28.) } else { ((((width + 10.) / (210. + 10.)).floor() as usize).max(1), 10., 34.) };
@@ -1937,15 +2033,9 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
             }
             grid = grid.child(line);
         }
-        out.push(
-            div()
-                .mt(px(gap))
-                .child(div().flex().items_center().mb(px(12.)).child(h3(t::store_browse())))
-                .child(grid)
-                .into_any_element(),
-        );
+        return Some(div().child(div().flex().items_center().mb(px(12.)).child(h3(t::store_browse()))).child(grid).into_any_element());
     }
-    out
+    None
 }
 
 fn empty(g: &str, title: SharedString, hint: SharedString, button: Option<(SharedString, Act)>, on: &OnAct, pulse: bool) -> AnyElement {
@@ -2102,22 +2192,19 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
         }
         out.push(rows(items, width));
     } else if !all.is_empty() {
-        let items = all
-            .iter()
-            .enumerate()
-            .map(|(i, a)| {
-                let note = (matches!(n.view, View::Library) && q.is_empty()).then(|| match played.get(a.id.as_str()) {
-                    Some(at) => t::store_played(played_ago(*at, n.now_ms)).into(),
-                    None => t::store_not_played().into(),
-                });
-                row(n, a, i, note, on, "list")
+        let note = |a: &MarketplaceApp| {
+            (matches!(n.view, View::Library) && q.is_empty()).then(|| match played.get(a.id.as_str()) {
+                Some(at) => t::store_played(played_ago(*at, n.now_ms)).into(),
+                None => t::store_not_played().into(),
             })
-            .collect::<Vec<_>>();
-        let mut items = items;
+        };
         if can_add {
+            let mut items: Vec<_> = all.iter().enumerate().map(|(i, a)| row(n, a, i, note(a), on, "list")).collect();
             items.push(add_program_row(on));
+            out.push(rows(items, width));
+        } else {
+            out.push(app_rows(n, &all, &note, width, on, "list"));
         }
-        out.push(rows(items, width));
     } else if !q.is_empty() && unfit == 0 {
         out.push(empty("search", t::store_no_results(q), t::store_no_results_hint(), None, on, false));
     } else if can_add && kind == LibFilter::Programs {
@@ -2755,6 +2842,7 @@ pub fn view(
 
 /// `.nx-mhead`: on a phone, the search, then the pages and busiest categories as one strip.
 fn slim_head(n: &Nexus, q: &str, on: &OnAct) -> AnyElement {
+    use std::hash::{Hash, Hasher};
     let searching = !q.is_empty();
     let fit: Vec<&MarketplaceApp> = n.apps.iter().filter(|a| n.shows(a)).collect();
     let updates = n.apps.iter().filter(|a| a.update_available).count();
@@ -2775,45 +2863,56 @@ fn slim_head(n: &Nexus, q: &str, on: &OnAct) -> AnyElement {
     };
     let fit_only = n.fit_only;
     let fit_glyph = if n.device.touch && !n.device.keys { "touch" } else { "keyboard" };
-    let mut strip = div()
-        .id("nx-mchips")
-        .flex()
-        .gap(px(8.))
-        .py(px(12.))
-        .px(px(16.))
-        .overflow_x_scroll()
-        .track_scroll(&n.chips)
-        .border_b_1()
-        .border_color(c(0x191919))
-        .child(
-            lit(chip("nx-chip-fit", t::store_fits().into()), fit_only)
-                .gap(px(6.))
-                .child(glyph(fit_glyph, 15., if fit_only { c(PRIMARY) } else { c(DIM) }))
-                .on_click(click(on, move || Act::FitOnly(!fit_only))),
-        )
-        .child(div().flex_shrink_0().w(px(1.)).my(px(6.)).mx(px(2.)).bg(c(LINE_2)));
-    for (i, (v, label, count)) in chips.into_iter().enumerate() {
-        let here = !searching && n.view == v;
-        let mut el = lit(chip(SharedString::from(format!("nx-mchip-{i}")), label), here).gap(px(6.));
-        if count > 0 {
-            el = el.child(
-                div()
-                    .h(px(18.))
-                    .min_w(px(18.))
-                    .px(px(5.))
-                    .rounded(px(10.))
-                    .bg(c(PRIMARY))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(c(0x000000))
-                    .child(crate::lang::num(count)),
-            );
+    let here = chips.iter().position(|(v, ..)| !searching && n.view == *v);
+    let mut seen = std::hash::DefaultHasher::new();
+    chips.iter().for_each(|(_, label, count)| (label, count).hash(&mut seen));
+    (here, fit_only, fit_glyph, f32::from(n.chips.offset().x).to_bits()).hash(&mut seen);
+    let strip_style = gpui::StyleRefinement::default().w_full().h(px(57.)).flex_shrink_0();
+    let (on_strip, scroll) = (on.clone(), n.chips.clone());
+    let strip = gpui::keyed("nx-mchips-kept", seen.finish(), strip_style, move |_, _| {
+        let on = &on_strip;
+        let mut strip = div()
+            .id("nx-mchips")
+            .flex()
+            .gap(px(8.))
+            .py(px(12.))
+            .px(px(16.))
+            .overflow_x_scroll()
+            .track_scroll(&scroll)
+            .border_b_1()
+            .border_color(c(0x191919))
+            .child(
+                lit(chip("nx-chip-fit", t::store_fits().into()), fit_only)
+                    .gap(px(6.))
+                    .child(glyph(fit_glyph, 15., if fit_only { c(PRIMARY) } else { c(DIM) }))
+                    .on_click(click(on, move || Act::FitOnly(!fit_only))),
+            )
+            .child(div().flex_shrink_0().w(px(1.)).my(px(6.)).mx(px(2.)).bg(c(LINE_2)));
+        for (i, (v, label, count)) in chips.into_iter().enumerate() {
+            let here = here == Some(i);
+            let mut el = lit(chip(SharedString::from(format!("nx-mchip-{i}")), label), here).gap(px(6.));
+            if count > 0 {
+                el = el.child(
+                    div()
+                        .h(px(18.))
+                        .min_w(px(18.))
+                        .px(px(5.))
+                        .rounded(px(10.))
+                        .bg(c(PRIMARY))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(c(0x000000))
+                        .child(crate::lang::num(count)),
+                );
+            }
+            strip = strip.child(el.on_click(click(on, move || Act::Show(v.clone()))));
         }
-        strip = strip.child(el.on_click(click(on, move || Act::Show(v.clone()))));
-    }
+        strip.into_any_element()
+    })
+    .pure();
     let clear = on.clone();
     let search = div()
         .relative()
