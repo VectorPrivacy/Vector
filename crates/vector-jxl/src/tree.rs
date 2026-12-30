@@ -6,6 +6,7 @@ use crate::entropy::{CONFIG, PrefixCode, write_codes};
 pub(crate) const ZERO: u32 = 0;
 pub(crate) const LEFT: u32 = 1;
 pub(crate) const GRADIENT: u32 = 5;
+pub(crate) const WEIGHTED: u32 = 6;
 
 pub(crate) enum Node {
     Leaf {

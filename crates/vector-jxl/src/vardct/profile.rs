@@ -6,6 +6,10 @@ pub(crate) struct Profile {
     /// Below these a coefficient rounds to zero, by quadrant.
     pub luma: Thresholds,
     pub chroma: Thresholds,
+    /// How much a shape's coefficient magnitudes count against its error.
+    pub magnitude: f32,
+    /// Whether to see if the self-correcting predictor codes the DC smaller.
+    pub try_weighted_dc: bool,
     /// How much a shape's rounding error counts against its bits.
     pub error: f32,
     /// Caution against the 16x16 transform.
@@ -38,6 +42,8 @@ pub(crate) struct Small {
 pub(crate) const CAMERA: Profile = Profile {
     luma: [0.5, 0.74, 0.74, 0.74],
     chroma: [0.68, 0.7, 0.7, 0.7],
+    magnitude: 14.08,
+    try_weighted_dc: true,
     error: 4.0,
     square16: 0.98,
     detail: 0.6,
@@ -52,6 +58,8 @@ pub(crate) const CAMERA: Profile = Profile {
 pub(crate) const DRAWN: Profile = Profile {
     luma: [0.5, 0.74, 0.74, 0.74],
     chroma: [0.58, 0.61, 0.61, 0.61],
+    magnitude: 10.833,
+    try_weighted_dc: true,
     error: 7.0,
     square16: 1.13,
     detail: 0.42,
@@ -72,5 +80,6 @@ pub(crate) const FAST: Profile = Profile {
     flat: Some(0.7),
     dc: 1.2,
     reach: 0.55,
+    try_weighted_dc: false,
     ..CAMERA
 };
