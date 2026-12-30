@@ -1236,14 +1236,16 @@ pub fn retry_source(att: &Attachment) -> Option<FileSource> {
         return crate::media::read_all(&*src).ok().map(|bytes| FileSource::Bytes(Arc::new(bytes)));
     }
     let prefix = format!("{}-", att.id);
-    let kept = std::fs::read_dir(outgoing_dir())
+    // The same file sent twice leaves copies under different keys, alike in name and size.
+    std::fs::read_dir(outgoing_dir())
         .ok()?
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.file_name().to_string_lossy().ends_with(".enc"))
         .filter(|e| e.metadata().is_ok_and(|m| m.len() == att.size))
-        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
-    let (blob_sha256, _) = crypto::stream::hash_file(&kept.path()).ok()?;
-    Some(FileSource::Sealed { path: kept.path(), hash: att.id.clone(), key: att.key.clone(), nonce: att.nonce.clone(), blob_sha256, stream: att.stream.clone() })
+        .find_map(|kept| {
+            let seen = crypto::stream::verify_file(&kept.path(), &att.key, &att.nonce).ok()?;
+            (seen.output_sha256 == att.id).then(|| FileSource::Sealed { path: kept.path(), hash: att.id.clone(), key: att.key.clone(), nonce: att.nonce.clone(), blob_sha256: seen.source_sha256, stream: att.stream.clone() })
+        })
 }
 
 /// Give up on a failed send for good. Its uploads leave the media servers only once nothing
@@ -2304,6 +2306,33 @@ mod seal_tests {
             assert!(!path.exists(), "the ciphertext goes with its guard");
         }
         let _ = std::fs::remove_file(&src);
+    }
+
+    #[tokio::test]
+    async fn a_retry_takes_only_the_copy_sealed_under_its_own_key() {
+        let plain = vec![4u8; 5000];
+        let hash = crypto::sha256_hex(&plain);
+        let (mine, other) = (crypto::generate_encryption_params(), crypto::generate_encryption_params());
+        let attachment = Attachment {
+            id: hash.clone(), key: mine.key.clone(), nonce: mine.nonce.clone(), size: 5016, ..Default::default()
+        };
+        crate::db::with_session(crate::db::Session::empty(), async {
+            let mut kept = Vec::new();
+            for (pending, params) in [("pending-first", &mine), ("pending-second", &other)] {
+                let source = FileSource::Bytes(Arc::new(plain.clone()));
+                let sealed = seal_or_reuse(source, &hash, &params.key, &params.nonce, pending, Arc::new(Stages::default()), None).await.unwrap();
+                let Sealed::Body(_, Some(guard)) = sealed else { panic!("kept while sending") };
+                kept.push(guard.keep());
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let Some(FileSource::Sealed { path, .. }) = retry_source(&attachment) else { panic!("nothing to retry from") };
+            assert_eq!(path, kept[0]);
+
+            std::fs::remove_file(&kept[0]).unwrap();
+            assert!(retry_source(&attachment).is_none(), "another key's copy is never sent under this one");
+            std::fs::remove_file(&kept[1]).unwrap();
+        })
+        .await;
     }
 
     #[tokio::test]

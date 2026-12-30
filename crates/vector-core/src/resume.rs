@@ -417,6 +417,26 @@ pub(crate) fn open_part(part: &Path, url: &str, attachment: &Attachment) -> Resu
     crate::crypto::decrypt_data_owned(bytes, &attachment.key, &attachment.nonce).map_err(|e| format!("decrypt: {e}"))
 }
 
+/// The same blob on the author's own servers, by content address.
+async fn add_author_servers(candidates: &mut Vec<String>, url: &str, author_npub: Option<&str>) {
+    let servers = crate::blossom_servers::author_swap_servers(author_npub, false).await;
+    for c in crate::blossom::hash_swap_candidates(url, &servers) {
+        if !candidates.contains(&c) {
+            candidates.push(c);
+        }
+    }
+}
+
+/// For the log when bytes don't open: whether the server sent what its address names, which
+/// tells a bad server from a sender whose key doesn't fit its upload.
+pub(crate) fn address_verdict(url: &str, sha256: &str) -> &'static str {
+    match crate::blossom::blob_hash(url) {
+        Some(named) if named.eq_ignore_ascii_case(sha256) => "the bytes match their address",
+        Some(_) => "the bytes don't match their address",
+        None => "the address names no hash",
+    }
+}
+
 impl crate::VectorCore {
     /// [`download_attachment_reporting`](crate::VectorCore::download_attachment_reporting) through
     /// the account's partial file: a failure, a stop or a restart leaves the bytes so far for the
@@ -503,12 +523,7 @@ impl crate::VectorCore {
                     i += 1;
                     if i == candidates.len() && !hash_swap_tried {
                         hash_swap_tried = true;
-                        let servers = crate::blossom_servers::author_swap_servers(author_npub, false).await;
-                        for c in crate::blossom::hash_swap_candidates(&attachment.url, &servers) {
-                            if !candidates.contains(&c) {
-                                candidates.push(c);
-                            }
-                        }
+                        add_author_servers(&mut candidates, &attachment.url, author_npub).await;
                     }
                     continue;
                 }
@@ -517,16 +532,22 @@ impl crate::VectorCore {
                 return Err(DownloadError::Cancelled);
             }
             let (src, check, att) = (part.clone(), url.clone(), attachment.clone());
-            let opened = tokio::task::spawn_blocking(move || open(&src, &check, &att))
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()));
+            let opened = tokio::task::spawn_blocking(move || {
+                open(&src, &check, &att).map_err(|why| {
+                    let verdict = crate::crypto::stream::hash_file(&src).map_or(("unread", 0), |(h, len)| (address_verdict(&check, &h), len));
+                    (why, verdict)
+                })
+            })
+            .await
+            .unwrap_or_else(|e| Err((e.to_string(), ("unread", 0))));
             match opened {
                 Ok(opened) => {
                     discard_partial(&part);
                     return Ok(opened);
                 }
-                Err(reason) => {
+                Err((reason, (verdict, len))) => {
                     discard_partial(&part);
+                    crate::log_net_fail!("[Download] {url} doesn't open: {reason}; {len} bytes of {declared:?}, {verdict}");
                     last_err = reason;
                     // Part of these bytes came from elsewhere: this source gets one clean run
                     // of its own before it is judged.
@@ -535,6 +556,11 @@ impl crate::VectorCore {
                         continue;
                     }
                     i += 1;
+                    // Bytes that match their address are the same on every server.
+                    if i == candidates.len() && !hash_swap_tried && verdict != "the bytes match their address" {
+                        hash_swap_tried = true;
+                        add_author_servers(&mut candidates, &attachment.url, author_npub).await;
+                    }
                 }
             }
         }
