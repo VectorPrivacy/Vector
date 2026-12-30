@@ -1,7 +1,9 @@
 //! The fast mode's group on AVX2 or NEON: 8x8 blocks only, one fineness, fixed thresholds. It keeps what
 //! [`super::group`] keeps for the same picture, to the bit.
 
-use super::group::{BLOCKS, COLOUR_FACTOR, Group, SMALL, STRIDE, Scratch, Source, TILE};
+use super::group::{
+    BLOCKS, COLOUR_FACTOR, Group, SMALL, STRIDE, Scratch, Source, TILE, blue_residual,
+};
 use super::order::Used;
 use super::quant::{B, Quant, X, Y};
 use super::shape::{POSITIONS, Shape};
@@ -268,7 +270,8 @@ pub(super) fn group(
                 let luma = round(block[64] * quant.dc[Y]);
                 group.dc[Y][at] = luma;
                 group.dc[X][at] = round(block[0] * quant.dc[X]);
-                group.dc[B][at] = round(block[128] * quant.dc[B] - luma as f32 * 0.5);
+                let blue = block[128] * quant.dc[B];
+                group.dc[B][at] = round(blue_residual(blue, luma, block[64] * quant.dc[Y]));
 
                 let y = plane(1);
                 // The lowest frequency travels as DC.
