@@ -102,6 +102,11 @@ impl Element for Lazy {
         // A page's opening frame draws only what it shows, and the next what lies ahead.
         let later = first && !read && !view.intersects(&bounds);
         let Some(child) = self.child.as_mut().filter(|_| !later) else {
+            // Only what the scroller itself shows: `near` measures from there, so the next frame
+            // is sure to build it.
+            if !later && !read && !window.content_mask().bounds.intersects(&bounds) {
+                return false;
+            }
             let owner = window.current_view();
             window.on_next_frame(move |_, cx| cx.notify(owner));
             return false;
