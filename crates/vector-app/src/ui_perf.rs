@@ -8,6 +8,8 @@
 //! and the App Store and then rests; it never sends, reacts or changes a setting. Only chats and Communities with nothing unread are
 //! opened, so opening one marks nothing read, and the rail's slide isn't remembered.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
 
@@ -80,6 +82,36 @@ fn q(v: &[u32], at: f64) -> f64 {
 }
 
 /// Starts a stretch: what was drawn before it is dropped.
+/// Past this a frame asked for isn't coming: the window is covered, minimised or elsewhere.
+const UNSHOWN: Duration = Duration::from_secs(1);
+/// How long a stretch waits for a window to be shown again before the run goes on without it.
+const SHOWN_WAIT: Duration = Duration::from_secs(60);
+
+/// Whether the window is still given frames. A compositor may stop them without saying so.
+#[derive(Default)]
+struct Shown {
+    asked: Rc<Cell<Option<Instant>>>,
+    missed: bool,
+    gave_up: bool,
+}
+
+impl Shown {
+    fn ask(&mut self, window: &mut Window) {
+        match self.asked.get() {
+            Some(at) => self.missed |= at.elapsed() > UNSHOWN,
+            None => {
+                self.asked.set(Some(Instant::now()));
+                let asked = self.asked.clone();
+                window.on_next_frame(move |_, _| asked.set(None));
+            }
+        }
+    }
+
+    fn waiting(&self) -> bool {
+        self.asked.get().is_some()
+    }
+}
+
 fn begin() -> (Instant, FitMark) {
     let _ = gpui::draw_stats::micros_take();
     let _ = gpui::draw_stats::uploads_take();
@@ -347,11 +379,14 @@ impl VectorApp {
             let mut skipped: Vec<&'static str> = Vec::new();
             let mut self_test: Vec<String> = Vec::new();
             let mut unfocused = false;
+            let mut shown = Shown::default();
+            let mut unshown: Vec<&'static str> = Vec::new();
             macro_rules! step {
                 (|$app:ident, $window:ident, $cx:ident| $body:expr) => {
-                    let unfocused = &mut unfocused;
+                    let (unfocused, shown) = (&mut unfocused, &mut shown);
                     let done = this.update_in(cx, |$app, $window, $cx| {
                         *unfocused |= !$window.is_window_active();
+                        shown.ask($window);
                         $body
                     });
                     if done.is_err() {
@@ -359,11 +394,30 @@ impl VectorApp {
                     }
                 };
             }
+            macro_rules! frame {
+                ($within:expr) => {{
+                    let until = Instant::now() + $within;
+                    loop {
+                        if this.update_in(cx, |_, window, _| shown.ask(window)).is_err() {
+                            return;
+                        }
+                        pause(cx, 50).await;
+                        if !shown.waiting() || Instant::now() >= until {
+                            break !shown.waiting();
+                        }
+                    }
+                }};
+            }
             // By the display's rate now: a phone's rises while things move.
             macro_rules! measured {
                 ($name:expr, $at:expr) => {
                     let Ok(budget) = this.update_in(cx, |_, window, cx| budget_ms(window, cx)) else { return };
-                    out.push(measure($name, $at, budget));
+                    let stretch = measure($name, $at, budget);
+                    if !frame!(UNSHOWN) || shown.missed {
+                        unshown.push($name);
+                    } else {
+                        out.push(stretch);
+                    }
                 };
             }
             // The card's redraw lands before the stretch's clock starts.
@@ -380,6 +434,10 @@ impl VectorApp {
                         });
                         pause(cx, 120).await;
                     }
+                    if !shown.gave_up {
+                        shown.gave_up = !frame!(SHOWN_WAIT);
+                    }
+                    shown.missed = false;
                 };
             }
             pause(cx, 1500).await;
@@ -617,7 +675,7 @@ impl VectorApp {
             lines.push(String::new());
             lines.push("benchmark, ms: draws are CPU, present is the GPU hand-off, gaps are from a frame to the next one it asked for".into()); // i18n-exempt: diagnostic report
             if unfocused {
-                lines.push("the window was not focused for all of it: frames are held to 30 a second then, so its gaps say nothing".into()); // i18n-exempt: diagnostic report
+                lines.push("the window lost focus during the run: frames are held to 30 a second then, so gaps measured meanwhile say nothing".into()); // i18n-exempt: diagnostic report
             }
             for s in &out {
                 // Two short lines a stretch, so a phone shows each whole.
@@ -650,6 +708,9 @@ impl VectorApp {
             }
             if !skipped.is_empty() {
                 lines.push(format!("skipped (nothing quiet to open, or a wide window): {}", skipped.join(", "))); // i18n-exempt: diagnostic report
+            }
+            if !unshown.is_empty() {
+                lines.push(format!("not measured, the window wasn't shown (covered, minimised or on another workspace): {}", unshown.join(", "))); // i18n-exempt: diagnostic report
             }
             if !self_test.is_empty() {
                 lines.push(String::new());
@@ -942,5 +1003,27 @@ mod replay_tests {
         }
         let (built, replayed) = gpui::draw_stats::keyed_take();
         assert!(replayed > 0 && built == 0, "cards built {built}, replayed {replayed}");
+    }
+}
+
+#[cfg(test)]
+mod shown_tests {
+    use gpui::{div, Context, IntoElement, Render, Window};
+
+    #[gpui::test]
+    fn a_window_given_no_frames_is_told_apart(cx: &mut gpui::TestAppContext) {
+        struct Page;
+        impl Render for Page {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+            }
+        }
+        let (_, cx) = cx.add_window_view(|_, _| Page);
+        let mut shown = super::Shown::default();
+        cx.update(|window, _| shown.ask(window));
+        // The test platform runs no frame by itself, as a covered window runs none.
+        std::thread::sleep(super::UNSHOWN + std::time::Duration::from_millis(50));
+        cx.update(|window, _| shown.ask(window));
+        assert!(shown.waiting() && shown.missed);
     }
 }
