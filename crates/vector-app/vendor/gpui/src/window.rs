@@ -6631,6 +6631,16 @@ impl Window {
         result
     }
 
+    /// Runs `f` free of every ancestor's opacity, for what it defers to draw over the window.
+    pub fn out_of_fades<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let element = std::mem::replace(&mut self.element_opacity, 1.);
+        let look = std::mem::replace(&mut self.look.opacity, 1.);
+        let result = f(self);
+        self.element_opacity = element;
+        self.look.opacity = look;
+        result
+    }
+
     pub(crate) fn with_element_opacity<R>(
         &mut self,
         opacity: Option<f32>,

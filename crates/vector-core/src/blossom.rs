@@ -1140,7 +1140,7 @@ where
             signer.clone(),
             &server_url,
             body.clone(),
-            mime_type,
+            declared_type(&server_url, is_encrypted, mime_type),
             progress_callback.clone(),
             retry_count,
             retry_spacing,
@@ -1307,11 +1307,31 @@ pub fn blob_hash(url_str: &str) -> Option<String> {
     parse_blob_url(url_str).ok().map(|(_, hash)| hash.to_string())
 }
 
+/// The type an upload is announced as. Our own servers take any, so ciphertext goes to them
+/// without naming the file's kind, which also keeps a cache from compressing it. Other servers
+/// may refuse the generic type.
+fn declared_type<'a>(server: &Url, is_encrypted: bool, mime: Option<&'a str>) -> Option<&'a str> {
+    match server.host_str() {
+        Some(host) if is_encrypted && crate::proxy::is_own_host(host) => Some("application/octet-stream"),
+        _ => mime,
+    }
+}
+
 /// Whether plaintext from `url` hashing to `sha256` (hex) is the file the message named: it
 /// matches the URL's content address and the sender's claim, each where there is one. A link
 /// with neither is taken as served, as any linked file is.
 pub fn plaintext_matches(url: &str, claim: Option<&str>, sha256: &str) -> bool {
     blob_hash(url).is_none_or(|a| a.eq_ignore_ascii_case(sha256)) && claim.is_none_or(|c| c.eq_ignore_ascii_case(sha256))
+}
+
+/// For the log when bytes don't open: whether the server sent what its address names, which
+/// tells a bad server from a sender whose key doesn't fit its upload.
+pub(crate) fn address_verdict(url: &str, sha256: &str) -> &'static str {
+    match blob_hash(url) {
+        Some(named) if named.eq_ignore_ascii_case(sha256) => "the bytes match their address",
+        Some(_) => "the bytes don't match their address",
+        None => "the address names no hash",
+    }
 }
 
 /// Verify a downloaded body against its URL's content address.
@@ -1860,6 +1880,16 @@ mod hash_extract_tests {
         assert!(extract_hash_from_blossom_url("https://srv.example/").is_none());
         assert!(extract_hash_from_blossom_url("not a url").is_none());
         assert!(extract_hash_from_blossom_url("https://srv.example/notahash").is_none());
+    }
+
+    #[test]
+    fn only_ciphertext_bound_for_our_servers_loses_its_type() {
+        use super::{declared_type, Url};
+        let ours = Url::parse("https://magnitude.vectorapp.io").unwrap();
+        let theirs = Url::parse("https://blossom.example").unwrap();
+        assert_eq!(declared_type(&ours, true, Some("text/html")), Some("application/octet-stream"));
+        assert_eq!(declared_type(&ours, false, Some("image/png")), Some("image/png"));
+        assert_eq!(declared_type(&theirs, true, Some("text/html")), Some("text/html"));
     }
 
     #[test]

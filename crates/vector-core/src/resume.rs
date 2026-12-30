@@ -417,6 +417,16 @@ pub(crate) fn open_part(part: &Path, url: &str, attachment: &Attachment) -> Resu
     crate::crypto::decrypt_data_owned(bytes, &attachment.key, &attachment.nonce).map_err(|e| format!("decrypt: {e}"))
 }
 
+/// The same blob on the author's own servers, by content address.
+async fn add_author_servers(candidates: &mut Vec<String>, url: &str, author_npub: Option<&str>) {
+    let servers = crate::blossom_servers::author_swap_servers(author_npub, false).await;
+    for c in crate::blossom::hash_swap_candidates(url, &servers) {
+        if !candidates.contains(&c) {
+            candidates.push(c);
+        }
+    }
+}
+
 impl crate::VectorCore {
     /// [`download_attachment_reporting`](crate::VectorCore::download_attachment_reporting) through
     /// the account's partial file: a failure, a stop or a restart leaves the bytes so far for the
@@ -503,12 +513,7 @@ impl crate::VectorCore {
                     i += 1;
                     if i == candidates.len() && !hash_swap_tried {
                         hash_swap_tried = true;
-                        let servers = crate::blossom_servers::author_swap_servers(author_npub, false).await;
-                        for c in crate::blossom::hash_swap_candidates(&attachment.url, &servers) {
-                            if !candidates.contains(&c) {
-                                candidates.push(c);
-                            }
-                        }
+                        add_author_servers(&mut candidates, &attachment.url, author_npub).await;
                     }
                     continue;
                 }
@@ -517,16 +522,22 @@ impl crate::VectorCore {
                 return Err(DownloadError::Cancelled);
             }
             let (src, check, att) = (part.clone(), url.clone(), attachment.clone());
-            let opened = tokio::task::spawn_blocking(move || open(&src, &check, &att))
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()));
+            let opened = tokio::task::spawn_blocking(move || {
+                open(&src, &check, &att).map_err(|why| {
+                    let verdict = crate::crypto::stream::hash_file(&src).map_or(("unread", 0), |(h, len)| (crate::blossom::address_verdict(&check, &h), len));
+                    (why, verdict)
+                })
+            })
+            .await
+            .unwrap_or_else(|e| Err((e.to_string(), ("unread", 0))));
             match opened {
                 Ok(opened) => {
                     discard_partial(&part);
                     return Ok(opened);
                 }
-                Err(reason) => {
+                Err((reason, (verdict, len))) => {
                     discard_partial(&part);
+                    crate::log_net_fail!("[Download] {url} doesn't open: {reason}; {len} bytes of {declared:?}, {verdict}");
                     last_err = reason;
                     // Part of these bytes came from elsewhere: this source gets one clean run
                     // of its own before it is judged.
@@ -535,6 +546,11 @@ impl crate::VectorCore {
                         continue;
                     }
                     i += 1;
+                    // Bytes that match their address are the same on every server.
+                    if i == candidates.len() && !hash_swap_tried && verdict != "the bytes match their address" {
+                        hash_swap_tried = true;
+                        add_author_servers(&mut candidates, &attachment.url, author_npub).await;
+                    }
                 }
             }
         }
@@ -598,6 +614,37 @@ mod tests {
 
     fn client() -> crate::net::HttpClient {
         crate::net::build_http_client_with_options(None, Some(std::time::Duration::from_secs(5)), true).unwrap()
+    }
+
+    fn gzip(data: &[u8]) -> Vec<u8> {
+        let crc = !data.iter().fold(!0u32, |c, &b| (0..8).fold(c ^ u32::from(b), |c, _| (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg())));
+        let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255];
+        out.extend(miniz_oxide::deflate::compress_to_vec(data, 1));
+        out.extend(crc.to_le_bytes());
+        out.extend((data.len() as u32).to_le_bytes());
+        out
+    }
+
+    #[tokio::test]
+    async fn a_blob_gzipped_unasked_lands_as_itself() {
+        let body = blob(300_000);
+        let packed = gzip(&body);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/blob", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let _ = sock.read(&mut [0u8; 4096]).await;
+            let head = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nConnection: close\r\n\r\n";
+            let _ = sock.write_all(head.as_bytes()).await;
+            let _ = sock.write_all(&packed).await;
+            let _ = sock.shutdown().await;
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let part = dir.path().join("x.part");
+        let mut progress = |_: u64, _: Option<u64>| true;
+        let n = fetch_into(&client(), &url, None, &part, Some(body.len() as u64), &mut progress).await.unwrap();
+        assert_eq!(n, body.len() as u64);
+        assert!(std::fs::read(&part).unwrap() == body);
     }
 
     #[test]
