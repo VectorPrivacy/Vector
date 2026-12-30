@@ -1727,11 +1727,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn show_media_frame_keyed(&self, id: u64, _key: u64, frame: MediaFrame<'_>) {
         self.show_media_frame(id, frame);
     }
-    /// [`Self::show_media_frame_keyed`] with frame `frame` of `image`, which a window may read and
-    /// write out on a thread of its own. False when the image has no such frame in memory.
-    fn show_media_image(&self, id: u64, key: u64, image: &Arc<RenderImage>, frame: usize) -> bool {
-        image.with_media_frame(frame, |pixels| self.show_media_frame_keyed(id, key, pixels)).is_some()
-    }
     /// Whether this window can show native views below it: [`NativeView`].
     fn supports_native_views(&self) -> bool {
         false
