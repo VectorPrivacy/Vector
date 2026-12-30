@@ -7195,6 +7195,16 @@
    ]
   },
   {
+   "crate": "tinyasr",
+   "name": "tinyasr",
+   "version": "0.1.0",
+   "licence": "Apache-2.0",
+   "url": "https://github.com/dkaraush/tinyasr",
+   "texts": [
+    11
+   ]
+  },
+  {
    "crate": "tinystr",
    "name": "tinystr",
    "version": "0.8.5",
