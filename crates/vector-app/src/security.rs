@@ -87,6 +87,7 @@ pub struct SecurityFlow {
     wallet: Option<wallet::WalletKeys>,
     migration: Option<Migration>,
     confirm: Option<(kit::Popup, oneshot::Sender<bool>)>,
+    confirm_keys: kit::PromptKeys,
     pub(crate) xfer: Option<crate::transfer::Xfer>,
     pin_focus: FocusHandle,
     card_focus: FocusHandle,
@@ -141,6 +142,7 @@ impl SecurityFlow {
             wallet: None,
             migration: None,
             confirm: None,
+            confirm_keys: Default::default(),
             xfer: None,
             pin_focus: cx.focus_handle(),
             card_focus: cx.focus_handle(),
@@ -294,6 +296,15 @@ impl SecurityFlow {
         }
         self.prompt = None;
         cx.notify();
+    }
+
+    /// Takes the picked kind, where the prompt offers a choice.
+    fn confirm_choice(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = self.prompt.as_ref().filter(|p| p.mode == Mode::Choose) else {
+            return;
+        };
+        let picked = Zeroizing::new(p.picked.to_string());
+        self.answer(Some(picked), cx);
     }
 
     fn submit_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1226,9 +1237,11 @@ impl SecurityFlow {
         let p = self.prompt.as_ref()?;
         let mut card = card("cred-card")
             .track_focus(&self.card_focus)
-            .on_key_down(cx.listener(|f, e: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|f, e: &KeyDownEvent, window, cx| {
                 if e.keystroke.key == "escape" {
                     f.answer(None, cx);
+                } else if f.card_focus.is_focused(window) && kit::confirms(e) {
+                    f.confirm_choice(cx);
                 }
             }))
             .child(head(
@@ -1404,11 +1417,7 @@ impl SecurityFlow {
                     false,
                     true,
                     move |_, _, cx| {
-                        me.update(cx, |f, cx| {
-                            let picked = f.prompt.as_ref().map(|p| p.picked).unwrap_or("pin");
-                            f.answer(Some(Zeroizing::new(picked.to_string())), cx);
-                        })
-                        .ok();
+                        me.update(cx, |f, cx| f.confirm_choice(cx)).ok();
                     },
                 ));
             }
@@ -1836,9 +1845,10 @@ impl Render for SecurityFlow {
         let migration = self.migration_card(window);
         let prompt = self.prompt_card(window, cx);
         let xfer = self.xfer_card(window, cx);
+        let keys_of = self.confirm_keys.sync(self.confirm.is_some(), window, cx);
         let confirm = self.confirm.as_ref().map(|(p, _)| {
             let me = cx.entity().downgrade();
-            kit::popup(p, move |yes, _, cx| {
+            kit::popup(p, &keys_of, move |yes, _, cx| {
                 me.update(cx, |f, cx| {
                     if let Some((_, tx)) = f.confirm.take() {
                         let _ = tx.send(yes);

@@ -1232,7 +1232,7 @@ impl VectorApp {
         cx.notify();
     }
 
-    pub(super) fn perm_prompt_view(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn perm_prompt_view(&mut self, keys: &gpui::FocusHandle, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = self.perm_prompt.as_ref()?;
         let me = cx.entity().downgrade();
         let answer = |allow: bool| {
@@ -1288,6 +1288,8 @@ impl VectorApp {
                     .child(crate::settings::toggle(SharedString::from(format!("ma-perm-t-{id}")), on, true, flip)),
             );
         }
+        // A popup over this one holds the keys.
+        let keys = self.popup.is_none().then(|| keys.clone());
         let card = crate::security::card("ma-perm")
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(crate::security::head("icons/shield-filled.svg", t::store_permissions_ask(p.prompt.name.as_str()), None))
@@ -1308,6 +1310,15 @@ impl VectorApp {
                     .bg(ca(0, 0, 0, 0.88))
                     .occlude()
                     .on_mouse_down(gpui::MouseButton::Left, backdrop)
+                    .when_some(keys, |d, keys| {
+                        let held = keys.clone();
+                        d.track_focus(&keys).on_key_down(cx.listener(move |a, e: &gpui::KeyDownEvent, window, cx| {
+                            if held.is_focused(window) && crate::kit::confirms(e) {
+                                cx.stop_propagation();
+                                a.perm_answer(true, cx);
+                            }
+                        }))
+                    })
                     .child(crate::kit::stage("ma-perm-stage", 16., card)),
             )
             .with_priority(10)
