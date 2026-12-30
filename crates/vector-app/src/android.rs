@@ -22,6 +22,11 @@ fn folder(getter: &str) -> Option<PathBuf> {
     .ok()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_NetworkWatch_nativeNetwork(_env: jni::JNIEnv, _object: jni::objects::JObject, usable: jni::sys::jboolean) {
+    vector_core::netstate::set_usable(usable != 0);
+}
+
 /// The app's data folder: where the Tauri client keeps its accounts.
 pub fn data_dir() -> Option<&'static PathBuf> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();

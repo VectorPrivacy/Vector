@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Strings.init(this)
+        NetworkWatch.start(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // One size whether the bars show or not: a window that grows around the camera's cutout
         // rebuilds its surface, black until it draws again. What draws in it keeps clear instead.

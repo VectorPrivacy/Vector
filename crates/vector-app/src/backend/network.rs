@@ -674,7 +674,9 @@ pub fn start_relay_monitor(client: &Client) {
         vector_core::rt::time::sleep(Duration::from_secs(30)).await;
         let mut heard: HashMap<RelayUrl, usize> = HashMap::new();
         while !db::session_stopped() {
-            if let Some(client) = state::nostr_client() {
+            if vector_core::netstate::usable()
+                && let Some(client) = state::nostr_client()
+            {
                 for (url, relay) in client.relays().await {
                     if relay.status() != RelayStatus::Connected {
                         continue;
@@ -715,7 +717,9 @@ pub fn start_relay_monitor(client: &Client) {
                     }
                 }
             }
-            vector_core::rt::time::sleep(Duration::from_secs(60)).await;
+            // Pings find a dead socket either way; away, a phone's radio is left to sleep longer.
+            let away = cfg!(target_os = "android") && !super::notify::focused();
+            vector_core::netstate::rest(Duration::from_secs(if away { 300 } else { 60 })).await;
         }
     });
 
@@ -777,6 +781,7 @@ pub fn start_relay_monitor(client: &Client) {
 
                 let pool = client.relays().await;
                 let online = pool.values().any(|r| r.status() == RelayStatus::Connected);
+                let mut due = Vec::new();
                 for (url, relay) in pool {
                     let key = norm(url.as_str());
                     match relay.status() {
@@ -784,13 +789,18 @@ pub fn start_relay_monitor(client: &Client) {
                         RelayStatus::Terminated | RelayStatus::Sleeping
                             if redials.due(&key, online, web_time::Instant::now()) =>
                         {
-                            let _ = relay.try_connect().timeout(Duration::from_secs(5)).await;
+                            due.push(relay);
                         }
                         _ => {}
                     }
                 }
+                // Together: a phone let back onto the network may only have seconds of it.
+                futures::future::join_all(due.into_iter().map(|relay| async move {
+                    let _ = relay.try_connect().timeout(Duration::from_secs(5)).await;
+                }))
+                .await;
             }
-            vector_core::rt::time::sleep(Duration::from_secs(10)).await;
+            vector_core::netstate::rest(Duration::from_secs(10)).await;
         }
     });
 }
