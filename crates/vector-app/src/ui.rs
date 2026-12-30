@@ -23585,11 +23585,12 @@ impl VectorApp {
         if !self.settings.as_ref().is_some_and(|s| s.offers.voice) {
             return;
         }
-        fn read() -> (Vec<backend::transcribe::Model>, u64, String, bool, bool) {
+        fn read() -> (Vec<backend::transcribe::Model>, u64, bool, String, bool, bool) {
             let (model, translate) = backend::transcribe::choice();
             (
                 backend::transcribe::models(),
                 backend::transcribe::memory_mb(),
+                backend::transcribe::suits_large(),
                 model,
                 translate,
                 backend::transcribe::auto_transcribe(),
@@ -23603,13 +23604,14 @@ impl VectorApp {
             rx
         };
         cx.spawn(async move |this, cx| {
-            let Ok((models, memory_mb, model, translate, transcribe)) = rx.await else { return };
+            let Ok((models, memory_mb, large, model, translate, transcribe)) = rx.await else { return };
             this.update(cx, |this, cx| {
                 let Some(s) = this.settings.as_mut() else { return };
                 let (download, error) = s.voice.take().map_or((None, String::new()), |v| (v.download, v.error));
                 let mut v = crate::settings::VoiceView {
                     models,
                     memory_mb,
+                    large,
                     selected: "small",
                     auto_translate: translate,
                     auto_transcribe: transcribe,

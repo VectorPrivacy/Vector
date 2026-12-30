@@ -385,32 +385,44 @@ pub struct Window {
 }
 
 pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
-    transcribe_in(handle, model_name, translate, audio, None).await
+    transcribe_in(handle, model_name, translate, audio, None, None).await
 }
 
 /// [`transcribe`] for one window of a longer recording: no retry passes (a window that loops is
 /// dropped), and silence between sentences is left unwritten.
 pub async fn transcribe_window<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, window: Window) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
-    transcribe_in(handle, model_name, translate, audio, Some(window)).await
+    transcribe_in(handle, model_name, translate, audio, Some(window), None).await
 }
 
-async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, window: Option<Window>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+/// [`transcribe`] for speech whose language is already known.
+pub async fn transcribe_as<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, language: &str) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+    transcribe_in(handle, model_name, translate, audio, None, Some(language)).await
+}
+
+async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, window: Option<Window>, known: Option<&str>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     let mut on_gpu = false;
-    let first = transcribe_on(handle, model_name, translate, &audio, window.as_ref(), false, &mut on_gpu).await;
+    let first = transcribe_on(handle, model_name, translate, &audio, window.as_ref(), known, false, &mut on_gpu).await;
     let cancelled = || WHISPER_ABORT.load(Ordering::Relaxed) || window.as_ref().and_then(|w| w.cancel.as_ref()).is_some_and(|c| c.load(Ordering::Relaxed));
     match first {
         // The GPU failing, most often out of memory, costs speed rather than the transcription.
         Err(e) if on_gpu && !cancelled() => {
             println!("[Whisper] GPU transcription failed ({e}), retrying on the CPU");
             *WHISPER_CTX_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            transcribe_on(handle, model_name, translate, &audio, window.as_ref(), true, &mut on_gpu).await
+            transcribe_on(handle, model_name, translate, &audio, window.as_ref(), known, true, &mut on_gpu).await
         }
         done => done,
     }
 }
 
+static LAST_INFERENCE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Time the last transcription spent inferring, without loading the model.
+pub fn last_inference_ms() -> u64 {
+    LAST_INFERENCE_MS.load(Ordering::Relaxed)
+}
+
 /// One transcription, on the GPU where it has room unless `cpu`; `on_gpu` reports which ran.
-async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: &[f32], window: Option<&Window>, cpu: bool, on_gpu: &mut bool) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: &[f32], window: Option<&Window>, known: Option<&str>, cpu: bool, on_gpu: &mut bool) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     use std::time::Instant;
     let t_total = Instant::now();
 
@@ -513,7 +525,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     params.set_print_realtime(false);
     params.set_print_progress(false);
     params.set_print_timestamps(true);
-    params.set_language(Some(language.as_deref().unwrap_or("auto")));
+    params.set_language(Some(language.as_deref().or(known).unwrap_or("auto")));
     params.set_token_timestamps(true);
     params.set_max_len(30);
     params.set_split_on_word(true);
@@ -648,7 +660,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
             retry_params.set_print_realtime(false);
             retry_params.set_print_progress(false);
             retry_params.set_print_timestamps(true);
-            retry_params.set_language(Some("auto"));
+            retry_params.set_language(Some(known.unwrap_or("auto")));
             retry_params.set_token_timestamps(true);
             retry_params.set_max_len(30);
             retry_params.set_split_on_word(true);
@@ -706,6 +718,8 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     // Release the cache lock — inference is done
     drop(cancel_guard);
     drop(cache_guard);
+
+    LAST_INFERENCE_MS.store(t_inference.as_millis() as u64, Ordering::Relaxed);
 
     // --- Timing summary ---
     let total_time = t_total.elapsed();

@@ -20,9 +20,19 @@ fn setting(key: &str) -> Option<String> {
     vector_core::db::settings::get_sql_setting(key.to_string()).ok().flatten().filter(|v| !v.is_empty())
 }
 
+/// The model of an account that never chose one: a Whisper one already here, else TinyASR, a
+/// fortieth the size of the largest.
+fn default_model() -> &'static str {
+    #[cfg(not(target_family = "wasm"))]
+    if fixture().is_none() {
+        return [DEFAULT_MODEL, "medium", LARGE, "base", "tiny"].into_iter().find(|m| is_downloaded(m)).unwrap_or(tinyasr::NAME);
+    }
+    DEFAULT_MODEL
+}
+
 /// The account's chosen model, and whether voice notes are read into the reader's language.
 pub fn choice() -> (String, bool) {
-    let model = setting("whisper_model_name").unwrap_or_else(|| DEFAULT_MODEL.to_string());
+    let model = setting("whisper_model_name").unwrap_or_else(|| default_model().to_string());
     #[cfg(feature = "devctl")]
     let model = std::env::var("VECTOR_WHISPER_MODEL").unwrap_or(model);
     let translate = setting("whisper_auto_translate").as_deref() == Some("true");
@@ -227,17 +237,32 @@ impl Speaker {
 async fn run(model: &str, translate: bool, audio: Audio, hint: &Hint) -> Result<whisper::TranscriptionResult, String> {
     let app = app()?;
     let r = match model {
-        tinyasr::NAME => tiny(&app, audio, hint, None).await.map(|t| match t {
-            Tiny::Heard(r) => Ok(r),
-            Tiny::Uncovered(language, audio) => Err((language, audio)),
-        })?,
-        _ => Ok(whisper(&app, model, translate, audio, hint.language.clone()).await?),
-    };
-    let r = match r {
-        Ok(r) => r,
-        Err((language, audio)) => {
-            let model = fallback().ok_or_else(|| crate::t::voice_uncovered(crate::backend::translate::name(&language)).to_string())?;
-            whisper(&app, model, translate, audio, Some(language)).await?
+        tinyasr::NAME => match tiny(&app, audio, hint, None).await? {
+            Tiny::Heard(r) => r,
+            Tiny::Uncovered(language, audio) => {
+                let model = fallback().ok_or_else(|| uncovered(&language))?;
+                timed_whisper(&app, model, translate, audio, Some(&language)).await?
+            }
+        },
+        _ => {
+            // TinyASR's detector, where it is here, names the language better than Whisper's own.
+            // Its failing costs the hint, never the transcription.
+            let found = match &hint.language {
+                None if tinyasr::is_downloaded(&app) => listen(&app, &audio, hint).await.ok().flatten(),
+                _ => None,
+            };
+            let wins = found.as_ref().filter(|f| TINYASR_WINS.contains(&f.language.as_str()));
+            let better = match wins {
+                Some(f) => tinyasr::transcribe(&app, &audio, &f.language, f.sure, None).await.ok(),
+                None => None,
+            };
+            match better {
+                Some(r) => r,
+                None => {
+                    let language = hint.language.clone().or_else(|| wins.map(|f| f.language.clone())).or_else(|| found.and_then(|f| f.clear).map(|(l, _)| l));
+                    timed_whisper(&app, model, translate, audio, language.as_deref()).await?
+                }
+            }
         }
     };
     linger();
@@ -245,15 +270,68 @@ async fn run(model: &str, translate: bool, audio: Audio, hint: &Hint) -> Result<
 }
 
 #[cfg(not(target_family = "wasm"))]
-async fn whisper(app: &tauri::AppHandle, model: &str, translate: bool, audio: Audio, language: Option<String>) -> Result<whisper::TranscriptionResult, String> {
-    match language {
+fn uncovered(language: &str) -> String {
+    crate::t::voice_uncovered(crate::backend::translate::name(language)).to_string()
+}
+
+/// Where TinyASR beats every Whisper model by far: Hindi, 10 words in 100 wrong against 44.
+#[cfg(not(target_family = "wasm"))]
+const TINYASR_WINS: &[&str] = &["hi"];
+
+/// The model whose speed decides whether this device is recommended it.
+const LARGE: &str = "large-v3";
+/// This device's best time for a second of speech on [`LARGE`], in milliseconds.
+const LARGE_PACE: &str = "whisper_large_pace";
+/// A wait of a quarter of the clip's length counts as quick, or five seconds for a short one:
+/// Whisper reads 30 seconds at a time, however little was said.
+const QUICK_PACE: u64 = 250;
+const SHORT_CLIP_SECS: u64 = 20;
+
+#[cfg(not(target_family = "wasm"))]
+async fn timed_whisper(app: &tauri::AppHandle, model: &str, translate: bool, audio: Vec<f32>, language: Option<&str>) -> Result<whisper::TranscriptionResult, String> {
+    let seconds = audio.len() as u64 / 16_000;
+    let r = match language {
+        Some(l) => whisper::transcribe_as(app, model, translate, audio, l).await,
         None => whisper::transcribe(app, model, translate, audio).await,
-        language => {
-            let w = whisper::Window { language, threads: None, cancel: None, sounds: false };
-            whisper::transcribe_window(app, model, translate, audio, w).await
+    }
+    .map_err(|e| e.to_string())?;
+    if model == LARGE {
+        let pace = whisper::last_inference_ms() / seconds.max(SHORT_CLIP_SECS);
+        if large_pace().is_none_or(|best| pace < best) {
+            super::device::set(LARGE_PACE, pace.to_string());
         }
     }
-    .map_err(|e| e.to_string())
+    Ok(r)
+}
+
+fn large_pace() -> Option<u64> {
+    super::device::get(LARGE_PACE).and_then(|v| v.parse().ok())
+}
+
+/// Whether [`LARGE`] is the model to recommend here: as measured once it has run, else by
+/// whether the graphics card can be expected to carry it. Asks the driver, so off the UI thread.
+pub fn suits_large() -> bool {
+    if cfg!(any(target_os = "android", target_family = "wasm")) || fixture().is_some() {
+        return false;
+    }
+    match large_pace() {
+        Some(pace) => pace <= QUICK_PACE,
+        None => capable_gpu(),
+    }
+}
+
+/// Apple silicon with 16 GB, which its GPU shares, or a card with 6 GB of its own.
+#[cfg(not(target_family = "wasm"))]
+fn capable_gpu() -> bool {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return memory_mb() >= 15 * 1024;
+    }
+    memory_mb() >= 7 * 1024 && vector_translate::hy::card_memory().is_some_and(|total| total >= 6 << 30)
+}
+
+#[cfg(target_family = "wasm")]
+fn capable_gpu() -> bool {
+    false
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -261,6 +339,25 @@ enum Tiny {
     Heard(whisper::TranscriptionResult),
     /// Speech in a language TinyASR has no model for, handed back with its audio.
     Uncovered(String, Vec<f32>),
+}
+
+/// The language being spoken, leaning on what is known of the speaker, who is learnt from where
+/// it comes through clearly. `None` where nobody is heard.
+#[cfg(not(target_family = "wasm"))]
+async fn listen(app: &tauri::AppHandle, pcm: &[f32], hint: &Hint) -> Result<Option<tinyasr::Spoken>, String> {
+    // How they sound beats how they write, once they have been heard.
+    let mut usual = match &hint.speaker {
+        Some(s) => s.spoken().await,
+        None => Vec::new(),
+    };
+    if usual.is_empty() {
+        usual = hint.writes.clone();
+    }
+    let found = tinyasr::detect(app, pcm, &usual).await?;
+    if let (Some(s), Some((language, seconds))) = (&hint.speaker, found.as_ref().and_then(|f| f.clear.as_ref())) {
+        s.heard(language, *seconds).await;
+    }
+    Ok(found)
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -274,18 +371,7 @@ async fn tiny(
     let (language, sure) = match &hint.language {
         Some(l) => (l.clone(), 1.0),
         None => {
-            // How they sound beats how they write, once they have been heard.
-            let mut usual = match &hint.speaker {
-                Some(s) => s.spoken().await,
-                None => Vec::new(),
-            };
-            if usual.is_empty() {
-                usual = hint.writes.clone();
-            }
-            let Some(found) = tinyasr::detect(app, &pcm, &usual).await? else { return Ok(silence()) };
-            if let (Some(s), Some((language, seconds))) = (&hint.speaker, &found.clear) {
-                s.heard(language, *seconds).await;
-            }
+            let Some(found) = listen(app, &pcm, hint).await? else { return Ok(silence()) };
             (found.language, found.sure)
         }
     };
@@ -321,7 +407,7 @@ pub async fn window(
                 return Ok(r);
             }
             Tiny::Uncovered(language, pcm) => {
-                let model = fallback().ok_or_else(|| crate::t::voice_uncovered(crate::backend::translate::name(&language)).to_string())?;
+                let model = fallback().ok_or_else(|| uncovered(&language))?;
                 (model.to_string(), pcm, whisper::Window { language: Some(language), ..w })
             }
         },
