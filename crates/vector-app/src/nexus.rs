@@ -1121,13 +1121,15 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
     (&app.name, &app.description, &app.categories, &app.blossom_hash, &note, &path).hash(&mut seen);
     (library, app.installed, app.update_available, device.touch, device.keys, device.pad, overlay, overlay_switchable()).hash(&mut seen);
     action.as_ref().map(|a| (std::mem::discriminant(&a.kind), &a.label, a.pct.to_bits())).hash(&mut seen);
-    let style = gpui::StyleRefinement::default().h(px(ROW_TALL)).mx(px(-10.));
+    let style = gpui::StyleRefinement::default().w_full().h(px(ROW_TALL));
+    let slot = gpui::StyleRefinement::default().h(px(ROW_TALL)).mx(px(-10.));
     let held = (app.clone(), on.clone());
     let el = gpui::keyed(SharedString::from(format!("nx-row-{key}-{}", app.id)), seen.finish(), style, move |_, _| {
         let (app, on) = held;
         row_face(&app, note, path, action, device, library, &on, key)
     })
     .pure();
+    let el = crate::lazy::lazy(slot, el.into_any_element());
     let delay = i.min(14) as f32 * 0.018;
     rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
 }
@@ -1427,7 +1429,9 @@ fn tile(n: &Nexus, app: &MarketplaceApp, sub: Option<String>, on: &OnAct, key: &
     (&app.name, &sub, &path).hash(&mut seen);
     let style = gpui::StyleRefinement::default().w(px(if narrow { 84. } else { 100. })).h(px(if narrow { 113. } else { 125. })).flex_shrink_0();
     let (id, name, on) = (app.id.clone(), app.name.clone(), on.clone());
-    gpui::keyed(SharedString::from(format!("nx-tile-{key}-{id}")), seen.finish(), style, move |_, _| tile_face(id, name, sub, path, narrow, &on, key)).pure().into_any_element()
+    let slot = style.clone();
+    let tile = gpui::keyed(SharedString::from(format!("nx-tile-{key}-{id}")), seen.finish(), style, move |_, _| tile_face(id, name, sub, path, narrow, &on, key));
+    crate::lazy::lazy(slot, tile.pure().into_any_element()).into_any_element()
 }
 
 fn tile_face(id: String, name: String, sub: String, path: Option<PathBuf>, narrow: bool, on: &OnAct, key: &str) -> AnyElement {
