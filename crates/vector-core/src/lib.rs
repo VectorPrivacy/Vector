@@ -102,6 +102,7 @@ pub mod blossom_servers;
 pub mod blossom_capabilities;
 pub mod blossom_error;
 pub mod blossom_info;
+pub mod blossom_mirrors;
 pub mod blossom_stats;
 pub mod inbox_relays;
 pub mod relay_info;
