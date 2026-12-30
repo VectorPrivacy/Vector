@@ -134,7 +134,7 @@ impl SecurityFlow {
         let entry = cx.new(|cx| {
             TextInput::new("7-orbit-lemon-stage", cx)
                 .with_look(look)
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe(&entry, |_, input, _: &InputChanged, cx| {
             let text = input.read(cx).text().to_string();

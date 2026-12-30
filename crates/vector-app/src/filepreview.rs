@@ -864,7 +864,7 @@ impl FilePreview {
             let mut i = TextInput::new("", cx)
                 .with_look(look)
                 .centered()
-                .keep_on_submit();
+                .submit_empty();
             i.set_text(&stem, cx);
             i.select_everything(cx);
             i

@@ -40,8 +40,12 @@ presence-join-on-steam = Join on Steam
 presence-show-track = Show Track
 # On a song's Rich Presence card: opens the song on the streaming service. $service is its brand name (Spotify, Apple Music…).
 presence-play-on = Play on { $service }
-# A one-to-one call; never says with whom.
+# In a call, one-to-one or in a voice channel; never says with whom.
 presence-in-a-call = In a call
+# The kind of place someone is in, under its name on their profile.
+presence-voice-channel = Voice Channel
+# Someone is on a one-to-one call, shown on their profile.
+presence-private-call = Private call
 # A game someone is playing has room for more: $count is how many play, $max how many can.
 presence-party = { $count } of { $max }
 presence-join = Join
@@ -103,8 +107,6 @@ settings-presence-sending-hint = Rough progress, never the file's name
 # The words others see in place of "typing".
 settings-typing-words = When I'm typing, show
 settings-typing-words-own = Your own words
-# Under the field for your own words: other emoji are removed as you type.
-settings-typing-words-plain = Plain text only, but a heart or two is fine.
 # Beside the setting above, for someone whose account has no badge.
 settings-typing-words-locked = Comes with any Vector badge
 settings-help-typing-words = Typing words

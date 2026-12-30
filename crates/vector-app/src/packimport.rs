@@ -155,12 +155,12 @@ impl Import {
             _ => target.name,
         };
         let name = cx.new(|cx| {
-            let mut t = TextInput::localised(t::packs_name_placeholder, cx).assisted().with_look(look.clone()).max_chars(target.name_max).keep_on_submit();
+            let mut t = TextInput::localised(t::packs_name_placeholder, cx).assisted().with_look(look.clone()).max_chars(target.name_max).submit_empty();
             t.set_text(&suggested, cx);
             t
         });
         cx.subscribe(&name, |_, _, _: &InputChanged, cx| cx.notify()).detach();
-        let code = cx.new(|cx| TextInput::new("shortcode", cx).with_look(look).max_chars(target.code_max).keep_on_submit());
+        let code = cx.new(|cx| TextInput::new("shortcode", cx).with_look(look).max_chars(target.code_max).submit_empty());
         cx.subscribe(&code, |this, code, _: &InputChanged, cx| {
             let text = sanitize(code.read(cx).text(), this.code_max);
             if let Some(item) = this.selected.and_then(|id| this.items.iter_mut().find(|i| i.id == id))

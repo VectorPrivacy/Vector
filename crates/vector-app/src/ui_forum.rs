@@ -929,7 +929,7 @@ impl VectorApp {
             crate::composer::TextInput::localised(t::forum_title_placeholder, cx)
                 .assisted()
                 .with_look(crate::composer::Look { size: px(15.5), line_height: px(19.), weight: gpui::FontWeight::MEDIUM, ..kit::field_look() })
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe(&title, |app, _, _: &crate::composer::InputChanged, cx| {
             if let Some(c) = app.forum.compose.as_mut() {
@@ -1102,7 +1102,7 @@ impl VectorApp {
             let mut i = crate::composer::TextInput::localised(t::forum_title_placeholder, cx)
                 .assisted()
                 .with_look(crate::composer::Look { size: px(15.), line_height: px(18.), ..kit::field_look() })
-                .keep_on_submit();
+                .submit_empty();
             i.set_text(&p.title, cx);
             i
         });

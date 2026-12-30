@@ -3043,7 +3043,7 @@ impl VectorApp {
                 let input = cx.new(|cx| {
                     TextInput::localised(t::start_folder, cx)
                         .with_look(kit::field_look())
-                        .keep_on_submit()
+                        .submit_empty()
                         .submit_empty()
                 });
                 if let Some(name) = current {
@@ -15202,6 +15202,7 @@ fn composer_input(store: &Shared, cx: &mut Context<TextInput>) -> TextInput {
         .held()
         .twemoji()
         .decorated()
+        .clear_on_submit()
         .format_bar()
         .spellchecked();
     let names = Rc::downgrade(store);
@@ -17465,7 +17466,7 @@ impl VectorApp {
                     line_height: px(18.),
                     ..kit::field_look()
                 })
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe_in(&name, window, |app, _, _: &SendText, window, cx| {
             app.on_create_channel(crate::createchannel::Act::Submit, window, cx)
@@ -18234,7 +18235,7 @@ impl VectorApp {
             let input = cx.new(|cx| {
                 TextInput::new(name.clone(), cx)
                     .with_look(kit::field_look())
-                    .keep_on_submit()
+                    .submit_empty()
                     .submit_empty()
             });
             cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| {
@@ -18411,7 +18412,7 @@ impl VectorApp {
             TextInput::localised(t::invite_label_placeholder, cx)
                 .assisted()
                 .with_look(kit::field_look())
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty()
         });
         cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| {
@@ -18578,7 +18579,7 @@ impl VectorApp {
                     .assisted()
                     .with_look(look())
                     .max_chars(max)
-                    .keep_on_submit();
+                    .submit_empty();
                 t.set_text(text, cx);
                 t
             })
@@ -18618,13 +18619,13 @@ impl VectorApp {
             TextInput::new("wss://relay.example.com", cx)
                 .with_look(add_look())
                 .max_chars(256)
-                .keep_on_submit()
+                .submit_empty()
         });
         let voice_in = cx.new(|cx| {
             TextInput::new("https://relay.example.com", cx)
                 .with_look(add_look())
                 .max_chars(256)
-                .keep_on_submit()
+                .submit_empty()
         });
         let audit_query = cx.new(|cx| {
             TextInput::localised(t::search, cx).with_look(crate::composer::Look {
@@ -18918,7 +18919,7 @@ impl VectorApp {
                                 ..kit::field_look()
                             })
                             .max_chars(7)
-                            .keep_on_submit();
+                            .submit_empty();
                         t.set_text(&format!("#{color:06x}"), cx);
                         t
                     });
@@ -19485,7 +19486,7 @@ impl VectorApp {
                             weight: FontWeight::NORMAL,
                             ..kit::field_look()
                         })
-                        .keep_on_submit();
+                        .submit_empty();
                     t.set_text(&url, cx);
                     t
                 });
@@ -19965,7 +19966,7 @@ impl VectorApp {
             let mut t = TextInput::new(placeholder, cx)
                 .assisted()
                 .with_look(kit::field_look())
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty();
             t.set_text(&current, cx);
             t
@@ -22731,7 +22732,7 @@ impl VectorApp {
                     TextInput::localised(t::profile_nickname, cx)
                         .assisted()
                         .with_look(kit::field_look())
-                        .keep_on_submit()
+                        .submit_empty()
                         .submit_empty()
                 });
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| {
@@ -22818,7 +22819,7 @@ impl VectorApp {
                         .assisted()
                         .with_look(look.clone())
                         .centered()
-                        .keep_on_submit();
+                        .submit_empty();
                     i.set_text(&me.name, cx);
                     i
                 });
@@ -22828,7 +22829,7 @@ impl VectorApp {
                         .with_look(look)
                         .centered()
                         .multiline(px(100000.))
-                        .keep_on_submit();
+                        .submit_empty();
                     i.set_text(&crate::data::details::get(&npub).about, cx);
                     i
                 });
@@ -25359,7 +25360,7 @@ impl VectorApp {
                 crate::pane::notify(&self.panes.settings, cx);
             }
             Act::AddServer => {
-                let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).keep_on_submit());
+                let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).submit_empty());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.answer_popup(true, window, cx)).detach();
                 cx.subscribe_in(&input, window, |app, _, _: &CancelInput, window, cx| app.answer_popup(false, window, cx)).detach();
                 window.focus(&input.focus_handle(cx), cx);
@@ -25377,7 +25378,7 @@ impl VectorApp {
                 self.popup = Some((popup, PopupAct::AddServer));
             }
             Act::AddRelay => {
-                let input = cx.new(|cx| TextInput::new("relay.example.com", cx).with_look(kit::field_look()).keep_on_submit());
+                let input = cx.new(|cx| TextInput::new("relay.example.com", cx).with_look(kit::field_look()).submit_empty());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.on_net(crate::netdialog::Act::Add, window, cx)).detach();
                 cx.subscribe_in(&input, window, |app, _, _: &CancelInput, window, cx| app.on_net(crate::netdialog::Act::Close, window, cx)).detach();
                 cx.observe(&input, |_, _, cx| cx.notify()).detach();
@@ -25868,7 +25869,7 @@ impl VectorApp {
             TextInput::localised(t::create_community_name_placeholder, cx)
                 .assisted()
                 .max_chars(crate::createcommunity::NAME_MAX)
-                .keep_on_submit()
+                .submit_empty()
                 .with_look(crate::composer::Look {
                     weight: FontWeight::MEDIUM,
                     size: px(16.),
@@ -27008,7 +27009,7 @@ impl VectorApp {
                 .assisted()
                 .with_look(look)
                 .twemoji()
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty();
             i.set_text(&current, cx);
             i
