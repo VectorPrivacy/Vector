@@ -40,12 +40,14 @@ pub use wire::{Activity, Art, St};
 pub const POOL_DESKTOP: usize = 150;
 pub const POOL_PHONE: usize = 60;
 
-/// Which kind of device this is, published so viewers can show a phone badge.
+/// Which kind of device this is, published so viewers can badge it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Device {
     Desktop,
     Phone,
     Web,
+    /// A handheld gaming PC: a desktop build with a controller around its screen.
+    Handheld,
     Bot,
 }
 
@@ -55,6 +57,7 @@ impl Device {
             Device::Desktop => "desktop",
             Device::Phone => "phone",
             Device::Web => "web",
+            Device::Handheld => "handheld",
             Device::Bot => "bot",
         }
     }

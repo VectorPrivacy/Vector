@@ -11,6 +11,7 @@ presence-status = Tvoj status
 presence-device-desktop = Računalo
 presence-device-mobile = Mobitel
 presence-device-web = Web
+presence-device-handheld = Prijenosna konzola
 
 ## Što netko radi, ispod njegova imena
 

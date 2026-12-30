@@ -9,6 +9,7 @@ presence-status = Твоят статус
 presence-device-desktop = Компютър
 presence-device-mobile = Телефон
 presence-device-web = Уеб
+presence-device-handheld = Преносима конзола
 
 presence-playing = Играе { $name }
 presence-listening = Слуша { $title }

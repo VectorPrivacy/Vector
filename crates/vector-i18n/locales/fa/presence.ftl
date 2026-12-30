@@ -11,6 +11,7 @@ presence-status = وضعیت شما
 presence-device-desktop = کامپیوتر
 presence-device-mobile = موبایل
 presence-device-web = وب
+presence-device-handheld = کنسول دستی
 
 presence-playing = دارد { $name } بازی می‌کند
 presence-listening = دارد { $title } گوش می‌دهد

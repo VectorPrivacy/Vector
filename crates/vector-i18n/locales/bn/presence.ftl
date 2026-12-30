@@ -10,6 +10,7 @@ presence-status = আপনার স্ট্যাটাস
 presence-device-desktop = ডেস্কটপ
 presence-device-mobile = মোবাইল
 presence-device-web = ওয়েব
+presence-device-handheld = হ্যান্ডহেল্ড
 presence-playing = { $name } খেলছেন
 presence-listening = { $title } শুনছেন
 presence-listening-by = { $title } শুনছেন · { $artist }

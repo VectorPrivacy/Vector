@@ -21,6 +21,7 @@ presence-device-desktop = Desktop
 presence-device-mobile = Seluler
 
 presence-device-web = Web
+presence-device-handheld = Konsol genggam
 
 presence-playing = Dolanan { $name }
 

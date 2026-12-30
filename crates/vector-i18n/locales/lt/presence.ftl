@@ -21,6 +21,7 @@ presence-device-desktop = Kompiuteris
 presence-device-mobile = Telefonas
 
 presence-device-web = Naršyklė
+presence-device-handheld = Nešiojama konsolė
 
 presence-playing = Žaidžia „{ $name }“
 

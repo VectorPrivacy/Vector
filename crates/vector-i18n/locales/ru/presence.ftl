@@ -13,6 +13,7 @@ presence-status = Ваш статус
 presence-device-desktop = Компьютер
 presence-device-mobile = Телефон
 presence-device-web = Веб
+presence-device-handheld = Портативная консоль
 
 ## What someone is doing, under their name
 

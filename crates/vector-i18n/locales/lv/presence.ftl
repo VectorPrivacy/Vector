@@ -21,6 +21,7 @@ presence-device-desktop = Datorā
 presence-device-mobile = Tālrunī
 
 presence-device-web = Tīmeklī
+presence-device-handheld = Portatīvā konsole
 
 presence-playing = Spēlē { $name }
 

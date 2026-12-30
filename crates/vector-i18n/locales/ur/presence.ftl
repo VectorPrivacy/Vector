@@ -11,6 +11,7 @@ presence-status = آپ کا اسٹیٹس
 presence-device-desktop = ڈیسک ٹاپ
 presence-device-mobile = موبائل
 presence-device-web = ویب
+presence-device-handheld = ہینڈ ہیلڈ
 
 presence-playing = { $name } کھیل رہے ہیں
 presence-listening = { $title } سن رہے ہیں

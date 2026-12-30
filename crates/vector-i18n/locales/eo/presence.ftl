@@ -21,6 +21,7 @@ presence-device-desktop = Komputilo
 presence-device-mobile = Telefono
 
 presence-device-web = Retumilo
+presence-device-handheld = Portebla konzolo
 
 presence-playing = Ludas { $name }
 

@@ -10,6 +10,7 @@ presence-status = તમારું સ્ટેટસ
 presence-device-desktop = ડેસ્કટૉપ
 presence-device-mobile = મોબાઇલ
 presence-device-web = વેબ
+presence-device-handheld = હેન્ડહેલ્ડ
 presence-playing = રમે છે: { $name }
 presence-listening = સાંભળે છે: { $title }
 presence-listening-by = સાંભળે છે: { $title } — { $artist }

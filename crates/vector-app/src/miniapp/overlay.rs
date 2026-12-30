@@ -109,8 +109,13 @@ impl Pipe {
                 Some(_) => [0, 0, size.0, size.1],
                 None => f.damage,
             };
-            self.held_pixels.clear();
-            self.held_pixels.extend_from_slice(f.pixels);
+            // A held frame already has all but what this one changed.
+            if self.held.is_some_and(|(s, _)| s == size) && self.held_pixels.len() == f.pixels.len() {
+                copy_rect(&mut self.held_pixels, f.pixels, size, f.damage);
+            } else {
+                self.held_pixels.clear();
+                self.held_pixels.extend_from_slice(f.pixels);
+            }
             self.held = Some((size, damage));
             return;
         }
@@ -133,13 +138,7 @@ impl Pipe {
             damage = [0, 0, size.0, size.1];
         }
         let shm = self.shm.as_mut().expect("made above");
-        let stride = size.0 as usize * 4;
-        let [x, y, w, h] = damage.map(|v| v as usize);
-        let (x, w) = (x.min(size.0 as usize), w.min(size.0 as usize - x.min(size.0 as usize)));
-        for row in y..(y + h).min(size.1 as usize) {
-            let at = row * stride + x * 4;
-            shm.map[at..at + w * 4].copy_from_slice(&pixels[at..at + w * 4]);
-        }
+        copy_rect(&mut shm.map, pixels, size, damage);
         self.size = size;
         let ink = ink(pixels, size);
         send(&ToHost::OverlayFrame { label: self.label.clone(), size, scale: self.scale, damage, ink });
@@ -154,6 +153,18 @@ impl Pipe {
             self.send(&pixels, size, damage);
             self.held_pixels = pixels;
         }
+    }
+}
+
+/// Copies `rect` of one `size` picture of 4-byte pixels onto another.
+fn copy_rect(to: &mut [u8], from: &[u8], size: (u32, u32), rect: [u32; 4]) {
+    let (width, height) = (size.0 as usize, size.1 as usize);
+    let stride = width * 4;
+    let [x, y, w, h] = rect.map(|v| v as usize);
+    let (x, w) = (x.min(width), w.min(width - x.min(width)));
+    for row in y..(y + h).min(height) {
+        let at = row * stride + x * 4;
+        to[at..at + w * 4].copy_from_slice(&from[at..at + w * 4]);
     }
 }
 

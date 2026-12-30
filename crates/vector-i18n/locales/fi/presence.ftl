@@ -10,6 +10,7 @@ presence-status = Tilasi
 presence-device-desktop = Tietokone
 presence-device-mobile = Mobiili
 presence-device-web = Selain
+presence-device-handheld = Käsikonsoli
 
 presence-playing = Pelaa: { $name }
 presence-listening = Kuuntelee: { $title }

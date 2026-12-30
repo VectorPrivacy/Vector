@@ -15,6 +15,7 @@ presence-status = Your status
 presence-device-desktop = Desktop
 presence-device-mobile = Mobile
 presence-device-web = Web
+presence-device-handheld = Handheld
 
 ## What someone is doing, under their name
 

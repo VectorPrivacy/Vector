@@ -10,6 +10,7 @@ presence-status = Hali yako
 presence-device-desktop = Kompyuta
 presence-device-mobile = Simu
 presence-device-web = Wavuti
+presence-device-handheld = Kifaa cha mkononi
 
 presence-playing = Anacheza { $name }
 presence-listening = Anasikiliza { $title }

@@ -21,6 +21,7 @@ presence-device-desktop = Cyfrifiadur
 presence-device-mobile = Ffôn
 
 presence-device-web = Gwe
+presence-device-handheld = Dyfais llaw
 
 presence-playing = Yn chwarae { $name }
 

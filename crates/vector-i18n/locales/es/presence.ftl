@@ -11,6 +11,7 @@ presence-status = Tu estado
 presence-device-desktop = Escritorio
 presence-device-mobile = Móvil
 presence-device-web = Web
+presence-device-handheld = Consola portátil
 
 presence-playing = Jugando a { $name }
 presence-listening = Escuchando { $title }

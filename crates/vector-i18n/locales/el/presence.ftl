@@ -21,6 +21,7 @@ presence-device-desktop = Υπολογιστής
 presence-device-mobile = Κινητό
 
 presence-device-web = Web
+presence-device-handheld = Φορητή κονσόλα
 
 presence-playing = Παίζει { $name }
 

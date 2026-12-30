@@ -31,6 +31,8 @@ pub fn start() {
             vector_core::presence::Device::Phone
         } else if cfg!(target_family = "wasm") {
             vector_core::presence::Device::Web
+        } else if crate::handheld::this_device() {
+            vector_core::presence::Device::Handheld
         } else {
             vector_core::presence::Device::Desktop
         });

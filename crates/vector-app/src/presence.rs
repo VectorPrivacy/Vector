@@ -65,14 +65,18 @@ pub enum Badge {
     Dot,
     Phone,
     Web,
+    Gamepad,
 }
 
 impl Badge {
-    /// A desktop keeps the dot; without one a web session is a globe, and only phones a phone.
+    /// A desktop keeps the dot; without one a handheld is a controller, then a web session a globe,
+    /// and only phones a phone.
     pub fn of(view: &View) -> Self {
         let on = |kind: &str| view.devices.iter().any(|d| d == kind);
         if view.st.is_none() || on("desktop") {
             Badge::Dot
+        } else if on("handheld") {
+            Badge::Gamepad
         } else if on("web") {
             Badge::Web
         } else if !view.devices.is_empty() && view.devices.iter().all(|d| d == "phone") {
@@ -89,6 +93,7 @@ pub fn dot(st: Option<St>, badge: Badge, size: f32, ring: u32) -> Div {
     match badge {
         Badge::Phone if st.is_some() => return phone(color(st), size, ring),
         Badge::Web if st.is_some() => return globe(color(st), size, ring),
+        Badge::Gamepad if st.is_some() => return pad(color(st), size, ring),
         _ => {}
     }
     div()
@@ -113,6 +118,13 @@ fn phone(colour: Hsla, size: f32, ring: u32) -> Div {
 fn globe(colour: Hsla, size: f32, ring: u32) -> Div {
     let d = (inner_size(size) * 1.3).round();
     glyph("ui/status-web.svg", (d, d), d / 2., colour, size, ring)
+}
+
+/// The Controller Binds gamepad, filled: wider than the dot so its buttons stay open.
+fn pad(colour: Hsla, size: f32, ring: u32) -> Div {
+    let w = (inner_size(size) * 1.5).round();
+    let h = (w * 16. / 22.).round();
+    glyph("ui/status-pad.svg", (w, h), h * 0.4, colour, size, ring)
 }
 
 /// A `w` by `h` shape centred on the dot's footprint, inside its own cut-out ring.
@@ -317,6 +329,7 @@ fn device_name(kind: &str) -> Option<gpui::SharedString> {
         "desktop" => Some(t::presence_device_desktop()),
         "phone" => Some(t::presence_device_mobile()),
         "web" => Some(t::presence_device_web()),
+        "handheld" => Some(t::presence_device_handheld()),
         _ => None,
     }
 }
@@ -1298,6 +1311,7 @@ pub fn demo(store: &mut Store) {
         let devices = vec![match i % 4 {
             1 => "phone",
             2 => "web",
+            3 => "handheld",
             _ => "desktop",
         }
         .to_string()];
@@ -1317,6 +1331,8 @@ mod tests {
         assert_eq!(of(&["phone"], on), Badge::Phone);
         assert_eq!(of(&["web"], on), Badge::Web);
         assert_eq!(of(&["phone", "web"], on), Badge::Web);
+        assert_eq!(of(&["handheld", "phone", "web"], on), Badge::Gamepad);
+        assert_eq!(of(&["desktop", "handheld"], on), Badge::Dot);
         assert_eq!(of(&["desktop", "phone", "web"], on), Badge::Dot);
         assert_eq!(of(&[], on), Badge::Dot);
         assert_eq!(of(&["web"], None), Badge::Dot);

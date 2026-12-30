@@ -21,6 +21,7 @@ presence-device-desktop = Számítógép
 presence-device-mobile = Mobil
 
 presence-device-web = Web
+presence-device-handheld = Kézikonzol
 
 presence-playing = Játék: { $name }
 

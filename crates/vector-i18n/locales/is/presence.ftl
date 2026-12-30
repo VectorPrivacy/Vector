@@ -21,6 +21,7 @@ presence-device-desktop = Tölva
 presence-device-mobile = Sími
 
 presence-device-web = Vefur
+presence-device-handheld = Lófatölva
 
 presence-playing = Spilar { $name }
 
