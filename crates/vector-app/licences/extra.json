@@ -26,6 +26,15 @@
     "main": true
   },
   {
+    "name": "RNNoise",
+    "version": "0.5.1",
+    "licence": "BSD-3-Clause",
+    "url": "https://github.com/jneem/nnnoiseless",
+    "credit": "Noise suppression in calls: Vector's own port, with nnnoiseless's model.",
+    "texts": ["texts/RNNoise.txt"],
+    "main": true
+  },
+  {
     "name": "Opus",
     "version": "1.6.1",
     "licence": "BSD-3-Clause",
