@@ -736,7 +736,7 @@ unsafe fn decode_range<S: Simd>(f: &Frame, e: &Entropy, from: Cursor, end: usize
             idct_block::<S>(&blk, &f.qs[c], dst, stride);
         } else if bw == bh {
             match bw {
-                4 => idct_square::<4>(&blk, &f.qraw[c], dst, stride),
+                4 => idct_half(&blk, &f.qraw[c], dst, stride),
                 2 => idct_square::<2>(&blk, &f.qraw[c], dst, stride),
                 _ => idct_square::<1>(&blk, &f.qraw[c], dst, stride),
             }
@@ -1006,6 +1006,49 @@ unsafe fn idct_square<const N: usize>(blk: &[i16; 64], q: &[f32; 64], out: *mut 
     });
 }
 
+/// [`idct_n`] for four points, over four independent lanes at once.
+#[inline(always)]
+fn idct_4_lanes(f: &[[f32; 4]; 4]) -> [[f32; 4]; 4] {
+    const A: f32 = 0.35355339;
+    const B: f32 = 0.46193977;
+    const C: f32 = 0.19134172;
+    let mut x = [[0f32; 4]; 4];
+    for i in 0..4 {
+        let (e0, e1) = ((f[0][i] + f[2][i]) * A, (f[0][i] - f[2][i]) * A);
+        let (o0, o1) = (f[1][i] * B + f[3][i] * C, f[1][i] * C - f[3][i] * B);
+        (x[0][i], x[1][i], x[2][i], x[3][i]) = (e0 + o0, e1 + o1, e1 - o1, e0 - o0);
+    }
+    x
+}
+
+/// [`idct_square`] for the half-size decode a camera photo takes, written so that it compiles to
+/// vector instructions: the same arithmetic in the same order, a row of lanes at a time.
+#[inline(always)]
+unsafe fn idct_half(blk: &[i16; 64], q: &[f32; 64], out: *mut u8, stride: usize) {
+    /// Adding and taking this away rounds a small positive number, ties to even.
+    const WHOLE: f32 = 8_388_608.0;
+    let mut f = [[0f32; 4]; 4];
+    for (u, row) in f.iter_mut().enumerate() {
+        for (v, c) in row.iter_mut().enumerate() {
+            *c = f32::from(blk[u * 8 + v]) * q[u * 8 + v];
+        }
+    }
+    let rows = idct_4_lanes(&f);
+    let mut turned = [[0f32; 4]; 4];
+    for (v, row) in turned.iter_mut().enumerate() {
+        for (x, c) in row.iter_mut().enumerate() {
+            *c = rows[x][v];
+        }
+    }
+    for (y, row) in idct_4_lanes(&turned).iter().enumerate() {
+        let mut line = [0u8; 4];
+        for (p, &v) in line.iter_mut().zip(row) {
+            *p = (((v + 128.0).clamp(0.0, 255.0) + WHOLE) - WHOLE) as u8;
+        }
+        std::ptr::copy_nonoverlapping(line.as_ptr(), out.add(y * stride), 4);
+    }
+}
+
 /// IDCT evaluated at `w` x `h` sample points from the block's lowest `w` x `h` frequencies:
 /// the 8-point reconstruction low-passed and resampled, as libjpeg scales.
 #[inline(always)]
@@ -1215,6 +1258,28 @@ mod tests {
         let a = decode_with(&jpeg, Backend::Scalar, None, 0).unwrap().pixels;
         let b = decode_with(&jpeg, Backend::detect(), None, 0).unwrap().pixels;
         assert!(a == b);
+    }
+
+    #[test]
+    fn the_half_size_idct_matches_the_general_one() {
+        let mut seed = 7u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) as i32
+        };
+        for spread in [1, 8, 64, 1024] {
+            for _ in 0..5_000 {
+                let blk: [i16; 64] = std::array::from_fn(|_| (next() % (2 * spread + 1) - spread) as i16);
+                let q: [f32; 64] = std::array::from_fn(|_| (next() % 20 + 1) as f32);
+                let (mut want, mut got) = ([0u8; 16], [0u8; 16]);
+                // SAFETY: both write four rows of four into sixteen bytes.
+                unsafe {
+                    idct_square::<4>(&blk, &q, want.as_mut_ptr(), 4);
+                    idct_half(&blk, &q, got.as_mut_ptr(), 4);
+                }
+                assert_eq!(got, want);
+            }
+        }
     }
 
     #[test]
