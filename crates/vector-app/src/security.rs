@@ -1262,9 +1262,15 @@ impl SecurityFlow {
             window.request_animation_frame();
             return Some(overlay("cred-overlay", 14, card));
         }
-        if !p.lead.is_empty() {
+        // Sideways over a keyboard: the box, its buttons and the link, in as few rows as they take.
+        let cramped = crate::keyboard::cramped(window);
+        if cramped {
+            card = card.gap(px(6.)).pt(px(10.)).pb(px(8.));
+        }
+        if !p.lead.is_empty() && (p.error || !cramped) {
             card = card.child(lead(p.lead.clone(), p.error));
         }
+        let mut offer = None;
         match p.mode {
             Mode::Choose => {
                 let tile = |id: &'static str, title: SharedString, desc: SharedString| {
@@ -1356,7 +1362,7 @@ impl SecurityFlow {
                     read: |f: &Self| f.prompt.as_ref().map_or("", |p| p.pin.as_str()),
                     edit: |f, delete, typed, _, cx| f.pin_typed(delete, typed, cx),
                 }));
-                card = card.children(crate::keyboard::offer_phone(self.pin_focus.clone(), crate::keyboard::Field::Digits, window));
+                offer = crate::keyboard::offer_phone(self.pin_focus.clone(), crate::keyboard::Field::Digits, window);
             }
             Mode::Password => {
                 let focused = self.password.focus_handle(cx).is_focused(window);
@@ -1377,12 +1383,18 @@ impl SecurityFlow {
                         })
                         .child(self.password.clone()),
                 );
-                card = card.children(crate::keyboard::offer_phone(self.password.focus_handle(cx), crate::keyboard::Field::Text(self.password.downgrade()), window));
+                offer = crate::keyboard::offer_phone(self.password.focus_handle(cx), crate::keyboard::Field::Text(self.password.downgrade()), window);
             }
             Mode::Checking => {}
         }
         // A press leaves the field focused, so a phone's keyboard stays up for the next prompt.
-        let mut row = actions().on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default());
+        let mut row = if cramped { div().flex().items_center().justify_between() } else { actions() };
+        if cramped {
+            row = row.children(offer.take());
+        } else {
+            card = card.children(offer.take());
+        }
+        let mut row = row.on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default());
         match p.mode {
             Mode::Choose => {
                 let me = me.clone();
@@ -1415,7 +1427,10 @@ impl SecurityFlow {
             }
             _ => {}
         }
-        row = row.child(button("cred-cancel", t::dialog_cancel(), true, true, cancel));
+        // The cross in the corner cancels too.
+        if !cramped {
+            row = row.child(button("cred-cancel", t::dialog_cancel(), true, true, cancel));
+        }
         Some(overlay("cred-overlay", 14, card.child(row)))
     }
 

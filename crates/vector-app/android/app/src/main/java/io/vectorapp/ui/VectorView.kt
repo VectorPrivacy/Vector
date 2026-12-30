@@ -37,10 +37,14 @@ import java.io.InputStream
  */
 @SuppressLint("ViewConstructor")
 class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+    private companion object {
+        /** GPUI sends these only when they change, so they outlive a recreated view. */
+        var options = 0
+    }
+
     var field = SpannableStringBuilder()
         private set
     private val imm = context.getSystemService(InputMethodManager::class.java)
-    private var options = 0
     private var serial = 0
     private var revision = 0
     /** The keyboard's request to be told of every change. */
@@ -345,9 +349,9 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         }
     }
 
-    fun setInputOptions(options: Int) {
-        if (this.options != options) {
-            this.options = options
+    fun setInputOptions(next: Int) {
+        if (options != next) {
+            options = next
             imm.restartInput(this)
         }
     }

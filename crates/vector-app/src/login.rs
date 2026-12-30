@@ -586,7 +586,6 @@ impl LoginView {
                 .child(
                     div()
                         .id("login-account-list-backdrop")
-                        .role(gpui::Role::GenericContainer)
                         .absolute()
                         .inset_0()
                         .bg(ca(3, 3, 3, 0.9))
@@ -1808,11 +1807,8 @@ impl LoginView {
                     ),
             );
         } else {
-            block = block.child(lg_title(
-                self.title.clone(),
-                true,
-                if self.error { crate::theme::DANGER } else { 0xffffff },
-            ));
+            let title = lg_title(self.title.clone(), true, if self.error { crate::theme::DANGER } else { 0xffffff });
+            block = block.child(title.when(crate::keyboard::cramped(window), |d| d.mb(px(8.))));
         }
         if self.busy {
             return block.into_any_element();

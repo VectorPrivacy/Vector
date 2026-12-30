@@ -219,6 +219,7 @@ fn show(pad: Option<crate::pad::Kind>, auto: bool, window: &mut Window, cx: &mut
                 // Another window in front takes focus only for as long as it is there.
                 if window.is_window_active() || !focus.is_focused(window) {
                     FIELD.with_borrow_mut(|f| *f = None);
+                    PICKED.set(None);
                     k.leave(window, cx);
                 }
             })
@@ -624,6 +625,12 @@ pub fn steered(cx: &App) -> bool {
 
 // ---- in the window
 
+/// A keyboard has left too little height to space a secret's screen out.
+pub fn cramped(window: &Window) -> bool {
+    let ime = window.insets().ime.bottom;
+    ime > px(0.) && window.viewport_size().height - ime < px(400.)
+}
+
 /// Under a PIN or password: the way to the keyboard for someone not signed in yet.
 pub fn offer(focus: FocusHandle, what: Field, window: &Window) -> Option<gpui::AnyElement> {
     use gpui::prelude::*;
@@ -640,7 +647,8 @@ pub fn offer(focus: FocusHandle, what: Field, window: &Window) -> Option<gpui::A
     Some(
         gpui::div()
             .id("use-keyboard")
-            .mt(px(18.))
+            // Sideways over a keyboard, every row counts.
+            .mt(px(if cramped(window) { 6. } else { 18. }))
             .h(px(30.))
             .px(px(12.))
             .flex()
@@ -748,6 +756,8 @@ pub fn catch(glass: bool, window: &mut Window, cx: &mut App) -> impl IntoElement
     FIELD.with_borrow_mut(|f| {
         if f.as_ref().is_some_and(|f| f.0 == id && !f.1.is_focused(window)) {
             *f = None;
+            // The secret it was picked for is no longer being asked for.
+            PICKED.set(None);
         }
     });
     if on {
@@ -1038,6 +1048,22 @@ mod tests {
             cx.run_until_parked();
         }
         PICKED.set(None);
+    }
+
+    #[gpui::test]
+    fn a_phones_pick_lasts_only_while_its_box_has_focus(cx: &mut TestAppContext) {
+        crate::touchsel::force_touch();
+        let (page, cx) = page(cx, |t| t.with_look(crate::composer::Look { masked: true, ..Default::default() }));
+        cx.update(|window, cx| pick(true, window, cx));
+        cx.run_until_parked();
+        assert!(PICKED.get().is_some());
+        cx.update(|window, cx| {
+            window.blur(cx);
+            window.refresh();
+        });
+        cx.run_until_parked();
+        assert!(PICKED.get().is_none());
+        drop(page);
     }
 
     #[gpui::test]
