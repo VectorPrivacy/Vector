@@ -454,8 +454,10 @@ pub fn voice_key(att: &str) -> String {
 /// translation isn't available on this device.
 pub fn offered<'a>(tr: Option<&'a Translations>, field: Field, npub: &str, text: &'a str, mine: bool) -> (Option<&'a str>, Option<Atom>) {
     match tr {
-        Some(tr) if !mine && crate::backend::translate::translator().is_some() && vector_translate::has_words(text) => {
-            tr.offered(field, npub, text, crate::backend::translate::has_lid())
+        Some(tr) if !mine && crate::backend::translate::translator().is_some() => {
+            // Drawn each frame: the text itself is read only where there is something to offer.
+            let offered = tr.offered(field, npub, text, crate::backend::translate::has_lid());
+            if offered.0.is_none() && offered.1.is_none() || vector_translate::has_words(text) { offered } else { (None, None) }
         }
         _ => (None, None),
     }

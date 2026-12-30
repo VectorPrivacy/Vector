@@ -335,23 +335,22 @@ fn markless(c: char) -> bool {
 /// two or more long, across single letters inside it once drawn ("(^o^)"), which a model would
 /// only garble.
 fn emoticon(rest: &str) -> Option<usize> {
-    let chars: Vec<(usize, char)> = rest.char_indices().collect();
-    let mut end = 0;
-    let (mut n, mut drawn, mut j) = (0, false, 0);
-    while j < chars.len() {
-        let c = chars[j].1;
+    let mut chars = rest.char_indices().peekable();
+    chars.peek().filter(|x| markless(x.1))?;
+    let (mut end, mut n, mut drawn, mut after_mark) = (0, 0, false, false);
+    while let Some((i, c)) = chars.next() {
         if markless(c) {
             n += 1;
             drawn |= face(c);
-            end = chars.get(j + 1).map_or(rest.len(), |x| x.0);
-            j += 1;
-        } else if c.is_alphabetic() && drawn && markless(chars[j - 1].1) && chars.get(j + 1).is_some_and(|x| markless(x.1)) {
-            j += 1;
+            end = i + c.len_utf8();
+            after_mark = true;
+        } else if c.is_alphabetic() && drawn && after_mark && chars.peek().is_some_and(|x| markless(x.1)) {
+            after_mark = false;
         } else {
             break;
         }
     }
-    (n >= 2 && drawn && markless(chars[0].1)).then_some(end)
+    (n >= 2 && drawn).then_some(end)
 }
 
 /// The length of a `<t:unix>` or `<t:unix:style>` time at the start of `s`.
@@ -442,6 +441,23 @@ fn address(s: &str, i: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn emoticons_end_where_their_marks_do() {
+        for (text, len) in [
+            ("(^o^) hi", Some(5)),
+            ("^_^", Some(3)),
+            ("^_^a", Some(3)),
+            ("(^ab^)", Some(2)),
+            ("... so", None),
+            ("^", None),
+            ("hi ^_^", None),
+            ("¯\\_(ツ)_/¯!", Some("¯\\_(ツ)_/¯!".len())),
+            ("", None),
+        ] {
+            assert_eq!(emoticon(text), len, "{text}");
+        }
+    }
 
     #[test]
     fn formulas_pass_through_whole() {
