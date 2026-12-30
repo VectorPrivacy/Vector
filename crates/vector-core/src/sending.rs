@@ -1398,7 +1398,6 @@ pub async fn seal_or_reuse(
     #[cfg(target_arch = "wasm32")]
     let outgoing = crate::db::current_account_dir().map(|d| d.join("outgoing")).unwrap_or_default();
     // Only a streamed seal can count its progress; bytes in hand are sealed in one go.
-    let t = web_time::Instant::now();
     callback.on_upload_stage(pending_id, "encrypting", matches!(plain, FileSource::Path(_) | FileSource::Saved(_)).then_some(0));
     let sealed = match plain {
         FileSource::Bytes(bytes) => {
@@ -1437,7 +1436,6 @@ pub async fn seal_or_reuse(
             Sealed::Body(crate::blossom::UploadBody::file(out, len, &sealed_hash)?, Some(guard))
         }
     };
-    crate::log_warn!("[send-time] encrypt {} ms", t.elapsed().as_millis());
     callback.on_upload_stage(pending_id, "starting", None);
     Ok(sealed)
 }
@@ -1717,7 +1715,6 @@ pub async fn send_file_dm_from(
         }
         Some(encrypted) => {
             let body = encrypted.clone();
-            let t = web_time::Instant::now();
             let accepted = match crate::blossom::upload_body_with_progress_and_failover(
                 signer.clone(), servers, encrypted, Some(mime_type),
                 /* is_encrypted */ true,
@@ -1733,7 +1730,6 @@ pub async fn send_file_dm_from(
                     return Err(mark_send_failed(&callback, receiver_npub, &pending_id, format!("Upload failed: {}", e)).await);
                 }
             };
-            crate::log_warn!("[send-time] upload {} ms", t.elapsed().as_millis());
             // The account keeps media: the blob just uploaded is the copy it keeps.
             #[cfg(not(target_arch = "wasm32"))]
             let kept = crate::media::keep_media() && keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type);
@@ -1763,7 +1759,6 @@ pub async fn send_file_dm_from(
             // BUD-04 mirror fan-out: bounded, best-effort. Verified mirrors ride the
             // rumor as NIP-17 `fallback` tags so the message survives its primary
             // host dying later; zero mirrors never delays or fails the send.
-            let t = web_time::Instant::now();
             let mirror_urls = crate::blossom::or_cancelled(cancel.as_ref(), crate::blossom::mirror_blob_to_servers(
                 signer.clone(),
                 &upload_url,
@@ -1772,7 +1767,6 @@ pub async fn send_file_dm_from(
                 std::time::Duration::from_secs(5),
                 std::slice::from_ref(&accepted.server),
             )).await.unwrap_or_default();
-            crate::log_warn!("[send-time] mirror {} ms, {} copies", t.elapsed().as_millis(), mirror_urls.len());
             if !mirror_urls.is_empty() {
                 let mut state = STATE.lock().await;
                 state.update_message(&pending_id, |msg| {
@@ -1845,13 +1839,10 @@ pub async fn send_file_dm_from(
     let built_rumor = file_rumor.finalize_unsigned_with_id(my_pk);
     let event_id = built_rumor.id.ok_or("Rumor has no id")?.to_hex();
 
-    let t = web_time::Instant::now();
-    let sent = retry_send_gift_wrap(
+    retry_send_gift_wrap(
         &client, &receiver, receiver_npub, &pending_id,
         built_rumor, &event_id, config, callback, None,
-    ).await;
-    crate::log_warn!("[send-time] wrap and publish {} ms", t.elapsed().as_millis());
-    sent
+    ).await
 }
 
 // ============================================================================

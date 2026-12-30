@@ -19,19 +19,14 @@ use crate::android::filesystem;
 /// a compressed send encodes.
 pub(crate) fn fit_for_send(bytes: &[u8]) -> Result<::image::DynamicImage, String> {
     use crate::shared::image::{calculate_resize_dimensions, MAX_DIMENSION};
-    let t = web_time::Instant::now();
     let img = crate::shared::image::decode_image(bytes, MAX_DIMENSION)?;
-    vector_core::log_warn!("[send-time] decode {} ms, {}x{} from {} bytes", t.elapsed().as_millis(), img.width(), img.height(), bytes.len());
     crate::shared::cancel::check()?;
     let (w, h) = (img.width(), img.height());
     let (nw, nh) = calculate_resize_dimensions(w, h, MAX_DIMENSION);
     if (nw, nh) == (w, h) {
         return Ok(img);
     }
-    let t = web_time::Instant::now();
-    let out = crate::shared::image::resize_fit(&img, nw, nh, ::image::imageops::FilterType::Lanczos3);
-    vector_core::log_warn!("[send-time] resize {} ms to {nw}x{nh}", t.elapsed().as_millis());
-    Ok(out)
+    Ok(crate::shared::image::resize_fit(&img, nw, nh, ::image::imageops::FilterType::Lanczos3))
 }
 
 /// The composer preview's `fit_for_send`, kept for the compression that follows so the image is
