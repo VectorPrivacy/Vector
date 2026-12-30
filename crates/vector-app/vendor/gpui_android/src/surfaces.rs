@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::os::fd::{AsRawFd, IntoRawFd, OwnedFd};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -192,6 +192,9 @@ struct Layer {
     /// The size its last frame was asked for at.
     shown_size: Option<(u32, u32)>,
     geometry: Option<(ARect, ARect)>,
+    /// Whether the window's drawing waits for its first picture: the hole over it would show
+    /// nothing until then.
+    first: bool,
 }
 
 /// A layer's surface and the buffers that go on it, written by whichever thread shows a frame.
@@ -199,8 +202,11 @@ struct Pictures {
     api: &'static Api,
     sc: *mut Sc,
     written: Mutex<Written>,
+    on: Mutex<On>,
     /// The frame to write next, a newer one taking its place.
     due: Mutex<Option<Due>>,
+    ready: Mutex<bool>,
+    readied: Condvar,
 }
 
 // SAFETY: a surface and its buffers belong to no thread; `written` admits one at a time.
@@ -211,8 +217,14 @@ unsafe impl Sync for Pictures {}
 struct Written {
     size: (u32, u32),
     buffers: Vec<Picture>,
+}
+
+#[derive(Default)]
+struct On {
+    /// Written, and on its way with the next transaction.
+    staged: Option<(*mut AHardwareBuffer, Arc<Hold>)>,
     /// The buffer on the surface.
-    shown: Option<usize>,
+    shown: Option<Arc<Hold>>,
 }
 
 struct Due {
@@ -223,18 +235,36 @@ struct Due {
 
 impl Pictures {
     fn write_due(&self, swap: bool, tally: &Mutex<Tally>) {
-        // Before the frame is taken: one of an old size can't then land over a newer.
-        let mut written = self.written.lock().unwrap();
         let Some(Due { image, frame, size }) = self.due.lock().unwrap().take() else { return };
-        image.with_media_frame(frame, |pixels| self.write(&mut written, pixels, size, swap, tally));
+        let write = |frame| image.with_media_frame(frame, |pixels| self.write(pixels, size, swap, tally));
+        // The window's drawing waits for a first picture: one that takes a single unpacking goes
+        // on, the frame due after it.
+        let quick = if *self.ready.lock().unwrap() { frame } else { image.quick_frame(frame) };
+        write(quick);
+        self.set_ready(true);
+        if quick != frame {
+            write(frame);
+        }
     }
 
-    /// Writes `frame` into a buffer that SurfaceFlinger doesn't hold, and shows it.
-    fn write(&self, written: &mut Written, frame: MediaFrame<'_>, size: (u32, u32), swap: bool, tally: &Mutex<Tally>) {
+    fn set_ready(&self, ready: bool) {
+        *self.ready.lock().unwrap() = ready;
+        self.readied.notify_all();
+    }
+
+    fn wait_ready(&self) {
+        let ready = self.ready.lock().unwrap();
+        drop(self.readied.wait_timeout_while(ready, Duration::from_millis(100), |ready| !*ready));
+    }
+
+    /// Writes `frame` into a buffer that SurfaceFlinger doesn't hold, for [`Self::put`] to show.
+    fn write(&self, frame: MediaFrame<'_>, size: (u32, u32), swap: bool, tally: &Mutex<Tally>) {
         let started = Instant::now();
+        let mut written = self.written.lock().unwrap();
+        let written = &mut *written;
         if written.size != size {
             written.size = size;
-            written.shown = None;
+            *self.on.lock().unwrap() = On::default();
             // The surface holds its own reference to any shown.
             written.buffers.clear();
         }
@@ -269,16 +299,43 @@ impl Pictures {
             let dst = std::slice::from_raw_parts_mut(at.cast::<u8>(), stride * h as usize);
             frame.premultiplied_rows(!swap, w as usize, h as usize, |y, row| dst[y * stride..][..row.len()].copy_from_slice(row));
             ndk_sys::AHardwareBuffer_unlock(buffer, std::ptr::null_mut());
-            picture.hold.take();
-            let previous = written.shown.replace(free).map(|p| written.buffers[p].hold.clone());
-            let t = (self.api.txn_create)();
-            (self.api.set_buffer)(t, self.sc, buffer, -1);
-            apply(self.api, t, Completion { submitted: started, sc: self.sc, previous, tally: None });
+        }
+        picture.hold.take();
+        if let Some((_, unseen)) = self.on.lock().unwrap().staged.replace((buffer, picture.hold.clone())) {
+            unseen.give_back(None);
         }
         let mut t = tally.lock().unwrap();
         t.pictures += 1;
         t.picture += started.elapsed();
         log_tally(&mut t);
+    }
+
+    /// Adds the picture staged, if any, to `t`. False when there was none.
+    ///
+    /// # Safety
+    /// `t` is a live transaction of the caller's.
+    unsafe fn put(&self, t: *mut Txn, off: &mut Vec<Off>) -> bool {
+        let mut on = self.on.lock().unwrap();
+        let Some((buffer, hold)) = on.staged.take() else { return false };
+        // SAFETY: a buffer goes only once it is no longer staged, and the transaction takes its
+        // own reference.
+        unsafe { (self.api.set_buffer)(t, self.sc, buffer, -1) };
+        off.extend(on.shown.replace(hold).map(|hold| Off { sc: self.sc, hold }));
+        true
+    }
+
+    /// Shows the picture staged, if any, in a transaction of its own.
+    fn put_alone(&self) {
+        let mut off = Vec::new();
+        // SAFETY: a transaction made here, applied or deleted here.
+        unsafe {
+            let t = (self.api.txn_create)();
+            if self.put(t, &mut off) {
+                apply(self.api, t, Completion { submitted: Instant::now(), off, tally: None });
+            } else {
+                (self.api.txn_delete)(t);
+            }
+        }
     }
 }
 
@@ -354,6 +411,24 @@ enum Job {
     Spare,
 }
 
+/// A window that draws every refresh takes the pictures written since along with its own frame:
+/// put on by themselves between two, they made SurfaceFlinger miss it.
+#[derive(Default)]
+struct Moving(Mutex<Option<Instant>>);
+
+/// How long pictures wait for the window's next frame before they go on alone.
+const WINDOW_DUE: Duration = Duration::from_millis(25);
+
+impl Moving {
+    fn drew(&self) {
+        *self.0.lock().unwrap() = Some(Instant::now());
+    }
+
+    fn is(&self) -> bool {
+        self.0.lock().unwrap().is_some_and(|at| at.elapsed() < WINDOW_DUE)
+    }
+}
+
 /// The thread that unpacks and writes pictures' frames, so the window's never waits for them.
 struct Writer {
     jobs: Sender<Job>,
@@ -361,23 +436,47 @@ struct Writer {
 }
 
 impl Writer {
-    fn new(swap: bool, tally: Arc<Mutex<Tally>>, spares: Arc<Spares>) -> Option<Self> {
+    fn new(swap: bool, tally: Arc<Mutex<Tally>>, spares: Arc<Spares>, moving: Arc<Moving>) -> Option<Self> {
         let (jobs, due) = channel::<Job>();
         let thread = std::thread::Builder::new()
             .name("gpui-pictures".into())
             .spawn(move || {
                 spares.fill();
                 let mut taken = false;
-                while let Ok(job) = due.recv() {
-                    let mut next = Some(job);
+                let mut staged: Vec<Arc<Pictures>> = Vec::new();
+                loop {
+                    let mut next = if staged.is_empty() {
+                        match due.recv() {
+                            Ok(job) => Some(job),
+                            Err(_) => return,
+                        }
+                    } else {
+                        match due.recv_timeout(WINDOW_DUE) {
+                            Ok(job) => Some(job),
+                            Err(RecvTimeoutError::Timeout) => None,
+                            Err(RecvTimeoutError::Disconnected) => return,
+                        }
+                    };
                     // Pictures first: a surface to replace can wait for them.
                     while let Some(job) = next {
                         match job {
-                            Job::Picture(p) => p.write_due(swap, &tally),
+                            Job::Picture(p) => {
+                                p.write_due(swap, &tally);
+                                if !staged.iter().any(|s| Arc::ptr_eq(s, &p)) {
+                                    staged.push(p);
+                                }
+                            }
                             Job::Spare => taken = true,
+                        }
+                        if !moving.is() {
+                            staged.drain(..).for_each(|p| p.put_alone());
                         }
                         next = due.try_recv().ok();
                     }
+                    if !moving.is() {
+                        staged.drain(..).for_each(|p| p.put_alone());
+                    }
+                    staged.retain(|p| p.on.lock().unwrap().staged.is_some());
                     if std::mem::take(&mut taken) {
                         spares.fill();
                     }
@@ -428,13 +527,18 @@ pub(crate) struct Surfaces {
     presenter: Option<Presenter>,
     writer: Option<Writer>,
     spares: Arc<Spares>,
+    moving: Arc<Moving>,
+}
+
+struct Off {
+    sc: *mut Sc,
+    hold: Arc<Hold>,
 }
 
 struct Completion {
     submitted: Instant,
-    sc: *mut Sc,
-    /// The buffer this transaction took off `sc`.
-    previous: Option<Arc<Hold>>,
+    /// The buffers this transaction took off surfaces.
+    off: Vec<Off>,
     /// For the window's frames.
     tally: Option<Arc<Mutex<Tally>>>,
 }
@@ -443,14 +547,16 @@ unsafe extern "C" fn completed(context: *mut c_void, stats: *mut Stats) {
     // SAFETY: the box handed to `setOnComplete`, called once.
     let c = unsafe { Box::from_raw(context.cast::<Completion>()) };
     let Some(api) = api() else { return };
-    // SAFETY: `stats` is live for this call; the fence is ours to close.
-    let (latch, fence) = unsafe { ((api.latch_time)(stats), (api.release_fence)(stats, c.sc)) };
-    // SAFETY: a descriptor SurfaceFlinger handed over, or none.
-    let fence = (fence >= 0).then(|| unsafe { std::os::fd::FromRawFd::from_raw_fd(fence) });
-    if let Some(previous) = &c.previous {
-        previous.give_back(fence);
+    for off in &c.off {
+        // SAFETY: `stats` is live for this call and holds each surface given a buffer; the fence is
+        // ours to close.
+        let fence = unsafe { (api.release_fence)(stats, off.sc) };
+        // SAFETY: a descriptor SurfaceFlinger handed over, or none.
+        off.hold.give_back((fence >= 0).then(|| unsafe { std::os::fd::FromRawFd::from_raw_fd(fence) }));
     }
     let Some(tally) = &c.tally else { return };
+    // SAFETY: as above.
+    let latch = unsafe { (api.latch_time)(stats) };
     if latch <= 0 {
         return;
     }
@@ -469,11 +575,31 @@ unsafe extern "C" fn completed(context: *mut c_void, stats: *mut Stats) {
     t.latch_max_ns = t.latch_max_ns.max(latency);
 }
 
+/// The pictures under a window frame: those written since the last go on with it.
+struct Going {
+    /// Uncovered by it, so it waits for them to be written.
+    first: Vec<Arc<Pictures>>,
+    all: Vec<Arc<Pictures>>,
+}
+
+impl Going {
+    /// # Safety
+    /// `t` is a live transaction of the caller's.
+    unsafe fn put(self, t: *mut Txn, off: &mut Vec<Off>) {
+        self.first.iter().for_each(|p| p.wait_ready());
+        for p in &self.all {
+            // SAFETY: the caller's.
+            unsafe { p.put(t, off) };
+        }
+    }
+}
+
 /// A window frame the GPU is still drawing: its transaction, applied once it is through.
 struct Pending {
     wait: GpuWait,
     txn: *mut Txn,
     completion: Completion,
+    pictures: Going,
     /// Surfaces the transaction takes off screen.
     gone: Vec<Layer>,
 }
@@ -493,10 +619,13 @@ impl Presenter {
         let thread = std::thread::Builder::new()
             .name("gpui-present".into())
             .spawn(move || {
-                for p in pending {
+                for mut p in pending {
                     p.wait.wait();
                     // SAFETY: the live transaction the drawing thread built and gave up.
-                    unsafe { apply(api, p.txn, Completion { submitted: Instant::now(), ..p.completion }) };
+                    unsafe {
+                        p.pictures.put(p.txn, &mut p.completion.off);
+                        apply(api, p.txn, Completion { submitted: Instant::now(), ..p.completion });
+                    }
                     drop(p.gone);
                 }
             })
@@ -550,6 +679,7 @@ impl Surfaces {
             drawn: 0,
             presenter: None,
             writer: None,
+            moving: Arc::default(),
             spares: Arc::new(Spares { api, window, made: Mutex::default() }),
         };
         // One on screen, one with the compositor, one the GPU is drawing and one to draw next: with
@@ -577,7 +707,7 @@ impl Surfaces {
             (api.txn_apply)(t);
             (api.txn_delete)(t);
         }
-        this.writer = Writer::new(this.swap, this.tally.clone(), this.spares.clone());
+        this.writer = Writer::new(this.swap, this.tally.clone(), this.spares.clone(), this.moving.clone());
         log::info!("surfaces: {BUFFERS} buffers of {width}x{height} {format:?} imported in {:?}", started.elapsed());
         Some(this)
     }
@@ -624,7 +754,8 @@ impl Surfaces {
             return false;
         };
         slot.hold.take();
-        let previous = self.shown.replace(ix).map(|p| self.slots[p].hold.clone());
+        let mut off: Vec<Off> = self.shown.replace(ix).map(|p| Off { sc: self.main, hold: self.slots[p].hold.clone() }).into_iter().collect();
+        self.moving.drew();
         let api = self.api;
         let (fence, wait) = match done {
             Done::Fence(fence) => (fence.into_raw_fd(), None),
@@ -634,6 +765,7 @@ impl Surfaces {
         if wait.is_some() && self.presenter.is_none() {
             self.presenter = Presenter::new(api);
         }
+        let mut first = Vec::new();
         // SAFETY: a transaction on our own surfaces; the fence's ownership passes to it.
         let t = unsafe {
             let t = (api.txn_create)();
@@ -643,8 +775,11 @@ impl Surfaces {
                 (api.set_present_time)(t, show_at);
             }
             if std::mem::take(&mut self.moved) {
-                for layer in self.layers.values() {
+                for layer in self.layers.values_mut() {
                     if let Some((src, dst)) = &layer.geometry {
+                        if std::mem::take(&mut layer.first) {
+                            first.push(layer.pictures.clone());
+                        }
                         (api.set_geometry)(t, layer.pictures.sc, src, dst, 0);
                         (api.set_visibility)(t, layer.pictures.sc, 1);
                     }
@@ -655,19 +790,24 @@ impl Surfaces {
             }
             t
         };
-        let completion = Completion { submitted: Instant::now(), sc: self.main, previous, tally: Some(self.tally.clone()) };
+        let pictures = Going { first, all: self.layers.values().map(|l| l.pictures.clone()).collect() };
+        let tally = Some(self.tally.clone());
         let gone: Vec<Layer> = self.gone.drain(..).collect();
         match (wait, &self.presenter) {
             (Some(wait), Some(presenter)) => {
                 // Its receiver lives as long as the sender does.
-                let _ = presenter.frames.send(Pending { wait, txn: t, completion, gone });
+                let completion = Completion { submitted: Instant::now(), off, tally };
+                let _ = presenter.frames.send(Pending { wait, txn: t, completion, pictures, gone });
             }
             (wait, _) => {
                 if let Some(wait) = wait {
                     wait.wait();
                 }
                 // SAFETY: the transaction built above.
-                unsafe { apply(api, t, completion) };
+                unsafe {
+                    pictures.put(t, &mut off);
+                    apply(api, t, Completion { submitted: Instant::now(), off, tally });
+                }
                 drop(gone);
             }
         }
@@ -712,9 +852,12 @@ impl Surfaces {
                         api: self.api,
                         sc,
                         written: Mutex::default(),
+                        on: Mutex::default(),
                         due: Mutex::default(),
+                        ready: Mutex::new(true),
+                        readied: Condvar::new(),
                     };
-                    e.insert(Layer { pictures: Arc::new(pictures), size, shown_size: None, geometry: None })
+                    e.insert(Layer { pictures: Arc::new(pictures), size, shown_size: None, geometry: None, first: false })
                 }
             };
             layer.size = size;
@@ -732,26 +875,23 @@ impl Surfaces {
     /// Shows `frame` in layer `id` now, on this thread.
     pub(crate) fn show(&mut self, id: u64, frame: MediaFrame<'_>) {
         if let Some(layer) = self.layers.get(&id) {
-            let written = &mut layer.pictures.written.lock().unwrap();
-            layer.pictures.write(written, frame, layer.size, self.swap, &self.tally);
+            layer.pictures.write(frame, layer.size, self.swap, &self.tally);
+            layer.pictures.put_alone();
         }
     }
 
-    /// Shows frame `frame` of `image` in layer `id`: a first picture now, as the window's next
-    /// frame uncovers it, and later ones once the writer has got to them.
+    /// Shows frame `frame` of `image` in layer `id` once the writer has got to it.
     pub(crate) fn show_image(&mut self, id: u64, image: Arc<RenderImage>, frame: usize) {
         let Some(layer) = self.layers.get_mut(&id) else { return };
-        let (pictures, size) = (&layer.pictures, layer.size);
-        if layer.shown_size.replace(size) != Some(size) {
-            // One that takes a single unpacking, the frame due after it.
-            let quick = image.quick_frame(frame);
-            *pictures.due.lock().unwrap() = Some(Due { image: image.clone(), frame: quick, size });
-            pictures.write_due(self.swap, &self.tally);
-            if quick == frame {
-                return;
-            }
+        let pictures = &layer.pictures;
+        if layer.shown_size != Some(layer.size) {
+            layer.shown_size = Some(layer.size);
+            layer.first = true;
+            // The window's next frame uncovers it, or shows it at its new size.
+            self.moved = true;
+            pictures.set_ready(false);
         }
-        let waiting = pictures.due.lock().unwrap().replace(Due { image, frame, size }).is_some();
+        let waiting = pictures.due.lock().unwrap().replace(Due { image, frame, size: layer.size }).is_some();
         if waiting {
             return;
         }
