@@ -10,6 +10,7 @@ presence-status = உங்கள் நிலை
 presence-device-desktop = டெஸ்க்டாப்
 presence-device-mobile = மொபைல்
 presence-device-web = வெப்
+presence-device-handheld = கையடக்கக் கருவி
 presence-playing = { $name } விளையாடுகிறார்
 presence-listening = { $title } கேட்கிறார்
 presence-listening-by = { $artist } பாடிய { $title } கேட்கிறார்

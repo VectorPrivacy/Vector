@@ -21,6 +21,7 @@ presence-device-desktop = Ordenador
 presence-device-mobile = Móbil
 
 presence-device-web = Web
+presence-device-handheld = Consola portátil
 
 presence-playing = Xogando a { $name }
 

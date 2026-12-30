@@ -11,6 +11,7 @@ presence-status = El teu estat
 presence-device-desktop = Ordinador
 presence-device-mobile = Mòbil
 presence-device-web = Web
+presence-device-handheld = Consola portàtil
 
 ## Què està fent algú, sota el seu nom
 

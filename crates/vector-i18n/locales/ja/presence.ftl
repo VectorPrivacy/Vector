@@ -10,6 +10,7 @@ presence-status = 自分のステータス
 presence-device-desktop = デスクトップ
 presence-device-mobile = モバイル
 presence-device-web = ウェブ
+presence-device-handheld = 携帯ゲーム機
 presence-playing = { $name }をプレイ中
 presence-listening = { $title }を再生中
 presence-listening-by = { $title }（{ $artist }）を再生中

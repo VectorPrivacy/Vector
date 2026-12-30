@@ -21,6 +21,7 @@ presence-device-desktop = Počítač
 presence-device-mobile = Mobil
 
 presence-device-web = Web
+presence-device-handheld = Herní handheld
 
 presence-playing = Hraje { $name }
 

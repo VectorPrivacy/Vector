@@ -21,6 +21,7 @@ presence-device-desktop = कम्प्युटर
 presence-device-mobile = मोबाइल
 
 presence-device-web = वेब
+presence-device-handheld = ह्यान्डहेल्ड
 
 presence-playing = { $name } खेल्दै
 

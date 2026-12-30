@@ -10,6 +10,7 @@ presence-status = สถานะของคุณ
 presence-device-desktop = เดสก์ท็อป
 presence-device-mobile = มือถือ
 presence-device-web = เว็บ
+presence-device-handheld = เครื่องเกมพกพา
 presence-playing = กำลังเล่น { $name }
 presence-listening = กำลังฟัง { $title }
 presence-listening-by = กำลังฟัง { $title } โดย { $artist }

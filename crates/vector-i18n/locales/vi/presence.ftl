@@ -12,6 +12,7 @@ presence-status = Trạng thái của bạn
 presence-device-desktop = Máy tính
 presence-device-mobile = Di động
 presence-device-web = Web
+presence-device-handheld = Máy chơi game cầm tay
 
 presence-playing = Đang chơi { $name }
 presence-listening = Đang nghe { $title }

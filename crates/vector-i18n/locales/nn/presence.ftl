@@ -21,6 +21,7 @@ presence-device-desktop = Datamaskin
 presence-device-mobile = Mobil
 
 presence-device-web = Nettlesar
+presence-device-handheld = Handhalden
 
 presence-playing = Spelar { $name }
 

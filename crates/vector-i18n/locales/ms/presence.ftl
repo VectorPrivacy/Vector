@@ -11,6 +11,7 @@ presence-status = Status anda
 presence-device-desktop = Desktop
 presence-device-mobile = Mudah alih
 presence-device-web = Web
+presence-device-handheld = Konsol mudah alih
 
 presence-playing = Bermain { $name }
 presence-listening = Mendengar { $title }

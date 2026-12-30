@@ -21,6 +21,7 @@ presence-device-desktop = ကွန်ပျူတာ
 presence-device-mobile = မိုဘိုင်း
 
 presence-device-web = ဝဘ်
+presence-device-handheld = လက်ကိုင်ဂိမ်းစက်
 
 presence-playing = { $name } ကစားနေသည်
 

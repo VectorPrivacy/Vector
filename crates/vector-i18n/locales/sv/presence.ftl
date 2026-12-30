@@ -21,6 +21,7 @@ presence-device-desktop = Dator
 presence-device-mobile = Mobil
 
 presence-device-web = Webben
+presence-device-handheld = Handdator
 
 presence-playing = Spelar { $name }
 
