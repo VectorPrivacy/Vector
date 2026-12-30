@@ -1894,59 +1894,72 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, chrome: f32
         .on_mouse_down(gpui::MouseButton::Left, voice.float.grip())
         .child(
             div()
+                .relative()
                 .flex()
-                .flex_shrink_0()
-                .rounded_full()
-                .shadow(vec![
-                    BoxShadow {
-                        color: accent_mix(0.12 + talk * 0.88),
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(0.),
-                        spread_radius: px(2.),
-                        inset: false,
-                    },
-                    BoxShadow {
-                        color: accent_mix(talk * 0.7),
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(talk * 12.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    },
-                ])
-                .child(crate::community::logo(store, &s.community_id, 30., 15.)),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                // A fixed column: the clock's and the count's changes never move the buttons.
-                // Only a window too narrow for them all takes from it.
-                .w(px(150.))
+                .items_center()
+                .gap(px(8.))
                 .min_w_0()
+                .my(px(-6.))
+                .ml(px(-6.))
+                .py(px(6.))
+                .pl(px(6.))
+                .child(voice.float.touch_grip("voice-bar-grip", &grab))
                 .child(
                     div()
                         .flex()
-                        .items_center()
-                        .text_size(px(13.))
-                        .line_height(px(15.))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(c(0xf6f6f6))
-                        .child(icon("icons/volume-max.svg", 12., c(0xf6f6f6).opacity(0.7)).mr(px(4.)))
-                        .child(div().truncate().child(name)),
+                        .flex_shrink_0()
+                        .rounded_full()
+                        .shadow(vec![
+                            BoxShadow {
+                                color: accent_mix(0.12 + talk * 0.88),
+                                offset: point(px(0.), px(0.)),
+                                blur_radius: px(0.),
+                                spread_radius: px(2.),
+                                inset: false,
+                            },
+                            BoxShadow {
+                                color: accent_mix(talk * 0.7),
+                                offset: point(px(0.), px(0.)),
+                                blur_radius: px(talk * 12.),
+                                spread_radius: px(0.),
+                                inset: false,
+                            },
+                        ])
+                        .child(crate::community::logo(store, &s.community_id, 30., 15.)),
                 )
                 .child(
                     div()
                         .flex()
-                        .items_center()
-                        .gap(px(5.))
-                        .h(px(13.2))
-                        .text_size(px(11.5))
-                        .line_height(px(13.2))
-                        .text_color(c(0xb2b2b2))
-                        .font_features(crate::kit::tabular())
-                        .when_some(own, |d, q| d.child(div().id("voice-bar-ping").tip(t::voice_unstable()).child(dot(q))))
-                        .child(div().truncate().child(status)),
-                ),
+                        .flex_col()
+                        // A fixed column: the clock's and the count's changes never move the buttons.
+                        // Only a window too narrow for them all takes from it.
+                        .w(px(150.))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .text_size(px(13.))
+                                .line_height(px(15.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(c(0xf6f6f6))
+                                .child(icon("icons/volume-max.svg", 12., c(0xf6f6f6).opacity(0.7)).mr(px(4.)))
+                                .child(div().truncate().child(name)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(5.))
+                                .h(px(13.2))
+                                .text_size(px(11.5))
+                                .line_height(px(13.2))
+                                .text_color(c(0xb2b2b2))
+                                .font_features(crate::kit::tabular())
+                                .when_some(own, |d, q| d.child(div().id("voice-bar-ping").tip(t::voice_unstable()).child(dot(q))))
+                                .child(div().truncate().child(status)),
+                        ),
+                )
         )
         .when(s.can_video, |d| {
             d.child(video_btn("voice-camera", "icons/video.svg", 18.7, s.camera, Act::Camera(!s.camera), on))

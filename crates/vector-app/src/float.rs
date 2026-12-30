@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, DispatchPhase, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Size, Style, Window, div, point, prelude::*, px,
-    relative,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size, Style, TouchPhase, Window, div,
+    point, prelude::*, px, relative,
 };
 
 /// Kept clear on every side.
@@ -53,7 +53,46 @@ impl Float {
     /// A press on the part that drags.
     pub fn grip(self: &Rc<Self>) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
         let float = self.clone();
-        move |e, _, _| float.drag.set(Some(Drag { start: e.position, origin: float.pill.get().origin, moved: false }))
+        move |e, _, _| float.press(e.position)
+    }
+
+    /// The finger's half of [`Self::grip`], filling its parent: a touch never makes a mouse drag.
+    /// It takes the whole touch, so keep it off the buttons.
+    pub fn touch_grip(self: &Rc<Self>, key: impl Into<SharedString>, on: &OnGrab) -> impl IntoElement {
+        let (float, on) = (self.clone(), on.clone());
+        crate::kit::touch_claim(key, move |phase, at, w, cx| {
+            let grab = match phase {
+                TouchPhase::Started => {
+                    float.press(at);
+                    None
+                }
+                TouchPhase::Moved => float.drag_to(at),
+                TouchPhase::Ended => float.release(),
+                TouchPhase::Cancelled => float.release().filter(|g| *g != Grab::Tap),
+            };
+            if let Some(grab) = grab {
+                on(grab, w, cx);
+            }
+        })
+    }
+
+    fn press(&self, at: Point<Pixels>) {
+        self.drag.set(Some(Drag { start: at, origin: self.pill.get().origin, moved: false }));
+    }
+
+    fn drag_to(&self, at: Point<Pixels>) -> Option<Grab> {
+        let mut g = self.drag.get()?;
+        let delta = at - g.start;
+        if !g.moved && f32::from(delta.x).hypot(f32::from(delta.y)) < SLOP {
+            return None;
+        }
+        g.moved = true;
+        self.drag.set(Some(g));
+        Some(Grab::Move(clamp(g.origin + delta, self.pill.get().size, self.room.get())))
+    }
+
+    fn release(&self) -> Option<Grab> {
+        self.drag.take().map(|g| if g.moved { Grab::Dropped } else { Grab::Tap })
     }
 
     /// `body` at `pos` (window coordinates), or centred under the title strip, never past an edge
@@ -71,19 +110,11 @@ impl Float {
     }
 
     fn moved(&self, e: &MouseMoveEvent) -> Option<Grab> {
-        let mut g = self.drag.get()?;
         // Released where the window could not hear it.
         if e.pressed_button != Some(MouseButton::Left) {
-            self.drag.set(None);
-            return g.moved.then_some(Grab::Dropped);
+            return self.release().filter(|g| *g == Grab::Dropped);
         }
-        let delta = e.position - g.start;
-        if !g.moved && f32::from(delta.x).hypot(f32::from(delta.y)) < SLOP {
-            return None;
-        }
-        g.moved = true;
-        self.drag.set(Some(g));
-        Some(Grab::Move(clamp(g.origin + delta, self.pill.get().size, self.room.get())))
+        self.drag_to(e.position)
     }
 
     /// Always listening: a press lands between paints, and its release must still end it.
@@ -106,9 +137,9 @@ impl Float {
         let (float, act) = (self.clone(), on.clone());
         window.on_mouse_event(move |_: &MouseUpEvent, phase, w, cx| {
             if phase == DispatchPhase::Bubble
-                && let Some(g) = float.drag.take()
+                && let Some(grab) = float.release()
             {
-                act(if g.moved { Grab::Dropped } else { Grab::Tap }, w, cx);
+                act(grab, w, cx);
             }
         });
     }
@@ -218,7 +249,8 @@ mod tests {
                 .max_w_full()
                 .w(self.size.width)
                 .h(self.size.height)
-                .on_mouse_down(MouseButton::Left, self.float.grip());
+                .on_mouse_down(MouseButton::Left, self.float.grip())
+                .child(div().relative().size_full().child(self.float.touch_grip("grip", &on)));
             div().relative().size_full().child(self.float.place(self.pos, CHROME, body, on))
         }
     }
@@ -318,6 +350,27 @@ mod tests {
         assert_eq!(at(&root, cx), (8., CHROME + 8., 428., CHROME + 56.));
         cx.simulate_mouse_up(p(-5000., -5000.), left, none);
         assert_eq!(root.read_with(cx, |r, _| (r.taps, r.drops)), (1, 4));
+    }
+
+    #[gpui::test]
+    fn a_finger_drags_it_and_a_still_one_taps(cx: &mut TestAppContext) {
+        use gpui::{TouchEvent, TouchId};
+        let (root, cx) = open(cx, 420., Some((100., 100.)));
+        let finger = |cx: &mut VisualTestContext, phase, x: f32, y: f32| {
+            cx.simulate_event(TouchEvent { id: TouchId(1), phase, position: point(px(x), px(y)), ..Default::default() });
+            cx.run_until_parked();
+        };
+        finger(cx, TouchPhase::Started, 120., 120.);
+        finger(cx, TouchPhase::Ended, 121., 121.);
+        assert_eq!(at(&root, cx), (100., 100., 520., 148.));
+        finger(cx, TouchPhase::Started, 120., 120.);
+        finger(cx, TouchPhase::Moved, 150., 220.);
+        finger(cx, TouchPhase::Moved, 220., 320.);
+        finger(cx, TouchPhase::Ended, 220., 320.);
+        assert_eq!(at(&root, cx), (200., 300., 620., 348.));
+        finger(cx, TouchPhase::Started, 220., 320.);
+        finger(cx, TouchPhase::Cancelled, 220., 320.);
+        assert_eq!(root.read_with(cx, |r, _| (r.taps, r.drops)), (1, 1));
     }
 
     #[gpui::test]
