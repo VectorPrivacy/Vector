@@ -1669,7 +1669,7 @@ pub(crate) fn block(b: &Block, key: &str, click: &OnClick) -> AnyElement {
             }
             col.into_any_element()
         }
-        Block::Code { lang, text } => code_block(lang, text, key, click),
+        Block::Code { lang, text } => code_block(lang, text, key),
         Block::Table { align, head, rows } => table(align, head, rows, key, click),
     }
 }
@@ -1937,7 +1937,29 @@ fn code_lh() -> f32 {
     crate::scale::chat_f(CODE_LH_BASE)
 }
 
-fn code_block(lang: &str, text: &SharedString, key: &str, click: &OnClick) -> AnyElement {
+/// How long a code block's copy button stays ticked.
+const COPIED_HOLD: std::time::Duration = std::time::Duration::from_secs(2);
+
+thread_local!(static CODE_COPIED: std::cell::RefCell<Option<(String, web_time::Instant)>> = const { std::cell::RefCell::new(None) });
+
+fn code_copied(key: &str) -> bool {
+    CODE_COPIED.with_borrow(|c| c.as_ref().is_some_and(|(k, at)| k == key && at.elapsed() < COPIED_HOLD))
+}
+
+/// Copies a code block and ticks its button, on whichever surface drew it.
+fn copy_block(key: &str, text: String, window: &mut gpui::Window, cx: &mut App) {
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+    CODE_COPIED.set(Some((key.to_string(), web_time::Instant::now())));
+    window.refresh();
+    window
+        .spawn(cx, async move |cx| {
+            cx.background_executor().timer(COPIED_HOLD).await;
+            cx.update(|window, _| window.refresh()).ok();
+        })
+        .detach();
+}
+
+fn code_block(lang: &str, text: &SharedString, key: &str) -> AnyElement {
     let mut lines = div().flex().flex_col();
     let plain = c(crate::highlight::PLAIN);
     let scroll = code_scroll(key);
@@ -1979,8 +2001,9 @@ fn code_block(lang: &str, text: &SharedString, key: &str, click: &OnClick) -> An
             .when_some(colored.widest.get(), |d, w| d.min_w(px(w)))
             .child(code_window_probe(colored.clone(), built, scroll.window.clone()));
     }
-    let copy = click.clone();
     let (text, lang) = (text.clone(), lang.to_string());
+    let copied = code_copied(key);
+    let block_key = key.to_string();
     div()
         .relative()
         .keep_ltr()
@@ -2024,20 +2047,20 @@ fn code_block(lang: &str, text: &SharedString, key: &str, click: &OnClick) -> An
                 .border_1()
                 // Opaque, so code scrolled under it doesn't show through: `.code-copy-btn`'s
                 // black at 60%, at 70% opacity, as it falls on the block.
-                .border_color(crate::theme::ta(crate::theme::ACCENT, 0.21))
+                .border_color(crate::theme::ta(crate::theme::ACCENT, if copied { 1. } else { 0.21 }))
                 .bg(c(0x050709))
-                .hover(|s| s.bg(c(0x030405)).border_color(crate::theme::ta(crate::theme::ACCENT, 0.5)))
+                .when(!copied, |d| d.hover(|s| s.bg(c(0x030405)).border_color(crate::theme::ta(crate::theme::ACCENT, 0.5))))
                 .group(SharedString::from(format!("{key}-copy")))
                 .cursor_pointer()
                 .flex()
                 .items_center()
                 .justify_center()
-                .on_click(move |_, w, cx| copy(Target::Code(crate::highlight::shown(&text, &lang).into()), w, cx))
+                .on_click(move |_, w, cx| copy_block(&block_key, crate::highlight::shown(&text, &lang), w, cx))
                 .child(
                     svg()
-                        .path("icons/copy.svg")
+                        .path(if copied { "icons/check.svg" } else { "icons/copy.svg" })
                         .size(px(16.))
-                        .text_color(c(ACCENT).opacity(0.7))
+                        .text_color(c(ACCENT).opacity(if copied { 1. } else { 0.7 }))
                         .group_hover(SharedString::from(format!("{key}-copy")), |s| s.text_color(c(ACCENT))),
                 ),
         )

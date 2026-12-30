@@ -66,6 +66,8 @@ pub enum Act {
     OpenStore(String),
     /// The message we hold their track or game in: (message, chat).
     ShowMessage(String, String),
+    /// Inline code, clicked.
+    CopyCode(String),
     /// A custom emoji that didn't draw: why, or empty.
     EmojiMissing(String),
 }
@@ -277,7 +279,9 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                         .single_line()
                         .id("mini-profile-status")
                         .on_click(Rc::new(move |t, w, cx| {
-                            if let crate::inline::Target::Action(a) = t {
+                            if let crate::inline::Target::Code(text) = &t {
+                                on(Act::CopyCode(text.to_string()), w, cx)
+                            } else if let crate::inline::Target::Action(a) = t {
                                 if let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING) {
                                     on(Act::EmojiMissing(why.to_string()), w, cx)
                                 } else if let Some(act) = crate::translation::parse(&a) {
@@ -291,7 +295,9 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                     crate::profile::status(store, npub, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)))
                         .id("mini-profile-status")
                         .on_click(Rc::new(move |t, w, cx| {
-                            if let crate::inline::Target::Action(a) = t
+                            if let crate::inline::Target::Code(text) = &t {
+                                on(Act::CopyCode(text.to_string()), w, cx)
+                            } else if let crate::inline::Target::Action(a) = t
                                 && let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING)
                             {
                                 on(Act::EmojiMissing(why.to_string()), w, cx)
@@ -499,6 +505,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                             .on_click(Rc::new(move |t, w, cx| match t {
                                 crate::inline::Target::Mention(npub) => on(Act::View(npub.to_string()), w, cx),
                                 crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
+                                crate::inline::Target::Code(text) => on(Act::CopyCode(text.to_string()), w, cx),
                                 crate::inline::Target::Action(a) => {
                                     if let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING) {
                                         on(Act::EmojiMissing(why.to_string()), w, cx)

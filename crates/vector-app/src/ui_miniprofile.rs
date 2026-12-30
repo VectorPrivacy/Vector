@@ -95,6 +95,7 @@ impl VectorApp {
                 self.voice_join(community, channel, cx);
             }
             Act::EmojiMissing(why) => self.show_emoji_missing(&why),
+            Act::CopyCode(text) => self.copy_inline_code(text, cx),
             Act::AddRole(at) => self.mini_role_menu(at, cx),
         }
         cx.notify();
