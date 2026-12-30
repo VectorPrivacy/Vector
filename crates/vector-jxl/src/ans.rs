@@ -79,6 +79,25 @@ impl Histograms {
     }
 }
 
+/// About how many bits `tokens` would take, without building their codes.
+pub(crate) fn estimate<'a>(contexts: usize, tokens: impl Iterator<Item = &'a [Token]>) -> f32 {
+    let mut histograms = Histograms::new(contexts);
+    let mut extra = 0u64;
+    for part in tokens {
+        for &t in part {
+            let (symbol, n, _) = CONFIG.split(t.value());
+            histograms.0[t.context()][symbol as usize] += 1;
+            extra += u64::from(n);
+        }
+    }
+    let empty = [[0u32; LANES]; ALPHABET / LANES];
+    let coded = histograms.0.iter().map(|h| {
+        let (lanes, _) = h.as_chunks::<LANES>();
+        entropy_bits(lanes, &empty)
+    });
+    coded.sum::<f32>() + extra as f32
+}
+
 /// The bits an ideal code would spend on two histograms taken as one:
 /// `total * log2(total)` less each `count * log2(count)`.
 #[inline(always)]

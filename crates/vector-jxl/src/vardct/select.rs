@@ -6,8 +6,8 @@ use super::shape::Shape;
 use super::small::{SMALL_SHAPES, inverse};
 use crate::simd::F8;
 
-/// Weights of the estimate: per unit of root magnitude, per bit of nonzero count, and per unit of
-/// rounding error.
+/// Weights of the estimate, with the profile's: per unit of root magnitude inside a block, and per
+/// bit of nonzero count.
 const MAGNITUDE: f32 = 10.833;
 const COUNT: f32 = 9.309;
 /// Magnitudes below this are taken to be dropped.
@@ -71,7 +71,7 @@ pub(crate) fn cost(
         }
         let nonzeros = count.sum() as u32;
         let bits = 32 - nonzeros.leading_zeros() + 1;
-        let mut part = MAGNITUDE * magnitude.sum()
+        let mut part = quant.profile.magnitude * magnitude.sum()
             + COUNT * (32 - (bits + 16).leading_zeros() + bits) as f32
             + quant.profile.error * error.sum();
         // Colour ringing shows more across a big block.

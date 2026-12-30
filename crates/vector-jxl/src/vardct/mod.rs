@@ -21,7 +21,7 @@ use crate::bits::BitWriter;
 use crate::frame::{GROUP_SIDE, finish, xyb_header};
 use crate::par::parallel;
 use group::{Group, Scratch, Source};
-use lf::{LfGroup, Tree};
+use lf::LfGroup;
 use quant::Quant;
 use tokens::{AC_CONTEXTS, BLOCK_CONTEXTS};
 
@@ -68,8 +68,7 @@ pub(crate) fn encode(
     let (lf_across, lf_down) = (across.div_ceil(GROUPS_PER_LF), down.div_ceil(GROUPS_PER_LF));
     let lf_count = lf_across * lf_down;
     let blocks = (width.div_ceil(8), height.div_ceil(8));
-    let tree = Tree::new(lf_count);
-    let (coded_lf, _) = parallel(
+    let (lf_groups, _) = parallel(
         lf_count,
         threads,
         || (),
@@ -113,7 +112,7 @@ pub(crate) fn encode(
             let b_from_y = signed(gather(8, &|g| &g.b_from_y));
             // The order the format sends them in: Y first.
             let [x, y, b] = dc;
-            let group = LfGroup {
+            LfGroup {
                 bw,
                 bh,
                 dc: [y, x, b],
@@ -121,21 +120,10 @@ pub(crate) fn encode(
                 scales,
                 x_from_y,
                 b_from_y,
-            };
-            let tokens = (
-                lf::dc_tokens(&group, &tree),
-                lf::choice_tokens(&group, &tree),
-            );
-            (group, tokens)
+            }
         },
     );
-    let (lf_groups, lf_tokens): (Vec<LfGroup>, Vec<_>) = coded_lf.into_iter().unzip();
-    let mut histograms = tree.histograms();
-    for (dc, choices) in &lf_tokens {
-        histograms.count(dc);
-        histograms.count(choices);
-    }
-    let lf_codes = Ans::new(&histograms);
+    let lf_coded = lf::code(&lf_groups, profile.try_weighted_dc, threads);
 
     let mut used = order::Used::default();
     for group in &done {
@@ -160,18 +148,9 @@ pub(crate) fn encode(
     write_block_contexts(&mut global);
     global.put(1, 1); // default chroma-from-luma
     global.put(1, 1); // a tree for all modular streams follows
-    tree.write(&mut global);
-    lf_codes.write_header(&mut global);
+    lf_coded.write_header(&mut global);
 
-    let write_lf = |l: usize, w: &mut BitWriter| {
-        lf::write(
-            &lf_groups[l],
-            &lf_tokens[l].0,
-            &lf_tokens[l].1,
-            &lf_codes,
-            w,
-        );
-    };
+    let write_lf = |l: usize, w: &mut BitWriter| lf_coded.write(&lf_groups[l], l, w);
     let group_bits = usize::BITS - (groups - 1).leading_zeros();
     let write_hf = |w: &mut BitWriter| {
         w.put(1, 1); // default quantisation weights
