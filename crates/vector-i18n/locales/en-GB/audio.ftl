@@ -50,6 +50,8 @@ video-popped-out = Playing in its own window
 
 # $percent is from 0 to 100.
 transcript-downloading = Downloading... { $percent }%
+# A voice message's language arriving before it can be written down.
+transcript-getting = Getting { $language }... { $percent }%
 transcript-ready = Ready!
 transcript-download-failed = Download Failed
 # $error is why.

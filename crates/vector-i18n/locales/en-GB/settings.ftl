@@ -555,7 +555,14 @@ settings-logs-copied = Copied { $count } log entries to clipboard
 settings-logs-none = No logs to copy!
 # $error is why.
 settings-voice-download-failed = Download failed: { $error }
+settings-voice-languages-none = None yet. Each language downloads the first time a voice message needs it.
+settings-voice-languages-hint = More download by themselves as voice messages need them.
+settings-voice-other = Other Languages
+# Languages the main speech model can't hear. $size is the download, such as "264 MB".
+settings-voice-other-detail = Swahili, Catalan, Tagalog and more · { $size }
+settings-voice-get = Get
 settings-voice-delete-title = Delete Model?
+settings-voice-delete-tinyasr = This removes TinyASR and every language it has downloaded. They'll download again when needed.
 # $model is the model's name.
 settings-voice-delete-text = Are you sure you want to delete the "{ $model }" model? This will free up disk space but you'll need to download it again to use it.
 settings-mic-test-stopped = The microphone test stopped

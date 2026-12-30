@@ -2,37 +2,82 @@
 //! off the UI thread. Whisper, or TinyASR with Whisper for the languages it lacks; Vector Web
 //! runs Whisper in the page's workers.
 
+#[cfg(not(target_family = "wasm"))]
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use vector_media::whisper;
 #[cfg(not(target_family = "wasm"))]
 use vector_media::tinyasr;
 
-pub const DEFAULT_MODEL: &str = "small";
+/// The model fixtures and Vector Web start on.
+const DEFAULT_MODEL: &str = if cfg!(target_family = "wasm") { "small" } else { "tinyasr" };
+/// The Whisper model that hears the languages TinyASR lacks.
+#[cfg(not(target_family = "wasm"))]
+const HELPER: &str = "small";
+/// Speech models earlier builds offered, which TinyASR now stands for.
+#[cfg(not(target_family = "wasm"))]
+const REPLACED: &[&str] = &["tiny", "base", "small", "medium"];
+/// TinyASR is taking over from one of them: its files arrive on first use, so it counts as here.
+#[cfg(not(target_family = "wasm"))]
+static TAKING_OVER: AtomicBool = AtomicBool::new(false);
+
+#[cfg(not(target_family = "wasm"))]
+fn replaced(model: &str) -> bool {
+    REPLACED.contains(&model)
+}
+
+#[cfg(target_family = "wasm")]
+fn replaced(_: &str) -> bool {
+    false
+}
 
 #[cfg(not(target_family = "wasm"))]
 fn app() -> Result<tauri::AppHandle, String> {
     // Every model path here (list, download, delete, transcribe) knows aligned copies.
     whisper::aligned::enable();
     let _ = whisper::GPU_ROOM.set(vector_translate::hy::gpu_has);
-    vector_media::TAURI_APP.get().copied().ok_or_else(|| "Audio engine not started".to_string()) // i18n-exempt: developer error
+    let app = vector_media::TAURI_APP.get().copied().ok_or_else(|| "Audio engine not started".to_string())?; // i18n-exempt: developer error
+    static TAKE_OVER: std::sync::Once = std::sync::Once::new();
+    TAKE_OVER.call_once(|| take_over(app));
+    Ok(app)
+}
+
+/// Gives a device that had voice models TinyASR, then removes the ones no longer offered. A
+/// fetch that fails keeps them, so the next launch tries again.
+#[cfg(not(target_family = "wasm"))]
+fn take_over(app: tauri::AppHandle) {
+    if tinyasr::is_downloaded(&app) {
+        whisper::remove_retired(&app);
+        return;
+    }
+    if !whisper::has_retired(&app) && !whisper::is_model_downloaded(&app, HELPER) {
+        return;
+    }
+    TAKING_OVER.store(true, Ordering::Relaxed);
+    // spawn-detached: model files, no account state.
+    tauri::async_runtime::spawn(async move {
+        if tinyasr::download(&app).await.is_ok() {
+            whisper::remove_retired(&app);
+        }
+    });
 }
 
 fn setting(key: &str) -> Option<String> {
     vector_core::db::settings::get_sql_setting(key.to_string()).ok().flatten().filter(|v| !v.is_empty())
 }
 
-/// The model of an account that never chose one: a Whisper one already here, else TinyASR, a
-/// fortieth the size of the largest.
+/// The model of an account that never chose one: the largest if it is already here, else TinyASR.
 fn default_model() -> &'static str {
     #[cfg(not(target_family = "wasm"))]
-    if fixture().is_none() {
-        return [DEFAULT_MODEL, "medium", LARGE, "base", "tiny"].into_iter().find(|m| is_downloaded(m)).unwrap_or(tinyasr::NAME);
+    if fixture().is_none() && is_downloaded(LARGE) {
+        return LARGE;
     }
     DEFAULT_MODEL
 }
 
 /// The account's chosen model, and whether voice notes are read into the reader's language.
 pub fn choice() -> (String, bool) {
-    let model = setting("whisper_model_name").unwrap_or_else(|| default_model().to_string());
+    let model = setting("whisper_model_name").filter(|m| !replaced(m)).unwrap_or_else(|| default_model().to_string());
     #[cfg(feature = "devctl")]
     let model = std::env::var("VECTOR_WHISPER_MODEL").unwrap_or(model);
     let translate = setting("whisper_auto_translate").as_deref() == Some("true");
@@ -51,7 +96,7 @@ pub fn auto_transcribe() -> bool {
 #[cfg(not(target_family = "wasm"))]
 fn is_downloaded(model: &str) -> bool {
     app().is_ok_and(|a| match model {
-        tinyasr::NAME => tinyasr::is_downloaded(&a),
+        tinyasr::NAME => tinyasr::is_downloaded(&a) || TAKING_OVER.load(Ordering::Relaxed),
         _ => whisper::is_model_downloaded(&a, model),
     })
 }
@@ -96,7 +141,7 @@ pub fn models() -> Vec<Model> {
     #[cfg(target_family = "wasm")]
     let tiny: Option<Model> = None;
     tiny.into_iter()
-        .chain(whisper::MODELS.iter().map(|m| Model {
+        .chain(whisper::MODELS.iter().filter(|m| !replaced(m.name)).map(|m| Model {
             name: m.name,
             display: m.display_name,
             size: m.size,
@@ -108,6 +153,59 @@ pub fn models() -> Vec<Model> {
             },
         }))
         .collect()
+}
+
+/// A TinyASR language file on this device.
+pub struct Language {
+    pub file: &'static str,
+    pub langs: &'static [&'static str],
+    pub bytes: u64,
+}
+
+/// The languages TinyASR has downloaded.
+pub fn languages() -> Vec<Language> {
+    #[cfg(not(target_family = "wasm"))]
+    if fixture().is_none() {
+        return app().map_or_else(
+            |_| Vec::new(),
+            |a| tinyasr::installed(&a).into_iter().map(|i| Language { file: i.file, langs: i.langs, bytes: i.bytes }).collect(),
+        );
+    }
+    Vec::new()
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub async fn delete_language(file: &'static str) -> bool {
+    let Ok(app) = app() else { return false };
+    // Waits out a transcription that is using the file.
+    vector_core::rt::spawn_blocking(move || tinyasr::delete_pack(&app, file)).await.unwrap_or(false)
+}
+
+#[cfg(target_family = "wasm")]
+pub async fn delete_language(_: &'static str) -> bool {
+    false
+}
+
+/// The Whisper model for the languages TinyASR lacks.
+#[derive(Clone)]
+pub struct Helper {
+    pub name: &'static str,
+    /// Megabytes it downloads.
+    pub size: usize,
+    pub downloaded: bool,
+}
+
+/// `None` where this device can't run it, or has no TinyASR to help.
+#[cfg(not(target_family = "wasm"))]
+pub fn helper() -> Option<Helper> {
+    let memory = memory_mb();
+    let m = whisper::MODELS.iter().find(|m| m.name == HELPER && m.ram_required as u64 <= memory)?;
+    Some(Helper { name: m.name, size: m.size, downloaded: fixture().is_none() && is_downloaded(m.name) })
+}
+
+#[cfg(target_family = "wasm")]
+pub fn helper() -> Option<Helper> {
+    None
 }
 
 /// This device's memory in megabytes, which bounds the models it can run.
@@ -158,7 +256,13 @@ pub async fn download(model: String) -> Result<(), String> {
 #[cfg(not(target_family = "wasm"))]
 pub async fn delete(model: String) -> bool {
     match app() {
-        Ok(app) if model == tinyasr::NAME => tinyasr::delete(&app),
+        Ok(app) if model == tinyasr::NAME => {
+            // With it goes everything that only served it, so nothing brings it back.
+            TAKING_OVER.store(false, Ordering::Relaxed);
+            whisper::delete_whisper_model(app, HELPER.to_string()).await;
+            whisper::remove_retired(&app);
+            tinyasr::delete(&app)
+        }
         Ok(app) => whisper::delete_whisper_model(app, model).await,
         Err(_) => false,
     }
@@ -239,8 +343,8 @@ async fn run(model: &str, translate: bool, audio: Audio, hint: &Hint) -> Result<
     let r = match model {
         tinyasr::NAME => match tiny(&app, audio, hint, None).await? {
             Tiny::Heard(r) => r,
-            Tiny::Uncovered(language, audio) => {
-                let model = fallback().ok_or_else(|| uncovered(&language))?;
+            Tiny::Uncovered(language, audio, clear) => {
+                let model = other_model(&app, &language, clear).await?;
                 timed_whisper(&app, model, translate, audio, Some(&language)).await?
             }
         },
@@ -267,6 +371,20 @@ async fn run(model: &str, translate: bool, audio: Audio, hint: &Hint) -> Result<
     };
     linger();
     Ok(r)
+}
+
+/// The Whisper model for a language TinyASR lacks, fetched where the language came through
+/// clearly: a misheard clip mustn't cost a quarter of a gigabyte.
+#[cfg(not(target_family = "wasm"))]
+async fn other_model(app: &tauri::AppHandle, language: &str, clear: bool) -> Result<&'static str, String> {
+    if let Some(m) = fallback() {
+        return Ok(m);
+    }
+    if !clear || helper().is_none() {
+        return Err(uncovered(language));
+    }
+    whisper::download_for(app, HELPER, Some(language)).await.map_err(|e| e.to_string())?;
+    Ok(HELPER)
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -337,8 +455,9 @@ fn capable_gpu() -> bool {
 #[cfg(not(target_family = "wasm"))]
 enum Tiny {
     Heard(whisper::TranscriptionResult),
-    /// Speech in a language TinyASR has no model for, handed back with its audio.
-    Uncovered(String, Vec<f32>),
+    /// Speech in a language TinyASR has no model for, handed back with its audio and whether the
+    /// language came through clearly.
+    Uncovered(String, Vec<f32>, bool),
 }
 
 /// The language being spoken, leaning on what is known of the speaker, who is learnt from where
@@ -368,15 +487,16 @@ async fn tiny(
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<Tiny, String> {
     let silence = || Tiny::Heard(whisper::TranscriptionResult { sections: Vec::new(), lang: "auto".into(), language: String::new(), confidence: 0.0 });
-    let (language, sure) = match &hint.language {
-        Some(l) => (l.clone(), 1.0),
+    let (language, sure, clear) = match &hint.language {
+        Some(l) => (l.clone(), 1.0, true),
         None => {
             let Some(found) = listen(app, &pcm, hint).await? else { return Ok(silence()) };
-            (found.language, found.sure)
+            let clear = found.clear.is_some_and(|(l, _)| l == found.language);
+            (found.language, found.sure, clear)
         }
     };
     if !tinyasr::covers(&language) {
-        return Ok(Tiny::Uncovered(language, pcm));
+        return Ok(Tiny::Uncovered(language, pcm, clear));
     }
     tinyasr::transcribe(app, &pcm, &language, sure, cancel).await.map(Tiny::Heard)
 }
@@ -406,8 +526,8 @@ pub async fn window(
                 linger();
                 return Ok(r);
             }
-            Tiny::Uncovered(language, pcm) => {
-                let model = fallback().ok_or_else(|| uncovered(&language))?;
+            Tiny::Uncovered(language, pcm, clear) => {
+                let model = other_model(&app, &language, clear).await?;
                 (model.to_string(), pcm, whisper::Window { language: Some(language), ..w })
             }
         },
@@ -620,16 +740,16 @@ mod tests {
         assert!(whisper_first("small", "hi", "en"));
         assert!(whisper_first("large-v3", "ml", "de"));
         assert!(!whisper_first("small", "de", "en"));
-        assert!(!whisper_first("medium", "ja", "fr"));
+        assert!(!whisper_first("large-v3", "ja", "fr"));
         assert!(!whisper_first("small", "en", "de"));
-        assert!(!whisper_first("tiny", "hi", "en"));
+        assert!(!whisper_first("tinyasr", "hi", "en"));
     }
 
     #[test]
     fn languages_without_a_model_go_through_whisper_english() {
         assert!(whisper_first("small", "sw", "en"));
-        assert!(whisper_first("medium", "cy", "es"));
-        assert!(!whisper_first("tiny", "sw", "en"));
+        assert!(whisper_first("large-v3", "cy", "es"));
+        assert!(!whisper_first("tinyasr", "sw", "en"));
     }
 
     #[test]
