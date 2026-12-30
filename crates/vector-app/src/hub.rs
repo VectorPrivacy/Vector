@@ -38,6 +38,9 @@ const SHELF_HEAD_ARROWS: f32 = 28.;
 const SHELF_GAP: f32 = 12.;
 /// Room under a phone's sideways shelf.
 const SHELF_UNDER: f32 = 4.;
+/// A phone shelf's cards: how wide, and how far apart.
+const SLIM_CARD: f32 = 262.;
+const SLIM_GAP: f32 = 10.;
 /// New for this long after listing.
 const FRESH_SECS: u64 = 14 * 86_400;
 /// The spotlight turns this often while nothing holds it.
@@ -240,6 +243,8 @@ pub struct Hub {
     pub sheet_scroll: ScrollHandle,
     /// Each phone shelf's sideways place, kept while it is off screen and not drawn.
     rows: std::cell::RefCell<HashMap<&'static str, ScrollHandle>>,
+    /// Where each phone shelf, and each card of the whole list, stands in the page.
+    places: std::cell::RefCell<HashMap<(&'static str, u64), crate::lazy::Place>>,
     pub slim: bool,
     /// The window space below the open menu's button, measured as it paints, so a long menu scrolls.
     pub menu_room: std::rc::Rc<std::cell::Cell<f32>>,
@@ -290,6 +295,7 @@ impl Hub {
             scroll: ScrollHandle::new(),
             sheet_scroll: ScrollHandle::new(),
             rows: Default::default(),
+            places: Default::default(),
             tight: Default::default(),
             slim: false,
             menu_room: std::rc::Rc::new(std::cell::Cell::new(f32::MAX)),
@@ -321,6 +327,10 @@ impl Hub {
     /// When `id`'s link was copied, while its tick still shows.
     fn copied_at(&self, id: u64) -> Option<web_time::Instant> {
         self.copied.filter(|(i, at)| *i == id && at.elapsed().as_millis() < 2000).map(|(_, at)| at)
+    }
+
+    fn place(&self, key: &'static str, id: u64) -> crate::lazy::Place {
+        self.places.borrow_mut().entry((key, id)).or_default().clone()
     }
 
     fn fresh(&self, l: &Listing) -> bool {
@@ -703,13 +713,19 @@ fn seen(v: impl Hash) -> u64 {
     h.finish()
 }
 
-fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &'static str, width: Option<f32>, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct) -> AnyElement {
-    let face = face(h, l, why, width.is_none(), tr);
-    crate::lazy::lazy(card_style(&face, width), card_of(face, key, width, on)).into_any_element()
+/// A card of the whole list, built only near the screen.
+fn card_near(h: &Hub, l: &Listing, key: &'static str, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct) -> AnyElement {
+    let place = h.place(key, l.id);
+    let child = place.near(&h.scroll).then(|| card_of(face(h, l, None, true, tr), key, None, on));
+    crate::lazy::lazy_near(slot_style(CARD_TALL, None), child, Some((place, h.scroll.clone()))).into_any_element()
 }
 
 fn card_style(face: &Face, width: Option<f32>) -> gpui::StyleRefinement {
-    let style = gpui::StyleRefinement::default().h(px(face.tall()));
+    slot_style(face.tall(), width)
+}
+
+fn slot_style(tall: f32, width: Option<f32>) -> gpui::StyleRefinement {
+    let style = gpui::StyleRefinement::default().h(px(tall));
     match width {
         Some(w) => style.w(px(w)).flex_shrink_0(),
         None => style.w_full(),
@@ -1383,16 +1399,23 @@ fn shelf(h: &Hub, key: &'static str, title: SharedString, sub: Option<SharedStri
     }
     let total = list.len();
     if h.slim {
-        let mut row = div().id(SharedString::from(format!("hub-shelf-{key}"))).flex().gap(px(10.)).overflow_x_scroll().track_scroll(h.rows.borrow_mut().entry(key).or_default());
-        let mut tall: f32 = 0.;
-        for (l, why) in list {
-            tall = tall.max(if why.is_some() { CARD_WHY_TALL } else { CARD_TALL });
-            row = row.child(card(h, l, why, key, Some(262.), tr, on));
-        }
-        let head = shelf_head(key, title, sub, total, 0, 1, see, on, true).h(px(SHELF_HEAD)).mb(px(SHELF_GAP));
+        let tall_of = |why: &Option<SharedString>| if why.is_some() { CARD_WHY_TALL } else { CARD_TALL };
+        let tall = list.iter().map(|(_, why)| tall_of(why)).fold(0., f32::max);
         let slot = gpui::StyleRefinement::default().w_full().h(px(SHELF_HEAD + SHELF_GAP + tall + SHELF_UNDER)).mb(px(24.));
-        let shelf = div().child(head).child(row.pb(px(SHELF_UNDER)));
-        return Some(crate::lazy::lazy(slot, shelf.into_any_element()).into_any_element());
+        let place = h.place(key, 0);
+        let shelf = place.near(&h.scroll).then(|| {
+            let across = h.rows.borrow_mut().entry(key).or_default().clone();
+            let mut row = div().id(SharedString::from(format!("hub-shelf-{key}"))).flex().gap(px(SLIM_GAP)).overflow_x_scroll().track_scroll(&across);
+            for (i, (l, why)) in list.into_iter().enumerate() {
+                let near = crate::lazy::near_across(&across, i as f32 * (SLIM_CARD + SLIM_GAP), SLIM_CARD);
+                let style = slot_style(tall_of(&why), Some(SLIM_CARD));
+                let child = near.then(|| card_of(face(h, l, why, false, tr), key, Some(SLIM_CARD), on));
+                row = row.child(crate::lazy::lazy_near(style, child, None));
+            }
+            let head = shelf_head(key, title, sub, total, 0, 1, see, on, true).h(px(SHELF_HEAD)).mb(px(SHELF_GAP));
+            div().child(head).child(row.pb(px(SHELF_UNDER))).into_any_element()
+        });
+        return Some(crate::lazy::lazy_near(slot, shelf, Some((place, h.scroll.clone()))).into_any_element());
     }
     let pages = total.div_ceil(cols);
     let page = h.pages.get(key).copied().unwrap_or(0).min(pages - 1);
@@ -1772,7 +1795,7 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
             res = res.child(empty(t::hub_nothing(), t::hub_nothing_text(), Some((t::hub_clear_all(), Act::ClearAll)), on));
         } else if h.all || !q.is_empty() {
             let shown = filtered.len().min(h.shown);
-            let items = filtered.iter().take(shown).map(|l| card(h, l, None, "all", None, tr, on)).collect();
+            let items = filtered.iter().take(shown).map(|l| card_near(h, l, "all", tr, on)).collect();
             res = res.child(div().mt(px(8.)).child(grid(items, cols)));
             if filtered.len() > shown {
                 let left = (filtered.len() - shown).min(SHOWN_STEP);
