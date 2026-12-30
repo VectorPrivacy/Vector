@@ -253,7 +253,7 @@ impl Overlay {
             TextInput::localised(t::forum_title_placeholder, cx)
                 .assisted()
                 .with_look(crate::composer::Look { size: px(15.5), line_height: px(19.), weight: gpui::FontWeight::MEDIUM, ..crate::kit::field_look() })
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe(&title, |o, _, _: &crate::composer::InputChanged, cx| {
             if let Some(c) = o.posts.compose.as_mut() {

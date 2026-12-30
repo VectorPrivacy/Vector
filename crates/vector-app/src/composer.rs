@@ -138,7 +138,7 @@ pub struct TextInput {
     /// The edit menu is drawn above everything, for a field inside a floating card.
     lift_menu: bool,
     look: Look,
-    /// Enter keeps the text (a login field's caller reads and clears it).
+    /// Submitting empties the field: message composers only.
     clear_on_submit: bool,
     submit_empty: bool,
     /// Enter submits this multiline field rather than breaking the line.
@@ -3177,7 +3177,7 @@ impl TextInput {
             menu: None,
             lift_menu: false,
             look: Look::default(),
-            clear_on_submit: true,
+            clear_on_submit: false,
             submit_empty: false,
             enter_submits: false,
             takes_files: false,
@@ -3715,9 +3715,8 @@ impl TextInput {
         self.submit_empty = on;
     }
 
-    pub fn keep_on_submit(mut self) -> Self {
-        self.clear_on_submit = false;
-        self.submit_empty = true;
+    pub fn clear_on_submit(mut self) -> Self {
+        self.clear_on_submit = true;
         self
     }
 
@@ -4584,14 +4583,19 @@ mod enter_tests {
 
     #[gpui::test]
     fn enter_still_submits_where_asked(cx: &mut gpui::TestAppContext) {
-        assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits(), "a enter"), "");
+        assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits().clear_on_submit(), "a enter"), "");
+    }
+
+    #[gpui::test]
+    fn enter_keeps_what_a_field_holds(cx: &mut gpui::TestAppContext) {
+        assert_eq!(press(cx, |i| i, "a enter b"), "ab");
     }
 
     #[gpui::test]
     fn the_send_button_sends_with_send_on_enter_off(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         crate::backend::device::set("send_on_enter", "false");
-        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).decorated());
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).decorated().clear_on_submit());
         cx.update(|window, cx| window.focus(&input.focus_handle(cx), cx));
         cx.run_until_parked();
         cx.simulate_keystrokes("a enter b");

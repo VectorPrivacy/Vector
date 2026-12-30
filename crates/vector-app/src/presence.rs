@@ -351,8 +351,16 @@ pub fn badge_words(view: &View, invisible: bool) -> gpui::SharedString {
     format!("{status} · {}", names.join(", ")).into() // i18n-exempt: phrases joined
 }
 
+/// Whether their card is a call's: it carries its own heading, so no line goes above it.
+pub fn calling(view: &View) -> bool {
+    view.st.is_some() && !playing(view) && (view.voice.is_some() || view.call)
+}
+
 /// The activity line with its icon; an App Store game's opens its page through `open`.
 pub fn activity_row(store: &Store, view: &View, id: &'static str, size: f32, open: Option<OpenStore>) -> Option<gpui::Stateful<Div>> {
+    if calling(view) {
+        return None;
+    }
     let (icon, mut line) = activity(store, view)?;
     // The card below names the track; this line names where it plays.
     if !playing(view) {
@@ -441,9 +449,9 @@ pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<O
     Some(col.children(row.map(|r| r.max_w(px(320.)))))
 }
 
-/// The Rich Presence card under the "Playing …" or "Listening to …" line: a dense rectangle
-/// holding the app's square icon, its title (scrolling when too long), the lines that wrap,
-/// a track's progress and the Join button. None for a call or nothing at all.
+/// The Rich Presence card: a dense rectangle holding a square icon, a title (scrolling when
+/// too long), the lines that wrap, a track's progress and the Join button. A call's card has
+/// its own heading; a game's or track's sits under the activity line. None when idle.
 pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<AnyElement>, view_game: Option<AnyElement>) -> Option<Div> {
     view.st?;
     const ICON: f32 = 52.;
@@ -472,6 +480,7 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
     let glyph = |path: &'static str| gpui::svg().path(path).size(px(ICON * 0.5)).text_color(crate::theme::white_a(0.55)).into_any_element();
     let mut lines = div().flex_1().min_w_0().flex().flex_col().gap(px(1.));
     let mut icon;
+    let mut heading = None;
     if let Some(Activity::Playing { name, details, state, party, .. }) = view.act.iter().find(|a| matches!(a, Activity::Playing { .. })) {
         let game = store_game(store, view);
         let steam = steam_game(view);
@@ -508,6 +517,18 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
         if let Some([n, max]) = party {
             lines = lines.child(div().mt(px(1.)).text_size(px(11.5)).line_height(px(15.)).text_color(faint).child(t::presence_party(*n as i64, *max as i64)));
         }
+    } else if calling(view) {
+        heading = Some(div().text_size(px(12.)).line_height(px(15.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(soft).child(t::presence_in_a_call()));
+        // A name only where this viewer holds the channel.
+        let name = view.voice.as_ref().and_then(|v| voice_channel(store, v)).map(|(_, name)| name);
+        let (path, title, kind) = match (name, view.voice.is_some()) {
+            (Some(name), _) => ("icons/volume-max.svg", name, Some(t::presence_voice_channel())),
+            (None, true) => ("icons/volume-max.svg", t::presence_voice_channel().to_string(), None),
+            (None, false) => ("ui/call.svg", t::presence_private_call().to_string(), None),
+        };
+        icon = tile(glyph(path));
+        lines = lines.child(marquee("rp-title", title, 13.5, gpui::FontWeight::SEMIBOLD, c(0xffffff), text_w, bg));
+        lines = lines.children(kind.map(|k| div().w_full().truncate().text_size(px(12.5)).line_height(px(16.)).text_color(soft).child(k)));
     } else if let Some(Activity::Listening { title, artist, album, art, .. }) = track(view) {
         let remote = || art.as_ref().and_then(|a| a.url.as_deref()).and_then(remote_cover);
         icon = match art.as_ref().and_then(|a| a.file.as_deref()).and_then(held_cover) {
@@ -541,6 +562,7 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
         .bg(c(bg))
         .border_1()
         .border_color(crate::theme::white_a(0.06))
+        .children(heading)
         .child(div().flex().items_center().gap(px(GAP)).child(icon).child(lines));
     if let Some((frac, at, len)) = track_progress(view, store.now_ms()) {
         card = card.child(
@@ -1227,7 +1249,7 @@ pub fn demo(store: &mut Store) {
     }
     let now = store.now_ms();
     // `VECTOR_PRESENCE=game` / `music`: everyone shows that card, to look at it anywhere;
-    // `away-game`: that game while Away.
+    // `away-game`: that game while Away; `voice` / `call`: in a voice channel or a private call.
     let only = std::env::var("VECTOR_PRESENCE").unwrap_or_default();
     let game_id = store.fixture_market.first().map(|a| a.id.clone());
     // `VECTOR_PRESENCE_GAME=name|details|state` and `VECTOR_PRESENCE_TRACK=title|artist|album|ms`:
@@ -1248,12 +1270,14 @@ pub fn demo(store: &mut Store) {
         Some(hash)
     });
     let field = |p: &Option<Vec<String>>, i: usize, or: &str| p.as_ref().and_then(|p| p.get(i).cloned()).unwrap_or_else(|| or.to_string());
+    let voice_at = store.communities.iter().flat_map(|c| c.channels.iter()).find(|ch| ch.view == "voice" && ch.readable).map(|ch| ch.channel_id.clone());
     let npubs: Vec<String> = store.profiles.keys().cloned().collect();
     for (i, npub) in npubs.into_iter().enumerate() {
         let i = match only.as_str() {
             "game" | "away-game" => 0,
             "music" => 3,
             "steam" => 6,
+            "voice" | "call" => 5,
             _ => i,
         };
         let st = match i % 5 {
@@ -1315,7 +1339,7 @@ pub fn demo(store: &mut Store) {
             _ => "desktop",
         }
         .to_string()];
-        store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, devices, act, voice: None, call: i % 9 == 4, since: Some(now), text: None, emoji: Vec::new() });
+        store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, devices, act, voice: (only == "voice").then(|| vector_core::presence::VoiceAt { channel_id: voice_at.clone(), ..Default::default() }), call: only == "call" || i % 9 == 4, since: Some(now), text: None, emoji: Vec::new() });
     }
 }
 
