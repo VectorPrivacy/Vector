@@ -4031,10 +4031,74 @@ impl WgpuOffscreenRenderer {
         }
         let (texture, view) = self.target.as_ref().expect("made above");
         let (texture, view) = (texture.clone(), view.clone());
-        self.core.render_frame(scene, &view, None, size, true, wgpu::Color::TRANSPARENT)?;
         let row = w * 4;
         let padded = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let bytes = u64::from(padded) * u64::from(h);
+        // What differs from the frame before: only that is drawn and read back.
+        let mut region = crate::damage::Region::All;
+        if !crate::damage::refused() {
+            let key = crate::damage::key(texture.format(), true, cleared_to(scene, wgpu::Color::TRANSPARENT));
+            self.core.damage.frame(scene, (w, h), key, &*self.core.atlas);
+            region = self.core.damage.latest();
+        }
+        // Without the frame before in memory there is nothing to patch.
+        let held = self.last.len() == (row * h) as usize;
+        let parts = match region {
+            crate::damage::Region::Nothing if held => return Ok(()),
+            // Rows padded for the copy can outgrow the buffer a whole frame needs.
+            crate::damage::Region::Rects(r) if held && r.iter().map(|r| readback_bytes(r)).sum::<u64>() <= bytes => Some(r),
+            _ => None,
+        };
+        if let Some(parts) = &parts {
+            self.core.set_scissor(parts.clone());
+        }
+        let drawn = self.core.render_frame(scene, &view, None, size, true, wgpu::Color::TRANSPARENT);
+        self.core.scissor.clear();
+        let read = drawn.and_then(|_| self.read_back(&texture, parts.as_deref().unwrap_or(&[[0, 0, w, h]]), bytes));
+        let buffer = match read {
+            Ok(buffer) => buffer,
+            Err(e) => {
+                self.core.damage.reset();
+                self.last.clear();
+                return Err(e);
+            }
+        };
+        let damage = {
+            let mapped = buffer.slice(..).get_mapped_range()?;
+            match &parts {
+                Some(parts) => {
+                    let mut at = 0;
+                    for &[x, y, rw, rh] in parts {
+                        let from = rw.saturating_mul(4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) as usize;
+                        for (line, src) in mapped[at..at + from * rh as usize].chunks_exact(from).enumerate() {
+                            let to = (y as usize + line) * row as usize + x as usize * 4;
+                            self.last[to..to + rw as usize * 4].copy_from_slice(&src[..rw as usize * 4]);
+                        }
+                        at += from * rh as usize;
+                    }
+                    around(parts)
+                }
+                None => {
+                    self.pixels.clear();
+                    self.pixels.reserve((row * h) as usize);
+                    for r in mapped.chunks_exact(padded as usize).take(h as usize) {
+                        self.pixels.extend_from_slice(&r[..row as usize]);
+                    }
+                    let damage = changed(&self.last, &self.pixels, w, h);
+                    std::mem::swap(&mut self.last, &mut self.pixels);
+                    damage
+                }
+            }
+        };
+        buffer.unmap();
+        if damage[2] > 0 && damage[3] > 0 {
+            out(&self.last, w, h, damage);
+        }
+        Ok(())
+    }
+
+    /// `parts` of `texture`, one after another, in a mapped buffer of at most `bytes`.
+    fn read_back(&mut self, texture: &wgpu::Texture, parts: &[crate::damage::Rect], bytes: u64) -> anyhow::Result<wgpu::Buffer> {
         if self.readback.as_ref().is_none_or(|(_, n)| *n != bytes) {
             let buffer = self.core.resources.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("offscreen_readback"),
@@ -4046,11 +4110,16 @@ impl WgpuOffscreenRenderer {
         }
         let buffer = self.readback.as_ref().expect("made above").0.clone();
         let mut encoder = self.core.resources.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("offscreen_copy") });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo { texture: &texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(h) } },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        );
+        let mut offset = 0;
+        for &[x, y, width, height] in parts {
+            let padded = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset, bytes_per_row: Some(padded), rows_per_image: Some(height) } },
+                wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            );
+            offset += u64::from(padded) * u64::from(height);
+        }
         let submission = self.core.resources.queue.submit(std::iter::once(encoder.finish()));
         let (tx, rx) = std::sync::mpsc::channel();
         buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
@@ -4064,38 +4133,40 @@ impl WgpuOffscreenRenderer {
         rx.recv_timeout(std::time::Duration::from_secs(5))
             .map_err(|e| anyhow::anyhow!("offscreen frame map lost: {e}"))?
             .map_err(|e| anyhow::anyhow!("offscreen frame map failed: {e}"))?;
-        {
-            let mapped = buffer.slice(..).get_mapped_range()?;
-            self.pixels.clear();
-            self.pixels.reserve((row * h) as usize);
-            for r in mapped.chunks_exact(padded as usize).take(h as usize) {
-                self.pixels.extend_from_slice(&r[..row as usize]);
-            }
-        }
-        buffer.unmap();
-        // The rows and columns that differ from the frame handed over before.
-        let damage = if self.last.len() != self.pixels.len() {
-            [0, 0, w, h]
-        } else {
-            let rows = self.pixels.chunks_exact(row as usize).zip(self.last.chunks_exact(row as usize));
-            let (mut top, mut bottom, mut left, mut right) = (u32::MAX, 0u32, u32::MAX, 0u32);
-            for (y, (a, b)) in rows.enumerate() {
-                if a == b {
-                    continue;
-                }
-                let first = a.chunks_exact(4).zip(b.chunks_exact(4)).position(|(p, q)| p != q).unwrap_or(0) as u32;
-                let last = (w as usize - a.chunks_exact(4).rev().zip(b.chunks_exact(4).rev()).position(|(p, q)| p != q).unwrap_or(0)) as u32;
-                top = top.min(y as u32);
-                bottom = y as u32 + 1;
-                left = left.min(first);
-                right = right.max(last);
-            }
-            if top == u32::MAX { [0, 0, 0, 0] } else { [left, top, right - left, bottom - top] }
-        };
-        std::mem::swap(&mut self.last, &mut self.pixels);
-        if damage[2] > 0 && damage[3] > 0 {
-            out(&self.last, w, h, damage);
-        }
-        Ok(())
+        Ok(buffer)
     }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn readback_bytes([_, _, width, height]: &crate::damage::Rect) -> u64 {
+    u64::from((width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)) * u64::from(*height)
+}
+
+/// The box round `rects`, as `[x, y, w, h]`.
+#[cfg(not(target_family = "wasm"))]
+fn around(rects: &[crate::damage::Rect]) -> [u32; 4] {
+    let [x0, y0, x1, y1] = rects.iter().fold([u32::MAX, u32::MAX, 0, 0], |b, r| [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[0] + r[2]), b[3].max(r[1] + r[3])]);
+    [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
+}
+
+/// The box round the rows and columns in which `new` differs from `old`.
+#[cfg(not(target_family = "wasm"))]
+fn changed(old: &[u8], new: &[u8], w: u32, h: u32) -> [u32; 4] {
+    if old.len() != new.len() {
+        return [0, 0, w, h];
+    }
+    let row = w as usize * 4;
+    let (mut top, mut bottom, mut left, mut right) = (u32::MAX, 0u32, u32::MAX, 0u32);
+    for (y, (a, b)) in new.chunks_exact(row).zip(old.chunks_exact(row)).enumerate() {
+        if a == b {
+            continue;
+        }
+        let first = a.chunks_exact(4).zip(b.chunks_exact(4)).position(|(p, q)| p != q).unwrap_or(0) as u32;
+        let last = (w as usize - a.chunks_exact(4).rev().zip(b.chunks_exact(4).rev()).position(|(p, q)| p != q).unwrap_or(0)) as u32;
+        top = top.min(y as u32);
+        bottom = y as u32 + 1;
+        left = left.min(first);
+        right = right.max(last);
+    }
+    if top == u32::MAX { [0, 0, 0, 0] } else { [left, top, right - left, bottom - top] }
 }

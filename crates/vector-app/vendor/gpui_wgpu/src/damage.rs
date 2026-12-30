@@ -10,6 +10,19 @@ use gpui::{AtlasTextureId, Bounds, PrimitiveBatch, ScaledPixels, Scene, TileId, 
 /// every pixel drawn, as a GPU mostly doesn't. `GPUI_DAMAGE` (Android: `debug.vector.damage`)
 /// 1 or 0 overrides it.
 pub fn wanted(adapter: &wgpu::Adapter) -> bool {
+    match setting() {
+        "1" => true,
+        "0" => false,
+        _ => adapter.get_info().device_type == wgpu::DeviceType::Cpu,
+    }
+}
+
+/// Whether the override turns damage off: for a user of it that gains on any device.
+pub fn refused() -> bool {
+    setting() == "0"
+}
+
+fn setting() -> &'static str {
     static SET: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let set = SET.get_or_init(|| {
         #[cfg(target_os = "android")]
@@ -18,11 +31,7 @@ pub fn wanted(adapter: &wgpu::Adapter) -> bool {
         let set = std::env::var("GPUI_DAMAGE").unwrap_or_default();
         set
     });
-    match set.as_str() {
-        "1" => true,
-        "0" => false,
-        _ => adapter.get_info().device_type == wgpu::DeviceType::Cpu,
-    }
+    set
 }
 
 /// What, besides the scene, decides every pixel of a frame.
