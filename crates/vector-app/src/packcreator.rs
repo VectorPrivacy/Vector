@@ -186,7 +186,7 @@ impl EmojiPicker {
                 .assisted()
                 .with_look(look)
                 .max_chars(NAME_MAX)
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe(&name, |this, _, _: &InputChanged, cx| {
             if let Some(cr) = this.creator.as_mut() {
@@ -418,7 +418,7 @@ impl EmojiPicker {
                 .with_look(look)
                 .centered()
                 .max_chars(SHORTCODE_MAX)
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty();
             t.set_text(&initial, cx);
             t

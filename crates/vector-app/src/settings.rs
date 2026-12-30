@@ -2617,8 +2617,7 @@ fn typing_words(s: &Settings, on: &OnAct) -> AnyElement {
                     .border_color(c(0x262626))
                     .child(s.typing_own.clone()),
             )
-            .child(div().truncate().text_size(px(13.)).text_color(c(0x8a8a8a)).child(crate::kit::rich_with(&shown, strong)))
-            .child(div().mt(px(4.)).mb(px(18.)).text_size(px(12.)).text_color(c(0x6e6e6e)).child(t::settings_typing_words_plain()))
+            .child(div().mb(px(18.)).truncate().text_size(px(13.)).text_color(c(0x8a8a8a)).child(crate::kit::rich_with(&shown, strong)))
         })
         .into_any_element()
 }

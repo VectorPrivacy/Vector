@@ -175,7 +175,7 @@ impl VectorApp {
         let Some(r) = self.routing() else { return };
         r.view = view;
         r.at = Instant::now();
-        let port = cx.new(|cx| TextInput::new("", cx).with_look(port_look()).centered().max_chars(5).keep_on_submit());
+        let port = cx.new(|cx| TextInput::new("", cx).with_look(port_look()).centered().max_chars(5).submit_empty());
         cx.subscribe_in(&port, window, |app, _, _: &SendText, window, cx| app.net_act(NetAct::SaveRouter, window, cx)).detach();
         cx.subscribe_in(&port, window, |app, input, _: &CancelInput, _, cx| {
             let saved = app.routing().and_then(|r| r.config.as_ref()).and_then(|c| c.get("sam_port")).and_then(Value::as_u64);
@@ -263,7 +263,7 @@ impl VectorApp {
 
     fn load_tor_engine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.routing().is_some_and(|r| r.tor_port.is_none()) {
-            let input = cx.new(|cx| TextInput::localised(t::routing_port_auto, cx).with_look(port_look()).centered().max_chars(5).keep_on_submit());
+            let input = cx.new(|cx| TextInput::localised(t::routing_port_auto, cx).with_look(port_look()).centered().max_chars(5).submit_empty());
             cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.net_act(NetAct::SaveTorPort, window, cx)).detach();
             cx.observe(&input, |app, input, cx| {
                 let text = input.read(cx).text().to_string();
@@ -485,8 +485,8 @@ impl VectorApp {
             NetAct::TestRouter => self.test_router(cx),
             NetAct::SaveRouter => self.save_router(cx),
             NetAct::AuthOpen => {
-                let user = cx.new(|cx| TextInput::new("", cx).with_look(field_look(false, false)).keep_on_submit());
-                let pass = cx.new(|cx| TextInput::new("", cx).with_look(field_look(false, true)).keep_on_submit());
+                let user = cx.new(|cx| TextInput::new("", cx).with_look(field_look(false, false)).submit_empty());
+                let pass = cx.new(|cx| TextInput::new("", cx).with_look(field_look(false, true)).submit_empty());
                 for i in [&user, &pass] {
                     cx.subscribe_in(i, window, |app, _, _: &SendText, window, cx| app.net_act(NetAct::AuthSave, window, cx)).detach();
                     cx.observe(i, |_, _, cx| cx.notify()).detach();
@@ -577,7 +577,7 @@ impl VectorApp {
                 self.popup = Some((popup, PopupAct::NetOpReset));
             }
             NetAct::OpAdd => {
-                let mk = |ph: &str, mono: bool, cx: &mut Context<Self>| cx.new(|cx| TextInput::new(ph.to_string(), cx).with_look(field_look(mono, false)).keep_on_submit());
+                let mk = |ph: &str, mono: bool, cx: &mut Context<Self>| cx.new(|cx| TextInput::new(ph.to_string(), cx).with_look(field_look(mono, false)).submit_empty());
                 let name = mk("", false, cx);
                 let addr = mk("xxxx.b32.i2p", true, cx);
                 let port = mk("80", true, cx);

@@ -315,7 +315,7 @@ fn net(kind: &str) -> Net {
 impl Alias {
     pub fn new<V: 'static>(book: &RouteBook, url: &str, relay: bool, cx: &mut Context<V>) -> Option<Self> {
         let kind = book.alias_kind()?;
-        let input = cx.new(|cx| TextInput::new(net(kind).placeholder, cx).with_look(look()).keep_on_submit());
+        let input = cx.new(|cx| TextInput::new(net(kind).placeholder, cx).with_look(look()).submit_empty());
         let mut a = Self { kind, url: url.to_string(), input, busy: false, note: None, editing: false, relay };
         a.sync(book, cx);
         Some(a)
