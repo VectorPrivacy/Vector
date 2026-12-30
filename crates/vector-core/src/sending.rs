@@ -809,6 +809,8 @@ async fn recover_one(chat_id: &str, mut msg: Message) -> Result<(), String> {
         if let Some(rumor) = crate::db::get_sql_setting(unsent_rumor_key(chat_id, at_ms))? {
             if !crate::community::v2::service::is_unconfirmed(&rumor) {
                 // A relay took it: it shows as sent, or comes back from there.
+                #[cfg(not(target_arch = "wasm32"))]
+                msg.attachments.iter().for_each(discard_retry_copy);
                 if id != rumor {
                     return crate::db::events::delete_event(&id).await;
                 }
@@ -1447,7 +1449,8 @@ pub async fn seal_or_reuse(
             .map_err(|e| format!("Encryption failed: {}", e))??;
             let sealed = Arc::new(sealed);
             #[cfg(not(target_arch = "wasm32"))]
-            let held = match may_keep(hash) {
+            // Only a send that is saved while pending can be retried after a restart.
+            let held = match may_keep(hash) && callback.keeps_pending() {
                 true => hold_while_sending(outgoing.join(format!("{hash}-{pending_id}.enc")), sealed.clone()).await,
                 false => None,
             };
@@ -2245,6 +2248,10 @@ mod seal_tests {
     #[derive(Default)]
     struct Stages(Mutex<Vec<(String, Option<u8>)>>);
     impl SendCallback for Stages {
+        // As the app's: a send saved while pending, so it can be retried after a restart.
+        fn keeps_pending(&self) -> bool {
+            true
+        }
         fn on_upload_stage(&self, _: &str, stage: &str, pct: Option<u8>) {
             self.0.lock().unwrap().push((stage.to_string(), pct));
         }
@@ -2337,6 +2344,20 @@ mod seal_tests {
             assert!(held.is_none());
             // Its retry runs outside the scope and still leaves nothing.
             let Sealed::Body(_, held) = seal().await.unwrap() else { panic!("sealed") };
+            assert!(held.is_none());
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_send_nothing_could_retry_writes_no_copy() {
+        let plain = vec![5u8; 4000];
+        let params = crypto::generate_encryption_params();
+        let hash = crypto::sha256_hex(&plain);
+        crate::db::with_session(crate::db::Session::empty(), async {
+            let source = FileSource::Bytes(Arc::new(plain.clone()));
+            let sealed = seal_or_reuse(source, &hash, &params.key, &params.nonce, "pending-bot", Arc::new(NoOpSendCallback), None).await;
+            let Sealed::Body(_, held) = sealed.unwrap() else { panic!("sealed") };
             assert!(held.is_none());
         })
         .await;

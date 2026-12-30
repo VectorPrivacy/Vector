@@ -265,6 +265,18 @@ pub(super) fn stage(
     Prepared { attachment, plain, mime, _work: work }
 }
 
+/// The same file twice goes under one key: the two copies on disk share a name.
+pub(super) fn share_keys(prepared: &mut [Prepared]) {
+    for i in 1..prepared.len() {
+        let (done, rest) = prepared.split_at_mut(i);
+        let next = &mut rest[0].attachment;
+        if let Some(first) = done.iter().map(|p| &p.attachment).find(|a| a.id == next.id) {
+            next.key.clone_from(&first.key);
+            next.nonce.clone_from(&first.nonce);
+        }
+    }
+}
+
 pub(super) async fn mark_failed(channel: &str, pending_id: &str) {
     let failed = {
         let mut state = vector_core::state::STATE.lock().await;
@@ -289,9 +301,10 @@ pub(super) async fn dispatch(
     channel: String,
     content: String,
     replied_to: String,
-    prepared: Vec<Prepared>,
+    mut prepared: Vec<Prepared>,
     thread: Option<super::community::Thread>,
 ) -> Result<Option<String>, String> {
+    share_keys(&mut prepared);
     vector_core::db::scoped(async move {
         let reply = (!replied_to.is_empty()).then_some(replied_to);
         let author = vector_core::my_public_key().ok_or("Public key not set")?; // i18n-exempt: developer error
@@ -604,6 +617,15 @@ pub(super) async fn upload_all(
 // i18n-exempt: sentinel, matched and shown translated
 pub const RETRY_FILE_MISSING: &str = "This file is no longer on this device. Attach it again to send it.";
 
+/// The web keeps no file to retry from: the bytes sent are still in memory.
+#[cfg(target_family = "wasm")]
+pub(super) async fn held_source(hash: &str) -> Result<FileSource, String> {
+    vector_core::media::held_bytes(&id32(hash)?)
+        .await
+        .map(|(b, _)| FileSource::Bytes(Arc::new(b)))
+        .ok_or_else(|| RETRY_FILE_MISSING.to_string())
+}
+
 /// `retry_failed_community_message`: republish the retained wrap, else send the files again from
 /// whatever this device still holds of them. False when there was nothing to go again from.
 /// A failed send's file again: laid out as it was, so it keeps its hash and its index.
@@ -642,12 +664,8 @@ pub async fn retry(message_id: String) -> Result<bool, String> {
         for att in &msg.attachments {
             #[cfg(not(target_family = "wasm"))]
             let source = vector_core::sending::retry_source(att).ok_or(RETRY_FILE_MISSING)?;
-            // The web keeps no file to retry from: the bytes sent are still in memory.
             #[cfg(target_family = "wasm")]
-            let source = vector_core::media::held_bytes(&id32(&att.id)?)
-                .await
-                .map(|(b, _)| FileSource::Bytes(Arc::new(b)))
-                .ok_or(RETRY_FILE_MISSING)?;
+            let source = held_source(&att.id).await?;
             prepared.push(restage(att, source).await);
         }
         super::actions::remove_failed(&message_id, false).await?;
