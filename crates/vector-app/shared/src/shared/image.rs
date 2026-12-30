@@ -100,12 +100,74 @@ pub fn decode_image(bytes: &[u8], min_long_side: u32) -> Result<DynamicImage, St
                     .and_then(|h| h.orientation)
                     .and_then(image::metadata::Orientation::from_exif)
                     .unwrap_or(image::metadata::Orientation::NoTransforms);
-                img.apply_orientation(orientation);
-                return Ok(img);
+                return Ok(upright(img, orientation));
             }
         }
     }
     vector_core::crypto::decode_image_bounded(bytes)
+}
+
+/// `DynamicImage::apply_orientation`, in blocks and on every core for 8-bit RGB and grey: turning
+/// a camera photo pixel by pixel down a column costs as much as decoding it.
+pub fn upright(mut img: DynamicImage, orientation: image::metadata::Orientation) -> DynamicImage {
+    use image::metadata::Orientation as O;
+    if orientation == O::NoTransforms {
+        return img;
+    }
+    let (w, h) = (img.width(), img.height());
+    let turned = matches!(orientation, O::Rotate90 | O::Rotate270 | O::Rotate90FlipH | O::Rotate270FlipH);
+    let (dw, dh) = if turned { (h, w) } else { (w, h) };
+    match &img {
+        DynamicImage::ImageRgb8(src) => image::RgbImage::from_raw(dw, dh, turn::<3>(src, w, h, orientation))
+            .map_or(img, DynamicImage::ImageRgb8),
+        DynamicImage::ImageLuma8(src) => image::GrayImage::from_raw(dw, dh, turn::<1>(src, w, h, orientation))
+            .map_or(img, DynamicImage::ImageLuma8),
+        _ => {
+            img.apply_orientation(orientation);
+            img
+        }
+    }
+}
+
+/// The pixels of a `w` x `h` picture of `N` bytes each, turned as `orientation` asks.
+fn turn<const N: usize>(src: &[u8], w: u32, h: u32, orientation: image::metadata::Orientation) -> Vec<u8> {
+    use image::metadata::Orientation as O;
+    use rayon::prelude::*;
+    /// Rows and columns of a block, small enough for what it reads to stay cached.
+    const SIDE: usize = 32;
+    let (w, h) = (w as usize, h as usize);
+    let (w_, h_) = (w as isize, h as isize);
+    // The source pixel the first one comes from, and how far it moves for a step right and down.
+    let (dw, first, right, down) = match orientation {
+        O::NoTransforms => (w, 0, 1, w_),
+        O::Rotate90 => (h, (h_ - 1) * w_, -w_, 1),
+        O::Rotate180 => (w, w_ * h_ - 1, -1, -w_),
+        O::Rotate270 => (h, w_ - 1, w_, -1),
+        O::FlipHorizontal => (w, w_ - 1, -1, w_),
+        O::FlipVertical => (w, (h_ - 1) * w_, 1, -w_),
+        O::Rotate90FlipH => (h, 0, w_, 1),
+        O::Rotate270FlipH => (h, w_ * h_ - 1, -w_, -1),
+    };
+    let (pixels, _) = src.as_chunks::<N>();
+    let mut out = vec![0u8; w * h * N];
+    if dw == 0 {
+        return out;
+    }
+    out.par_chunks_mut(dw * N * SIDE).enumerate().for_each(|(band, rows)| {
+        let top = (band * SIDE) as isize;
+        let (rows, _) = rows.as_chunks_mut::<N>();
+        for left in (0..dw).step_by(SIDE) {
+            let across = SIDE.min(dw - left);
+            for (y, row) in rows.chunks_exact_mut(dw).enumerate() {
+                let mut from = first + left as isize * right + (top + y as isize) * down;
+                for to in &mut row[left..left + across] {
+                    *to = pixels[from as usize];
+                    from += right;
+                }
+            }
+        }
+    });
+    out
 }
 
 /// `DynamicImage::resize` on fast_image_resize: fits within `max_w` x `max_h` keeping the aspect
@@ -2427,5 +2489,37 @@ mod simd_resize_tests {
         assert_eq!(back.dimensions(), (640, 480));
         assert!(psnr(img.as_raw(), back.as_raw()) > 30.0);
         assert!(encode_jpeg(&[0; 3], 70_000, 1, 85).is_err());
+    }
+}
+
+#[cfg(test)]
+mod upright_tests {
+    use image::metadata::Orientation as O;
+
+    #[test]
+    fn every_turn_matches_the_image_crate() {
+        let all = [
+            O::NoTransforms,
+            O::Rotate90,
+            O::Rotate180,
+            O::Rotate270,
+            O::FlipHorizontal,
+            O::FlipVertical,
+            O::Rotate90FlipH,
+            O::Rotate270FlipH,
+        ];
+        for (w, h) in [(1, 1), (1, 70), (70, 1), (97, 33), (64, 64), (131, 200)] {
+            let rgb = image::RgbImage::from_fn(w, h, |x, y| image::Rgb([x as u8, y as u8, (x * 7 + y * 13) as u8]));
+            let grey = image::GrayImage::from_fn(w, h, |x, y| image::Luma([(x * 5 + y * 11) as u8]));
+            for img in [image::DynamicImage::ImageRgb8(rgb), image::DynamicImage::ImageLuma8(grey)] {
+                for turn in all {
+                    let mut want = img.clone();
+                    want.apply_orientation(turn);
+                    let got = super::upright(img.clone(), turn);
+                    assert_eq!((got.width(), got.height()), (want.width(), want.height()), "{w}x{h} {turn:?}");
+                    assert!(got.as_bytes() == want.as_bytes(), "{w}x{h} {turn:?}");
+                }
+            }
+        }
     }
 }
