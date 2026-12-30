@@ -24,6 +24,23 @@ pub fn hold_named(bytes: Vec<u8>, name: &str) -> PathBuf {
     path
 }
 
+struct Private;
+
+fn private() -> Arc<Mutex<std::collections::HashSet<PathBuf>>> {
+    vector_core::db::current_session().scoped::<Private, _>()
+}
+
+/// [`hold_named`] for a private paste: what's sent from it leaves no copy on disk.
+pub fn hold_private(bytes: Vec<u8>, name: &str) -> PathBuf {
+    let path = hold_named(bytes, name);
+    private().lock().unwrap_or_else(|e| e.into_inner()).insert(path.clone());
+    path
+}
+
+pub fn is_private(path: &Path) -> bool {
+    private().lock().unwrap_or_else(|e| e.into_inner()).contains(path)
+}
+
 /// `bytes` held under `path`, which is never written.
 pub fn hold_at(path: PathBuf, bytes: Vec<u8>) {
     held().lock().unwrap_or_else(|e| e.into_inner()).insert(path, Arc::new(bytes));

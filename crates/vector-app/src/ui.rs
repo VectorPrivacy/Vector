@@ -15969,7 +15969,7 @@ impl VectorApp {
             }
             crate::composer::Pasted::Clipboard => return self.paste_clipboard_files(window, cx),
             crate::composer::Pasted::Image { bytes, ext } => backend::pasted::hold(bytes.clone(), ext),
-            crate::composer::Pasted::Held { bytes, name } => backend::pasted::hold_named(bytes.clone(), name),
+            crate::composer::Pasted::Held { bytes, name } => backend::pasted::hold_private(bytes.clone(), name),
             crate::composer::Pasted::Picked { .. } if matches!(self.mode, Mode::Edit { .. }) => return,
             crate::composer::Pasted::Picked { bytes, ext } => {
                 // A command's form or a new Forum post takes it as part of what's being written.

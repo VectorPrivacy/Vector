@@ -334,7 +334,7 @@ pub(super) async fn dispatch(
         vector_core::sending::keep_pending(&Callback, &channel, &pending).await;
         let cancel = Callback.cancel_token(&pending_id);
 
-        let uploaded = upload_all(&channel, &pending_id, prepared, cancel).await?;
+        let (uploaded, _retry_copies) = upload_all(&channel, &pending_id, prepared, cancel).await?;
 
         let mut tags: Vec<_> = uploaded
             .iter()
@@ -410,14 +410,15 @@ pub(super) async fn dispatch(
     .await
 }
 
-/// Each file sealed and uploaded in turn under the bubble `pending_id`, which goes red on a
-/// failure. A blob already live is referenced rather than sent again.
+/// Every file sealed, then uploaded in turn under the bubble `pending_id`, which goes red on a
+/// failure. A blob already live is referenced rather than sent again. The sealed copies handed
+/// back are what a retry starts from, so hold them until the message is out.
 pub(super) async fn upload_all(
     chat: &str,
     pending_id: &str,
     prepared: Vec<Prepared>,
     cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
-) -> Result<Vec<vector_core::types::Attachment>, String> {
+) -> Result<(Vec<vector_core::types::Attachment>, Vec<vector_core::sending::TempFile>), String> {
     let signer = match vector_core::signer::active_signer() {
         Ok(s) => s,
         Err(e) => {
@@ -433,8 +434,9 @@ pub(super) async fn upload_all(
     let total = prepared.iter().map(|p| p.attachment.size).sum::<u64>().max(1);
     let mut done = 0u64;
     let mut uploaded = Vec::with_capacity(prepared.len());
-    for (at, Prepared { mut attachment, plain, mime, _work }) in prepared.into_iter().enumerate() {
-        let size = attachment.size;
+    // All before the first upload, so a send cut off partway still has every file.
+    let mut ready = Vec::with_capacity(prepared.len());
+    for Prepared { attachment, plain, mime, _work } in prepared {
         // A reused blob uploads nothing, so the web seals its own copy from these.
         #[cfg(target_family = "wasm")]
         let held = match &plain {
@@ -458,6 +460,15 @@ pub(super) async fn upload_all(
                 return Err(e);
             }
         };
+        #[cfg(not(target_family = "wasm"))]
+        let held = None::<Arc<Vec<u8>>>;
+        ready.push((attachment, mime, _work, held, sealed));
+    }
+    let mut copies = Vec::with_capacity(ready.len());
+    let mut ready = ready.into_iter().enumerate();
+    #[cfg_attr(not(target_family = "wasm"), allow(unused_variables))]
+    while let Some((at, (mut attachment, mime, _work, held, sealed))) = ready.next() {
+        let size = attachment.size;
         let (encrypted, sealed_file) = match sealed {
             // A live blob already holds it: no upload, only a background mirror if it's someone else's.
             Sealed::Reused(r) => {
@@ -528,15 +539,14 @@ pub(super) async fn upload_all(
             Err(e) => {
                 #[cfg(not(target_family = "wasm"))]
                 if !cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
-                    vector_core::sending::keep_for_retry(
-                        &body,
-                        sealed_file,
-                        &attachment.id,
-                        &attachment.key,
-                        &attachment.nonce,
-                        pending_id,
-                        &mime,
-                    );
+                    use vector_core::sending::keep_for_retry;
+                    keep_for_retry(sealed_file, &attachment.id, &attachment.key, &attachment.nonce, &mime);
+                    copies.into_iter().for_each(|c: vector_core::sending::TempFile| drop(c.keep()));
+                    for (_, (next, mime, _, _, sealed)) in ready {
+                        if let Sealed::Body(_, held) = sealed {
+                            keep_for_retry(held, &next.id, &next.key, &next.nonce, &mime);
+                        }
+                    }
                 }
                 mark_failed(chat, pending_id).await;
                 return Err(crate::t::community_upload_failed(e.to_string()).to_string());
@@ -551,6 +561,7 @@ pub(super) async fn upload_all(
         if kept {
             attachment.downloaded = true;
         }
+        copies.extend(sealed_file);
         attachment.url = accepted.url.clone();
         {
             let mut state = vector_core::state::STATE.lock().await;
@@ -587,7 +598,7 @@ pub(super) async fn upload_all(
         mark_failed(chat, pending_id).await;
         return Err("Upload cancelled".to_string()); // i18n-exempt: matched by the UI
     }
-    Ok(uploaded)
+    Ok((uploaded, copies))
 }
 
 // i18n-exempt: sentinel, matched and shown translated
