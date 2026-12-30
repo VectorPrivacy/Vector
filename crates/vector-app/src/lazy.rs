@@ -12,24 +12,40 @@ const AHEAD: f32 = 160.;
 /// How near a slot's child is built: past [`AHEAD`], so one that draws was built.
 const NEAR: f32 = AHEAD + 160.;
 
+thread_local! {
+    /// A screen reader is on, so every slot is built for it.
+    static READING: Cell<bool> = const { Cell::new(false) };
+}
+
 /// Where a slot stands in what `scroll` moves, kept from frame to frame.
 #[derive(Clone, Default)]
 pub struct Place(Rc<Cell<Option<(Pixels, Pixels)>>>);
 
 impl Place {
-    /// Whether the slot is close enough to the screen to need its child, as far as is known.
-    pub fn near(&self, scroll: &ScrollHandle) -> bool {
-        let Some((top, bottom)) = self.0.get() else { return true };
+    /// Whether the slot is close enough to the screen to need its child. Until it has been drawn,
+    /// it stands no higher than `least` in the page.
+    pub fn near(&self, scroll: &ScrollHandle, least: f32) -> bool {
+        if READING.get() {
+            return true;
+        }
         let (at, view) = (scroll.offset().y, scroll.bounds());
+        let Some((top, bottom)) = self.0.get() else {
+            let tall = f32::from(view.size.height);
+            return least + f32::from(at) < NEAR + if tall > 0. { tall } else { UNSEEN };
+        };
         bottom + at > view.top() - px(NEAR) && top + at < view.bottom() + px(NEAR)
     }
 }
 
+/// How big a view is taken to be before its first frame.
+const UNSEEN: f32 = 1000.;
+
 /// Whether what spans `from` to `from + long` along a row scrolled by `scroll` needs building.
 pub fn near_across(scroll: &ScrollHandle, from: f32, long: f32) -> bool {
     let wide = f32::from(scroll.bounds().size.width);
+    let wide = if wide > 0. { wide } else { UNSEEN };
     let from = from - f32::from(scroll.offset().x).abs();
-    wide <= 0. || (from + long > -NEAR && from < wide + NEAR)
+    READING.get() || (from + long > -NEAR && from < wide + NEAR)
 }
 
 /// `style` alone sizes the slot. Not for inside a `gpui::keyed` subtree, whose replay would
@@ -73,9 +89,10 @@ impl Element for Lazy {
         let view = Bounds { origin: Point::default(), size: window.viewport_size() }.dilate(px(AHEAD));
         // A screen reader reads what is off screen too.
         let read = window.is_a11y_active();
+        READING.set(read);
         if let Some((place, scroll)) = &self.place {
             let at = scroll.offset().y;
-            place.0.set((!read).then(|| (bounds.top() - at, bounds.bottom() - at)));
+            place.0.set(Some((bounds.top() - at, bounds.bottom() - at)));
         }
         if !view.intersects(&bounds) && !read {
             return false;

@@ -245,6 +245,8 @@ pub struct Hub {
     rows: std::cell::RefCell<HashMap<&'static str, ScrollHandle>>,
     /// Where each phone shelf, and each card of the whole list, stands in the page.
     places: std::cell::RefCell<HashMap<(&'static str, u64), crate::lazy::Place>>,
+    /// How many phone shelves this frame has drawn so far.
+    shelved: std::cell::Cell<u32>,
     pub slim: bool,
     /// The window space below the open menu's button, measured as it paints, so a long menu scrolls.
     pub menu_room: std::rc::Rc<std::cell::Cell<f32>>,
@@ -296,6 +298,7 @@ impl Hub {
             sheet_scroll: ScrollHandle::new(),
             rows: Default::default(),
             places: Default::default(),
+            shelved: Default::default(),
             tight: Default::default(),
             slim: false,
             menu_room: std::rc::Rc::new(std::cell::Cell::new(f32::MAX)),
@@ -714,9 +717,9 @@ fn seen(v: impl Hash) -> u64 {
 }
 
 /// A card of the whole list, built only near the screen.
-fn card_near(h: &Hub, l: &Listing, key: &'static str, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct) -> AnyElement {
+fn card_near(h: &Hub, l: &Listing, least: f32, key: &'static str, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct) -> AnyElement {
     let place = h.place(key, l.id);
-    let child = place.near(&h.scroll).then(|| card_of(face(h, l, None, true, tr), key, None, on));
+    let child = place.near(&h.scroll, least).then(|| card_of(face(h, l, None, true, tr), key, None, on));
     crate::lazy::lazy_near(slot_style(CARD_TALL, None), child, Some((place, h.scroll.clone()))).into_any_element()
 }
 
@@ -1403,17 +1406,33 @@ fn shelf(h: &Hub, key: &'static str, title: SharedString, sub: Option<SharedStri
         let tall = list.iter().map(|(_, why)| tall_of(why)).fold(0., f32::max);
         let slot = gpui::StyleRefinement::default().w_full().h(px(SHELF_HEAD + SHELF_GAP + tall + SHELF_UNDER)).mb(px(24.));
         let place = h.place(key, 0);
-        let shelf = place.near(&h.scroll).then(|| {
+        let shelf = place.near(&h.scroll, h.shelved.replace(h.shelved.get() + 1) as f32 * (SHELF_HEAD + SHELF_GAP + CARD_TALL)).then(|| {
             let across = h.rows.borrow_mut().entry(key).or_default().clone();
-            let mut row = div().id(SharedString::from(format!("hub-shelf-{key}"))).flex().gap(px(SLIM_GAP)).overflow_x_scroll().track_scroll(&across);
-            for (i, (l, why)) in list.into_iter().enumerate() {
-                let near = crate::lazy::near_across(&across, i as f32 * (SLIM_CARD + SLIM_GAP), SLIM_CARD);
-                let style = slot_style(tall_of(&why), Some(SLIM_CARD));
-                let child = near.then(|| card_of(face(h, l, why, false, tr), key, Some(SLIM_CARD), on));
-                row = row.child(crate::lazy::lazy_near(style, child, None));
-            }
-            let head = shelf_head(key, title, sub, total, 0, 1, see, on, true).h(px(SHELF_HEAD)).mb(px(SHELF_GAP));
-            div().child(head).child(row.pb(px(SHELF_UNDER))).into_any_element()
+            let faces: Vec<(f32, Option<Face>)> = list
+                .into_iter()
+                .enumerate()
+                .map(|(i, (l, why))| {
+                    let near = crate::lazy::near_across(&across, i as f32 * (SLIM_CARD + SLIM_GAP), SLIM_CARD);
+                    (tall_of(&why), near.then(|| face(h, l, why, false, tr)))
+                })
+                .collect();
+            let built: Vec<_> = faces.iter().map(|(_, f)| f).collect();
+            let key_of = seen((built, &title, total, f32::from(across.offset().x).to_bits()));
+            let on = on.clone();
+            let kept = slot_style(SHELF_HEAD + SHELF_GAP + tall + SHELF_UNDER, None);
+            gpui::keyed(SharedString::from(format!("hub-shelf-kept-{key}")), key_of, kept, move |_, _| {
+                let mut row = div().id(SharedString::from(format!("hub-shelf-{key}"))).flex().gap(px(SLIM_GAP)).overflow_x_scroll().track_scroll(&across);
+                for (tall, face) in faces {
+                    row = row.child(match face {
+                        Some(f) => card_of(f, key, Some(SLIM_CARD), &on),
+                        None => div().w(px(SLIM_CARD)).h(px(tall)).flex_shrink_0().into_any_element(),
+                    });
+                }
+                let head = shelf_head(key, title, sub, total, 0, 1, see, &on, true).h(px(SHELF_HEAD)).mb(px(SHELF_GAP));
+                div().child(head).child(row.pb(px(SHELF_UNDER))).into_any_element()
+            })
+            .pure()
+            .into_any_element()
         });
         return Some(crate::lazy::lazy_near(slot, shelf, Some((place, h.scroll.clone()))).into_any_element());
     }
@@ -1741,6 +1760,7 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct, enter
 
 #[allow(clippy::too_many_arguments)]
 pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct, cx: &App) -> AnyElement {
+    h.shelved.set(0);
     let q = h.query(cx);
     let pad = if h.slim { 16. } else { 32. };
     let inner = (width.min(PAGE_MAX) - pad * 2.).max(200.);
@@ -1795,7 +1815,7 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
             res = res.child(empty(t::hub_nothing(), t::hub_nothing_text(), Some((t::hub_clear_all(), Act::ClearAll)), on));
         } else if h.all || !q.is_empty() {
             let shown = filtered.len().min(h.shown);
-            let items = filtered.iter().take(shown).map(|l| card_near(h, l, "all", tr, on)).collect();
+            let items = filtered.iter().take(shown).enumerate().map(|(i, l)| card_near(h, l, (i / cols) as f32 * CARD_TALL, "all", tr, on)).collect();
             res = res.child(div().mt(px(8.)).child(grid(items, cols)));
             if filtered.len() > shown {
                 let left = (filtered.len() - shown).min(SHOWN_STEP);

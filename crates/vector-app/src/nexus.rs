@@ -1115,12 +1115,14 @@ fn nav(n: &Nexus, on: &OnAct, cx: &App) -> AnyElement {
 /// `AppRow`: icon, name, what it is, a line about it, and its action.
 /// A row's height: the icon's 56 and its padding.
 const ROW_TALL: f32 = 76.;
+/// The most columns [`rows`] lays out in a page's width.
+const ROWS_MOST: usize = 4;
 
 /// A row as a keyed subtree: a scroll or a hover elsewhere replays it. Any notify of the page
 /// builds it again, so the key only has to tell apart what a move alone could show stale.
 fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnAct, key: &'static str) -> AnyElement {
     let place = n.place(key, &app.id);
-    let child = place.near(&n.scroll).then(|| row_held(n, app, note, on, key));
+    let child = place.near(&n.scroll, (i / ROWS_MOST) as f32 * ROW_TALL).then(|| row_held(n, app, note, on, key));
     let slot = gpui::StyleRefinement::default().h(px(ROW_TALL)).mx(px(-10.));
     let el = crate::lazy::lazy_near(slot, child, Some((place, n.scroll.clone())));
     let delay = i.min(14) as f32 * 0.018;
@@ -1505,9 +1507,10 @@ fn tile_face(id: String, name: String, sub: String, path: Option<PathBuf>, narro
 
 /// `Shelf`: a titled row that scrolls sideways, with See All and arrows.
 /// A shelf of `apps`, each with when it was last played where its tile says so. Built only near
-/// the screen, as each of its tiles is.
+/// the screen, as each of its tiles is; `above` it stand that many blocks, none shorter.
 fn shelf(
     n: &Nexus,
+    above: usize,
     key: &'static str,
     title: &str,
     glyph_name: Option<&str>,
@@ -1516,7 +1519,7 @@ fn shelf(
     on: &OnAct,
 ) -> AnyElement {
     let place = n.place("shelf", key);
-    let child = place.near(&n.scroll).then(|| shelf_held(n, key, title, glyph_name, more, apps, on));
+    let child = place.near(&n.scroll, above as f32 * (28. + 12. + 113. + 30.)).then(|| shelf_held(n, key, title, glyph_name, more, apps, on));
     let slot = gpui::StyleRefinement::default().w_full().h(px(28. + 12. + tile_size(n.narrow).1)).mt(px(if n.narrow { 30. } else { 36. }));
     crate::lazy::lazy_near(slot, child, Some((place, n.scroll.clone()))).into_any_element()
 }
@@ -1823,7 +1826,7 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
         picks.push(("keys", t::store_shelf_keys(), "keyboard", "keyboard", newest.iter().copied().filter(|a| controls_of(a).keys).collect()));
     }
     for (key, title, g, tag, apps) in picks.into_iter().filter(|p| !p.4.is_empty()) {
-        out.push(shelf(n, key, &title, Some(g), Some(Act::Show(View::Category(tag.into()))), unplayed(&apps), on));
+        out.push(shelf(n, out.len(), key, &title, Some(g), Some(Act::Show(View::Category(tag.into()))), unplayed(&apps), on));
     }
     let recent: Vec<(&MarketplaceApp, Option<i64>)> = n
         .played
@@ -1832,10 +1835,10 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
         .take(12)
         .collect();
     if !recent.is_empty() {
-        out.push(shelf(n, "recent", &t::store_shelf_recent(), None, Some(Act::Show(View::Library)), recent, on));
+        out.push(shelf(n, out.len(), "recent", &t::store_shelf_recent(), None, Some(Act::Show(View::Library)), recent, on));
     }
     if !together.is_empty() {
-        out.push(shelf(n, "together", &t::store_shelf_together(), None, Some(Act::Show(View::Category("multiplayer".into()))), unplayed(&together), on));
+        out.push(shelf(n, out.len(), "together", &t::store_shelf_together(), None, Some(Act::Show(View::Category("multiplayer".into()))), unplayed(&together), on));
     }
     let arrivals: Vec<AnyElement> = newest.iter().take(6).enumerate().map(|(i, a)| row(n, a, i, None, on, "new")).collect();
     let gap = if n.narrow { 30. } else { 36. };
@@ -1857,7 +1860,7 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
     );
     if !tools.is_empty() {
         let more = (tools.len() > 6).then(|| Act::Show(View::Category("app".into())));
-        out.push(shelf(n, "tools", &t::store_apps_tools(), None, more, unplayed(&tools), on));
+        out.push(shelf(n, out.len(), "tools", &t::store_apps_tools(), None, more, unplayed(&tools), on));
     }
     let cats: Vec<(String, usize)> = genre_counts(fit.iter().copied())
         .into_iter()
