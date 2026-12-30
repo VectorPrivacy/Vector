@@ -348,7 +348,7 @@ impl VectorApp {
         }
         self.slim.edge_claim = span;
         #[cfg(target_os = "android")]
-        crate::android::claim_left_edge(span);
+        crate::android::claim_left_edge(span.map(|(top, bottom)| (top * gpui::ui_zoom(), bottom * gpui::ui_zoom())));
     }
 
     /// Out of the chat on screen: a community of many channels to its drawer, else the list,
