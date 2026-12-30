@@ -26,6 +26,12 @@ pub struct Outgoing {
 
 /// Send `content` with `files` to a DM or a channel.
 pub async fn send(receiver: String, content: String, replied_to: String, files: Vec<Outgoing>, thread: Option<super::community::Thread>) -> Result<(), String> {
+    let off_disk = files.iter().any(|f| super::pasted::is_private(&f.path));
+    let send = send_staged(receiver, content, replied_to, files, thread);
+    if off_disk { vector_core::sending::off_disk(send).await } else { send.await }
+}
+
+async fn send_staged(receiver: String, content: String, replied_to: String, files: Vec<Outgoing>, thread: Option<super::community::Thread>) -> Result<(), String> {
     let dm = receiver.starts_with("npub1");
     // A lone file with no words keeps the kind 15 every NIP-17 client reads.
     if dm && files.len() == 1 && content.trim().is_empty() {
@@ -111,7 +117,7 @@ async fn dispatch_dm(receiver: String, content: String, replied_to: String, prep
         vector_core::sending::keep_pending(&Callback, &receiver, &pending).await;
         let cancel = Callback.cancel_token(&pending_id);
 
-        let uploaded = community_files::upload_all(&receiver, &pending_id, prepared, cancel.clone()).await?;
+        let (uploaded, _retry_copies) = community_files::upload_all(&receiver, &pending_id, prepared, cancel.clone()).await?;
 
         let urls = uploaded.iter().map(|a| a.url.as_str());
         let wire = std::iter::once(content.as_str()).filter(|c| !c.is_empty()).chain(urls).collect::<Vec<_>>().join("\n");

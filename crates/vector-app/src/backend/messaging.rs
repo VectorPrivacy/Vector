@@ -329,6 +329,22 @@ pub async fn send_file(
     precompressed: Option<crate::message::types::CachedCompressedImage>,
     thread: Option<super::community::Thread>,
 ) -> Result<(), String> {
+    let off_disk = super::pasted::is_private(&path);
+    let send = send_picked_file(receiver, replied_to, path, name_override, compress, keep_metadata, precompressed, thread);
+    if off_disk { vector_core::sending::off_disk(send).await } else { send.await }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn send_picked_file(
+    receiver: String,
+    replied_to: String,
+    path: std::path::PathBuf,
+    name_override: String,
+    compress: bool,
+    keep_metadata: bool,
+    precompressed: Option<crate::message::types::CachedCompressedImage>,
+    thread: Option<super::community::Thread>,
+) -> Result<(), String> {
     if !receiver.starts_with("npub1") {
         return super::community_files::send_file(
             receiver,
