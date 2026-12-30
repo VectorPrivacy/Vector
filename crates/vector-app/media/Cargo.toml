@@ -37,6 +37,8 @@ image = { version = "0.25.9", default-features = false, features = ["png", "jpeg
 iroh = { version = "1.3", default-features = false, features = ["tls-ring", "fast-apple-datapath"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+# RNNoise in Rust: the denoiser and voice detector on a call's microphone.
+nnnoiseless = { version = "=0.5.1", default-features = false }
 tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros"] }
 cpal = "0.16"
 opus = "0.4"
