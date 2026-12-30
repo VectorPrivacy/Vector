@@ -37,6 +37,22 @@ impl Place {
     }
 }
 
+impl Place {
+    /// Of `lines` of `pitch` each in the slot, those near the screen: with any it isn't known
+    /// for, `unseen`'s worth.
+    pub fn lines(&self, scroll: &ScrollHandle, lines: usize, pitch: f32, unseen: f32) -> std::ops::Range<usize> {
+        if READING.get() {
+            return 0..lines;
+        }
+        let (top, tall) = match self.0.get() {
+            Some((top, _)) => (f32::from(scroll.bounds().top() - scroll.offset().y - top) - NEAR, f32::from(scroll.bounds().size.height) + 2. * NEAR),
+            None => (0., unseen),
+        };
+        let line = |y: f32| (y.max(0.) / pitch) as usize;
+        line(top).min(lines)..(line(top + tall) + 1).min(lines)
+    }
+}
+
 /// How big a view is taken to be before its first frame.
 pub const UNSEEN: f32 = 1000.;
 
@@ -118,6 +134,63 @@ impl Element for Lazy {
 
     fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), shown: &mut bool, window: &mut Window, cx: &mut App) {
         if let Some(child) = self.child.as_mut().filter(|_| *shown) {
+            child.paint(window, cx);
+        }
+    }
+}
+
+/// `child`, of whatever height, built only near the screen: away from it, a gap as tall as it
+/// last was. Until it has been, [`Place::near`] must be asked with a `least` of 0.
+pub fn lazy_tall(style: StyleRefinement, place: Place, scroll: ScrollHandle, child: Option<AnyElement>) -> LazyTall {
+    LazyTall { style, place, scroll, child }
+}
+
+pub struct LazyTall {
+    style: StyleRefinement,
+    place: Place,
+    scroll: ScrollHandle,
+    child: Option<AnyElement>,
+}
+
+impl Element for LazyTall {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
+        let mut style = Style::default();
+        style.refine(&self.style);
+        let Some(child) = &mut self.child else {
+            let (top, bottom) = self.place.0.get().unwrap_or_default();
+            style.size.height = (bottom - top).into();
+            return (window.request_layout(style, [], cx), ());
+        };
+        let child = child.request_layout(window, cx);
+        (window.request_layout(style, [child], cx), ())
+    }
+
+    fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
+        let read = window.is_a11y_active();
+        READING.set(read);
+        let at = self.scroll.offset().y;
+        self.place.0.set(Some((bounds.top() - at, bounds.bottom() - at)));
+        if let Some(child) = &mut self.child {
+            child.prepaint(window, cx);
+        } else if read || window.content_mask().bounds.intersects(&bounds) {
+            let owner = window.current_view();
+            window.on_next_frame(move |_, cx| cx.notify(owner));
+        }
+    }
+
+    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App) {
+        if let Some(child) = &mut self.child {
             child.paint(window, cx);
         }
     }
