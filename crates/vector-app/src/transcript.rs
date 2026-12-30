@@ -264,8 +264,18 @@ impl Transcripts {
         self.by_att.insert(att.to_string(), Transcript { phase, open: true, since: Instant::now(), chat: Follow::default(), pop: Follow::default(), over: Follow::default() });
     }
 
-    pub fn progress(&mut self, pct: u32) {
-        self.download = Some(Download { pct, text: crate::t::transcript_downloading(pct).to_string(), failed: false, until: None });
+    /// The fetch under way, naming the language where it is one language's.
+    pub fn progress(&mut self, pct: u32, language: Option<&str>) {
+        let text = match language {
+            Some(l) => crate::t::transcript_getting(l, pct).to_string(),
+            None => crate::t::transcript_downloading(pct).to_string(),
+        };
+        self.download = Some(Download { pct, text, failed: false, until: None });
+    }
+
+    /// Whether a transcription is still being made.
+    pub fn loading(&self) -> bool {
+        self.by_att.values().any(|t| matches!(t.phase, Phase::Loading))
     }
 
     pub fn download_done(&mut self, ok: bool) {
@@ -529,6 +539,8 @@ pub fn view(
         return None;
     }
     let body: AnyElement = match &t.phase {
+        // The reader stopped it: the button offers it again.
+        Phase::Error(e) if e == "Download cancelled" => return None, // i18n-exempt: sentinel, never shown
         Phase::Error(e) => div().text_color(c(0xff5e5e)).child(crate::t::transcript_error(&**e)).into_any_element(),
         Phase::Ready { sections, lang, language } => {
             let named = (!language.is_empty() && language != "en" && !lang.is_empty() && lang != "auto")
