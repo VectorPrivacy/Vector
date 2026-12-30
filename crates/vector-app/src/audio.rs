@@ -268,7 +268,7 @@ pub enum Work {
     Probe(String, AudioInputSpec),
     Load(String, AudioInputSpec),
     Tags(String, AudioInputSpec),
-    Transcribe(String, AudioInputSpec),
+    Transcribe(String, AudioInputSpec, crate::backend::transcribe::Hint),
 }
 
 impl Audio {
@@ -422,7 +422,7 @@ impl Audio {
                 && crate::backend::transcribe::downloaded(&crate::backend::transcribe::choice().0)
         });
         if on && self.transcripts.toggle(att).is_some() {
-            self.queue.push(Work::Transcribe(att.to_string(), input.clone()));
+            self.queue.push(Work::Transcribe(att.to_string(), input.clone(), Default::default()));
         }
     }
 
@@ -476,7 +476,7 @@ impl Audio {
                         until: None,
                     });
                 }
-                Some(Work::Transcribe(att.to_string(), input))
+                Some(Work::Transcribe(att.to_string(), input, Default::default()))
             }
             Act::CancelDownload => {
                 crate::backend::transcribe::cancel_download();
@@ -1059,8 +1059,8 @@ pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
                 };
                 WorkDone::Loaded(att, res)
             }
-            Work::Transcribe(att, input) => WorkDone::Transcribed(att, match resident(&input).await {
-                Ok(i) => crate::backend::transcribe::voice(i).await,
+            Work::Transcribe(att, input, hint) => WorkDone::Transcribed(att, match resident(&input).await {
+                Ok(i) => crate::backend::transcribe::voice(i, hint).await,
                 Err(e) => Err(e),
             }),
             Work::Tags(att, input) => WorkDone::Tags(
@@ -1093,9 +1093,9 @@ pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
                     .and_then(|i| engine()?.load_from_file(&i))
                     .map(|r| (r.id, r.duration_ms)),
             ),
-            Work::Transcribe(att, input) => {
+            Work::Transcribe(att, input, hint) => {
                 let res = input.open().and_then(|i| {
-                    tauri::async_runtime::block_on(crate::backend::transcribe::voice(i))
+                    tauri::async_runtime::block_on(crate::backend::transcribe::voice(i, hint))
                 });
                 WorkDone::Transcribed(att, res)
             }

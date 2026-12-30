@@ -15,7 +15,7 @@ fn sender<'a>(chat: &'a vector_core::chat::SerializableChat, m: &'a vector_core:
 
 /// What `who` writes in your DM with them, newest first: the language mix detection leans on.
 /// None without a DM.
-fn writer_of(store: &crate::data::Store, who: &str) -> vector_translate::Writer {
+pub(super) fn writer_of(store: &crate::data::Store, who: &str) -> vector_translate::Writer {
     const WRITER: usize = 40;
     let Some(dm) = store.chat(who).filter(|c| c.chat_type == vector_core::ChatType::DirectMessage) else { return Default::default() };
     std::sync::Arc::new(

@@ -561,6 +561,7 @@ enum Engines {
 enum Job {
     Translate { text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply, engines: Engines },
     Detect { text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send> },
+    Languages { writer: Writer, reply: Box<dyn FnOnce(Vec<(String, f32)>) + Send> },
     Forget(String),
 }
 
@@ -693,6 +694,11 @@ impl Translator {
 
     pub fn detect(&self, text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send>) {
         let _ = self.tx.send(Job::Detect { text, writer, reply });
+    }
+
+    /// The shares of the languages `writer` writes: empty where no message of theirs is clear.
+    pub fn languages(&self, writer: Writer, reply: Box<dyn FnOnce(Vec<(String, f32)>) + Send>) {
+        let _ = self.tx.send(Job::Languages { writer, reply });
     }
 
     /// Unloads a direction about to be removed.
@@ -861,6 +867,7 @@ impl Worker {
                     let got = self.detect(&text, &writer, None, hy).unwrap_or(Detected::Unknown);
                     reply(got);
                 }
+                Job::Languages { writer, reply } => reply(self.shares(&writer)),
                 Job::Forget(id) => self.loaded.retain(|l| l.id != id),
             }
         }
@@ -880,6 +887,12 @@ impl Worker {
         let known = |l: &str| catalog::known(l) || (hy && hy_reads(l));
         let (_, prior, hant) = &self.priors[at];
         Ok(detect_for(id, text, prior.as_deref(), *hant, reader, &known))
+    }
+
+    fn shares(&mut self, writer: &Writer) -> Vec<(String, f32)> {
+        let Ok(at) = self.writer(writer) else { return Vec::new() };
+        let (Some(id), Some(prior)) = (self.lid.as_ref(), self.priors[at].1.as_ref()) else { return Vec::new() };
+        id.labels().iter().zip(prior).filter(|(_, p)| **p > 0.).map(|(l, p)| (model_lang(l, ""), *p)).collect()
     }
 
     /// Where `writer`'s prior is in [`Worker::priors`], read now if it isn't.

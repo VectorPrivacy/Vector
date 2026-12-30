@@ -656,6 +656,17 @@ pub fn translate(text: String, writer: vector_translate::Writer, asked: bool, fr
     rx
 }
 
+/// The languages `writer` writes, and in what shares.
+pub fn writes(writer: vector_translate::Writer) -> futures::channel::oneshot::Receiver<Vec<(String, f32)>> {
+    let (tx, rx) = futures::channel::oneshot::channel();
+    if let Some(t) = translator() {
+        t.languages(writer, Box::new(move |shares| {
+            let _ = tx.send(shares);
+        }));
+    }
+    rx
+}
+
 /// A language's name, as the app shows Whisper's.
 pub fn name(lang: &str) -> String {
     crate::langnames::name(lang).unwrap_or_else(|| lang.to_string())

@@ -92,6 +92,8 @@ pub mod mic_access;
 #[cfg(not(target_family = "wasm"))]
 pub mod miniapps;
 #[cfg(all(feature = "whisper", not(target_family = "wasm")))]
+pub mod tinyasr;
+#[cfg(all(feature = "whisper", not(target_family = "wasm")))]
 #[allow(dead_code)]
 pub mod whisper {
     include!("../../shared/src/whisper.rs");
@@ -114,6 +116,7 @@ pub mod whisper {
     /// waits nor leaves early, as before).
     pub fn release_for_exit() {
         aligned::abandon();
+        crate::tinyasr::abort();
         if std::env::var_os("VECTOR_WHISPER_EXIT_WAIT").is_some_and(|v| v == "0") {
             unload();
             return;
