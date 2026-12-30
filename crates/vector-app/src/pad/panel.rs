@@ -31,10 +31,6 @@ pub fn panel(cx: &mut App) -> AnyView {
     view
 }
 
-/// Narrower windows list the buttons without the drawing.
-#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
-const ROOM: f32 = 1100.;
-
 fn cap() -> Div {
     div().h(px(22.)).px(px(8.)).flex().items_center().rounded(px(5.)).border_1().border_color(white_a(0.3)).text_size(px(11.)).text_color(white_a(0.75))
 }
@@ -139,13 +135,13 @@ impl Render for Panel {
             );
         // Held by the page's own element, so the model and its frames go when the page closes.
         #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
-        let stage = (f32::from(window.viewport_size().width) >= ROOM).then(|| {
+        let stage = {
             let (pointer, live) = (self.pointer.clone(), cx.global::<Shared>().live.clone());
-            window.use_keyed_state("pad-stage", cx, |_, cx| super::figure::Stage::new(pointer, live, cx))
-        });
+            window.use_keyed_state("pad-stage", cx, |window, cx| super::figure::Stage::new(pointer, live, window.viewport_size().width, cx))
+        };
         #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
         {
-            col = col.children(stage.clone());
+            col = col.child(stage.clone());
         }
         for (i, action) in PadAction::listed().enumerate() {
             let mask = binds.get(action);
@@ -176,9 +172,10 @@ impl Render for Panel {
                     .when(connected, |d| d.cursor_pointer().on_click(move |_, _, cx| record.update(cx, |p, cx| p.record(action, cx))))
                     .map(|d| {
                         #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
-                        if let Some(stage) = stage.clone() {
-                            return d.on_hover(move |over, _, cx| stage.update(cx, |s, cx| s.row(mask, *over, cx)));
-                        }
+                        let d = {
+                            let stage = stage.clone();
+                            d.on_hover(move |over, _, cx| stage.update(cx, |s, cx| s.row(mask, *over, cx)))
+                        };
                         d
                     })
                     .child(div().min_w_0().text_size(px(15.)).text_color(c(0xffffff)).child(action.label()))
