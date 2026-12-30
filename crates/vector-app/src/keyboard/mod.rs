@@ -133,6 +133,10 @@ pub fn field(focus: &FocusHandle, window: &mut Window, cx: &mut App, what: impl 
     if FIELD.with_borrow(|f| f.as_ref().is_some_and(|f| f.0 == id && f.1 == *focus)) {
         return;
     }
+    // Two windows with a box focused would take the keyboard from each other for ever.
+    if !window.is_window_active() && FIELD.with_borrow(|f| f.as_ref().is_some_and(|f| f.0 != id)) {
+        return;
+    }
     let what = what();
     FIELD.with_borrow_mut(|f| *f = Some((id, focus.clone(), what)));
     window.defer(cx, |window, cx| {
@@ -1023,31 +1027,34 @@ mod tests {
         assert!(cx.update(|window, _| window.has_platform_input_handler()));
     }
 
+    fn follow_the_link(cx: &mut TestAppContext) {
+        PICKED.set(None);
+        let (page, cx) = page(cx, |t| t.with_look(crate::composer::Look { masked: true, ..Default::default() }));
+        page.update(cx, |p, cx| {
+            p.offers = true;
+            cx.notify();
+        });
+        cx.update(|window, cx| window.blur(cx));
+        cx.run_until_parked();
+        let at = cx.debug_bounds("offer").unwrap();
+        cx.simulate_click(point(at.left() + px(40.), at.bottom() - px(10.)), Modifiers::default());
+        cx.run_until_parked();
+        assert!(cx.update(|window, cx| is_open(window) && page.read(cx).input.focus_handle(cx).is_focused(window)));
+        cx.update(|_, cx| assert_eq!(keyboard(cx).read(cx).board.spec().mode, Mode::Secret));
+        click(Key::Char('a'), cx);
+        assert_eq!(text(&page, cx), "a");
+        PICKED.set(None);
+    }
+
     #[gpui::test]
     fn the_link_under_a_secret_opens_onto_its_box(cx: &mut TestAppContext) {
-        for touch in [false, true] {
-            if touch {
-                crate::touchsel::force_touch();
-            }
-            PICKED.set(None);
-            let (page, cx) = page(cx, |t| t.with_look(crate::composer::Look { masked: true, ..Default::default() }));
-            page.update(cx, |p, cx| {
-                p.offers = true;
-                cx.notify();
-            });
-            cx.update(|window, cx| window.blur(cx));
-            cx.run_until_parked();
-            let at = cx.debug_bounds("offer").unwrap();
-            cx.simulate_click(point(at.left() + px(40.), at.bottom() - px(10.)), Modifiers::default());
-            cx.run_until_parked();
-            assert!(cx.update(|window, cx| is_open(window) && page.read(cx).input.focus_handle(cx).is_focused(window)));
-            cx.update(|_, cx| assert_eq!(keyboard(cx).read(cx).board.spec().mode, Mode::Secret));
-            click(Key::Char('a'), cx);
-            assert_eq!(text(&page, cx), "a");
-            cx.update(|_, cx| close(cx));
-            cx.run_until_parked();
-        }
-        PICKED.set(None);
+        follow_the_link(cx);
+    }
+
+    #[gpui::test]
+    fn a_phones_link_opens_onto_its_box(cx: &mut TestAppContext) {
+        crate::touchsel::force_touch();
+        follow_the_link(cx);
     }
 
     #[gpui::test]

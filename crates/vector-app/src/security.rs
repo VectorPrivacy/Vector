@@ -1388,11 +1388,11 @@ impl SecurityFlow {
             Mode::Checking => {}
         }
         // A press leaves the field focused, so a phone's keyboard stays up for the next prompt.
-        let mut row = if cramped { div().flex().items_center().justify_between() } else { actions() };
+        let mut row = if cramped { div().flex().items_center().when(p.mode == Mode::Pin, |d| d.justify_center()) } else { actions() };
         if cramped {
             row = row.children(offer.take());
         } else {
-            card = card.children(offer.take());
+            card = card.children(offer.take().map(|link| div().mt(px(-16.)).flex().justify_center().child(link)));
         }
         let mut row = row.on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default());
         match p.mode {
