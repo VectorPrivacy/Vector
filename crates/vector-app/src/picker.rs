@@ -2610,7 +2610,7 @@ impl Render for EmojiPicker {
             Mode::Gif => self.gif_body(window, cx),
         };
 
-        let overlays = self.overlays(cx);
+        let overlays = self.overlays(window, cx);
         div()
             .id("emoji-picker")
             .relative()

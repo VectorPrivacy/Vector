@@ -817,8 +817,17 @@ impl Audio {
         if name == "whisper_download_progress" {
             let pct = v.get("progress").and_then(|p| p.as_f64()).unwrap_or(0.) as u32;
             crate::captions::model_progress(pct);
-            if self.transcripts.download.as_ref().is_some_and(|d| d.until.is_none()) {
-                self.transcripts.progress(pct);
+            // What a transcription fetches for itself partway: TinyASR's files, or the Whisper
+            // model for a language it lacks.
+            let own = v.get("tinyasr").is_some() || v.get("fetch").and_then(|f| f.as_str()) == Some("small");
+            let shown = self.transcripts.download.as_ref().is_some_and(|d| d.until.is_none());
+            if v.get("done").is_some() {
+                if shown && own {
+                    self.transcripts.download = None;
+                }
+            } else if shown || (own && self.transcripts.loading()) {
+                let language = v.get("language").and_then(|l| l.as_str()).map(crate::backend::translate::name);
+                self.transcripts.progress(pct, language.as_deref());
             }
             return None;
         }

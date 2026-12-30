@@ -264,6 +264,7 @@ pub struct VectorApp {
     nexus_leaving: Option<(Box<crate::nexus::Nexus>, web_time::Instant)>,
     launch: Option<miniapps_ops::Launch>,
     perm_prompt: Option<nexus_ops::PermPrompt>,
+    prompt_keys: kit::PromptKeys,
     publish: Option<publish_ops::PublishForm>,
     file_preview: Option<Entity<crate::filepreview::FilePreview>>,
     /// The avatar cropper, and the picked file it cuts.
@@ -1519,6 +1520,7 @@ impl VectorApp {
             nexus_leaving: None,
             launch: None,
             perm_prompt: None,
+            prompt_keys: Default::default(),
             publish: None,
             file_preview: None,
             profile: None,
@@ -8395,6 +8397,22 @@ impl VectorApp {
     }
 
     /// A voice message that ended hands on to the next one in its chat.
+    /// Settings shows what is being fetched for TinyASR, and lists it once it lands.
+    fn voice_fetching(&mut self, event: &Value, cx: &mut Context<Self>) {
+        let Some(name) = event.get("fetch").and_then(Value::as_str) else { return };
+        let Some(voice) = self.settings.as_mut().and_then(|s| s.voice.as_mut()) else { return };
+        if event.get("done").is_some() {
+            voice.fetching = None;
+            self.load_voice(cx);
+        } else if event.get("tinyasr").is_some() || name == "small" {
+            voice.fetching = Some(crate::settings::Fetching {
+                name: name.to_string(),
+                language: event.get("language").and_then(Value::as_str).map(str::to_string),
+                pct: event.get("progress").and_then(Value::as_f64).unwrap_or(0.) as u32,
+            });
+        }
+    }
+
     fn on_audio_event(&mut self, name: &str, v: serde_json::Value, cx: &mut Context<Self>) {
         if name == "audio_ended"
             && self.rec.source.is_some()
@@ -8402,7 +8420,14 @@ impl VectorApp {
         {
             self.rec.ended();
         }
+        if name == "whisper_download_progress" {
+            self.voice_fetching(&v, cx);
+        }
+        // A language or the helper fetched by a transcription has its own row.
         if name == "whisper_download_progress"
+            && v.get("language").and_then(Value::as_str).is_none()
+            && v.get("fetch").and_then(Value::as_str) != Some("small")
+            && v.get("done").is_none()
             && let Some(d) = self.settings.as_mut().and_then(|s| s.voice.as_mut()).and_then(|v| v.download.as_mut())
         {
             let mb = |k: &str| v.get(k).and_then(Value::as_f64).filter(|b| *b > 0.).map(|b| b / (1024. * 1024.));
@@ -9740,7 +9765,7 @@ fn safe_area(el: impl IntoElement, overlaid: bool, window: &Window) -> gpui::Any
     let global = |k: &str| js_sys::Reflect::get(&js_sys::global(), &k.into()).ok();
     let keyboard = global("__vectorKeyboard").is_some_and(|v| v.is_truthy());
     // A Home Screen app runs under the home indicator: the floor clears the display's corners.
-    let floor = px(global("__vectorFloor").and_then(|v| v.as_f64()).unwrap_or(0.) as f32);
+    let floor = px(global("__vectorFloor").and_then(|v| v.as_f64()).unwrap_or(0.) as f32 / gpui::ui_zoom());
     div()
         .size_full()
         .relative()
@@ -10105,7 +10130,10 @@ impl VectorApp {
         }
         let launch = self.launch_view(cx);
         let pick = self.nexus_picker_view(window, cx);
-        let perm = self.perm_prompt_view(window, cx);
+        // After the menu's: a prompt asked from a menu returns to what the menu would have.
+        let asks = self.popup.as_ref().is_some_and(|(p, _)| p.input.is_none()) || self.perm_prompt.is_some();
+        let prompt = self.prompt_keys.sync(asks, window, cx);
+        let perm = self.perm_prompt_view(&prompt, window, cx);
         let publish = self.publish_view(window, cx);
         let root = div()
             .track_focus(&self.root_focus)
@@ -10206,7 +10234,7 @@ impl VectorApp {
                     .children(self.qr_scanner_view(window, cx).map(crate::kit::lit))
                     .children(self.popup.as_ref().map(|(p, _)| {
                         let app = cx.entity().downgrade();
-                        gpui::deferred(kit::popup(p, move |yes, window, cx| {
+                        gpui::deferred(kit::popup(p, &prompt, move |yes, window, cx| {
                             app.update(cx, |app, cx| app.answer_popup(yes, window, cx)).ok();
                         }))
                         .with_priority(15)
@@ -10271,7 +10299,7 @@ impl VectorApp {
         let popup_gone = kit::popup_gone(&self.fades.popup, self.popup.is_some(), window);
         let popup = self.popup.as_ref().map(|(p, _)| {
             let app = cx.entity().downgrade();
-            kit::popup(p, move |yes, window, cx| {
+            kit::popup(p, &prompt, move |yes, window, cx| {
                 app.update(cx, |app, cx| app.answer_popup(yes, window, cx))
                     .ok();
             })
@@ -21430,8 +21458,8 @@ impl VectorApp {
         .detach();
     }
 
-    /// Enter confirms an open popup and Escape dismisses it; a popup's field, while it has focus,
-    /// answers both itself.
+    /// Escape dismisses an open popup, and Enter confirms one that lost its focus to the window;
+    /// a popup's field, while it has focus, answers both itself.
     fn popup_key(&mut self, e: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((p, _)) = self.popup.as_ref() else { return false };
         let typing = p.input.as_ref().is_some_and(|i| i.focus_handle(cx).is_focused(window));
@@ -21439,7 +21467,7 @@ impl VectorApp {
             return false;
         }
         let yes = match e.keystroke.key.as_str() {
-            "enter" if p.input.is_none() => true,
+            "enter" if p.input.is_none() && !e.is_held && self.root_focus.is_focused(window) => true,
             "escape" => p.cancel.is_none(),
             _ => return false,
         };
@@ -23593,7 +23621,17 @@ impl VectorApp {
         if !self.settings.as_ref().is_some_and(|s| s.offers.voice) {
             return;
         }
-        fn read() -> (Vec<backend::transcribe::Model>, u64, bool, String, bool, bool) {
+        type Read = (
+            Vec<backend::transcribe::Model>,
+            u64,
+            bool,
+            String,
+            bool,
+            bool,
+            Vec<backend::transcribe::Language>,
+            Option<backend::transcribe::Helper>,
+        );
+        fn read() -> Read {
             let (model, translate) = backend::transcribe::choice();
             (
                 backend::transcribe::models(),
@@ -23602,6 +23640,8 @@ impl VectorApp {
                 model,
                 translate,
                 backend::transcribe::auto_transcribe(),
+                backend::transcribe::languages(),
+                backend::transcribe::helper(),
             )
         }
         let rx = if self.live {
@@ -23612,10 +23652,10 @@ impl VectorApp {
             rx
         };
         cx.spawn(async move |this, cx| {
-            let Ok((models, memory_mb, large, model, translate, transcribe)) = rx.await else { return };
+            let Ok((models, memory_mb, large, model, translate, transcribe, languages, helper)) = rx.await else { return };
             this.update(cx, |this, cx| {
                 let Some(s) = this.settings.as_mut() else { return };
-                let (download, error) = s.voice.take().map_or((None, String::new()), |v| (v.download, v.error));
+                let (download, error, fetching) = s.voice.take().map_or((None, String::new(), None), |v| (v.download, v.error, v.fetching));
                 let mut v = crate::settings::VoiceView {
                     models,
                     memory_mb,
@@ -23625,6 +23665,9 @@ impl VectorApp {
                     auto_transcribe: transcribe,
                     download,
                     error,
+                    languages,
+                    helper,
+                    fetching,
                 };
                 let want = v.models.iter().find(|m| m.name == model).map(|m| m.name);
                 v.selected = match v.models.iter().find(|m| Some(m.name) == want) {
@@ -25376,6 +25419,33 @@ impl VectorApp {
             Act::DonutHover(at) => s.donut.hover = at,
             Act::DonutPick(i) => s.donut.picked = if s.donut.picked == Some(i) { None } else { Some(i) },
             Act::DonutDelete => self.confirm_storage_delete(),
+            Act::VoiceGetHelper => {
+                let Some(v) = s.voice.as_mut() else { return };
+                let Some(name) = v.helper.as_ref().filter(|h| !h.downloaded).map(|h| h.name) else { return };
+                if v.fetching.as_ref().is_some_and(|f| f.name == name) {
+                    return;
+                }
+                // Its own row shows the progress; the status line is the chosen model's.
+                v.fetching = Some(crate::settings::Fetching { name: name.to_string(), language: None, pct: 0 });
+                v.error.clear();
+                let rx = backend::run(backend::transcribe::download(name.to_string()));
+                cx.spawn(async move |this, cx| {
+                    let res = rx.await.unwrap_or_else(|_| Err("cancelled".into()));
+                    this.update(cx, |this, cx| {
+                        if let Some(v) = this.settings.as_mut().and_then(|s| s.voice.as_mut()) {
+                            v.fetching = None;
+                            if let Err(e) = &res
+                                && !e.contains("cancelled")
+                            {
+                                v.error = t::settings_voice_download_failed(e.as_str()).to_string();
+                            }
+                        }
+                        this.load_voice(cx);
+                    })
+                    .ok();
+                })
+                .detach();
+            }
             Act::VoiceDownload => {
                 let Some(v) = s.voice.as_mut() else { return };
                 if v.download.is_some() || v.current().is_none_or(|m| m.downloaded) {
@@ -25403,11 +25473,27 @@ impl VectorApp {
                 .detach();
             }
             Act::VoiceCancel => backend::transcribe::cancel_download(),
+            act @ (Act::VoiceDeleteLanguage(_) | Act::VoiceDeleteHelper) => {
+                let rx = match act {
+                    Act::VoiceDeleteLanguage(file) => backend::run(backend::transcribe::delete_language(file)),
+                    _ => {
+                        let Some(h) = s.voice.as_ref().and_then(|v| v.helper.as_ref()) else { return };
+                        backend::run(backend::transcribe::delete(h.name.to_string()))
+                    }
+                };
+                cx.spawn(async move |this, cx| {
+                    let _ = rx.await;
+                    this.update(cx, |this, cx| this.load_voice(cx)).ok();
+                })
+                .detach();
+            }
             Act::VoiceDelete => {
                 let Some(m) = s.voice.as_ref().and_then(|v| v.current()) else { return };
                 let mut popup = kit::Popup::notice(t::settings_voice_delete_title());
-                let name = if m.name == "tinyasr" { m.display } else { m.name };
-                popup.text = Some(t::settings_voice_delete_text(name));
+                popup.text = Some(match m.name {
+                    "tinyasr" => t::settings_voice_delete_tinyasr(),
+                    _ => t::settings_voice_delete_text(m.display),
+                });
                 popup.confirm = t::dialog_confirm();
                 popup.cancel = Some(t::dialog_cancel());
                 self.popup = Some((popup, PopupAct::DeleteModel(m.name)));

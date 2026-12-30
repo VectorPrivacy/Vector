@@ -593,7 +593,10 @@ fn presence_card(store: &Store, npub: &str, v: &vector_core::presence::View, on:
         std::rc::Rc::new(move |id, w, cx| on(Act::OpenStore(id), w, cx))
     };
     // "Playing …" above, then the Rich Presence card with everything else, Join included.
-    let row = crate::presence::activity_row(store, v, "mp-activity", 13., Some(open))?;
+    let row = crate::presence::activity_row(store, v, "mp-activity", 13., Some(open));
+    if row.is_none() && !crate::presence::calling(v) {
+        return None;
+    }
     let steam = crate::presence::steam_game(v);
     let join = crate::presence::joinable(npub, v)
         .map(|full| {
@@ -603,6 +606,10 @@ fn presence_card(store: &Store, npub: &str, v: &vector_core::presence::View, on:
         .or_else(|| {
             let link = crate::presence::steam_join_link(steam.as_ref()?)?;
             Some(crate::presence::join_on_steam_button("mp-join-steam").w_full().on_click(click(on, Act::Steam(link))).into_any_element())
+        })
+        .or_else(|| {
+            let (community, channel) = crate::presence::voice_join(store, v).filter(|_| crate::presence::calling(v))?;
+            Some(crate::presence::join_button("mp-join-voice", false).w_full().on_click(click(on, Act::JoinVoice(community, channel))).into_any_element())
         });
     let view_game = crate::presence::store_game(store, v)
         .map(|g| crate::presence::view_game_button("mp-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element())
@@ -620,17 +627,8 @@ fn presence_card(store: &Store, npub: &str, v: &vector_core::presence::View, on:
             }
             crate::presence::play_link(v).map(|(link, service)| crate::presence::play_on_button("mp-play-on", service).w_full().on_click(click(on, Act::Link(link))).into_any_element())
         });
-    let mut col = div().w_full().flex().flex_col().items_start().gap(px(6.)).text_color(white_a(0.92)).child(row.w_full());
-    match crate::presence::rich_card(store, v, WIDTH - 2. - 24., 0x222222, join, view_game) {
-        Some(card) => col = col.child(card),
-        None => {
-            if let Some((community, channel)) = crate::presence::voice_join(store, v) {
-                col = col.child(
-                    crate::presence::join_button("mp-join-voice", false).w_full().on_click(click(on, Act::JoinVoice(community, channel))),
-                );
-            }
-        }
-    }
+    let mut col = div().w_full().flex().flex_col().items_start().gap(px(6.)).text_color(white_a(0.92)).children(row.map(|r| r.w_full()));
+    col = col.children(crate::presence::rich_card(store, v, WIDTH - 2. - 24., 0x222222, join, view_game));
     Some(col)
 }
 
