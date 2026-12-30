@@ -28,6 +28,8 @@ pub enum Act {
     Block,
     /// Hide (or show again) this account's status from them.
     HidePresence(bool),
+    /// Inline code, clicked.
+    CopyCode(String),
     /// A custom emoji that didn't draw: why, or empty.
     EmojiMissing(String),
     Edit,
@@ -822,7 +824,7 @@ pub fn pane(
         .when(status_text.is_empty(), |d| d.h_0())
         .child({
             let on = on.clone();
-            rich_tr(
+            let line = rich_tr(
                 store,
                 Some(media),
                 &status_text,
@@ -832,10 +834,14 @@ pub fn pane(
                 false,
             )
             .clamp(3)
-            .centre()
-            .id("profile-status-text")
+            .centre();
+            // Our own opens the editor on a press, so it isn't selectable.
+            let line = if mine { line } else { line.selectable_alone(3, &s.npub) };
+            line.id("profile-status-text")
             .on_click(Rc::new(move |t, w, cx| {
-                if let crate::inline::Target::Action(a) = t {
+                if let crate::inline::Target::Code(text) = &t {
+                    on(Act::CopyCode(text.to_string()), w, cx)
+                } else if let crate::inline::Target::Action(a) = t {
                     if let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING) {
                         on(Act::EmojiMissing(why.to_string()), w, cx)
                     } else if let Some(act) = crate::translation::parse(&a) {
@@ -1125,6 +1131,7 @@ pub fn pane(
                         .on_click(Rc::new(move |t, w, cx| match t {
                             crate::inline::Target::Mention(npub) => on(Act::Mention(npub.to_string()), w, cx),
                             crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
+                            crate::inline::Target::Code(text) => on(Act::CopyCode(text.to_string()), w, cx),
                             crate::inline::Target::Action(a) => {
                                 if let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING) {
                                     on(Act::EmojiMissing(why.to_string()), w, cx)

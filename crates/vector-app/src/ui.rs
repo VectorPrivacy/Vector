@@ -6774,6 +6774,12 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// Inline code has no button to tick, so a toast says it was taken.
+    fn copy_inline_code(&mut self, text: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+        self.show_toast(&t::copied_clipboard(), cx);
+    }
+
     /// A click on a message's text.
     /// Something pressed inside a channel's description, in the header or its card.
     fn on_topic(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
@@ -6790,7 +6796,7 @@ impl VectorApp {
                 let at = gpui::Bounds::new(window.mouse_position(), gpui::size(px(0.), px(0.)));
                 self.show_mini(npub.to_string(), None, Some(at), cx);
             }
-            Target::Code(text) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string())),
+            Target::Code(text) => self.copy_inline_code(text.to_string(), cx),
             Target::Spoiler(id) => {
                 if let Some(v) = self.topic_card.as_mut() {
                     v.revealed.insert(id);
@@ -6819,9 +6825,7 @@ impl VectorApp {
                 cx.notify();
             }
             Target::Link(url) => self.follow_url(&url, None, window, cx),
-            Target::Code(text) => {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string()))
-            }
+            Target::Code(text) => self.copy_inline_code(text.to_string(), cx),
             Target::Mention(npub) => {
                 let at = gpui::Bounds::new(window.mouse_position(), gpui::size(px(0.), px(0.)));
                 self.show_mini(npub.to_string(), None, Some(at), cx)
@@ -21673,6 +21677,7 @@ impl VectorApp {
         use crate::embeds::Act;
         match act {
             Act::OpenUrl(url) => self.open_web(&url, cx),
+            Act::CopyCode(text) => self.copy_inline_code(text, cx),
             Act::Copy(text, label) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
                 self.toast = Some((t::embed_copied(label), web_time::Instant::now()));
@@ -22627,6 +22632,7 @@ impl VectorApp {
             Act::Steam(link) => cx.open_url(&link),
             Act::Translate(field, a) => self.profile_translate_act(&npub, field, a, cx),
             Act::EmojiMissing(why) => self.show_emoji_missing(&why),
+            Act::CopyCode(text) => self.copy_inline_code(text, cx),
             Act::Back => {
                 let back = p.back.clone();
                 self.profile = None;

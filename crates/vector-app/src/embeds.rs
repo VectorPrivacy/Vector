@@ -167,6 +167,8 @@ impl Cache {
 pub enum Act {
     OpenUrl(String),
     Copy(String, String),
+    /// Inline code, clicked.
+    CopyCode(String),
     Reveal(String),
     Profile(String),
     /// A reference inside a card, or a comment's parent.
@@ -1175,6 +1177,7 @@ fn rich(
     let click: OnClick = Rc::new(move |t, w, cx| match t {
         crate::inline::Target::Link(u) => s(Act::OpenUrl(u.to_string()), w, cx),
         crate::inline::Target::Mention(npub) => s(Act::Profile(npub.to_string()), w, cx),
+        crate::inline::Target::Code(text) => s(Act::CopyCode(text.to_string()), w, cx),
         _ => {}
     });
     crate::timeline::stack(&blocks, key, &click, lh)
