@@ -8337,11 +8337,34 @@ impl VectorApp {
         })
     }
 
+    /// Who sent attachment `att` of the open chat, where that was someone else.
+    fn sender_of(&self, att: &str) -> Option<String> {
+        let store = self.store.borrow();
+        let chat = store.chat(self.open.as_deref()?)?;
+        let m = chat.messages.iter().rev().find(|m| !m.mine && m.attachments.iter().any(|a| a.id == att))?;
+        m.npub.clone().or_else(|| (chat.chat_type == vector_core::ChatType::DirectMessage).then(|| chat.id.clone()))
+    }
+
     fn audio_work(&mut self, work: Vec<crate::audio::Work>, cx: &mut Context<Self>) {
-        for w in work {
-            let rx = crate::audio::run(w);
+        for mut w in work {
+            // TinyASR leans on what is known of the sender to name the language they speak.
+            let mut writes = None;
+            if let crate::audio::Work::Transcribe(att, _, hint) = &mut w
+                && crate::backend::transcribe::leans_on_sender()
+                && let Some(who) = self.sender_of(att)
+            {
+                writes = Some(crate::backend::translate::writes(translate_ops::writer_of(&self.store.borrow(), &who)));
+                let account = vector_core::db::current_session();
+                hint.speaker = Some(crate::backend::transcribe::Speaker { contact: who, account });
+            }
             cx.spawn(async move |this, cx| {
-                let Ok(done) = rx.await else { return };
+                if let Some(writes) = writes
+                    && let Ok(shares) = writes.await
+                    && let crate::audio::Work::Transcribe(_, _, hint) = &mut w
+                {
+                    hint.writes = shares;
+                }
+                let Ok(done) = crate::audio::run(w).await else { return };
                 this.update(cx, |this, cx| {
                     let mut media = this.media.borrow_mut();
                     match done {
@@ -23562,11 +23585,12 @@ impl VectorApp {
         if !self.settings.as_ref().is_some_and(|s| s.offers.voice) {
             return;
         }
-        fn read() -> (Vec<backend::transcribe::Model>, u64, String, bool, bool) {
+        fn read() -> (Vec<backend::transcribe::Model>, u64, bool, String, bool, bool) {
             let (model, translate) = backend::transcribe::choice();
             (
                 backend::transcribe::models(),
                 backend::transcribe::memory_mb(),
+                backend::transcribe::suits_large(),
                 model,
                 translate,
                 backend::transcribe::auto_transcribe(),
@@ -23580,13 +23604,14 @@ impl VectorApp {
             rx
         };
         cx.spawn(async move |this, cx| {
-            let Ok((models, memory_mb, model, translate, transcribe)) = rx.await else { return };
+            let Ok((models, memory_mb, large, model, translate, transcribe)) = rx.await else { return };
             this.update(cx, |this, cx| {
                 let Some(s) = this.settings.as_mut() else { return };
                 let (download, error) = s.voice.take().map_or((None, String::new()), |v| (v.download, v.error));
                 let mut v = crate::settings::VoiceView {
                     models,
                     memory_mb,
+                    large,
                     selected: "small",
                     auto_translate: translate,
                     auto_transcribe: transcribe,
@@ -25373,7 +25398,8 @@ impl VectorApp {
             Act::VoiceDelete => {
                 let Some(m) = s.voice.as_ref().and_then(|v| v.current()) else { return };
                 let mut popup = kit::Popup::notice(t::settings_voice_delete_title());
-                popup.text = Some(t::settings_voice_delete_text(&*m.name));
+                let name = if m.name == "tinyasr" { m.display } else { m.name };
+                popup.text = Some(t::settings_voice_delete_text(name));
                 popup.confirm = t::dialog_confirm();
                 popup.cancel = Some(t::dialog_cancel());
                 self.popup = Some((popup, PopupAct::DeleteModel(m.name)));

@@ -9,6 +9,7 @@
 pub mod declick;
 pub mod gate;
 pub mod jitter;
+pub mod level;
 pub mod link;
 pub mod rate;
 pub mod resample;

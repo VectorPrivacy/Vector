@@ -37,6 +37,11 @@ pub use bpe::{Bpe, Pre};
 pub use model::{Device, Model};
 pub use memory::large_enough as best_fits;
 pub use memory::has as gpu_has;
+
+/// A graphics card's own memory, where there is one. Loads the driver.
+pub fn card_memory() -> Option<usize> {
+    model::discrete_gpu().then(model::gpu).flatten().map(|(_, _, total)| total)
+}
 pub use tiles::{DISK_ROOM, beside as kept_beside, claimed, path as tiles_path, quiet, sweep};
 
 /// Whether the GPU has room to load [`BEST`] now.

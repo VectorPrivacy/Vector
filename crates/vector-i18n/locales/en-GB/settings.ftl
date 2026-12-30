@@ -438,7 +438,7 @@ settings-update-banner = New Vector Update Available ({ $version }). Download No
 
 settings-voice-translate = Auto-Translate
 settings-voice-transcribe = Auto-Transcribe
-settings-voice-model = Whisper Model
+settings-voice-model = Speech Model
 # $model is the model's name.
 settings-voice-model-low-ram = { $model } (Insufficient RAM)
 # $model is the model's name.

@@ -329,7 +329,8 @@ pub fn delete_chat(chat_identifier: &str) -> Result<(), String> {
         rusqlite::params![chat_identifier],
     ).map_err(|e| format!("Failed to delete chat: {}", e))?;
     super::id_cache::forget_chat_id(chat_identifier);
-    Ok(())
+    drop(conn);
+    crate::voice_languages::forget(chat_identifier)
 }
 
 #[cfg(test)]

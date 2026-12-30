@@ -357,7 +357,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             let input = vector_media::audio_engine::AudioInput::File(rest.into());
             tauri::async_runtime::spawn(async move {
                 let t0 = web_time::Instant::now();
-                match crate::backend::transcribe::voice(input).await {
+                match crate::backend::transcribe::voice(input, Default::default()).await {
                     Ok(v) => eprintln!(
                         "[devctl] voice: {} | {} | {:?} | {} ms", // i18n-exempt: dev log
                         v.native.language,
