@@ -39,6 +39,8 @@ pub mod saved;
 #[cfg(target_arch = "wasm32")]
 pub mod webfs;
 pub mod xdc_state;
+mod remove;
+pub use remove::{finish_removals, remove_account_files};
 #[cfg(target_arch = "wasm32")]
 use webfs::{clear_active_account_file_in, list_account_npubs_in, read_active_account_file_in, write_active_account_file_in};
 
@@ -304,6 +306,9 @@ fn read_active_account_file_in(app_data: &std::path::Path) -> Result<Option<Stri
         Ok(meta) if meta.file_type().is_dir() && !meta.file_type().is_symlink() => {}
         _ => return Ok(None),
     }
+    if remove::pending(app_data, &npub) {
+        return Ok(None);
+    }
     Ok(Some(npub))
 }
 
@@ -379,7 +384,7 @@ fn list_account_npubs_in(app_data: &std::path::Path) -> Vec<String> {
         for entry in entries.flatten() {
             if entry.file_type().is_ok_and(|ft| ft.is_dir()) {
                 let name = entry.file_name().to_string_lossy().to_string();
-                if is_valid_npub(&name) {
+                if is_valid_npub(&name) && !remove::pending(app_data, &name) {
                     out.push(name);
                 }
             }
@@ -695,6 +700,8 @@ pub struct Session {
     scoped: RwLock<std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>>,
     /// Raised when this account stops being the one on screen.
     stopped: SessionStop,
+    /// Raised when the account is being removed: no connection is opened or kept after it.
+    sealed: std::sync::atomic::AtomicBool,
 }
 
 /// "This account is no longer current" — a flag long work polls, and a signal
@@ -719,6 +726,7 @@ impl Session {
             chat_state: Arc::new(tokio::sync::Mutex::new(crate::state::ChatState::new())),
             scoped: RwLock::new(std::collections::HashMap::new()),
             stopped: SessionStop::default(),
+            sealed: Default::default(),
         });
         crate::transport::prefs::attach(&s);
         crate::media::ram::attach(&s);
@@ -742,7 +750,9 @@ impl Session {
             chat_state: Arc::new(tokio::sync::Mutex::new(crate::state::ChatState::new())),
             scoped: RwLock::new(std::collections::HashMap::new()),
             stopped: SessionStop::default(),
+            sealed: Default::default(),
         });
+        remove::track(&s);
         crate::transport::prefs::attach(&s);
         crate::media::ram::attach(&s);
         crate::media::store::attach(&s);
@@ -761,7 +771,7 @@ impl Session {
     /// client first, and only reaches `init_database` once the user has chosen
     /// a PIN. Binding the session it was filling is a promotion, not a swap.
     fn rebound(&self, db_path: PathBuf) -> Arc<Self> {
-        Arc::new(Session {
+        let s = Arc::new(Session {
             id: self.id,
             db_path: Some(db_path),
             read_pool: Mutex::new(Vec::new()),
@@ -773,7 +783,10 @@ impl Session {
             chat_state: self.chat_state.clone(),
             scoped: RwLock::new(self.scoped.read().unwrap_or_else(|e| e.into_inner()).clone()),
             stopped: SessionStop::default(),
-        })
+            sealed: Default::default(),
+        });
+        remove::track(&s);
+        s
     }
 
     /// Whether this session has the database at `path` open for reading and writing.
@@ -908,6 +921,7 @@ impl Session {
         let deadline = web_time::Instant::now() + READER_WAIT;
         let mut pool = self.read_pool.lock().unwrap_or_else(|e| e.into_inner());
         let pooled = loop {
+            self.refuse_if_sealed()?;
             // The most recently used: the rest stay cold.
             if let Some(conn) = pool.pop() {
                 self.readers_out.fetch_add(1, Ordering::Relaxed);
@@ -969,6 +983,7 @@ impl Session {
         let deadline = web_time::Instant::now() + WRITER_WAIT;
         let mut slot = self.write_conn.lock().unwrap_or_else(|e| e.into_inner());
         loop {
+            self.refuse_if_sealed()?;
             if let Some(conn) = slot.take() {
                 self.writers_out.fetch_add(1, Ordering::Relaxed);
                 return Ok(WriteConnectionGuard::new(conn, self.clone()));
@@ -1339,7 +1354,10 @@ impl Drop for ConnectionGuard {
             std::sync::atomic::Ordering::Relaxed,
             |n| n.checked_sub(1),
         );
-        pool.push(conn);
+        // Checked under the pool's lock: `seal` empties it after raising the flag.
+        if !self.session.is_sealed() {
+            pool.push(conn);
+        }
         self.session.reader_free.notify_one();
     }
 }
@@ -1404,7 +1422,7 @@ impl Drop for WriteConnectionGuard {
                     |n| n.checked_sub(1),
                 );
                 // The slot may already hold a connection installed meanwhile.
-                if slot.is_none() {
+                if slot.is_none() && !self.session.is_sealed() {
                     *slot = Some(conn);
                     self.session.writer_free.notify_one();
                 } else {
@@ -1831,6 +1849,10 @@ pub fn inspect_downgrade(npub: &str) -> Result<Option<DowngradeBlock>, String> {
 pub fn init_database(npub: &str) -> Result<(), String> {
     let profile_dir = account_dir(npub)?;
 
+    // A removal still owed for this account must not take what is about to be written.
+    #[cfg(not(target_arch = "wasm32"))]
+    remove::finish_removal(npub)?;
+
     #[cfg(not(target_arch = "wasm32"))]
     if !profile_dir.exists() {
         std::fs::create_dir_all(&profile_dir)
@@ -2017,7 +2039,7 @@ pub fn get_accounts() -> Result<Vec<String>, String> {
             for entry in entries.flatten() {
                 if entry.file_type().is_ok_and(|ft| ft.is_dir()) {
                     let name = entry.file_name().to_string_lossy().to_string();
-                    if name.starts_with("npub1") {
+                    if name.starts_with("npub1") && !remove::pending(app_data, &name) {
                         // Check if vector.db exists
                         if entry.path().join("vector.db").exists() {
                             accounts.push(name);

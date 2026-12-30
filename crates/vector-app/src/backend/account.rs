@@ -77,6 +77,8 @@ static ONE_OPEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub fn boot() -> BootInfo {
     #[cfg(not(target_family = "wasm"))]
     super::keystore::register();
+    // Before anything is read: an account logged out with files still held is not to be opened.
+    db::finish_removals();
     if let Some(npub) = db::read_active_account_file().ok().flatten()
         && let Ok(Some(block)) = db::inspect_downgrade(&npub)
     {
@@ -1005,13 +1007,7 @@ pub async fn delete(npub: String) -> Result<bool, String> {
         let _ = db::clear_active_account_file();
     }
     vector_core::device_key::forget(&npub);
-    let dir = db::account_dir(&npub)?;
-    match std::fs::remove_dir_all(&dir) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            return Err(crate::t::login_remove_failed(e.to_string()).to_string());
-        }
-        _ => {}
-    }
+    remove_files(npub).await.map_err(|e| crate::t::login_remove_failed(e).to_string())?;
     // Counted on disk, not validated: a locked database must not read as no account at all.
     if db::list_account_npubs()
         .map(|v| v.is_empty())
@@ -1027,6 +1023,14 @@ pub async fn delete(npub: String) -> Result<bool, String> {
         }
     }
     Ok(was_active)
+}
+
+/// Off the async workers where there are any: it waits on whatever still holds a file.
+async fn remove_files(npub: String) -> Result<(), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return db::blocking_bound(move || db::remove_account_files(&npub)).await?;
+    #[cfg(target_arch = "wasm32")]
+    db::remove_account_files(&npub)
 }
 
 /// Add Profile's commit: the live account goes, and the new one starts on the welcome screen's
