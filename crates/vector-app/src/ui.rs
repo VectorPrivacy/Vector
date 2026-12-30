@@ -25398,7 +25398,8 @@ impl VectorApp {
             Act::VoiceDelete => {
                 let Some(m) = s.voice.as_ref().and_then(|v| v.current()) else { return };
                 let mut popup = kit::Popup::notice(t::settings_voice_delete_title());
-                popup.text = Some(t::settings_voice_delete_text(&*m.name));
+                let name = if m.name == "tinyasr" { m.display } else { m.name };
+                popup.text = Some(t::settings_voice_delete_text(name));
                 popup.confirm = t::dialog_confirm();
                 popup.cancel = Some(t::dialog_cancel());
                 self.popup = Some((popup, PopupAct::DeleteModel(m.name)));
