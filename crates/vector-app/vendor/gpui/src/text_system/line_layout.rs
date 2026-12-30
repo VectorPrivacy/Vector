@@ -576,8 +576,9 @@ impl<V: Clone> Layouts<V> {
         }
     }
 
+    /// A range past the last frame's draws nothing again: what it named is shaped when next built.
     fn redraw(&mut self, range: Range<usize>) {
-        for at in range {
+        for at in range.start..range.end.min(self.previous.len()) {
             self.draw(self.previous[at]);
         }
     }
@@ -635,7 +636,12 @@ pub(crate) struct LineLayoutIndex {
 }
 
 impl LineLayoutIndex {
+    /// An index from before a font change names nothing in the emptied cache, and moving it
+    /// must not say otherwise.
     pub(crate) fn moved(&self, from: &Self, to: &Self) -> Self {
+        if self.font_generation != to.font_generation || from.font_generation != to.font_generation {
+            return Self { font_generation: self.font_generation, ..to.clone() };
+        }
         Self {
             font_generation: to.font_generation,
             lines_index: to.lines_index + self.lines_index - from.lines_index,

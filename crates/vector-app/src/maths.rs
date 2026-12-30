@@ -296,6 +296,46 @@ mod tests {
         assert!(styled.iter().all(|(r, _)| r.end <= src.find('$').unwrap()), "{styled:?}");
     }
 
+    // The maths font arrives mid-session, which empties gpui's line cache under kept drawings.
+    #[test]
+    fn a_font_added_mid_session_leaves_replay_safe() {
+        use gpui::{Context, IntoElement, ParentElement as _, Render, StyleRefinement, Styled as _, Window, div, keyed, px};
+        struct Rows(u64);
+        impl Render for Rows {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let style = || StyleRefinement::default().w(px(200.)).h(px(100.));
+                div().p(px(50.)).child(
+                    keyed("outer", self.0, style(), move |_, _| {
+                        let inner = keyed("inner", 0, style(), |_, _| {
+                            div().child("kept").into_any_element()
+                        })
+                        .pure();
+                        div().child("row").child(inner).into_any_element()
+                    })
+                    .pure(),
+                )
+            }
+        }
+        let rubik = || vec![std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Rubik-Regular.ttf").as_slice())];
+        let ts: std::sync::Arc<dyn gpui::PlatformTextSystem> = std::sync::Arc::new(gpui_wgpu::CosmicTextSystem::new("Rubik")); // i18n-exempt: font name
+        ts.add_fonts(rubik()).unwrap();
+        let mut cx = gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, ts);
+        let (view, cx) = cx.add_window_view(|_, _| Rows(0));
+        let draw = |cx: &mut gpui::VisualTestContext, key: u64| {
+            view.update(cx, |v, cx| {
+                v.0 = key;
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        draw(cx, 0);
+        cx.update(|window, _| window.text_system().add_fonts(rubik()).unwrap());
+        // The outer drawing is replayed, then rebuilt around the replayed inner one.
+        draw(cx, 0);
+        draw(cx, 1);
+        draw(cx, 1);
+    }
+
     #[test]
     fn a_message_of_formulas_is_bounded() {
         let many = "$x$ ".repeat(500);
