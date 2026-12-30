@@ -81,6 +81,7 @@ Terminal=false
 Categories=Network;InstantMessaging;
 MimeType=x-scheme-handler/vector;
 StartupWMClass=io.vectorapp
+StartupNotify=true
 DESKTOP
 
 summary="A humble attempt at a modern, private, complete Nostr chat client."

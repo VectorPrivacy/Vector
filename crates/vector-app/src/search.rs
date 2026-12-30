@@ -841,6 +841,7 @@ pub struct Search {
     pub sel: usize,
     pub oldest: bool,
     pub scroll: gpui::ScrollHandle,
+    pub bar: Rc<crate::listbar::ListBar>,
     /// How long the last scan took, in µs.
     pub took: u128,
     /// The chats searched when no `in:` names one; empty is every chat.
@@ -940,6 +941,7 @@ impl Search {
             sel: 0,
             oldest: false,
             scroll: gpui::ScrollHandle::new(),
+            bar: Default::default(),
             took: 0,
             scope: Vec::new(),
             loading: false,
@@ -2044,7 +2046,16 @@ pub fn view(
         .children(field)
         .when(top.is_none(), |d| d.child(div().h(px(1.)).bg(c(DIVIDER))))
         .child(bar)
-        .child(div().flex_1().min_h_0().flex().flex_col().children(status).child(list))
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .children(status)
+                // The bar measures the list alone, not what may sit above it.
+                .child(div().relative().flex_1().min_h_0().flex().flex_col().child(list).child(crate::listbar::list_bar("search-bar-thumb", &s.scroll, &s.bar))),
+        )
         .children(count);
 
     let (w, h) = vp;

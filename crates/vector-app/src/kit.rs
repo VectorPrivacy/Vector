@@ -522,27 +522,36 @@ fn touch_listener(
     let on = std::rc::Rc::new(on);
     gpui::canvas(
         move |b, window, _| claims.then(|| window.insert_hitbox(b, gpui::HitboxBehavior::Normal)),
-        move |_, hitbox, window, _| {
-            let (key, on) = (key.clone(), on.clone());
-            window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, w, cx| {
-                let down = e.phase == gpui::TouchPhase::Started;
-                if phase != gpui::DispatchPhase::Bubble || down != claims && (down || !follows) {
-                    return;
-                }
-                let landed = down && hitbox.as_ref().is_some_and(|h| h.is_hovered(w));
-                let taken = down && w.default_prevented();
-                if !TOUCH_OWNER.with_borrow_mut(|o| touch_owns(o, &key, e.phase, landed, taken)) {
-                    return;
-                }
-                if down {
-                    w.prevent_default();
-                }
-                on(e.phase, e.position, w, cx);
-            });
-        },
+        move |_, hitbox, window, _| hear_touch(key.clone(), hitbox, claims, follows, on.clone(), window),
     )
     .absolute()
     .inset_0()
+}
+
+/// The paint half of [`touch_claim`], for an element that lays its own claim's hitbox.
+pub fn hear_touch(
+    key: SharedString,
+    hitbox: Option<gpui::Hitbox>,
+    claims: bool,
+    follows: bool,
+    on: std::rc::Rc<dyn Fn(gpui::TouchPhase, gpui::Point<gpui::Pixels>, &mut Window, &mut App)>,
+    window: &mut Window,
+) {
+    window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, w, cx| {
+        let down = e.phase == gpui::TouchPhase::Started;
+        if phase != gpui::DispatchPhase::Bubble || down != claims && (down || !follows) {
+            return;
+        }
+        let landed = down && hitbox.as_ref().is_some_and(|h| h.is_hovered(w));
+        let taken = down && w.default_prevented();
+        if !TOUCH_OWNER.with_borrow_mut(|o| touch_owns(o, &key, e.phase, landed, taken)) {
+            return;
+        }
+        if down {
+            w.prevent_default();
+        }
+        on(e.phase, e.position, w, cx);
+    });
 }
 
 /// How far along a slider's track `x` sits, 0 to 1, with `inset` held back at each end for the

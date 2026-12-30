@@ -110,6 +110,9 @@ pub struct WaylandWindowState {
     children: FxHashMap<ObjectId, bool>,
     pub surface: wl_surface::WlSurface,
     app_id: Option<String>,
+    // The compositor forgets these when a toplevel is unmapped: `show` sends them again.
+    title: Option<String>,
+    min_size: Option<Size<Pixels>>,
     appearance: WindowAppearance,
     kde_blur: Option<org_kde_kwin_blur::OrgKdeKwinBlur>,
     background_effects: Option<ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1>,
@@ -561,6 +564,25 @@ pub struct WaylandWindowStatePtr {
 }
 
 impl WaylandWindowState {
+    fn restate(&self) {
+        let Some(toplevel) = self.surface_state.toplevel() else {
+            return;
+        };
+        if let Some(title) = &self.title {
+            toplevel.set_title(title.clone());
+        }
+        if let Some(app_id) = &self.app_id {
+            toplevel.set_app_id(app_id.clone());
+        }
+        if let Some(size) = self.min_size {
+            toplevel.set_min_size(f32::from(size.width) as i32, f32::from(size.height) as i32);
+        }
+        if let Some(renderer) = &self.renderer {
+            let max = renderer.max_texture_size() as i32;
+            toplevel.set_max_size(max, max);
+        }
+    }
+
     pub(crate) fn new(
         handle: AnyWindowHandle,
         surface: wl_surface::WlSurface,
@@ -574,6 +596,8 @@ impl WaylandWindowState {
         options: WindowParams,
         parent: Option<WaylandWindowStatePtr>,
     ) -> anyhow::Result<Self> {
+        let title = options.titlebar.and_then(|titlebar| titlebar.title).map(|title| title.to_string());
+
         let renderer = {
             let raw_window = RawWindow {
                 window: surface.id().as_ptr().cast::<c_void>(),
@@ -597,8 +621,8 @@ impl WaylandWindowState {
         };
 
         if let WaylandSurfaceState::Xdg(ref xdg_state) = surface_state {
-            if let Some(title) = options.titlebar.and_then(|titlebar| titlebar.title) {
-                xdg_state.toplevel.set_title(title.to_string());
+            if let Some(title) = title.clone() {
+                xdg_state.toplevel.set_title(title);
             }
 
             if let Some(app_id) = options.app_id.as_ref() {
@@ -621,6 +645,8 @@ impl WaylandWindowState {
             children: FxHashMap::default(),
             surface,
             app_id: options.app_id,
+            title,
+            min_size: options.window_min_size,
             kde_blur: None,
             background_effects: None,
             viewport,
@@ -1937,6 +1963,7 @@ impl PlatformWindow for WaylandWindow {
             drop(state);
             return self.activate();
         }
+        state.restate();
         // The initial commit again: the compositor configures the toplevel, and its first
         // frame is drawn from the state as it is then.
         state.surface.commit();
@@ -1961,9 +1988,11 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn set_title(&mut self, title: &str) {
-        if let Some(toplevel) = self.borrow().surface_state.toplevel() {
+        let mut state = self.borrow_mut();
+        if let Some(toplevel) = state.surface_state.toplevel() {
             toplevel.set_title(title.to_string());
         }
+        state.title = Some(title.to_string());
     }
 
     fn set_app_id(&mut self, app_id: &str) {
