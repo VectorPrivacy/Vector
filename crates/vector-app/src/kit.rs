@@ -3203,7 +3203,7 @@ mod tests {
         cx.update(crate::composer::bind_keys);
         use gpui::AppContext as _;
         let (view, cx) = cx.add_window_view(|_, cx| Asked {
-            input: cx.new(|cx| crate::composer::TextInput::new("", cx).keep_on_submit()),
+            input: cx.new(|cx| crate::composer::TextInput::new("", cx)),
             keys: Default::default(),
             open: false,
             answers: Vec::new(),
