@@ -247,6 +247,8 @@ pub struct Hub {
     places: std::cell::RefCell<HashMap<(&'static str, u64), crate::lazy::Place>>,
     /// How many phone shelves this frame has drawn so far.
     shelved: std::cell::Cell<u32>,
+    /// The page's width.
+    wide: std::cell::Cell<f32>,
     pub slim: bool,
     /// The window space below the open menu's button, measured as it paints, so a long menu scrolls.
     pub menu_room: std::rc::Rc<std::cell::Cell<f32>>,
@@ -299,6 +301,7 @@ impl Hub {
             rows: Default::default(),
             places: Default::default(),
             shelved: Default::default(),
+            wide: Default::default(),
             tight: Default::default(),
             slim: false,
             menu_room: std::rc::Rc::new(std::cell::Cell::new(f32::MAX)),
@@ -1412,7 +1415,7 @@ fn shelf(h: &Hub, key: &'static str, title: SharedString, sub: Option<SharedStri
                 .into_iter()
                 .enumerate()
                 .map(|(i, (l, why))| {
-                    let near = crate::lazy::near_across(&across, i as f32 * (SLIM_CARD + SLIM_GAP), SLIM_CARD);
+                    let near = crate::lazy::near_across(&across, i as f32 * (SLIM_CARD + SLIM_GAP), SLIM_CARD, h.wide.get());
                     (tall_of(&why), near.then(|| face(h, l, why, false, tr)))
                 })
                 .collect();
@@ -1761,6 +1764,7 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct, enter
 #[allow(clippy::too_many_arguments)]
 pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct, cx: &App) -> AnyElement {
     h.shelved.set(0);
+    h.wide.set(width);
     let q = h.query(cx);
     let pad = if h.slim { 16. } else { 32. };
     let inner = (width.min(PAGE_MAX) - pad * 2.).max(200.);

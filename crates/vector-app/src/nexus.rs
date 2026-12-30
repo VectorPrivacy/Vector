@@ -1536,7 +1536,7 @@ fn shelf_held(
     let handle = &n.shelves.get(key).cloned().unwrap_or_default();
     let wide = tile_size(n.narrow).0;
     let tiles = apps.into_iter().enumerate().map(|(i, (app, played))| {
-        let near = crate::lazy::near_across(handle, i as f32 * (wide + TILE_GAP), wide);
+        let near = crate::lazy::near_across(handle, i as f32 * (wide + TILE_GAP), wide, crate::lazy::UNSEEN);
         let child = near.then(|| tile(n, app, played.map(|at| played_ago(at, n.now_ms)), on, key));
         crate::lazy::lazy_near(tile_style(n.narrow), child, None)
     });

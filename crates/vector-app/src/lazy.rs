@@ -38,14 +38,15 @@ impl Place {
 }
 
 /// How big a view is taken to be before its first frame.
-const UNSEEN: f32 = 1000.;
+pub const UNSEEN: f32 = 1000.;
 
 /// Whether what spans `from` to `from + long` along a row scrolled by `scroll` needs building.
-pub fn near_across(scroll: &ScrollHandle, from: f32, long: f32) -> bool {
+/// A row not drawn yet is taken to show `unseen` of itself and builds nothing past that.
+pub fn near_across(scroll: &ScrollHandle, from: f32, long: f32, unseen: f32) -> bool {
     let wide = f32::from(scroll.bounds().size.width);
-    let wide = if wide > 0. { wide } else { UNSEEN };
+    let to = if wide > 0. { wide + NEAR } else { unseen };
     let from = from - f32::from(scroll.offset().x).abs();
-    READING.get() || (from + long > -NEAR && from < wide + NEAR)
+    READING.get() || (from + long > -NEAR && from < to)
 }
 
 /// `style` alone sizes the slot. Not for inside a `gpui::keyed` subtree, whose replay would
@@ -86,18 +87,21 @@ impl Element for Lazy {
     }
 
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> bool {
-        let view = Bounds { origin: Point::default(), size: window.viewport_size() }.dilate(px(AHEAD));
+        let view = Bounds { origin: Point::default(), size: window.viewport_size() };
         // A screen reader reads what is off screen too.
         let read = window.is_a11y_active();
         READING.set(read);
+        let mut first = false;
         if let Some((place, scroll)) = &self.place {
             let at = scroll.offset().y;
-            place.0.set(Some((bounds.top() - at, bounds.bottom() - at)));
+            first = place.0.replace(Some((bounds.top() - at, bounds.bottom() - at))).is_none();
         }
-        if !view.intersects(&bounds) && !read {
+        if !view.dilate(px(AHEAD)).intersects(&bounds) && !read {
             return false;
         }
-        let Some(child) = &mut self.child else {
+        // A page's opening frame draws only what it shows, and the next what lies ahead.
+        let later = first && !read && !view.intersects(&bounds);
+        let Some(child) = self.child.as_mut().filter(|_| !later) else {
             let owner = window.current_view();
             window.on_next_frame(move |_, cx| cx.notify(owner));
             return false;
