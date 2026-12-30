@@ -49,10 +49,13 @@ impl<'a> Stages<'a> {
     }
 }
 
-/// `names`' stages of `wgsl`, read and cut out here and now. GL compiles all a module holds, used
-/// or not.
+/// `names`' stages of `wgsl`: kept from the start, or read and cut out here and now. GL compiles
+/// all a module holds, used or not.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn cut<const N: usize>(wgsl: &str, names: [&str; N]) -> Option<[wgpu::naga::Module; N]> {
+    if let Some(kept) = ahead::kept(wgsl, &names) {
+        return kept.try_into().ok();
+    }
     let whole = wgpu::naga::front::wgsl::parse_str(wgsl).ok()?;
     let stages = names.map(|name| {
         let stage = whole.entry_points.iter().find(|e| e.name == name)?.stage;
@@ -115,16 +118,24 @@ mod ahead {
             }
         }
 
-        fn read(&self, wgsl: &str, first: &str, rest: bool) {
+        fn read(&self, wgsl: &'static str, first: &str, rest: bool) {
             let Ok(whole) = naga::front::wgsl::parse_str(wgsl) else { return };
             let mut stages: Vec<_> = whole.entry_points.iter().map(|e| (e.stage, e.name.clone())).collect();
             stages.retain(|(_, name)| rest || name.contains(first));
             stages.sort_by_key(|(_, name)| !name.contains(first));
             for (stage, name) in stages {
-                if self.state().over {
-                    return;
+                let late = wgsl == wgpu_renderer::STORAGE_BUFFER_SHADERS && wgpu_renderer::LATE_STAGES.contains(&name.as_str());
+                let over = self.state().over;
+                if over && !late {
+                    continue;
                 }
                 let module = only(&whole, stage, &name);
+                if late {
+                    LATE.lock().unwrap_or_else(PoisonError::into_inner).push((wgsl, name.clone(), module.clone()));
+                }
+                if over {
+                    continue;
+                }
                 self.state().stages.insert(name, module);
                 self.changed.notify_all();
             }
@@ -147,6 +158,20 @@ mod ahead {
             self.0.state().over = true;
             self.0.changed.notify_all();
         }
+    }
+
+    /// Stages of pipelines built after the start, whose first use may not wait for a whole source
+    /// to be read again.
+    static LATE: Mutex<Vec<(&'static str, String, naga::Module)>> = Mutex::new(Vec::new());
+
+    /// `names`' stages if all were kept, which lets go of them.
+    pub(super) fn kept(wgsl: &str, names: &[&str]) -> Option<Vec<naga::Module>> {
+        let mut late = LATE.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = |late: &Vec<(&str, String, _)>, name: &str| late.iter().position(|(s, n, _)| n == name && *s == wgsl);
+        if !names.iter().all(|name| at(&late, name).is_some()) {
+            return None;
+        }
+        names.iter().map(|name| at(&late, name).map(|i| late.swap_remove(i).2)).collect()
     }
 
     static READING: Mutex<Vec<(&'static str, Arc<Reading>)>> = Mutex::new(Vec::new());

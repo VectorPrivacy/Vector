@@ -53,6 +53,9 @@ pub(crate) const STORAGE_BUFFER_SHADERS: &str = concat!(
     include_str!("shaders_storage.wgsl"),
 );
 
+/// What [`WgpuRendererCore::create_late_pipeline`] is asked for.
+pub(crate) const LATE_STAGES: [&str; 4] = ["vs_path_rasterization", "fs_feathered_path", "vs_poly_sprite", "fs_poly_hole"];
+
 /// The shaders of `Scene::quad_runs` and `glyph_runs`' cheaper runs with the rest, or on their own
 /// for GL: naga's GLSL would carry them into the other stages as dead code.
 pub(crate) const PLAIN_SHADERS: &str = concat!(
