@@ -7,3 +7,4 @@ Icon=io.vectorapp.Vector
 Categories=Network;InstantMessaging;
 MimeType=x-scheme-handler/vector;
 StartupWMClass=io.vectorapp
+StartupNotify=true

@@ -177,6 +177,11 @@ mod shared {
         fn execute_callback(&mut self, argv: Vec<String>, _cwd: String) {
             super::deliver(argv, &self.0);
         }
+
+        /// The launcher's leave to take focus, which the raise that follows spends.
+        fn activation_token(&mut self, token: String) {
+            gpui::hand_activation_token(token);
+        }
     }
 
     pub fn claim(tx: UnboundedSender<String>) -> Option<bool> {
@@ -193,6 +198,10 @@ mod shared {
             Err(zbus::Error::NameTaken) => {
                 let argv: Vec<String> = std::env::args().collect();
                 let sent = zbus::blocking::Connection::session().and_then(|c| {
+                    if let Ok(token) = std::env::var("XDG_ACTIVATION_TOKEN") {
+                        // A running Tauri client has no such method.
+                        let _ = c.call_method(Some(NAME), PATH, Some(IFACE), "ActivationToken", &token);
+                    }
                     c.call_method(Some(NAME), PATH, Some(IFACE), "ExecuteCallback", &(argv, super::cwd()))
                 });
                 if let Err(e) = sent {
