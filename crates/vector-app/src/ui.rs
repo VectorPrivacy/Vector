@@ -26406,14 +26406,15 @@ impl VectorApp {
         cx.spawn_in(window, async move |this, cx| {
             let result = rx.await.unwrap_or_else(|_| Err(t::backend_stopped().into()));
             this.update_in(cx, |this, window, cx| {
-                if leaving && !matches!(result, Ok(true)) {
-                    this.screen = Screen::Main;
-                    cx.notify();
-                }
                 match result {
                     Ok(true) => this.reboot(window, cx),
                     Ok(false) => this.open_switcher(cx),
-                    Err(e) => this.notice_plain(&fail, &e, cx),
+                    Err(e) => {
+                        if leaving {
+                            this.reboot(window, cx);
+                        }
+                        this.notice_plain(&fail, &e, cx);
+                    }
                 }
             })
             .ok();

@@ -683,11 +683,13 @@ pub struct Session {
     reader_free: std::sync::Condvar,
     /// Pooled readers out right now; with the idle ones, never past [`MAX_READERS`].
     readers_out: std::sync::atomic::AtomicUsize,
+    passing_readers: std::sync::atomic::AtomicUsize,
     write_conn: Mutex<Option<rusqlite::Connection>>,
     /// Signalled when the writer comes home, for a write waiting on it.
     writer_free: std::sync::Condvar,
     /// Writer guards out right now: none out and none home means nothing to wait for.
     writers_out: std::sync::atomic::AtomicUsize,
+    retired: std::sync::atomic::AtomicBool,
     /// This account's chats and profiles in memory — the DB's read-through
     /// cache, and so bound to the same account for the same reason.
     chat_state: Arc<tokio::sync::Mutex<crate::state::ChatState>>,
@@ -713,9 +715,11 @@ impl Session {
             read_pool: Mutex::new(Vec::new()),
             reader_free: std::sync::Condvar::new(),
             readers_out: std::sync::atomic::AtomicUsize::new(0),
+            passing_readers: std::sync::atomic::AtomicUsize::new(0),
             write_conn: Mutex::new(None),
             writer_free: std::sync::Condvar::new(),
             writers_out: std::sync::atomic::AtomicUsize::new(0),
+            retired: std::sync::atomic::AtomicBool::new(false),
             chat_state: Arc::new(tokio::sync::Mutex::new(crate::state::ChatState::new())),
             scoped: RwLock::new(std::collections::HashMap::new()),
             stopped: SessionStop::default(),
@@ -736,9 +740,11 @@ impl Session {
             read_pool: Mutex::new(Vec::new()),
             reader_free: std::sync::Condvar::new(),
             readers_out: std::sync::atomic::AtomicUsize::new(0),
+            passing_readers: std::sync::atomic::AtomicUsize::new(0),
             write_conn: Mutex::new(None),
             writer_free: std::sync::Condvar::new(),
             writers_out: std::sync::atomic::AtomicUsize::new(0),
+            retired: std::sync::atomic::AtomicBool::new(false),
             chat_state: Arc::new(tokio::sync::Mutex::new(crate::state::ChatState::new())),
             scoped: RwLock::new(std::collections::HashMap::new()),
             stopped: SessionStop::default(),
@@ -747,7 +753,7 @@ impl Session {
         crate::media::ram::attach(&s);
         crate::media::store::attach(&s);
         crate::media::pending::attach(&s);
-        s
+        track_database_session(s)
     }
 
     /// The same account's session, pointed at its database, keeping everything
@@ -761,19 +767,21 @@ impl Session {
     /// client first, and only reaches `init_database` once the user has chosen
     /// a PIN. Binding the session it was filling is a promotion, not a swap.
     fn rebound(&self, db_path: PathBuf) -> Arc<Self> {
-        Arc::new(Session {
+        track_database_session(Arc::new(Session {
             id: self.id,
             db_path: Some(db_path),
             read_pool: Mutex::new(Vec::new()),
             reader_free: std::sync::Condvar::new(),
             readers_out: std::sync::atomic::AtomicUsize::new(0),
+            passing_readers: std::sync::atomic::AtomicUsize::new(0),
             write_conn: Mutex::new(None),
             writer_free: std::sync::Condvar::new(),
             writers_out: std::sync::atomic::AtomicUsize::new(0),
+            retired: std::sync::atomic::AtomicBool::new(false),
             chat_state: self.chat_state.clone(),
             scoped: RwLock::new(self.scoped.read().unwrap_or_else(|e| e.into_inner()).clone()),
             stopped: SessionStop::default(),
-        })
+        }))
     }
 
     /// Whether this session has the database at `path` open for reading and writing.
@@ -908,6 +916,9 @@ impl Session {
         let deadline = web_time::Instant::now() + READER_WAIT;
         let mut pool = self.read_pool.lock().unwrap_or_else(|e| e.into_inner());
         let pooled = loop {
+            if self.retired.load(Ordering::Acquire) {
+                return Err("account database has been removed".into());
+            }
             // The most recently used: the rest stay cold.
             if let Some(conn) = pool.pop() {
                 self.readers_out.fetch_add(1, Ordering::Relaxed);
@@ -937,6 +948,8 @@ impl Session {
         let path = self.path()?;
         if pooled {
             self.readers_out.fetch_add(1, Ordering::Relaxed);
+        } else {
+            self.passing_readers.fetch_add(1, Ordering::Relaxed);
         }
         drop(pool);
         if !pooled {
@@ -945,9 +958,13 @@ impl Session {
         match create_connection(&path) {
             Ok(conn) => Ok(ConnectionGuard::new(conn, self.clone(), pooled)),
             Err(e) => {
-                if pooled {
+                {
                     let _held = self.read_pool.lock().unwrap_or_else(|e| e.into_inner());
-                    self.readers_out.fetch_sub(1, Ordering::Relaxed);
+                    if pooled {
+                        self.readers_out.fetch_sub(1, Ordering::Relaxed);
+                    } else {
+                        self.passing_readers.fetch_sub(1, Ordering::Relaxed);
+                    }
                     self.reader_free.notify_all();
                 }
                 Err(e)
@@ -969,6 +986,9 @@ impl Session {
         let deadline = web_time::Instant::now() + WRITER_WAIT;
         let mut slot = self.write_conn.lock().unwrap_or_else(|e| e.into_inner());
         loop {
+            if self.retired.load(Ordering::Acquire) {
+                return Err("account database has been removed".into());
+            }
             if let Some(conn) = slot.take() {
                 self.writers_out.fetch_add(1, Ordering::Relaxed);
                 return Ok(WriteConnectionGuard::new(conn, self.clone()));
@@ -1010,6 +1030,56 @@ impl Session {
 /// The account whose resources new work binds to. Read once at the START of a
 /// unit of work; hold the `Arc` for its duration.
 static CURRENT_SESSION: LazyLock<RwLock<Arc<Session>>> = LazyLock::new(|| RwLock::new(Session::empty()));
+
+static DATABASE_SESSIONS: LazyLock<Mutex<Vec<(PathBuf, std::sync::Weak<Session>)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+
+fn track_database_session(session: Arc<Session>) -> Arc<Session> {
+    if let Some(path) = &session.db_path {
+        track_session_at(&session, path);
+    }
+    session
+}
+
+fn track_session_at(session: &Arc<Session>, path: &std::path::Path) {
+    let mut sessions = DATABASE_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    sessions.retain(|(_, s)| s.strong_count() != 0);
+    sessions.push((path.to_owned(), Arc::downgrade(session)));
+}
+
+/// Close all sessions for an account before removing its directory.
+pub async fn retire_account_databases(path: &std::path::Path) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    if CURRENT_SESSION.read().unwrap_or_else(|e| e.into_inner()).db_path.as_deref() == Some(path) {
+        return Err("cannot remove the active account database".into());
+    }
+    let sessions: Vec<_> = DATABASE_SESSIONS
+        .lock().unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter(|(p, _)| p == path)
+        .filter_map(|(_, s)| s.upgrade())
+        .collect();
+    for session in &sessions {
+        let mut readers = session.read_pool.lock().unwrap_or_else(|e| e.into_inner());
+        let mut writer = session.write_conn.lock().unwrap_or_else(|e| e.into_inner());
+        session.retired.store(true, Ordering::Release);
+        readers.clear();
+        *writer = None;
+        session.reader_free.notify_all();
+        session.writer_free.notify_all();
+    }
+    let deadline = web_time::Instant::now() + std::time::Duration::from_secs(5);
+    while sessions.iter().any(|s| {
+        s.readers_out.load(Ordering::Acquire) != 0
+            || s.passing_readers.load(Ordering::Acquire) != 0
+            || s.writers_out.load(Ordering::Acquire) != 0
+    }) {
+        if web_time::Instant::now() >= deadline {
+            return Err("account database is still in use".into());
+        }
+        crate::rt::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    Ok(())
+}
 
 tokio::task_local! {
     /// The session this task is bound to, installed by [`spawn_bound`].
@@ -1325,6 +1395,8 @@ impl Drop for ConnectionGuard {
         }
         let Some(conn) = self.conn.take() else { return };
         if !self.pooled {
+            drop(conn);
+            self.session.passing_readers.fetch_sub(1, std::sync::atomic::Ordering::Release);
             return;
         }
         // Only the last reader home trims: amid a burst, a released cache is read back at once.
@@ -1332,15 +1404,19 @@ impl Drop for ConnectionGuard {
             trim_for_idle(&conn);
         }
         let mut pool = self.session.read_pool.lock().unwrap_or_else(|e| e.into_inner());
+        if self.session.retired.load(std::sync::atomic::Ordering::Acquire) {
+            drop(conn);
+        } else {
+            pool.push(conn);
+        }
         // fetch_update: its rename, try_update, is newer than the toolchains Vector builds with.
         #[allow(deprecated)]
         let _ = self.session.readers_out.fetch_update(
-            std::sync::atomic::Ordering::Relaxed,
+            std::sync::atomic::Ordering::Release,
             std::sync::atomic::Ordering::Relaxed,
             |n| n.checked_sub(1),
         );
-        pool.push(conn);
-        self.session.reader_free.notify_one();
+        self.session.reader_free.notify_all();
     }
 }
 
@@ -1394,25 +1470,23 @@ impl Drop for WriteConnectionGuard {
             if self.session.readers_out.load(std::sync::atomic::Ordering::Relaxed) == 0 {
                 trim_for_idle(&conn);
             }
-            let mut spare = None;
             {
                 let mut slot = self.session.write_conn.lock().unwrap_or_else(|e| e.into_inner());
+                if self.session.retired.load(std::sync::atomic::Ordering::Acquire) {
+                    drop(conn);
+                } else if slot.is_none() {
+                    *slot = Some(conn);
+                } else {
+                    drop(conn);
+                }
                 #[allow(deprecated)]
                 let _ = self.session.writers_out.fetch_update(
-                    std::sync::atomic::Ordering::Relaxed,
+                    std::sync::atomic::Ordering::Release,
                     std::sync::atomic::Ordering::Relaxed,
                     |n| n.checked_sub(1),
                 );
-                // The slot may already hold a connection installed meanwhile.
-                if slot.is_none() {
-                    *slot = Some(conn);
-                    self.session.writer_free.notify_one();
-                } else {
-                    spare = Some(conn);
-                }
+                self.session.writer_free.notify_all();
             }
-            // Closed outside the lock.
-            drop(spare);
         }
     }
 }
@@ -1938,7 +2012,12 @@ pub fn init_database(npub: &str) -> Result<(), String> {
             let current = CURRENT_SESSION.read().unwrap_or_else(|e| e.into_inner());
             match current.db_path.as_deref() {
                 Some(p) if p != db_path => Session::bound(db_path.clone()),
-                _ => current.rebound(db_path.clone()),
+                _ => {
+                    if current.db_path.is_none() {
+                        track_session_at(&current, &db_path);
+                    }
+                    current.rebound(db_path.clone())
+                }
             }
         };
         install(next.clone());
@@ -2152,6 +2231,39 @@ mod pool_generation_tests {
         let path = dir.path().join("vector.db");
         drop(open_connection(&path).unwrap());
         Session::bound(path)
+    }
+
+    #[tokio::test]
+    async fn retiring_an_account_closes_every_session_and_waits_for_guards() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = writer_session(&dir);
+        let older = Session::bound(dir.path().join("vector.db"));
+        let before_binding = Session::empty();
+        track_session_at(&before_binding, &dir.path().join("vector.db"));
+        drop(older.acquire_read().unwrap());
+        drop(older.acquire_write().unwrap());
+        let readers: Vec<_> = (0..=MAX_READERS).map(|_| session.acquire_read().unwrap()).collect();
+        let writer = session.acquire_write().unwrap();
+
+        let path = dir.path().join("vector.db");
+        let retire = retire_account_databases(&path);
+        let release = async {
+            tokio::task::yield_now().await;
+            assert!(session.acquire_read().is_err());
+            assert!(session.acquire_write().is_err());
+            assert!(older.acquire_read().is_err());
+            assert!(before_binding.acquire_read().is_err());
+            assert!(older.read_pool.lock().unwrap().is_empty());
+            assert!(older.write_conn.lock().unwrap().is_none());
+            drop(readers);
+            drop(writer);
+        };
+        let (result, ()) = tokio::join!(retire, release);
+        result.unwrap();
+        assert!(session.read_pool.lock().unwrap().is_empty());
+        assert!(session.write_conn.lock().unwrap().is_none());
+        std::fs::remove_dir_all(dir.path()).unwrap();
+        assert!(session.acquire_read().is_err());
     }
 
     fn handle_of(w: &WriteConnectionGuard) -> usize {

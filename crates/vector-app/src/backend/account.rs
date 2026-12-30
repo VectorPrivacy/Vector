@@ -997,20 +997,23 @@ pub async fn delete(npub: String) -> Result<bool, String> {
         return Err(format!("Unknown account: {npub}")); // i18n-exempt: developer error
     }
     super::notify::account_gone(&npub);
+    let dir = db::account_dir(&npub)?;
     let was_active = db::get_current_account().is_ok_and(|a| a == npub);
     if was_active {
-        let _ = db::clear_active_account_file();
         reset().await;
-    } else if db::read_active_account_file()?.is_some_and(|m| m == npub) {
-        let _ = db::clear_active_account_file();
     }
-    vector_core::device_key::forget(&npub);
-    let dir = db::account_dir(&npub)?;
-    match std::fs::remove_dir_all(&dir) {
+    db::retire_account_databases(&dir.join("vector.db"))
+        .await
+        .map_err(|e| crate::t::login_remove_failed(e).to_string())?;
+    match remove_account_dir(&dir).await {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             return Err(crate::t::login_remove_failed(e.to_string()).to_string());
         }
         _ => {}
+    }
+    vector_core::device_key::forget(&npub);
+    if was_active || db::read_active_account_file()?.is_some_and(|m| m == npub) {
+        db::clear_active_account_file()?;
     }
     // Counted on disk, not validated: a locked database must not read as no account at all.
     if db::list_account_npubs()
@@ -1027,6 +1030,43 @@ pub async fn delete(npub: String) -> Result<bool, String> {
         }
     }
     Ok(was_active)
+}
+
+async fn remove_account_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    let mut retries = 0;
+    loop {
+        match std::fs::remove_dir_all(dir) {
+            Err(e) if cfg!(target_os = "windows") && matches!(e.raw_os_error(), Some(32 | 33)) && retries < 20 => {
+                retries += 1;
+                vector_core::rt::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+            result => return result,
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod removal_tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    #[tokio::test]
+    async fn retries_a_temporarily_locked_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .share_mode(0)
+            .open(dir.path().join("locked"))
+            .unwrap();
+        let remove = super::remove_account_dir(dir.path());
+        let release = async {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            drop(file);
+        };
+        let (result, ()) = tokio::join!(remove, release);
+        result.unwrap();
+        assert!(!dir.path().exists());
+    }
 }
 
 /// Add Profile's commit: the live account goes, and the new one starts on the welcome screen's
