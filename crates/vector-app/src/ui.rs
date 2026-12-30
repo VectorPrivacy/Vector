@@ -9742,7 +9742,7 @@ fn safe_area(el: impl IntoElement, overlaid: bool, window: &Window) -> gpui::Any
     let global = |k: &str| js_sys::Reflect::get(&js_sys::global(), &k.into()).ok();
     let keyboard = global("__vectorKeyboard").is_some_and(|v| v.is_truthy());
     // A Home Screen app runs under the home indicator: the floor clears the display's corners.
-    let floor = px(global("__vectorFloor").and_then(|v| v.as_f64()).unwrap_or(0.) as f32);
+    let floor = px(global("__vectorFloor").and_then(|v| v.as_f64()).unwrap_or(0.) as f32 / gpui::ui_zoom());
     div()
         .size_full()
         .relative()

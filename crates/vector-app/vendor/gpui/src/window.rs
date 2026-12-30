@@ -2203,11 +2203,21 @@ fn default_bounds(display_id: Option<DisplayId>, cx: &mut App) -> WindowBounds {
     window_bounds_ctor(Bounds::new(final_origin, base_size))
 }
 
+#[cfg(not(any(test, feature = "test-support")))]
 static UI_ZOOM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+// Tests share a process, each on a thread of its own.
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static UI_ZOOM: Cell<f32> = const { Cell::new(1.) };
+}
 
 /// How much larger every window draws everything than the platform's own scale: the window lays
 /// out in `1 / zoom` as many points, and paints each at `zoom` times the device pixels.
 pub fn ui_zoom() -> f32 {
+    #[cfg(any(test, feature = "test-support"))]
+    return UI_ZOOM.get();
+    #[cfg(not(any(test, feature = "test-support")))]
     f32::from_bits(UI_ZOOM.load(std::sync::atomic::Ordering::Relaxed))
 }
 
@@ -2221,6 +2231,16 @@ fn unzoom_size(s: Size<Pixels>) -> Size<Pixels> {
     size(s.width / z, s.height / z)
 }
 
+fn unzoom_insets(insets: WindowInsets) -> WindowInsets {
+    let z = ui_zoom();
+    let edges = |e: Edges<Pixels>| e.map(|v| *v / z);
+    WindowInsets {
+        safe_area: edges(insets.safe_area),
+        ime: edges(insets.ime),
+        corner_radii: insets.corner_radii.map(|v| *v / z),
+    }
+}
+
 impl App {
     /// Zooms every window: from now each lays out and draws at `zoom` times its platform scale.
     pub fn set_ui_zoom(&mut self, zoom: f32) {
@@ -2228,6 +2248,9 @@ impl App {
         if zoom == ui_zoom() {
             return;
         }
+        #[cfg(any(test, feature = "test-support"))]
+        UI_ZOOM.set(zoom);
+        #[cfg(not(any(test, feature = "test-support")))]
         UI_ZOOM.store(zoom.to_bits(), std::sync::atomic::Ordering::Relaxed);
         // Deferred: a caller inside a window's update holds that window, which can't be updated
         // again until it returns.
@@ -4178,7 +4201,7 @@ impl Window {
     /// Returns the regions of this window obscured by system UI and the keyboard.
     pub fn insets(&self) -> WindowInsets {
         self.reads(Facts::INSETS);
-        let mut insets = self.platform_window.insets();
+        let mut insets = unzoom_insets(self.platform_window.insets());
         insets.ime.bottom = insets.ime.bottom.max(self.keyboard_inset);
         insets
     }
@@ -4346,7 +4369,8 @@ impl Window {
     /// During drawing this is a consistent frame snapshot. Outside drawing it
     /// reflects the latest platform sample, not a synchronous geometry query.
     pub fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
-        self.platform_window.visual_viewport_bounds()
+        let bounds = self.platform_window.visual_viewport_bounds();
+        Bounds::new(unzoom_point(bounds.origin), unzoom_size(bounds.size))
     }
 
     /// Returns a conservative rectangle avoiding platform-known obscured content.

@@ -878,6 +878,10 @@ pub fn pane(
             .or_else(|| {
                 let link = crate::presence::steam_join_link(steam.as_ref().filter(|_| !mine)?)?;
                 Some(crate::presence::join_on_steam_button("profile-join-steam").w_full().on_click(click(on, Act::Steam(link))).into_any_element())
+            })
+            .or_else(|| {
+                let (community, channel) = crate::presence::voice_join(store, v).filter(|_| !mine && crate::presence::calling(v))?;
+                Some(crate::presence::join_button("profile-join-voice", false).w_full().on_click(click(on, Act::JoinVoice(community, channel))).into_any_element())
             });
         let view_game = crate::presence::store_game(store, v)
             .map(|g| crate::presence::view_game_button("profile-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element())
@@ -895,17 +899,8 @@ pub fn pane(
                 }
                 crate::presence::play_link(v).map(|(link, service)| crate::presence::play_on_button("profile-play-on", service).w_full().on_click(click(on, Act::Link(link))).into_any_element())
             });
-        match crate::presence::rich_card(store, v, 300., 0x141414, join, view_game) {
-            Some(card) => body = body.child(div().mb(px(10.)).flex().justify_center().child(card)),
-            None if !mine => {
-                if let Some((community, channel)) = crate::presence::voice_join(store, v) {
-                    body = body.child(div().flex().justify_center().child(
-                        crate::presence::join_button("profile-join-voice", false).on_click(click(on, Act::JoinVoice(community, channel))),
-                    ));
-                }
-            }
-            None => {}
-        }
+        let card = crate::presence::rich_card(store, v, 300., 0x141414, join, view_game);
+        body = body.children(card.map(|card| div().mb(px(10.)).flex().justify_center().child(card)));
     }
     // #profile-badges: empty, its margin collapses into the options'.
     if s.badges.invites > 0 || s.badges.fawkes || s.badges.bug > 0 || s.badges.v2026 {
