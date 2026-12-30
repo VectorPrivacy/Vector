@@ -7,6 +7,8 @@ pub mod aec;
 pub mod cleanup;
 #[path = "../../../shared/src/calls/codec.rs"]
 pub mod codec;
+#[path = "../../../shared/src/calls/denoise/mod.rs"]
+pub mod denoise;
 #[path = "../../../shared/src/calls/media.rs"]
 pub mod media;
 #[path = "../../../shared/src/calls/session.rs"]
