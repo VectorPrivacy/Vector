@@ -800,6 +800,8 @@ async fn recover_one(chat_id: &str, mut msg: Message) -> Result<(), String> {
             .and_then(|kept| kept.rumor.id)
             .is_some_and(|rumor| crate::db::events::event_exists(&rumor.to_hex()).unwrap_or(false));
         if sent {
+            #[cfg(not(target_arch = "wasm32"))]
+            msg.attachments.iter().for_each(discard_retry_copy);
             return crate::db::events::delete_event(&id).await;
         }
     } else {
@@ -1167,23 +1169,56 @@ fn outgoing_dir() -> std::path::PathBuf {
     crate::db::current_account_dir().map(|d| d.join("outgoing")).unwrap_or_else(|_| std::env::temp_dir())
 }
 
-/// A failed upload's ciphertext, kept for its retry: written out when it was sealed in memory.
+tokio::task_local! {
+    static OFF_DISK: ();
+}
+
+struct OffDisk;
+
+/// Files sent off disk this session, by plaintext hash: a retry of one stays off disk too.
+fn off_disk_files() -> Arc<std::sync::Mutex<std::collections::HashSet<String>>> {
+    crate::db::current_session().scoped::<OffDisk, _>()
+}
+
+/// Run a send whose files must leave no copy behind, as a private paste does. One cut off by the
+/// app closing has nothing to retry from.
+pub async fn off_disk<F: std::future::Future>(send: F) -> F::Output {
+    OFF_DISK.scope((), send).await
+}
+
 #[cfg(not(target_arch = "wasm32"))]
-pub fn keep_for_retry(body: &crate::blossom::UploadBody, guard: Option<TempFile>, hash: &str, key: &str, nonce: &str, pending_id: &str, mime: &str) {
-    let path = match (body, guard) {
-        (crate::blossom::UploadBody::File { .. }, Some(guard)) => guard.keep(),
-        (crate::blossom::UploadBody::Memory(data), _) => {
-            let dir = outgoing_dir();
-            let _ = std::fs::create_dir_all(&dir);
-            let path = dir.join(format!("{hash}-{pending_id}.enc"));
-            if std::fs::write(&path, &***data).is_err() {
-                return;
-            }
-            path
-        }
-        _ => return,
-    };
-    crate::media::pending::sealed(crate::simd::hex::hex_to_bytes_32(hash), path, key, nonce, mime);
+fn may_keep(hash: &str) -> bool {
+    let files = off_disk_files();
+    let mut files = files.lock().unwrap_or_else(|e| e.into_inner());
+    if OFF_DISK.try_with(|_| ()).is_ok() {
+        files.insert(hash.to_string());
+    }
+    !files.contains(hash)
+}
+
+/// The ciphertext goes to disk before its first byte goes up, so an app closed mid-send can still
+/// retry. Named whole or not at all.
+#[cfg(not(target_arch = "wasm32"))]
+async fn hold_while_sending(path: std::path::PathBuf, sealed: Arc<Vec<u8>>) -> Option<TempFile> {
+    crate::rt::spawn_blocking(move || {
+        std::fs::create_dir_all(path.parent()?).ok()?;
+        let part = path.with_extension("part");
+        let _part = TempFile(part.clone());
+        std::fs::write(&part, &**sealed).and_then(|()| std::fs::rename(&part, &path))
+            .inspect_err(|e| crate::log_warn!("[Send] nothing to retry from if interrupted: {e}"))
+            .ok()?;
+        Some(TempFile(path))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Keep a failed upload's ciphertext for its retry.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn keep_for_retry(held: Option<TempFile>, hash: &str, key: &str, nonce: &str, mime: &str) {
+    let Some(held) = held else { return };
+    crate::media::pending::sealed(crate::simd::hex::hex_to_bytes_32(hash), held.keep(), key, nonce, mime);
 }
 
 /// What a failed send of `att` can go again from, best first: the sender's own file, the
@@ -1203,6 +1238,7 @@ pub fn retry_source(att: &Attachment) -> Option<FileSource> {
         .ok()?
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.file_name().to_string_lossy().ends_with(".enc"))
+        .filter(|e| e.metadata().is_ok_and(|m| m.len() == att.size))
         .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
     let (blob_sha256, _) = crypto::stream::hash_file(&kept.path()).ok()?;
     Some(FileSource::Sealed { path: kept.path(), hash: att.id.clone(), key: att.key.clone(), nonce: att.nonce.clone(), blob_sha256, stream: att.stream.clone() })
@@ -1386,6 +1422,9 @@ pub async fn seal_or_reuse(
             .ok_or_else(|| "Upload cancelled".to_string())?;
         if served {
             crate::log_info!("[SmartForward] {} reused ({}, {} KB) — no upload", &hash[..8.min(hash.len())], if r.mine { "own blob" } else { "foreign blob, mirroring in background" }, r.size / 1024);
+            if let FileSource::Sealed { path, .. } = &plain {
+                let _ = std::fs::remove_file(path);
+            }
             return Ok(Sealed::Reused(r));
         }
     }
@@ -1406,7 +1445,15 @@ pub async fn seal_or_reuse(
             })
             .await
             .map_err(|e| format!("Encryption failed: {}", e))??;
-            Sealed::Body(crate::blossom::UploadBody::Memory(Arc::new(sealed)), None)
+            let sealed = Arc::new(sealed);
+            #[cfg(not(target_arch = "wasm32"))]
+            let held = match may_keep(hash) {
+                true => hold_while_sending(outgoing.join(format!("{hash}-{pending_id}.enc")), sealed.clone()).await,
+                false => None,
+            };
+            #[cfg(target_arch = "wasm32")]
+            let held = None;
+            Sealed::Body(crate::blossom::UploadBody::Memory(sealed), held)
         }
         FileSource::Sealed { path, blob_sha256, .. } => {
             let len = std::fs::metadata(&path).map_err(|e| format!("Couldn't read the file: {e}"))?.len();
@@ -1420,8 +1467,9 @@ pub async fn seal_or_reuse(
                 crate::diskspace::ensure_room(&outgoing, meta.len() + 16)?;
             }
             let out = outgoing.join(format!("{}-{}.enc", hash, pending_id));
-            let guard = TempFile(out.clone());
-            let target = out.clone();
+            // Named only once whole: a half-sealed file must never pass for one to retry from.
+            let target = out.with_extension("part");
+            let part = TempFile(target.clone());
             let (stage_cb, pid, plain_hash) = (callback.clone(), pending_id.to_string(), hash.to_string());
             // Sealed from the sender's own file, so it must still be the bytes that were hashed.
             let (sealed_hash, len) = crate::rt::spawn_blocking(move || {
@@ -1433,6 +1481,8 @@ pub async fn seal_or_reuse(
             })
             .await
             .map_err(|e| format!("Encryption failed: {}", e))??;
+            std::fs::rename(&part.0, &out).map_err(|e| format!("Encryption failed: {}", e))?;
+            let guard = TempFile(out.clone());
             Sealed::Body(crate::blossom::UploadBody::file(out, len, &sealed_hash)?, Some(guard))
         }
     };
@@ -1725,7 +1775,7 @@ pub async fn send_file_dm_from(
                 Err(e) => {
                     #[cfg(not(target_arch = "wasm32"))]
                     if !cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
-                        keep_for_retry(&body, ciphertext_file, &file_hash, &att_key, &att_nonce, &pending_id, mime_type);
+                        keep_for_retry(ciphertext_file, &file_hash, &att_key, &att_nonce, mime_type);
                     }
                     return Err(mark_send_failed(&callback, receiver_npub, &pending_id, format!("Upload failed: {}", e)).await);
                 }
@@ -2238,13 +2288,58 @@ mod seal_tests {
             let stages = stages.0.lock().unwrap().clone();
             assert_eq!(stages.first().unwrap().0, "encrypting");
             assert_eq!(stages.last().unwrap(), &("starting".to_string(), None));
-            assert_eq!(guard.is_some(), from_file);
-            if let crate::blossom::UploadBody::File { path, .. } = &body {
-                drop(guard);
-                assert!(!path.exists(), "the ciphertext goes with its guard");
-            }
+            let guard = guard.expect("on disk before it uploads, however it came");
+            let path = guard.0.clone();
+            assert_eq!(from_file, matches!(body, crate::blossom::UploadBody::File { .. }));
+            assert_eq!(std::fs::read(&path).unwrap(), ciphertext);
+            assert!(!path.with_extension("part").exists());
+            drop(guard);
+            assert!(!path.exists(), "the ciphertext goes with its guard");
         }
         let _ = std::fs::remove_file(&src);
+    }
+
+    #[tokio::test]
+    async fn a_send_cut_off_mid_upload_has_something_to_retry_from() {
+        let plain = vec![9u8; 5000];
+        let params = crypto::generate_encryption_params();
+        let hash = crypto::sha256_hex(&plain);
+        let attachment = Attachment {
+            id: hash.clone(), key: params.key.clone(), nonce: params.nonce.clone(), size: 5016, ..Default::default()
+        };
+        crate::db::with_session(crate::db::Session::empty(), async {
+            let source = FileSource::Bytes(Arc::new(plain.clone()));
+            let sealed = seal_or_reuse(source, &hash, &params.key, &params.nonce, "pending-cut", Arc::new(Stages::default()), None).await.unwrap();
+            let Sealed::Body(_, Some(guard)) = sealed else { panic!("kept while sending") };
+            // A killed process runs no destructors.
+            let path = guard.keep();
+            let Some(FileSource::Sealed { path: found, .. }) = retry_source(&attachment) else { panic!("nothing to retry from") };
+            assert_eq!(found, path);
+
+            std::fs::write(&path, [0u8; 40]).unwrap();
+            assert!(retry_source(&attachment).is_none(), "a cut-short copy is never sent");
+            std::fs::remove_file(&path).unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_private_paste_never_reaches_disk() {
+        let plain = vec![3u8; 4000];
+        let params = crypto::generate_encryption_params();
+        let hash = crypto::sha256_hex(&plain);
+        crate::db::with_session(crate::db::Session::empty(), async {
+            let seal = || {
+                let source = FileSource::Bytes(Arc::new(plain.clone()));
+                seal_or_reuse(source, &hash, &params.key, &params.nonce, "pending-private", Arc::new(Stages::default()), None)
+            };
+            let Sealed::Body(_, held) = off_disk(seal()).await.unwrap() else { panic!("sealed") };
+            assert!(held.is_none());
+            // Its retry runs outside the scope and still leaves nothing.
+            let Sealed::Body(_, held) = seal().await.unwrap() else { panic!("sealed") };
+            assert!(held.is_none());
+        })
+        .await;
     }
 
     #[tokio::test]
