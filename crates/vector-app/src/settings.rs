@@ -4774,6 +4774,8 @@ fn update_card(u: &Updates, on: &OnAct) -> AnyElement {
 pub struct VoiceView {
     pub models: Vec<crate::backend::transcribe::Model>,
     pub memory_mb: u64,
+    /// Whether this device is quick enough to be recommended the largest model.
+    pub large: bool,
     pub selected: &'static str,
     pub auto_translate: bool,
     pub auto_transcribe: bool,
@@ -4783,10 +4785,12 @@ pub struct VoiceView {
 }
 
 impl VoiceView {
-    /// `findBestModelForDevice`: small, base, tiny, the first this memory can run.
+    /// The largest model on a device quick enough for it, else TinyASR; the first this memory can run.
     pub fn recommended(&self) -> &'static str {
-        ["small", "base", "tiny"]
+        self.large
+            .then_some("large-v3")
             .into_iter()
+            .chain(["tinyasr", "small", "base", "tiny"])
             .find(|n| self.models.iter().any(|m| m.name == *n && self.memory_mb >= m.ram as u64))
             .or(self.models.first().map(|m| m.name))
             .unwrap_or("small")
@@ -4806,6 +4810,10 @@ impl VoiceView {
             if let Some(m) = order[i + 1..].iter().chain(order[..i].iter().rev()).find(|m| has(m.name)) {
                 return m.name;
             }
+        }
+        // With nothing here yet, TinyASR where it is offered: it is small.
+        if !self.models.iter().any(|m| m.downloaded) && self.models.iter().any(|m| m.name == "tinyasr") {
+            return "tinyasr";
         }
         if has("small") || !self.models.iter().any(|m| m.downloaded) {
             return "small";
@@ -6174,7 +6182,31 @@ pub fn view(s: &Settings, width: f32, on: &OnAct, cx: &App) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use super::device_rows;
+    use super::{device_rows, VoiceView};
+    use crate::backend::transcribe::Model;
+
+    fn voice(large: bool, memory_mb: u64, here: &[&str]) -> VoiceView {
+        let models = [("tinyasr", 40, 400), ("tiny", 75, 500), ("base", 142, 700), ("small", 466, 1500), ("large-v3", 1080, 4000)]
+            .map(|(name, size, ram)| Model { name, display: name, size, ram, downloaded: here.contains(&name) })
+            .to_vec();
+        VoiceView { models, memory_mb, large, selected: "tinyasr", auto_translate: false, auto_transcribe: false, download: None, error: String::new() }
+    }
+
+    #[test]
+    fn a_quick_device_is_recommended_the_largest_speech_model() {
+        assert_eq!(voice(true, 16_000, &[]).recommended(), "large-v3");
+        assert_eq!(voice(false, 16_000, &[]).recommended(), "tinyasr");
+        // Never more than memory can run.
+        assert_eq!(voice(true, 2_000, &[]).recommended(), "tinyasr");
+    }
+
+    #[test]
+    fn an_unusable_speech_choice_falls_back_to_one_that_is_here() {
+        assert_eq!(voice(true, 16_000, &[]).fallback("tinyasr"), "tinyasr");
+        assert_eq!(voice(true, 16_000, &[]).fallback(""), "tinyasr");
+        assert_eq!(voice(false, 16_000, &["large-v3"]).fallback("tinyasr"), "large-v3");
+        assert_eq!(voice(false, 16_000, &["small", "base"]).fallback(""), "small");
+    }
 
     fn rows(names: &[&str], default: &str, chosen: Option<&str>) -> Vec<String> {
         let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();

@@ -143,6 +143,7 @@ pub fn disable(
     decrypt_setting_in_tx(&tx, "seed", key, |v| v.contains(' '))?;
     decrypt_setting_in_tx(&tx, "pkey", key, |v| v.starts_with("nsec"))?;
     decrypt_setting_in_tx(&tx, "bunker_url", key, |v| v.starts_with("bunker://"))?;
+    decrypt_setting_in_tx(&tx, crate::voice_languages::SETTING, key, |v| v.starts_with('{'))?;
     decrypt_setting_in_tx(&tx, crate::blossom_mirrors::SETTING, key, |v| v.starts_with('['))?;
     decrypt_pivx_in_tx(&tx, key)?;
     decrypt_columns_in_tx(&tx, key)?;
@@ -298,6 +299,7 @@ pub fn enable(
     encrypt_setting_in_tx(&tx, "seed", key, |v| v.contains(' '))?;
     encrypt_setting_in_tx(&tx, "pkey", key, |v| v.starts_with("nsec"))?;
     encrypt_setting_in_tx(&tx, "bunker_url", key, |v| v.starts_with("bunker://"))?;
+    encrypt_setting_in_tx(&tx, crate::voice_languages::SETTING, key, |v| v.starts_with('{'))?;
     encrypt_setting_in_tx(&tx, crate::blossom_mirrors::SETTING, key, |v| v.starts_with('['))?;
     encrypt_pivx_in_tx(&tx, key)?;
     encrypt_columns_in_tx(&tx, key)?;
@@ -1866,6 +1868,7 @@ pub(crate) fn rekey_listed_in_tx(
     // locked out at the NEXT boot rather than at the failing operation.
     rekey_setting_in_tx(tx, "nip55_pin_check", old_key, new_key)?;
     rekey_setting_in_tx(tx, "bunker_url", old_key, new_key)?;
+    rekey_setting_in_tx(tx, crate::voice_languages::SETTING, old_key, new_key)?;
     rekey_setting_in_tx(tx, crate::blossom_mirrors::SETTING, old_key, new_key)?;
     rekey_pivx_in_tx(tx, old_key, new_key)?;
     rekey_columns_in_tx(tx, old_key, new_key)?;

@@ -427,10 +427,11 @@ impl WindowState {
         // Frames held to a rate under the display's are far apart by design, not late.
         let held = self.aim().1 < 0.9e9 / vsync as f32;
         self.behind.set(free && !held && (self.behind.get() || self.overran.get() || at - last >= vsync * 3 / 2));
-        // The halves keep each time clear of the refresh it is after. At half rate it is the
-        // fourth: with the GPU clocked down for half the frames, many are not ready for the third.
+        // The halves keep each time clear of the refresh it is after. At half or a held rate it is
+        // the fourth: with the GPU clocked down for half the frames, many miss the third, and one
+        // shown as soon as it is ready lands a refresh early or late.
         let later = match () {
-            _ if self.halved() && moving && !touched => vsync * 7 / 2,
+            _ if (self.halved() || held) && moving && !touched => vsync * 7 / 2,
             _ if self.behind.get() => vsync * 5 / 2,
             _ => 0,
         };

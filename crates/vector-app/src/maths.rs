@@ -297,6 +297,7 @@ mod tests {
     }
 
     // The maths font arrives mid-session, which empties gpui's line cache under kept drawings.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_font_added_mid_session_leaves_replay_safe() {
         use gpui::{Context, IntoElement, ParentElement as _, Render, StyleRefinement, Styled as _, Window, div, keyed, px};
@@ -344,6 +345,7 @@ mod tests {
         assert!(read(&spoiled).0.len() <= super::MAX_PER_MESSAGE as usize);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn layout_keeps_display_apart_and_fits_the_width() {
         let ts: std::sync::Arc<dyn gpui::PlatformTextSystem> = std::sync::Arc::new(gpui_wgpu::CosmicTextSystem::new("Rubik")); // i18n-exempt: font name

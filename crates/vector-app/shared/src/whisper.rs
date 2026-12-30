@@ -136,9 +136,14 @@ fn alignment_heads(model: &str) -> Option<whisper_rs::DtwModelPreset> {
     })
 }
 
+/// Large's alignment heads run about a tenth of a second ahead of the speech; in centiseconds.
+fn alignment_lag(model: &str) -> i64 {
+    if model == "large-v3" { 10 } else { 0 }
+}
+
 /// A segment's text tokens with their times; bytes of one character split across tokens stay
 /// together.
-fn timed_tokens(seg: &whisper_rs::WhisperSegment, eot: whisper_rs::WhisperTokenId, dtw: bool) -> Vec<TimedText> {
+fn timed_tokens(seg: &whisper_rs::WhisperSegment, eot: whisper_rs::WhisperTokenId, dtw: Option<i64>) -> Vec<TimedText> {
     let mut out = Vec::new();
     let mut held: Vec<u8> = Vec::new();
     let mut held_at = 0i64;
@@ -150,7 +155,7 @@ fn timed_tokens(seg: &whisper_rs::WhisperSegment, eot: whisper_rs::WhisperTokenI
         }
         let Ok(bytes) = tok.to_bytes() else { continue };
         if held.is_empty() {
-            let cs = if dtw && data.t_dtw >= 0 { data.t_dtw } else { data.t0 };
+            let cs = dtw.filter(|_| data.t_dtw >= 0).map_or(data.t0, |lag| data.t_dtw + lag);
             held_at = cs * 10;
         }
         held.extend_from_slice(bytes);
@@ -173,6 +178,33 @@ pub struct TranscriptionResult {
     /// The detected language itself (ISO 639-1, e.g. "ru"), which can be named.
     pub language: String,
     pub confidence: f32, // overall average confidence across all sections
+}
+
+/// The country whose flag stands for a language, by Whisper's id for it.
+pub(crate) fn country(id: i32) -> &'static str {
+    match id {
+            0 => "GB",  1 => "CN",  2 => "DE",  3 => "ES",  4 => "RU",
+            5 => "KR",  6 => "FR",  7 => "JP",  8 => "PT",  9 => "TR",
+            10 => "PL", 11 => "ES", 12 => "NL", 13 => "SA", 14 => "SE",
+            15 => "IT", 16 => "ID", 17 => "IN", 18 => "FI", 19 => "VN",
+            20 => "IL", 21 => "UA", 22 => "GR", 23 => "MY", 24 => "CZ",
+            25 => "RO", 26 => "DK", 27 => "HU", 28 => "IN", 29 => "NO",
+            30 => "TH", 31 => "PK", 32 => "HR", 33 => "BG", 34 => "LT",
+            35 => "VA", 36 => "NZ", 37 => "IN", 38 => "GB", 39 => "SK",
+            40 => "IN", 41 => "IR", 42 => "LV", 43 => "BD", 44 => "RS",
+            45 => "AZ", 46 => "SI", 47 => "IN", 48 => "EE", 49 => "MK",
+            50 => "FR", 51 => "ES", 52 => "IS", 53 => "AM", 54 => "NP",
+            55 => "MN", 56 => "BA", 57 => "KZ", 58 => "AL", 59 => "TZ",
+            60 => "ES", 61 => "IN", 62 => "IN", 63 => "LK", 64 => "KH",
+            65 => "ZW", 66 => "NG", 67 => "SO", 68 => "ZA", 69 => "FR",
+            70 => "GE", 71 => "BY", 72 => "TJ", 73 => "PK", 74 => "IN",
+            75 => "ET", 76 => "IL", 77 => "LA", 78 => "UZ", 79 => "FO",
+            80 => "HT", 81 => "AF", 82 => "TM", 83 => "NO", 84 => "MT",
+            85 => "IN", 86 => "LU", 87 => "MM", 88 => "CN", 89 => "PH",
+            90 => "MG", 91 => "IN", 92 => "RU", 93 => "US", 94 => "CD",
+            95 => "NG", 96 => "RU", 97 => "ID", 98 => "ID", 99 => "HK",
+            _ => "auto",
+    }
 }
 
 /// Whisper model information
@@ -244,7 +276,7 @@ fn is_acft(path: &str) -> bool {
 
 /// Threads for whisper.cpp. Phones skip their efficiency cluster: ggml splits most work evenly,
 /// so every op waits on the slowest core.
-fn whisper_threads() -> i32 {
+pub(crate) fn whisper_threads() -> i32 {
     let all = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4);
     #[cfg(target_os = "android")]
     {
@@ -358,32 +390,44 @@ pub struct Window {
 }
 
 pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
-    transcribe_in(handle, model_name, translate, audio, None).await
+    transcribe_in(handle, model_name, translate, audio, None, None).await
 }
 
 /// [`transcribe`] for one window of a longer recording: no retry passes (a window that loops is
 /// dropped), and silence between sentences is left unwritten.
 pub async fn transcribe_window<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, window: Window) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
-    transcribe_in(handle, model_name, translate, audio, Some(window)).await
+    transcribe_in(handle, model_name, translate, audio, Some(window), None).await
 }
 
-async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, window: Option<Window>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+/// [`transcribe`] for speech whose language is already known.
+pub async fn transcribe_as<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, language: &str) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+    transcribe_in(handle, model_name, translate, audio, None, Some(language)).await
+}
+
+async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, window: Option<Window>, known: Option<&str>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     let mut on_gpu = false;
-    let first = transcribe_on(handle, model_name, translate, &audio, window.as_ref(), false, &mut on_gpu).await;
+    let first = transcribe_on(handle, model_name, translate, &audio, window.as_ref(), known, false, &mut on_gpu).await;
     let cancelled = || WHISPER_ABORT.load(Ordering::Relaxed) || window.as_ref().and_then(|w| w.cancel.as_ref()).is_some_and(|c| c.load(Ordering::Relaxed));
     match first {
         // The GPU failing, most often out of memory, costs speed rather than the transcription.
         Err(e) if on_gpu && !cancelled() => {
             println!("[Whisper] GPU transcription failed ({e}), retrying on the CPU");
             *WHISPER_CTX_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            transcribe_on(handle, model_name, translate, &audio, window.as_ref(), true, &mut on_gpu).await
+            transcribe_on(handle, model_name, translate, &audio, window.as_ref(), known, true, &mut on_gpu).await
         }
         done => done,
     }
 }
 
+static LAST_INFERENCE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Time the last transcription spent inferring, without loading the model.
+pub fn last_inference_ms() -> u64 {
+    LAST_INFERENCE_MS.load(Ordering::Relaxed)
+}
+
 /// One transcription, on the GPU where it has room unless `cpu`; `on_gpu` reports which ran.
-async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: &[f32], window: Option<&Window>, cpu: bool, on_gpu: &mut bool) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: &[f32], window: Option<&Window>, known: Option<&str>, cpu: bool, on_gpu: &mut bool) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     use std::time::Instant;
     let t_total = Instant::now();
 
@@ -486,7 +530,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     params.set_print_realtime(false);
     params.set_print_progress(false);
     params.set_print_timestamps(true);
-    params.set_language(Some(language.as_deref().unwrap_or("auto")));
+    params.set_language(Some(language.as_deref().or(known).unwrap_or("auto")));
     params.set_token_timestamps(true);
     params.set_max_len(30);
     params.set_split_on_word(true);
@@ -525,35 +569,13 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     const MIN_CONFIDENCE: f32 = 0.40;
 
     let eot = cached.ctx.token_eot();
-    let dtw = alignment_heads(model_name).is_some();
+    let dtw = alignment_heads(model_name).map(|_| alignment_lag(model_name));
     // Helper: extract results from a completed whisper state
     let extract_results = |state: &whisper_rs::WhisperState| -> (Vec<TranscriptionSection>, f32, &'static str, &'static str) {
         let num_segments = state.full_n_segments();
         let detected_lang = state.full_lang_id_from_state();
         let language = whisper_rs::get_lang_str(detected_lang).unwrap_or("");
-        let lang_str = match detected_lang {
-            0 => "GB",  1 => "CN",  2 => "DE",  3 => "ES",  4 => "RU",
-            5 => "KR",  6 => "FR",  7 => "JP",  8 => "PT",  9 => "TR",
-            10 => "PL", 11 => "ES", 12 => "NL", 13 => "SA", 14 => "SE",
-            15 => "IT", 16 => "ID", 17 => "IN", 18 => "FI", 19 => "VN",
-            20 => "IL", 21 => "UA", 22 => "GR", 23 => "MY", 24 => "CZ",
-            25 => "RO", 26 => "DK", 27 => "HU", 28 => "IN", 29 => "NO",
-            30 => "TH", 31 => "PK", 32 => "HR", 33 => "BG", 34 => "LT",
-            35 => "VA", 36 => "NZ", 37 => "IN", 38 => "GB", 39 => "SK",
-            40 => "IN", 41 => "IR", 42 => "LV", 43 => "BD", 44 => "RS",
-            45 => "AZ", 46 => "SI", 47 => "IN", 48 => "EE", 49 => "MK",
-            50 => "FR", 51 => "ES", 52 => "IS", 53 => "AM", 54 => "NP",
-            55 => "MN", 56 => "BA", 57 => "KZ", 58 => "AL", 59 => "TZ",
-            60 => "ES", 61 => "IN", 62 => "IN", 63 => "LK", 64 => "KH",
-            65 => "ZW", 66 => "NG", 67 => "SO", 68 => "ZA", 69 => "FR",
-            70 => "GE", 71 => "BY", 72 => "TJ", 73 => "PK", 74 => "IN",
-            75 => "ET", 76 => "IL", 77 => "LA", 78 => "UZ", 79 => "FO",
-            80 => "HT", 81 => "AF", 82 => "TM", 83 => "NO", 84 => "MT",
-            85 => "IN", 86 => "LU", 87 => "MM", 88 => "CN", 89 => "PH",
-            90 => "MG", 91 => "IN", 92 => "RU", 93 => "US", 94 => "CD",
-            95 => "NG", 96 => "RU", 97 => "ID", 98 => "ID", 99 => "HK",
-            _ => "auto",
-        };
+        let lang_str = country(detected_lang);
 
         let mut sections = Vec::new();
         for i in 0..num_segments {
@@ -643,7 +665,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
             retry_params.set_print_realtime(false);
             retry_params.set_print_progress(false);
             retry_params.set_print_timestamps(true);
-            retry_params.set_language(Some("auto"));
+            retry_params.set_language(Some(known.unwrap_or("auto")));
             retry_params.set_token_timestamps(true);
             retry_params.set_max_len(30);
             retry_params.set_split_on_word(true);
@@ -702,6 +724,8 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     drop(cancel_guard);
     drop(cache_guard);
 
+    LAST_INFERENCE_MS.store(t_inference.as_millis() as u64, Ordering::Relaxed);
+
     // --- Timing summary ---
     let total_time = t_total.elapsed();
     let rtf = if audio_duration_ms > 0 {
@@ -741,7 +765,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
 /// # Returns
 /// * `bool` - true if the model is already downloaded, false otherwise
 /// Where models live: the app's local data `whisper` folder (`VECTOR_WHISPER_DIR` for test copies).
-fn models_dir<R: Runtime>(handle: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
+pub(crate) fn models_dir<R: Runtime>(handle: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
     if let Some(dir) = std::env::var_os("VECTOR_WHISPER_DIR") {
         return Ok(dir.into());
     }

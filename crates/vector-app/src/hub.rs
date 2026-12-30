@@ -33,9 +33,11 @@ const CARD_WHY_TALL: f32 = 204.;
 /// Under this width a card's foot has no room for "members" beside Join: the count stands alone.
 const CARD_TIGHT: f32 = 260.;
 /// A shelf's title row, without and with its page arrows, and the room under it.
-const SHELF_HEAD: f32 = 20.;
+const SHELF_HEAD: f32 = 24.;
 const SHELF_HEAD_ARROWS: f32 = 28.;
 const SHELF_GAP: f32 = 12.;
+/// Room under a phone's sideways shelf.
+const SHELF_UNDER: f32 = 4.;
 /// New for this long after listing.
 const FRESH_SECS: u64 = 14 * 86_400;
 /// The spotlight turns this often while nothing holds it.
@@ -236,6 +238,8 @@ pub struct Hub {
     pub opened: u64,
     pub scroll: ScrollHandle,
     pub sheet_scroll: ScrollHandle,
+    /// Each phone shelf's sideways place, kept while it is off screen and not drawn.
+    rows: std::cell::RefCell<HashMap<&'static str, ScrollHandle>>,
     pub slim: bool,
     /// The window space below the open menu's button, measured as it paints, so a long menu scrolls.
     pub menu_room: std::rc::Rc<std::cell::Cell<f32>>,
@@ -285,6 +289,7 @@ impl Hub {
             },
             scroll: ScrollHandle::new(),
             sheet_scroll: ScrollHandle::new(),
+            rows: Default::default(),
             tight: Default::default(),
             slim: false,
             menu_room: std::rc::Rc::new(std::cell::Cell::new(f32::MAX)),
@@ -699,17 +704,22 @@ fn seen(v: impl Hash) -> u64 {
 }
 
 fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &'static str, width: Option<f32>, tr: &dyn Fn(&Listing) -> Option<String>, on: &OnAct) -> AnyElement {
-    card_of(face(h, l, why, width.is_none(), tr), key, width, on)
+    let face = face(h, l, why, width.is_none(), tr);
+    crate::lazy::lazy(card_style(&face, width), card_of(face, key, width, on)).into_any_element()
+}
+
+fn card_style(face: &Face, width: Option<f32>) -> gpui::StyleRefinement {
+    let style = gpui::StyleRefinement::default().h(px(face.tall()));
+    match width {
+        Some(w) => style.w(px(w)).flex_shrink_0(),
+        None => style.w_full(),
+    }
 }
 
 /// A card as a pure keyed subtree: scrolls, hovers elsewhere and changes elsewhere in the app
 /// replay it, so its key is everything it reads.
 fn card_of(face: Face, key: &'static str, width: Option<f32>, on: &OnAct) -> AnyElement {
-    let mut style = gpui::StyleRefinement::default().h(px(face.tall()));
-    style = match width {
-        Some(w) => style.w(px(w)).flex_shrink_0(),
-        None => style.w_full(),
-    };
+    let style = card_style(&face, width);
     let on = on.clone();
     gpui::keyed(SharedString::from(format!("hub-card-{key}-{}", face.l.id)), seen(&face), style, move |_, _| face.draw(key, &on)).pure().into_any_element()
 }
@@ -1373,11 +1383,16 @@ fn shelf(h: &Hub, key: &'static str, title: SharedString, sub: Option<SharedStri
     }
     let total = list.len();
     if h.slim {
-        let mut row = div().id(SharedString::from(format!("hub-shelf-{key}"))).flex().gap(px(10.)).overflow_x_scroll().pb(px(4.));
+        let mut row = div().id(SharedString::from(format!("hub-shelf-{key}"))).flex().gap(px(10.)).overflow_x_scroll().track_scroll(h.rows.borrow_mut().entry(key).or_default());
+        let mut tall: f32 = 0.;
         for (l, why) in list {
+            tall = tall.max(if why.is_some() { CARD_WHY_TALL } else { CARD_TALL });
             row = row.child(card(h, l, why, key, Some(262.), tr, on));
         }
-        return Some(div().mb(px(24.)).child(shelf_head(key, title, sub, total, 0, 1, see, on, true)).child(row).into_any_element());
+        let head = shelf_head(key, title, sub, total, 0, 1, see, on, true).h(px(SHELF_HEAD)).mb(px(SHELF_GAP));
+        let slot = gpui::StyleRefinement::default().w_full().h(px(SHELF_HEAD + SHELF_GAP + tall + SHELF_UNDER)).mb(px(24.));
+        let shelf = div().child(head).child(row.pb(px(SHELF_UNDER)));
+        return Some(crate::lazy::lazy(slot, shelf.into_any_element()).into_any_element());
     }
     let pages = total.div_ceil(cols);
     let page = h.pages.get(key).copied().unwrap_or(0).min(pages - 1);
@@ -1386,7 +1401,8 @@ fn shelf(h: &Hub, key: &'static str, title: SharedString, sub: Option<SharedStri
     let head = if pages > 1 { SHELF_HEAD_ARROWS } else { SHELF_HEAD };
     let tall = head + SHELF_GAP + faces.iter().map(Face::tall).fold(0., f32::max);
     let key_of = seen((&faces, &title, &sub, total, page, pages, cols, turn, fwd));
-    let style = gpui::StyleRefinement::default().w_full().h(px(tall)).mt(px(18.)).mb(px(26.));
+    let style = gpui::StyleRefinement::default().w_full().h(px(tall));
+    let slot = style.clone().mt(px(18.)).mb(px(26.));
     let on = on.clone();
     let shelf = gpui::keyed(SharedString::from(format!("hub-shelf-kept-{key}")), key_of, style, move |_, _| {
         let items = faces.into_iter().map(|f| card_of(f, key, None, &on)).collect();
@@ -1401,7 +1417,7 @@ fn shelf(h: &Hub, key: &'static str, title: SharedString, sub: Option<SharedStri
             ))
             .into_any_element()
     });
-    Some(shelf.pure().into_any_element())
+    Some(crate::lazy::lazy(slot, shelf.pure().into_any_element()).into_any_element())
 }
 
 fn shelf_key(cat: &str) -> &'static str {

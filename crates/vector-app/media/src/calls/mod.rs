@@ -3,8 +3,12 @@
 
 #[path = "../../../shared/src/calls/aec.rs"]
 pub mod aec;
+#[path = "../../../shared/src/calls/cleanup.rs"]
+pub mod cleanup;
 #[path = "../../../shared/src/calls/codec.rs"]
 pub mod codec;
+#[path = "../../../shared/src/calls/denoise/mod.rs"]
+pub mod denoise;
 #[path = "../../../shared/src/calls/media.rs"]
 pub mod media;
 #[path = "../../../shared/src/calls/session.rs"]
@@ -47,7 +51,7 @@ pub mod share_native {
 pub mod voice;
 
 pub use vector_core::calls::wire as transport;
-pub use vector_core::calls::{declick, gate, jitter, rate, resample, ring, settings, stats};
+pub use vector_core::calls::{declick, gate, jitter, level, rate, resample, ring, settings, stats};
 pub use vector_core::calls::{AEC_TAIL_MS, ENGINE_RATE, FRAME, FRAME_MS};
 
 /// Where the session hands a video connection: the call's video track while one runs.

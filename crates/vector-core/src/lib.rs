@@ -107,6 +107,7 @@ pub mod blossom_stats;
 pub mod inbox_relays;
 pub mod relay_info;
 pub mod emoji_packs;
+pub mod voice_languages;
 pub mod text_color;
 pub mod text_time;
 pub mod text_spans;

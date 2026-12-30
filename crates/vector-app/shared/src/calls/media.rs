@@ -5,6 +5,7 @@
 //! mixer is about to play goes out on another so the echo canceller has its reference.
 
 use super::aec::{EchoCanceller, SpeexAec};
+use super::cleanup::VoiceCleanup;
 use super::codec::{Decoder, Encoder, ShareEncoder};
 use super::settings::AudioSettings;
 use super::declick::Declicker;
@@ -519,6 +520,7 @@ pub(crate) fn capture_thread(
 
     let mut near_rs = Resampler::new(in_rate, ENGINE_RATE);
     let mut declick = Declicker::new(ENGINE_RATE);
+    let mut cleanup = VoiceCleanup::new();
     let mut far_rs = Resampler::new(out_rate, ENGINE_RATE);
     let mut near = Vec::with_capacity(ENGINE_RATE as usize);
     let mut far = Vec::with_capacity(ENGINE_RATE as usize);
@@ -590,8 +592,10 @@ pub(crate) fn capture_thread(
             }
             declick.process(&mut near_i16);
             stats.clicks_cut.store(declick.triggers() as u64, Ordering::Relaxed);
-            aec.configure(settings::current());
+            let switches = settings::current();
+            aec.configure(switches);
             aec.process(&near_i16, &far_i16, &mut clean);
+            cleanup.process(&mut clean, switches);
             let gain = settings::mic_gain();
             if gain < 1.0 {
                 for s in clean.iter_mut() {
@@ -608,7 +612,8 @@ pub(crate) fn capture_thread(
                 continue;
             };
             let ts = started.elapsed().as_millis() as u32;
-            let quiet = silent || muted.load(Ordering::Relaxed) || (gated && !speaking);
+            // With noise suppression off a Channel hears the room too: nobody is gated out.
+            let quiet = silent || muted.load(Ordering::Relaxed) || (gated && switches.noise_suppress && !speaking);
             let encoded = |enc: &mut Encoder, buf: &mut [u8]| match enc.encode(&clean, buf) {
                 Ok(len) => pack_voice(seq, ts, Some(&buf[..len])),
                 Err(_) => pack_voice(seq, ts, None),
