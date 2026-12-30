@@ -375,13 +375,20 @@ pub fn fingers<R: Fn(&mut App) + 'static, S: Fn(Pixels) + 'static>(redraw: R, sc
     )
 }
 
+/// Where a selection's start and end handles hang, a line's height, and the box around it all.
+type Edges = (Option<Point<Pixels>>, Option<Point<Pixels>>, Pixels, Bounds<Pixels>);
+
 /// The selection's edges over the message list, for a finger's handles: None without one, or for
 /// a paragraph selected on its own.
-pub fn edges(window: &Window) -> Option<(Option<Point<Pixels>>, Option<Point<Pixels>>, Pixels, Bounds<Pixels>)> {
+pub fn edges(window: &Window) -> Option<Edges> {
+    edges_where(window, |k| !k.is_alone())
+}
+
+fn edges_where(window: &Window, wanted: impl Fn(&Key) -> bool) -> Option<Edges> {
     STATE.with(|s| {
         let s = s.borrow();
         let (lo, hi) = ordered(&s)?;
-        if lo.0.is_alone() {
+        if !wanted(&lo.0) {
             return None;
         }
         let (mut start, mut end, mut area) = (None, None, None::<Bounds<Pixels>>);
@@ -409,6 +416,73 @@ pub fn edges(window: &Window) -> Option<(Option<Point<Pixels>>, Option<Point<Pix
         }
         Some((start, end, line, area?))
     })
+}
+
+/// Whether the selection is in this paragraph, selected on its own.
+pub fn holds(key: &Key) -> bool {
+    STATE.with(|s| ordered(&s.borrow()).is_some_and(|(lo, _)| lo.0 == *key))
+}
+
+/// Selects the whole of a paragraph selected on its own. False when it was never laid out.
+pub fn select_alone(key: &Key) -> bool {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some(len) = s.placed.get(key).map(|p| crate::inline::plain_body(&p.atoms).len()) else { return false };
+        s.anchor = Some((key.clone(), 0));
+        s.head = Some((key.clone(), len));
+        s.dragging = false;
+        true
+    })
+}
+
+/// The bar [`alone_fingers`] draws.
+pub const ALONE_BAR: &str = "alone-sel";
+
+/// The handles and the bar over a paragraph selected on its own, drawn above everything in a box
+/// the window's size: `shown` is where its text shows, `view` draws the paragraph.
+pub fn alone_fingers(key: Key, shown: Bounds<Pixels>, view: gpui::EntityId) -> impl IntoElement {
+    use crate::touchsel::{Act, Drag, Grip};
+    let copy: Act = Rc::new(move |_, cx| {
+        if let Some(text) = text() {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+        }
+        clear();
+        cx.notify(view);
+    });
+    let all: Act = {
+        let key = key.clone();
+        Rc::new(move |_, cx| {
+            select_alone(&key);
+            cx.notify(view);
+        })
+    };
+    let drag: Drag = Rc::new(move |grip, phase, at, window, cx| match phase {
+        TouchPhase::Started => grab(grip == Grip::Start),
+        TouchPhase::Moved => {
+            if self::drag(at, window) {
+                cx.notify(view);
+            }
+        }
+        _ => {
+            release();
+            cx.notify(view);
+        }
+    });
+    crate::touchsel::overlay(
+        ALONE_BAR,
+        move |bounds, window, _| {
+            let (start, end, line, area) = edges_where(window, |k| *k == key)?;
+            let safe = window.insets().effective();
+            let space = Bounds::from_corners(
+                gpui::point(bounds.left() + safe.left, bounds.top() + safe.top),
+                gpui::point(bounds.right() - safe.right, bounds.bottom() - safe.bottom),
+            );
+            Some(crate::touchsel::Ends { start, end, line, area, within: shown, space })
+        },
+        crate::touchsel::Actions { plain: vec![(crate::t::composer_copy(), copy), (crate::t::composer_select_all(), all)], style: None },
+        true,
+        Some(drag),
+    )
 }
 
 /// A finger takes the handle at one end: that end follows it from here, the other holds.

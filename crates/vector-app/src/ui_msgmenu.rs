@@ -26,7 +26,8 @@ pub(super) enum MsgAct {
 }
 
 impl VectorApp {
-    /// `att`: an attachment right-clicked, whose own items come first.
+    /// `att`: an attachment right-clicked, whose own items come first. A message's only file
+    /// gets them wherever the message is right-clicked.
     pub(super) fn message_menu(&mut self, id: String, at: Point<Pixels>, att: Option<String>, cx: &mut Context<Self>) {
         self.message_menu_with(id, at, att, None, cx)
     }
@@ -67,7 +68,12 @@ impl VectorApp {
             rows.push((item, act(MsgAct::FavGif(url, size))));
             rows.push((kit::MenuItem::divider(), MenuAct::Nothing));
         }
+        let sole = match m.attachments.as_slice() {
+            [a] if !crate::attachments::spoiler(a) || self.media.borrow().revealed.contains(&a.id) => Some(a.id.clone()),
+            _ => None,
+        };
         if let Some(a) = att
+            .or(sole)
             .and_then(|att| m.attachments.iter().find(|a| a.id == att))
             .filter(|a| crate::attachments::offered(&m, a))
         {

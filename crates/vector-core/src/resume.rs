@@ -626,6 +626,37 @@ mod tests {
         crate::net::build_http_client_with_options(None, Some(std::time::Duration::from_secs(5)), true).unwrap()
     }
 
+    fn gzip(data: &[u8]) -> Vec<u8> {
+        let crc = !data.iter().fold(!0u32, |c, &b| (0..8).fold(c ^ u32::from(b), |c, _| (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg())));
+        let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255];
+        out.extend(miniz_oxide::deflate::compress_to_vec(data, 1));
+        out.extend(crc.to_le_bytes());
+        out.extend((data.len() as u32).to_le_bytes());
+        out
+    }
+
+    #[tokio::test]
+    async fn a_blob_gzipped_unasked_lands_as_itself() {
+        let body = blob(300_000);
+        let packed = gzip(&body);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/blob", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let _ = sock.read(&mut [0u8; 4096]).await;
+            let head = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nConnection: close\r\n\r\n";
+            let _ = sock.write_all(head.as_bytes()).await;
+            let _ = sock.write_all(&packed).await;
+            let _ = sock.shutdown().await;
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let part = dir.path().join("x.part");
+        let mut progress = |_: u64, _: Option<u64>| true;
+        let n = fetch_into(&client(), &url, None, &part, Some(body.len() as u64), &mut progress).await.unwrap();
+        assert_eq!(n, body.len() as u64);
+        assert!(std::fs::read(&part).unwrap() == body);
+    }
+
     #[test]
     fn a_checkpoint_round_trips_and_needs_its_bytes() {
         let dir = tempfile::tempdir().unwrap();
