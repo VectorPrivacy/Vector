@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, Bounds, Corners, CursorStyle, Edges, Element, ElementId, Font, FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, ShapedLine, SharedString, Size, StrikethroughStyle, Style, Styled, TextAlign, TextRun, Window, fill, outline, point, px, size, div, InteractiveElement, StatefulInteractiveElement, ParentElement, prelude::FluentBuilder};
+use gpui::{AnyElement, Point, App, Bounds, Corners, CursorStyle, Edges, Element, ElementId, Font, FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, ShapedLine, SharedString, Size, StrikethroughStyle, Style, Styled, TextAlign, TextRun, Window, fill, outline, point, px, size, div, InteractiveElement, StatefulInteractiveElement, ParentElement, prelude::FluentBuilder};
 use crate::pic::img;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -1524,6 +1524,14 @@ impl Element for Inline {
             let top = bounds.origin.y + px(line.top);
             top + px(line.height) >= mask.top() && top <= mask.bottom()
         };
+        if let Some(key) = self.select.as_ref().filter(|k| k.is_alone() && crate::touchsel::touch() && crate::select::holds(k)) {
+            let size = window.viewport_size();
+            let bar = crate::select::alone_fingers(key.clone(), window.content_mask().bounds, window.current_view());
+            let mut over = div().relative().w(size.width).h(size.height).child(bar).into_any_element();
+            over.layout_as_root(size.map(gpui::AvailableSpace::Definite), window, cx);
+            // The paragraph may be dimmed; its bar is not.
+            window.out_of_fades(|window| window.defer_draw(over, Point::default(), 20, None));
+        }
         // Under the links' hit areas, which are inserted after it.
         let body = self.select.as_ref().filter(|k| k.is_alone()).map(|_| window.insert_hitbox(bounds, HitboxBehavior::Normal));
         let mut hits = Vec::new();
@@ -1977,6 +1985,16 @@ impl Element for Inline {
 /// The presses and drags of a paragraph selected on its own; the message list runs its own.
 fn take_selection(key: crate::select::Key, body: Hitbox, window: &mut Window) {
     let view = window.current_view();
+    if crate::touchsel::touch() {
+        let (key, body) = (key.clone(), body.clone());
+        window.on_mouse_event(move |e: &gpui::LongPressEvent, phase, window, cx| {
+            if phase.bubble() && e.phase == gpui::TouchPhase::Started && body.is_hovered(window) && crate::select::select_alone(&key) {
+                window.prevent_default();
+                cx.stop_propagation();
+                cx.notify(view);
+            }
+        });
+    }
     // Set first, so a link's pointing hand wins over it.
     window.set_cursor_style(CursorStyle::IBeam, &body);
     window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
@@ -1986,7 +2004,8 @@ fn take_selection(key: crate::select::Key, body: Hitbox, window: &mut Window) {
         // A press elsewhere may be stopped before it bubbles here, so it is seen on the way down.
         let changed = match (body.is_hovered(window), phase.bubble()) {
             (true, true) => crate::select::press_alone(&key, e.position, e.click_count, window),
-            (false, false) => crate::select::dismiss(&key),
+            // The bar over a finger's selection is not elsewhere.
+            (false, false) if !crate::touchsel::covers(crate::select::ALONE_BAR, e.position) => crate::select::dismiss(&key),
             _ => false,
         };
         if changed {

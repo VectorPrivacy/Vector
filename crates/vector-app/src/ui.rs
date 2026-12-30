@@ -21501,10 +21501,11 @@ impl VectorApp {
             self.on_hub(crate::hub::Act::CloseDetails, window, cx);
         } else if self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
             self.nav_to("chat", window, cx);
-        } else if crate::touchsel::touch() && self.open.is_some() && crate::select::selected() {
-            // Back drops selected message text before it leaves the chat.
+        } else if crate::touchsel::touch() && crate::select::selected() {
+            // Back drops selected text before it leaves the page.
             crate::select::clear();
             crate::pane::notify(&self.panes.timeline, cx);
+            window.refresh();
         } else if crate::touchsel::touch() && self.open.is_some() && self.input.update(cx, |input, cx| input.collapse_selection(window, cx)) {
             // And the message box's, the same way.
             crate::pane::notify_alone(&self.panes.chat, cx);
