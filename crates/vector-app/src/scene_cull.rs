@@ -487,6 +487,22 @@ fn a_rounded_gradient_keeps_its_colours_where_they_were() {
 }
 
 #[test]
+fn a_gradient_card_that_clips_itself_leaves_its_corners_to_the_full_shader() {
+    let panel = rect(100., 100., 500., 400.);
+    let clip = ContentMask { corner_radii: Corners::all(ScaledPixels(16.)), ..ContentMask::new(panel) };
+    let mut line = quad(panel, Hsla::default(), 16.);
+    line.border_widths = Edges::all(ScaledPixels(1.));
+    for card in [glow(panel, 16.), line] {
+        let scene = finished(|s| s.insert_primitive(Quad { content_mask: clip.clone(), ..card }));
+        let runs = scene.quad_runs(0..scene.quads.len());
+        let full = runs.iter().filter(|r| r.0 == gpui::Shading::Full).flat_map(|r| r.1.clone());
+        let full = full.map(|i| shown(&scene.quads[i].bounds, &scene.quads[i].content_mask)).sum::<f32>();
+        // A line is too thin to be worth a pipeline of its own.
+        assert!(full <= 4. * 32. * 32. + 2. * (500. + 400.), "{full}");
+    }
+}
+
+#[test]
 fn a_divider_is_a_line_not_a_box() {
     let clip = ContentMask { corner_radii: Corners::all(ScaledPixels(22.)), ..ContentMask::new(rect(0., 0., 600., 600.)) };
     let mut list = quad(rect(0., 0., 600., 600.), hsla(0., 0., 1., 0.), 0.);
@@ -528,11 +544,11 @@ mod raster {
         (q[0].max(0.).powi(2) + q[1].max(0.).powi(2)).sqrt() + q[0].max(q[1]).min(0.) - radius
     }
 
-    fn inside(p: [f32; 2], b: &Bounds<ScaledPixels>) -> bool {
+    pub fn inside(p: [f32; 2], b: &Bounds<ScaledPixels>) -> bool {
         p[0] >= b.origin.x.0 && p[1] >= b.origin.y.0 && p[0] < b.origin.x.0 + b.size.width.0 && p[1] < b.origin.y.0 + b.size.height.0
     }
 
-    fn mask(p: [f32; 2], m: &ContentMask<ScaledPixels>) -> f32 {
+    pub fn mask(p: [f32; 2], m: &ContentMask<ScaledPixels>) -> f32 {
         if m.corner_radii == Corners::default() { 1. } else { (0.5 - sdf(p, &m.bounds, &m.corner_radii)).clamp(0., 1.) }
     }
 
@@ -550,7 +566,14 @@ mod raster {
     }
 
     fn quad_color(q: &Quad, p: [f32; 2]) -> [f32; 4] {
-        let bg = solid(&q.background);
+        let bg = match q.background.as_solid() {
+            Some(_) => solid(&q.background),
+            // Any gradient stands for one down its bounds: these place its colours.
+            None => {
+                let t = (p[1] - q.bounds.origin.y.0) / q.bounds.size.height.0;
+                [t, 0.3, 1. - t, 0.2 + 0.6 * t]
+            }
+        };
         let w = &q.border_widths;
         if q.corner_radii == Corners::default() && *w == Edges::default() {
             return bg;
@@ -719,6 +742,9 @@ fn taking_a_scene_apart_changes_no_pixel() {
                 let opacity = [1., 1., 0.4][next(3) as usize];
                 gpui::PolychromeSprite::picture(b, q.content_mask, radii, texels, opacity, next(3) > 0)
             });
+            if zoom.is_none() && sprite.is_none() && next(4) == 0 {
+                q.background = glow(b, 0.).background;
+            }
             made.push((q, sprite));
             if sprite.is_some() && next(2) == 0 {
                 let mut shade = quad(rect((x + next(40)) as f32, (y + next(40)) as f32, w as f32, h as f32), hsla(0., 0., 0., 0.4), 0.);
@@ -906,6 +932,53 @@ fn a_soft_shadow_matches_the_shaders() {
         }
     }
     assert!(softened > 40, "{softened}");
+}
+
+/// Under a rounded mask, a shadow keeps the full shader at the mask's corners alone, and every pixel
+/// still draws once, as thin as the mask makes it.
+#[test]
+fn a_shadow_under_a_rounded_mask_is_softened_clear_of_its_corners() {
+    gpui::test_fill_savings(Some(gpui::fill_savings() | gpui::FILL_SOFT));
+    let element = rect(130., 130., 130., 130.);
+    let mask = ContentMask { corner_radii: Corners::all(ScaledPixels(30.)), ..ContentMask::new(rect(100., 100., 600., 500.)) };
+    let shadow = Shadow {
+        order: 0,
+        blur_radius: ScaledPixels(40.),
+        bounds: rect(130., 150., 130., 130.),
+        corner_radii: Corners::all(ScaledPixels(29.)),
+        content_mask: mask,
+        color: hsla(0., 0., 0., 0.6),
+        element_bounds: element,
+        element_corner_radii: Corners::all(ScaledPixels(29.)),
+        inset: 2,
+        pad: 0,
+    };
+    let mut scene = Scene::default();
+    scene.insert_primitive(shadow);
+    scene.finish_softly(std::sync::Arc::new(Texels::default()));
+    assert!(!scene.monochrome_sprites.is_empty(), "nothing was softened");
+    let corners: Vec<_> = scene.shadows.iter().filter(|s| s.content_mask.corner_radii != Corners::default()).collect();
+    assert_eq!(corners.len(), 1);
+    assert_eq!(corners[0].content_mask.bounds, rect(100., 100., 60., 60.));
+    for y in 100..370 {
+        for x in 100..350 {
+            let p = [x as f32 + 0.5, y as f32 + 0.5];
+            let by: Vec<_> = scene
+                .monochrome_sprites
+                .iter()
+                .filter(|s| raster::inside(p, &s.bounds))
+                .map(|s| s.content_mask)
+                .chain(scene.shadows.iter().map(|s| s.content_mask))
+                .filter(|m| raster::inside(p, &m.bounds))
+                .map(|m| raster::mask(p, &m))
+                .collect();
+            if raster::inside(p, &element) {
+                assert!(by.len() <= 1, "{p:?} is drawn twice");
+            } else {
+                assert_eq!(by, [raster::mask(p, &mask)], "{p:?}");
+            }
+        }
+    }
 }
 
 /// A shadow that grows as it opens draws from one blur all the way.

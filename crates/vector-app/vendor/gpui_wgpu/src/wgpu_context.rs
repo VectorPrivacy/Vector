@@ -1000,10 +1000,12 @@ mod tests {
 /// broken Vulkan driver can hang in instance creation, before any adapter can be looked at.
 #[cfg(target_os = "android")]
 fn android_powervr() -> bool {
-    [c"ro.hardware.vulkan", c"ro.hardware.egl"].iter().any(|key| {
+    // MediaTek names its own wrapper there instead ("meow"), whichever GPU the chip has.
+    const CHIPS: [&str; 5] = ["mt6739", "mt6761", "mt6762", "mt6765", "mt6779"];
+    [c"ro.hardware.vulkan", c"ro.hardware.egl", c"ro.board.platform"].iter().any(|key| {
         let value = android_property(key).to_ascii_lowercase();
         log::info!("{}={value}", key.to_string_lossy());
-        value.contains("powervr")
+        value.contains("powervr") || CHIPS.contains(&value.as_str())
     })
 }
 
