@@ -58,7 +58,7 @@ pub async fn retry_dm(receiver: String, msg: Message) -> Result<(), String> {
         #[cfg(not(target_family = "wasm"))]
         let source = vector_core::sending::retry_source(att).ok_or(community_files::RETRY_FILE_MISSING)?;
         #[cfg(target_family = "wasm")]
-        let source: vector_core::sending::FileSource = return Err(community_files::RETRY_FILE_MISSING.into());
+        let source = community_files::held_source(&att.id).await?;
         prepared.push(community_files::restage(att, source).await);
     }
     super::actions::remove_failed(&msg.id, false).await?;
@@ -84,7 +84,8 @@ pub async fn retry_dm(receiver: String, msg: Message) -> Result<(), String> {
 }
 
 /// The bubble first, then each upload under it, then one gift-wrapped kind 14.
-async fn dispatch_dm(receiver: String, content: String, replied_to: String, prepared: Vec<Prepared>) -> Result<(), String> {
+async fn dispatch_dm(receiver: String, content: String, replied_to: String, mut prepared: Vec<Prepared>) -> Result<(), String> {
+    community_files::share_keys(&mut prepared);
     vector_core::db::scoped(async move {
         let me = vector_core::my_public_key().ok_or("Public key not set")?; // i18n-exempt: developer error
         let to = PublicKey::from_bech32(&receiver).map_err(|e| format!("Invalid npub: {e}"))?; // i18n-exempt: developer error
