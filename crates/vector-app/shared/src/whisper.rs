@@ -136,9 +136,14 @@ fn alignment_heads(model: &str) -> Option<whisper_rs::DtwModelPreset> {
     })
 }
 
+/// Large's alignment heads run about a tenth of a second ahead of the speech; in centiseconds.
+fn alignment_lag(model: &str) -> i64 {
+    if model == "large-v3" { 10 } else { 0 }
+}
+
 /// A segment's text tokens with their times; bytes of one character split across tokens stay
 /// together.
-fn timed_tokens(seg: &whisper_rs::WhisperSegment, eot: whisper_rs::WhisperTokenId, dtw: bool) -> Vec<TimedText> {
+fn timed_tokens(seg: &whisper_rs::WhisperSegment, eot: whisper_rs::WhisperTokenId, dtw: Option<i64>) -> Vec<TimedText> {
     let mut out = Vec::new();
     let mut held: Vec<u8> = Vec::new();
     let mut held_at = 0i64;
@@ -150,7 +155,7 @@ fn timed_tokens(seg: &whisper_rs::WhisperSegment, eot: whisper_rs::WhisperTokenI
         }
         let Ok(bytes) = tok.to_bytes() else { continue };
         if held.is_empty() {
-            let cs = if dtw && data.t_dtw >= 0 { data.t_dtw } else { data.t0 };
+            let cs = dtw.filter(|_| data.t_dtw >= 0).map_or(data.t0, |lag| data.t_dtw + lag);
             held_at = cs * 10;
         }
         held.extend_from_slice(bytes);
@@ -564,7 +569,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     const MIN_CONFIDENCE: f32 = 0.40;
 
     let eot = cached.ctx.token_eot();
-    let dtw = alignment_heads(model_name).is_some();
+    let dtw = alignment_heads(model_name).map(|_| alignment_lag(model_name));
     // Helper: extract results from a completed whisper state
     let extract_results = |state: &whisper_rs::WhisperState| -> (Vec<TranscriptionSection>, f32, &'static str, &'static str) {
         let num_segments = state.full_n_segments();
