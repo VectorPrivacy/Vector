@@ -36,6 +36,7 @@ mod autostart;
 mod flatpak;
 mod jxl;
 mod jxldec;
+mod lazy;
 mod backend;
 #[cfg(test)]
 mod voice_opus_tests;
