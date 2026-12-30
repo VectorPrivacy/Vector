@@ -1756,17 +1756,19 @@ pub async fn send_file_dm_from(
             }
             callback.on_upload_complete(receiver_npub, &pending_id, &file_hash, &upload_url);
 
-            // BUD-04 mirror fan-out: bounded, best-effort. Verified mirrors ride the
-            // rumor as NIP-17 `fallback` tags so the message survives its primary
-            // host dying later; zero mirrors never delays or fails the send.
-            let mirror_urls = crate::blossom::or_cancelled(cancel.as_ref(), crate::blossom::mirror_blob_to_servers(
-                signer.clone(),
-                &upload_url,
-                crate::state::get_blossom_servers(),
-                2,
-                std::time::Duration::from_secs(5),
-                std::slice::from_ref(&accepted.server),
-            )).await.unwrap_or_default();
+            // BUD-04 copies go up behind the send. The rumor names where they will be as NIP-17
+            // `fallback` tags, so the message survives its primary host dying later.
+            let mirror_urls = if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+                Vec::new()
+            } else {
+                crate::blossom_mirrors::mirror_behind(
+                    signer.clone(),
+                    &upload_url,
+                    &crate::state::get_blossom_servers(),
+                    2,
+                    std::slice::from_ref(&accepted.server),
+                )
+            };
             if !mirror_urls.is_empty() {
                 let mut state = STATE.lock().await;
                 state.update_message(&pending_id, |msg| {
@@ -1779,7 +1781,7 @@ pub async fn send_file_dm_from(
         }
     };
 
-    // A cancel during the mirror fan-out must not deliver; failing the bubble is what removes it.
+    // A cancel after the upload must not deliver; failing the bubble is what removes it.
     if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
         return Err(mark_send_failed(&callback, receiver_npub, &pending_id, "Upload cancelled".to_string()).await);
     }

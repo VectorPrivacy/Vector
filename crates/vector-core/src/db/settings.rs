@@ -59,7 +59,7 @@ pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
 pub const PROTECTED_SETTINGS: &[&str] = &[
     "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", DEVICE_WRAP_ROW, "kdf",
     "encryption_enabled", "security_type", "signer_type", "migration_state", "community_at_rest_encrypted",
-    "credential_failures", "credential_retry_at",
+    "credential_failures", "credential_retry_at", crate::blossom_mirrors::SETTING,
     crate::transport::prefs::KEY_TRANSPORT, crate::transport::prefs::KEY_LEGACY_TOR,
     crate::transport::prefs::KEY_I2P_CONFIG, crate::transport::prefs::KEY_ALIASES,
 ];
