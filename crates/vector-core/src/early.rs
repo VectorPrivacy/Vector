@@ -64,6 +64,7 @@ pub fn start(handler: Arc<dyn InboundEventHandler>) {
         return;
     }
     crate::clock::load_setting();
+    crate::blossom_mirrors::resume();
     crate::db::spawn_bound(async move {
         loop {
             let Some(client) = crate::state::nostr_client() else { return };

@@ -1462,7 +1462,7 @@ const MIRRORED_MIME: &str = "application/octet-stream";
 /// wearing two names, and no amount of string comparison relates them. The
 /// caller knows which address it actually uploaded to, so it passes that in
 /// via `already_held_by` and both names are excluded.
-fn mirror_targets(
+pub(crate) fn mirror_targets(
     source_url: &str,
     server_urls: &[String],
     max_mirrors: usize,
@@ -1554,6 +1554,7 @@ pub fn delete_blobs_best_effort<T>(signer: T, urls: Vec<String>)
 where
     T: VectorSigner + Clone + Send + Sync + 'static,
 {
+    crate::blossom_mirrors::forget(&urls);
     for url_str in urls {
         let url = match Url::parse(&url_str) {
             Ok(u) => u,

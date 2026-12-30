@@ -562,20 +562,14 @@ pub(super) async fn upload_all(
             });
         }
         Callback.on_upload_complete(chat, pending_id, &attachment.id, &accepted.url);
-        // BUD-04 mirrors ride the imeta as fallbacks; none never fails the send.
-        let mirrors = vector_core::blossom::or_cancelled(
-            cancel.as_ref(),
-            vector_core::blossom::mirror_blob_to_servers(
-                signer.clone(),
-                &accepted.url,
-                servers.clone(),
-                2,
-                Duration::from_secs(5),
-                std::slice::from_ref(&accepted.server),
-            ),
-        )
-        .await
-        .unwrap_or_default();
+        // BUD-04 copies go up behind the send, named in the imeta as fallbacks.
+        let mirrors = vector_core::blossom_mirrors::mirror_behind(
+            signer.clone(),
+            &accepted.url,
+            &servers,
+            2,
+            std::slice::from_ref(&accepted.server),
+        );
         if !mirrors.is_empty() {
             attachment.fallback_urls = mirrors.clone();
             let mut state = vector_core::state::STATE.lock().await;
@@ -588,7 +582,7 @@ pub(super) async fn upload_all(
         done += size;
         uploaded.push(attachment);
     }
-    // Pressed after the last byte (verify, mirrors): nothing may go out.
+    // Pressed after the last byte, during verification: nothing may go out.
     if cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
         mark_failed(chat, pending_id).await;
         return Err("Upload cancelled".to_string()); // i18n-exempt: matched by the UI
