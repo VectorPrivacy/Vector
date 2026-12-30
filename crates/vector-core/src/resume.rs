@@ -427,16 +427,6 @@ async fn add_author_servers(candidates: &mut Vec<String>, url: &str, author_npub
     }
 }
 
-/// For the log when bytes don't open: whether the server sent what its address names, which
-/// tells a bad server from a sender whose key doesn't fit its upload.
-pub(crate) fn address_verdict(url: &str, sha256: &str) -> &'static str {
-    match crate::blossom::blob_hash(url) {
-        Some(named) if named.eq_ignore_ascii_case(sha256) => "the bytes match their address",
-        Some(_) => "the bytes don't match their address",
-        None => "the address names no hash",
-    }
-}
-
 impl crate::VectorCore {
     /// [`download_attachment_reporting`](crate::VectorCore::download_attachment_reporting) through
     /// the account's partial file: a failure, a stop or a restart leaves the bytes so far for the
@@ -534,7 +524,7 @@ impl crate::VectorCore {
             let (src, check, att) = (part.clone(), url.clone(), attachment.clone());
             let opened = tokio::task::spawn_blocking(move || {
                 open(&src, &check, &att).map_err(|why| {
-                    let verdict = crate::crypto::stream::hash_file(&src).map_or(("unread", 0), |(h, len)| (address_verdict(&check, &h), len));
+                    let verdict = crate::crypto::stream::hash_file(&src).map_or(("unread", 0), |(h, len)| (crate::blossom::address_verdict(&check, &h), len));
                     (why, verdict)
                 })
             })

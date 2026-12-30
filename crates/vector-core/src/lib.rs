@@ -1234,7 +1234,7 @@ impl VectorCore {
                     // A host serving wrong bytes under the right URL must not
                     // veto sources still holding the real ciphertext.
                     last_err = format!("decrypt: {e}");
-                    log_net_fail!("[Download] {url} doesn't open: {last_err}; {got} bytes of {}, {}", attachment.size, resume::address_verdict(&url, &sent));
+                    log_net_fail!("[Download] {url} doesn't open: {last_err}; {got} bytes of {}, {}", attachment.size, crate::blossom::address_verdict(&url, &sent));
                     next_source!();
                 }
             }

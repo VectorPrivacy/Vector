@@ -1324,6 +1324,16 @@ pub fn plaintext_matches(url: &str, claim: Option<&str>, sha256: &str) -> bool {
     blob_hash(url).is_none_or(|a| a.eq_ignore_ascii_case(sha256)) && claim.is_none_or(|c| c.eq_ignore_ascii_case(sha256))
 }
 
+/// For the log when bytes don't open: whether the server sent what its address names, which
+/// tells a bad server from a sender whose key doesn't fit its upload.
+pub(crate) fn address_verdict(url: &str, sha256: &str) -> &'static str {
+    match blob_hash(url) {
+        Some(named) if named.eq_ignore_ascii_case(sha256) => "the bytes match their address",
+        Some(_) => "the bytes don't match their address",
+        None => "the address names no hash",
+    }
+}
+
 /// Verify a downloaded body against its URL's content address.
 /// `Some(true)` = bytes match the blob hash, `Some(false)` = the source served
 /// the wrong bytes, `None` = the URL carries no content address to check.
