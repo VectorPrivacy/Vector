@@ -1,22 +1,53 @@
 //! A fixed-size slot that lays out and draws what it holds only on or near the screen.
 
+use std::{cell::Cell, rc::Rc};
+
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId,
-    Pixels, Point, Refineable as _, Style, StyleRefinement, Window, px, size,
+    Pixels, Point, Refineable as _, ScrollHandle, Style, StyleRefinement, Window, px, size,
 };
 
 /// How far past the window a slot still draws, so it is ready before it scrolls in.
 const AHEAD: f32 = 160.;
+/// How near a slot's child is built: past [`AHEAD`], so one that draws was built.
+const NEAR: f32 = AHEAD + 160.;
+
+/// Where a slot stands in what `scroll` moves, kept from frame to frame.
+#[derive(Clone, Default)]
+pub struct Place(Rc<Cell<Option<(Pixels, Pixels)>>>);
+
+impl Place {
+    /// Whether the slot is close enough to the screen to need its child, as far as is known.
+    pub fn near(&self, scroll: &ScrollHandle) -> bool {
+        let Some((top, bottom)) = self.0.get() else { return true };
+        let (at, view) = (scroll.offset().y, scroll.bounds());
+        bottom + at > view.top() - px(NEAR) && top + at < view.bottom() + px(NEAR)
+    }
+}
+
+/// Whether what spans `from` to `from + long` along a row scrolled by `scroll` needs building.
+pub fn near_across(scroll: &ScrollHandle, from: f32, long: f32) -> bool {
+    let wide = f32::from(scroll.bounds().size.width);
+    let from = from - f32::from(scroll.offset().x).abs();
+    wide <= 0. || (from + long > -NEAR && from < wide + NEAR)
+}
 
 /// `style` alone sizes the slot. Not for inside a `gpui::keyed` subtree, whose replay would
 /// move a drawing made with the slot empty.
 pub fn lazy(style: StyleRefinement, child: AnyElement) -> Lazy {
-    Lazy { style, child }
+    Lazy { style, child: Some(child), place: None }
+}
+
+/// [`lazy`] whose child is built only where `near` said so; shown without one, it asks for a
+/// frame that builds it.
+pub fn lazy_near(style: StyleRefinement, child: Option<AnyElement>, place: Option<(Place, ScrollHandle)>) -> Lazy {
+    Lazy { style, child, place }
 }
 
 pub struct Lazy {
     style: StyleRefinement,
-    child: AnyElement,
+    child: Option<AnyElement>,
+    place: Option<(Place, ScrollHandle)>,
 }
 
 impl Element for Lazy {
@@ -41,17 +72,27 @@ impl Element for Lazy {
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> bool {
         let view = Bounds { origin: Point::default(), size: window.viewport_size() }.dilate(px(AHEAD));
         // A screen reader reads what is off screen too.
-        let shown = view.intersects(&bounds) || window.is_a11y_active();
-        if shown {
-            self.child.layout_as_root(size(AvailableSpace::Definite(bounds.size.width), AvailableSpace::Definite(bounds.size.height)), window, cx);
-            self.child.prepaint_at(bounds.origin, window, cx);
+        let read = window.is_a11y_active();
+        if let Some((place, scroll)) = &self.place {
+            let at = scroll.offset().y;
+            place.0.set((!read).then(|| (bounds.top() - at, bounds.bottom() - at)));
         }
-        shown
+        if !view.intersects(&bounds) && !read {
+            return false;
+        }
+        let Some(child) = &mut self.child else {
+            let owner = window.current_view();
+            window.on_next_frame(move |_, cx| cx.notify(owner));
+            return false;
+        };
+        child.layout_as_root(size(AvailableSpace::Definite(bounds.size.width), AvailableSpace::Definite(bounds.size.height)), window, cx);
+        child.prepaint_at(bounds.origin, window, cx);
+        true
     }
 
     fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), shown: &mut bool, window: &mut Window, cx: &mut App) {
-        if *shown {
-            self.child.paint(window, cx);
+        if let Some(child) = self.child.as_mut().filter(|_| *shown) {
+            child.paint(window, cx);
         }
     }
 }
