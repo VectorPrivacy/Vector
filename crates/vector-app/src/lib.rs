@@ -147,6 +147,7 @@ mod livetext;
 mod linkcard;
 #[cfg(target_os = "macos")]
 mod licences;
+mod listbar;
 mod login;
 mod logoutguard;
 mod markdown;
