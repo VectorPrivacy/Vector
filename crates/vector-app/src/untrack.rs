@@ -141,7 +141,7 @@ fn ebay_item(path: &str) -> Option<&str> {
 
 /// X's share code, filed under a name that changes from link to link.
 const X_SHARE_CODES: &[&str] = &[
-    "2A", "2N", "5F", "9W", "AN", "Dk", "EC", "I9", "Ki", "LW", "M5", "Ob", "Ow", "P7", "R5", "RO", "SJ", "WB", "wN", "Yg",
+    "2A", "2N", "5F", "9W", "AN", "Dk", "EC", "I9", "Ki", "LW", "M5", "Ob", "Ow", "P7", "R5", "RO", "SJ", "WB", "wN", "Yg", // i18n-exempt: X share code names
 ];
 
 /// A post or article on X: `/…/status/<id>` or `/…/article/<id>`.
