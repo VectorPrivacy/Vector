@@ -192,9 +192,6 @@ struct Layer {
     /// The size its last frame was asked for at.
     shown_size: Option<(u32, u32)>,
     geometry: Option<(ARect, ARect)>,
-    /// Whether the window's drawing waits for its first picture: the hole over it would show
-    /// nothing until then.
-    first: bool,
 }
 
 /// A layer's surface and the buffers that go on it, written by whichever thread shows a frame.
@@ -204,8 +201,6 @@ struct Pictures {
     written: Mutex<Written>,
     /// The frame to write next, a newer one taking its place.
     due: Mutex<Option<Due>>,
-    ready: Mutex<bool>,
-    readied: Condvar,
 }
 
 // SAFETY: a surface and its buffers belong to no thread; `written` admits one at a time.
@@ -228,33 +223,15 @@ struct Due {
 
 impl Pictures {
     fn write_due(&self, swap: bool, tally: &Mutex<Tally>) {
+        // Before the frame is taken: one of an old size can't then land over a newer.
+        let mut written = self.written.lock().unwrap();
         let Some(Due { image, frame, size }) = self.due.lock().unwrap().take() else { return };
-        let write = |frame| image.with_media_frame(frame, |pixels| self.show(pixels, size, swap, tally));
-        // The window's drawing waits for a first picture: one that takes a single unpacking goes
-        // on, the frame due after it.
-        let quick = if *self.ready.lock().unwrap() { frame } else { image.quick_frame(frame) };
-        write(quick);
-        self.set_ready(true);
-        if quick != frame {
-            write(frame);
-        }
-    }
-
-    fn set_ready(&self, ready: bool) {
-        *self.ready.lock().unwrap() = ready;
-        self.readied.notify_all();
-    }
-
-    fn wait_ready(&self) {
-        let ready = self.ready.lock().unwrap();
-        drop(self.readied.wait_timeout_while(ready, Duration::from_millis(100), |ready| !*ready));
+        image.with_media_frame(frame, |pixels| self.write(&mut written, pixels, size, swap, tally));
     }
 
     /// Writes `frame` into a buffer that SurfaceFlinger doesn't hold, and shows it.
-    fn show(&self, frame: MediaFrame<'_>, size: (u32, u32), swap: bool, tally: &Mutex<Tally>) {
+    fn write(&self, written: &mut Written, frame: MediaFrame<'_>, size: (u32, u32), swap: bool, tally: &Mutex<Tally>) {
         let started = Instant::now();
-        let mut written = self.written.lock().unwrap();
-        let written = &mut *written;
         if written.size != size {
             written.size = size;
             written.shown = None;
@@ -497,8 +474,6 @@ struct Pending {
     wait: GpuWait,
     txn: *mut Txn,
     completion: Completion,
-    /// Pictures it uncovers, whose first frames go on first.
-    first: Vec<Arc<Pictures>>,
     /// Surfaces the transaction takes off screen.
     gone: Vec<Layer>,
 }
@@ -520,7 +495,6 @@ impl Presenter {
             .spawn(move || {
                 for p in pending {
                     p.wait.wait();
-                    p.first.iter().for_each(|f| f.wait_ready());
                     // SAFETY: the live transaction the drawing thread built and gave up.
                     unsafe { apply(api, p.txn, Completion { submitted: Instant::now(), ..p.completion }) };
                     drop(p.gone);
@@ -660,7 +634,6 @@ impl Surfaces {
         if wait.is_some() && self.presenter.is_none() {
             self.presenter = Presenter::new(api);
         }
-        let mut first = Vec::new();
         // SAFETY: a transaction on our own surfaces; the fence's ownership passes to it.
         let t = unsafe {
             let t = (api.txn_create)();
@@ -670,11 +643,8 @@ impl Surfaces {
                 (api.set_present_time)(t, show_at);
             }
             if std::mem::take(&mut self.moved) {
-                for layer in self.layers.values_mut() {
+                for layer in self.layers.values() {
                     if let Some((src, dst)) = &layer.geometry {
-                        if std::mem::take(&mut layer.first) {
-                            first.push(layer.pictures.clone());
-                        }
                         (api.set_geometry)(t, layer.pictures.sc, src, dst, 0);
                         (api.set_visibility)(t, layer.pictures.sc, 1);
                     }
@@ -690,13 +660,12 @@ impl Surfaces {
         match (wait, &self.presenter) {
             (Some(wait), Some(presenter)) => {
                 // Its receiver lives as long as the sender does.
-                let _ = presenter.frames.send(Pending { wait, txn: t, completion, first, gone });
+                let _ = presenter.frames.send(Pending { wait, txn: t, completion, gone });
             }
             (wait, _) => {
                 if let Some(wait) = wait {
                     wait.wait();
                 }
-                first.iter().for_each(|f| f.wait_ready());
                 // SAFETY: the transaction built above.
                 unsafe { apply(api, t, completion) };
                 drop(gone);
@@ -744,10 +713,8 @@ impl Surfaces {
                         sc,
                         written: Mutex::default(),
                         due: Mutex::default(),
-                        ready: Mutex::new(true),
-                        readied: Condvar::new(),
                     };
-                    e.insert(Layer { pictures: Arc::new(pictures), size, shown_size: None, geometry: None, first: false })
+                    e.insert(Layer { pictures: Arc::new(pictures), size, shown_size: None, geometry: None })
                 }
             };
             layer.size = size;
@@ -765,22 +732,26 @@ impl Surfaces {
     /// Shows `frame` in layer `id` now, on this thread.
     pub(crate) fn show(&mut self, id: u64, frame: MediaFrame<'_>) {
         if let Some(layer) = self.layers.get(&id) {
-            layer.pictures.show(frame, layer.size, self.swap, &self.tally);
+            let written = &mut layer.pictures.written.lock().unwrap();
+            layer.pictures.write(written, frame, layer.size, self.swap, &self.tally);
         }
     }
 
-    /// Shows frame `frame` of `image` in layer `id` once the writer has got to it.
+    /// Shows frame `frame` of `image` in layer `id`: a first picture now, as the window's next
+    /// frame uncovers it, and later ones once the writer has got to them.
     pub(crate) fn show_image(&mut self, id: u64, image: Arc<RenderImage>, frame: usize) {
         let Some(layer) = self.layers.get_mut(&id) else { return };
-        let pictures = &layer.pictures;
-        if layer.shown_size != Some(layer.size) {
-            layer.shown_size = Some(layer.size);
-            layer.first = true;
-            // The window's next frame uncovers it, or shows it at its new size.
-            self.moved = true;
-            pictures.set_ready(false);
+        let (pictures, size) = (&layer.pictures, layer.size);
+        if layer.shown_size.replace(size) != Some(size) {
+            // One that takes a single unpacking, the frame due after it.
+            let quick = image.quick_frame(frame);
+            *pictures.due.lock().unwrap() = Some(Due { image: image.clone(), frame: quick, size });
+            pictures.write_due(self.swap, &self.tally);
+            if quick == frame {
+                return;
+            }
         }
-        let waiting = pictures.due.lock().unwrap().replace(Due { image, frame, size: layer.size }).is_some();
+        let waiting = pictures.due.lock().unwrap().replace(Due { image, frame, size }).is_some();
         if waiting {
             return;
         }
