@@ -824,7 +824,7 @@ pub fn pane(
         .when(status_text.is_empty(), |d| d.h_0())
         .child({
             let on = on.clone();
-            rich_tr(
+            let line = rich_tr(
                 store,
                 Some(media),
                 &status_text,
@@ -834,8 +834,10 @@ pub fn pane(
                 false,
             )
             .clamp(3)
-            .centre()
-            .id("profile-status-text")
+            .centre();
+            // Our own opens the editor on a press, so it isn't selectable.
+            let line = if mine { line } else { line.selectable_alone(3, &s.npub) };
+            line.id("profile-status-text")
             .on_click(Rc::new(move |t, w, cx| {
                 if let crate::inline::Target::Code(text) = &t {
                     on(Act::CopyCode(text.to_string()), w, cx)

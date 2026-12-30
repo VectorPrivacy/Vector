@@ -277,6 +277,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                     let tags = p.map(|p| p.status().emoji_tags.as_slice()).unwrap_or_default();
                     crate::profile::rich_tr(store, None, &status, tags, status_tr, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)), false)
                         .single_line()
+                        .selectable_alone(4, npub)
                         .id("mini-profile-status")
                         .on_click(Rc::new(move |t, w, cx| {
                             if let crate::inline::Target::Code(text) = &t {
@@ -293,6 +294,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                 } else if crate::profile::status_has_emoji(store, npub) {
                     let on = on.clone();
                     crate::profile::status(store, npub, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)))
+                        .selectable_alone(4, npub)
                         .id("mini-profile-status")
                         .on_click(Rc::new(move |t, w, cx| {
                             if let crate::inline::Target::Code(text) = &t {
@@ -305,7 +307,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                         }))
                         .into_any_element()
                 } else {
-                    crate::inline::emoji_line(&status, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)), 13., 2.).into_any_element()
+                    crate::inline::emoji_line(&status, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)), 13., 2.).selectable_alone(4, npub).into_any_element()
                 }),
             )
     });
