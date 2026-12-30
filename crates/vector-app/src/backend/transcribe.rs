@@ -373,14 +373,15 @@ async fn run(model: &str, translate: bool, audio: Audio, hint: &Hint) -> Result<
     Ok(r)
 }
 
-/// The Whisper model for a language TinyASR lacks, fetched where the language came through
-/// clearly: a misheard clip mustn't cost a quarter of a gigabyte.
+/// The Whisper model for a language TinyASR lacks, fetched by a desktop where the language came
+/// through clearly: a misheard clip mustn't cost a quarter of a gigabyte.
 #[cfg(not(target_family = "wasm"))]
 async fn other_model(app: &tauri::AppHandle, language: &str, clear: bool) -> Result<&'static str, String> {
     if let Some(m) = fallback() {
         return Ok(m);
     }
-    if !clear || helper().is_none() {
+    // Phones wait for Get: this may be mobile data.
+    if cfg!(target_os = "android") || !clear || helper().is_none() {
         return Err(uncovered(language));
     }
     whisper::download_for(app, HELPER, Some(language)).await.map_err(|e| e.to_string())?;
