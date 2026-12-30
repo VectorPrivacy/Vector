@@ -413,6 +413,11 @@ impl WindowState {
         STEADY.load(Ordering::Relaxed) && self.pace.borrow().half()
     }
 
+    /// Whether frames are held to a rate under the display's own.
+    fn held(&self) -> bool {
+        self.aim().1 < 0.9 / self.vsync().as_secs_f32()
+    }
+
     /// Before a frame: whether it continues motion, and if it is paced, when to show it.
     fn pace_frame(&self, vsync_at: Option<i64>) -> bool {
         let moving = self.last_frame.get().is_some_and(|(ended, _)| ended.elapsed() < self.vsync() * 3);
@@ -425,7 +430,7 @@ impl WindowState {
         // still arrives in time. A finger waits for nothing.
         let free = moving && !touched && !self.halved() && self.fingers.borrow().is_empty();
         // Frames held to a rate under the display's are far apart by design, not late.
-        let held = self.aim().1 < 0.9e9 / vsync as f32;
+        let held = self.held();
         self.behind.set(free && !held && (self.behind.get() || self.overran.get() || at - last >= vsync * 3 / 2));
         // The halves keep each time clear of the refresh it is after. At half or a held rate it is
         // the fourth: with the GPU clocked down for half the frames, many miss the third, and one
@@ -471,7 +476,13 @@ impl WindowState {
             return;
         }
         let force_render = self.force_next_frame.replace(false);
-        let vsync_at = self.vsync_at.take();
+        let mut vsync_at = self.vsync_at.take();
+        if self.held() {
+            // A tick that waited out a long frame carries an old time. Moved to the refresh just
+            // gone, the frame due there starts now and is still shown in its turn.
+            let vsync = self.vsync().as_nanos() as i64;
+            vsync_at = vsync_at.map(|at| at + (now_ns() - at).max(0) / vsync * vsync);
+        }
         let moving = self.pace_frame(vsync_at);
         let started = Instant::now();
         // Asked for before the drawing: a frame that ends just past the next vsync is followed at
