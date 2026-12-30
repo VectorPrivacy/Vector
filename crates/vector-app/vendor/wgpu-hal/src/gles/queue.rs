@@ -1,4 +1,3 @@
-use std::{format, string::{String, ToString as _}, vec::Vec};
 use alloc::sync::Arc;
 use alloc::vec;
 use core::sync::atomic::Ordering;
@@ -1941,11 +1940,7 @@ impl crate::Queue for super::Queue {
         (signal_fence, signal_value): (&super::Fence, crate::FenceValue),
     ) -> Result<(), crate::DeviceError> {
         let shared = Arc::clone(&self.shared);
-        let t0 = std::time::Instant::now();
         let gl = &shared.context.lock();
-        let locked = t0.elapsed();
-        let mut program = 0u32;
-        let mut parts = std::collections::BTreeMap::<String, (u32, f32, f32)>::new();
         for cmd_buf in command_buffers.iter() {
             // The command encoder assumes a default state when encoding the command buffer.
             // Always reset the state between command_buffers to reflect this assumption. Do
@@ -1969,22 +1964,7 @@ impl crate::Queue for super::Queue {
             }
 
             for command in cmd_buf.commands.iter() {
-                let at = std::time::Instant::now();
                 unsafe { self.process(gl, command, &cmd_buf.data_bytes, &cmd_buf.queries) };
-                let ms = at.elapsed().as_secs_f32() * 1e3;
-                let mut name = match command {
-                    C::SetProgram(p) => {
-                        program = p.0.get();
-                        "SetProgram".to_string()
-                    }
-                    C::Draw { .. } => "Draw".to_string(),
-                    other => format!("{other:?}").split([' ', '(', '{']).next().unwrap_or_default().to_string(),
-                };
-                if matches!(command, C::SetProgram(_) | C::Draw { .. }) {
-                    name = format!("{name}#{program}");
-                }
-                let part = parts.entry(name).or_default();
-                *part = (part.0 + 1, part.1 + ms, part.2.max(ms));
             }
 
             if cmd_buf.label.is_some()
@@ -1997,7 +1977,6 @@ impl crate::Queue for super::Queue {
             }
         }
 
-        let ended = std::time::Instant::now();
         signal_fence.maintain(gl);
         signal_fence.signal(gl, signal_value)?;
 
@@ -2005,13 +1984,6 @@ impl crate::Queue for super::Queue {
         // be signaled, particularly in headless contexts. Headed contexts will
         // often flush every so often, but headless contexts may not.
         unsafe { gl.flush() };
-        let total = t0.elapsed().as_secs_f32() * 1e3;
-        if total > 8. {
-            let mut parts: Vec<_> = parts.into_iter().filter(|p| p.1.1 > 0.3).collect();
-            parts.sort_by(|a, b| b.1.1.total_cmp(&a.1.1));
-            let parts: Vec<String> = parts.iter().take(12).map(|(n, (c, sum, max))| format!("{n} x{c} {sum:.1} (max {max:.1})")).collect();
-            log::warn!("gl submit {total:.1} ms: lock {:.1}, fence+flush {:.1}, {}", locked.as_secs_f32() * 1e3, ended.elapsed().as_secs_f32() * 1e3, parts.join(", "));
-        }
 
         Ok(())
     }
