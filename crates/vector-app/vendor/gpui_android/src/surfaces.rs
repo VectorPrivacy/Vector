@@ -319,20 +319,95 @@ impl Drop for Picture {
     }
 }
 
+/// A picture's surface on `window`: below the main one, hidden until the window's frame that
+/// punches its hole places it. Null when it could not be made.
+///
+/// # Safety
+/// `window` is live.
+unsafe fn picture_surface(api: &Api, window: *mut ANativeWindow) -> *mut Sc {
+    // SAFETY: a sibling of the main surface on the same window, and a transaction on it alone.
+    unsafe {
+        let sc = (api.create_from_window)(window, c"gpui-media".as_ptr());
+        if !sc.is_null() {
+            let t = (api.txn_create)();
+            (api.set_z_order)(t, sc, 0);
+            (api.set_transparency)(t, sc, 2);
+            (api.set_visibility)(t, sc, 0);
+            (api.txn_apply)(t);
+            (api.txn_delete)(t);
+        }
+        sc
+    }
+}
+
+/// Surfaces made ahead: SurfaceFlinger takes over a millisecond to make each.
+struct Spares {
+    api: &'static Api,
+    window: *mut ANativeWindow,
+    made: Mutex<Vec<*mut Sc>>,
+}
+
+// SAFETY: surfaces belong to no thread, and the window outlives the thread that fills these.
+unsafe impl Send for Spares {}
+unsafe impl Sync for Spares {}
+
+impl Spares {
+    const KEPT: usize = 4;
+
+    fn fill(&self) {
+        while self.made.lock().unwrap().len() < Self::KEPT {
+            // SAFETY: the window is live until `Surfaces`, which joins the filling thread, goes.
+            let sc = unsafe { picture_surface(self.api, self.window) };
+            if sc.is_null() {
+                return;
+            }
+            self.made.lock().unwrap().push(sc);
+        }
+    }
+
+    fn take(&self) -> Option<*mut Sc> {
+        self.made.lock().unwrap().pop()
+    }
+}
+
+enum Job {
+    /// Its due frame is to be written.
+    Picture(Arc<Pictures>),
+    /// A spare surface was taken.
+    Spare,
+}
+
 /// The thread that unpacks and writes pictures' frames, so the window's never waits for them.
 struct Writer {
-    due: Sender<Arc<Pictures>>,
+    jobs: Sender<Job>,
     thread: JoinHandle<()>,
 }
 
 impl Writer {
-    fn new(swap: bool, tally: Arc<Mutex<Tally>>) -> Option<Self> {
-        let (due, pictures) = channel::<Arc<Pictures>>();
+    fn new(swap: bool, tally: Arc<Mutex<Tally>>, spares: Arc<Spares>) -> Option<Self> {
+        let (jobs, due) = channel::<Job>();
         let thread = std::thread::Builder::new()
             .name("gpui-pictures".into())
-            .spawn(move || pictures.into_iter().for_each(|p| p.write_due(swap, &tally)))
+            .spawn(move || {
+                spares.fill();
+                let mut taken = false;
+                while let Ok(job) = due.recv() {
+                    let mut next = Some(job);
+                    // Pictures first: a surface to replace can wait for them.
+                    while let Some(job) = next {
+                        match job {
+                            Job::Picture(p) => p.write_due(swap, &tally),
+                            Job::Spare => taken = true,
+                        }
+                        next = due.try_recv().ok();
+                    }
+                    if std::mem::take(&mut taken) {
+                        spares.fill();
+                    }
+                }
+            })
             .ok()?;
-        Some(Self { due, thread })
+        Some(Self { jobs, thread })
     }
 }
 
@@ -374,8 +449,8 @@ pub(crate) struct Surfaces {
     drawn: u64,
     /// Started by the first frame that has to be waited for.
     presenter: Option<Presenter>,
-    /// Started by the first picture.
     writer: Option<Writer>,
+    spares: Arc<Spares>,
 }
 
 struct Completion {
@@ -501,6 +576,7 @@ impl Surfaces {
             drawn: 0,
             presenter: None,
             writer: None,
+            spares: Arc::new(Spares { api, window, made: Mutex::default() }),
         };
         // One on screen, one with the compositor, one the GPU is drawing and one to draw next: with
         // three, a GE8300 scrolling media waited for a buffer and missed every third refresh.
@@ -527,6 +603,7 @@ impl Surfaces {
             (api.txn_apply)(t);
             (api.txn_delete)(t);
         }
+        this.writer = Writer::new(this.swap, this.tally.clone(), this.spares.clone());
         log::info!("surfaces: {BUFFERS} buffers of {width}x{height} {format:?} imported in {:?}", started.elapsed());
         Some(this)
     }
@@ -649,20 +726,18 @@ impl Surfaces {
             let layer = match self.layers.entry(l.id) {
                 std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                 std::collections::hash_map::Entry::Vacant(e) => {
-                    // SAFETY: a sibling of the main surface on the same window.
-                    let sc = unsafe { (self.api.create_from_window)(self.window, c"gpui-media".as_ptr()) };
+                    let sc = match self.spares.take() {
+                        Some(sc) => {
+                            if let Some(writer) = &self.writer {
+                                let _ = writer.jobs.send(Job::Spare);
+                            }
+                            sc
+                        }
+                        // SAFETY: the window is live.
+                        None => unsafe { picture_surface(self.api, self.window) },
+                    };
                     if sc.is_null() {
                         continue;
-                    }
-                    // SAFETY: our own new surface, below the main one, hidden until the window's
-                    // frame that punches its hole places it.
-                    unsafe {
-                        let t = (self.api.txn_create)();
-                        (self.api.set_z_order)(t, sc, 0);
-                        (self.api.set_transparency)(t, sc, 2);
-                        (self.api.set_visibility)(t, sc, 0);
-                        (self.api.txn_apply)(t);
-                        (self.api.txn_delete)(t);
                     }
                     let pictures = Pictures {
                         api: self.api,
@@ -697,9 +772,6 @@ impl Surfaces {
     /// Shows frame `frame` of `image` in layer `id` once the writer has got to it.
     pub(crate) fn show_image(&mut self, id: u64, image: Arc<RenderImage>, frame: usize) {
         let Some(layer) = self.layers.get_mut(&id) else { return };
-        if self.writer.is_none() {
-            self.writer = Writer::new(self.swap, self.tally.clone());
-        }
         let pictures = &layer.pictures;
         if layer.shown_size != Some(layer.size) {
             layer.shown_size = Some(layer.size);
@@ -712,7 +784,7 @@ impl Surfaces {
         if waiting {
             return;
         }
-        let sent = self.writer.as_ref().is_some_and(|w| w.due.send(pictures.clone()).is_ok());
+        let sent = self.writer.as_ref().is_some_and(|w| w.jobs.send(Job::Picture(pictures.clone())).is_ok());
         if !sent {
             pictures.write_due(self.swap, &self.tally);
         }
@@ -778,8 +850,8 @@ fn log_tally(t: &mut Tally) {
 impl Drop for Surfaces {
     fn drop(&mut self) {
         let api = self.api;
-        if let Some(Writer { due, thread }) = self.writer.take() {
-            drop(due);
+        if let Some(Writer { jobs, thread }) = self.writer.take() {
+            drop(jobs);
             let _ = thread.join();
         }
         // Every pending frame is shown before its surfaces go.
@@ -801,6 +873,16 @@ impl Drop for Surfaces {
             (api.txn_delete)(t);
         }
         drop(layers);
+        while let Some(sc) = self.spares.take() {
+            // SAFETY: ours, never shown.
+            unsafe {
+                let t = (api.txn_create)();
+                (api.reparent)(t, sc, std::ptr::null_mut());
+                (api.txn_apply)(t);
+                (api.txn_delete)(t);
+                (api.release)(sc);
+            }
+        }
         if !self.main.is_null() {
             // SAFETY: ours, off screen.
             unsafe { (api.release)(self.main) };
