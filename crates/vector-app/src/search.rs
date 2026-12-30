@@ -1277,7 +1277,7 @@ fn window(atoms: Vec<Atom>, terms: &[String], look: &Look, coloured: bool) -> Ve
         let start = shown.len();
         match a {
             Atom::Text { text, .. } => shown.push_str(text),
-            Atom::Image { .. } | Atom::Pill(_) => shown.push('\u{FFFC}'),
+            Atom::Image { .. } | Atom::Pill(_) | Atom::Maths(_) => shown.push('\u{FFFC}'),
             _ => {}
         }
         at.push(start..shown.len());

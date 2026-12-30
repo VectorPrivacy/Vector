@@ -58,6 +58,7 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503de
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc", default-features = false, features = ["x11", "wayland", "font-kit"] }
 vector-core = { path = "../vector-core", features = ["calls", "xdc"] }
 vector-i18n = { path = "../vector-i18n" }
+vector-maths = { path = "../vector-maths" }
 vector-translate = { path = "../vector-translate" }
 vector-ocr = { path = "../vector-ocr" }
 sys-locale = "0.3"
@@ -79,7 +80,7 @@ futures = "0.3"
 rand = "0.8"
 base64 = "0.22"
 nostr-sdk = "=0.45.6"
-bip39 = "2.2.2"
+bip39 = { version = "2.2.2", features = ["zeroize"] }
 zeroize = "1.8"
 rusqlite = { version = "0.41", features = ["bundled"] }
 reqwest = { version = "0.13", default-features = false }

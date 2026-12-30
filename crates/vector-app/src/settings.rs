@@ -4262,9 +4262,9 @@ fn signer_card(npub: &str, dot: &str, offline: bool, needs: Option<gpui::SharedS
         .into_any_element()
 }
 
-/// Vector's keyboard for secrets. A phone's own keyboard takes those there.
+/// Vector's keyboard for secrets.
 fn typing_rows(s: &Settings, on: &OnAct) -> Option<AnyElement> {
-    if !crate::keyboard::HERE {
+    if !crate::keyboard::SECRETS_HERE {
         return None;
     }
     let rows = TYPING.iter().map(|t| row(s, t.key, on, false));

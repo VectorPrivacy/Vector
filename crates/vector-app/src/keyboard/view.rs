@@ -401,7 +401,8 @@ impl Render for Keyboard {
             crate::kit::keep_moving();
             bezier(0.2, 0.9, 0.3, 1.)(t)
         });
-        let floor = window.insets().safe_area.bottom;
+        let safe = window.insets().safe_area;
+        let floor = safe.bottom;
         let deck = div().id("vector-keyboard-deck").absolute().left_0().right_0().font_family(RUBIK).flex().justify_center();
         let deck = if self.glass {
             deck.bottom(floor + px(MARGIN)).child(
@@ -419,6 +420,8 @@ impl Render for Keyboard {
             deck.occlude()
                 .bottom_0()
                 .pb(floor)
+                .pl(safe.left)
+                .pr(safe.right)
                 .bg(c(0x090909))
                 .child(
                     div().absolute().top(px(-1.)).left_0().right_0().h(px(1.)).bg(c(crate::theme::DIVIDER)),

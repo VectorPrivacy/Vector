@@ -1684,7 +1684,7 @@ thread_local! {
 
 /// Redraw `window` once `due` has passed, instead of on every vsync until then.
 pub fn wake_window_in(window: &mut Window, cx: &mut App, due: Duration) {
-    wake(window, cx, Instant::now(), due, true);
+    wake(window, cx, Instant::now(), due, true, true);
 }
 
 thread_local! {
@@ -1809,7 +1809,7 @@ pub(crate) fn wake_animations_in(window: &mut Window, cx: &mut App, due: Duratio
 /// [`wake_animations_in`], `due` counted from when it was measured: showing the frames in between
 /// can take a slow phone longer than the slack of a tick.
 pub(crate) fn wake_animations_after(window: &mut Window, cx: &mut App, from: Instant, due: Duration) {
-    wake(window, cx, from, due, false);
+    wake(window, cx, from, due, false, false);
 }
 
 /// The tick, counted from the epoch, for what was due `due` after `from`: the first at or after
@@ -1821,7 +1821,13 @@ fn tick_for(from: Duration, due: Duration, now: Duration, tick: Duration) -> u32
     (from + due).max(now).saturating_sub(slack).as_nanos().div_ceil(tick.as_nanos()).max(1) as u32
 }
 
-fn wake(window: &mut Window, cx: &mut App, from: Instant, due: Duration, redraw: bool) {
+/// [`wake_window_in`] for an animation's own step: nothing the view reads has changed, so its
+/// keyed subtrees replay.
+pub(crate) fn wake_motion_in(window: &mut Window, cx: &mut App, due: Duration) {
+    wake(window, cx, Instant::now(), due, true, false);
+}
+
+fn wake(window: &mut Window, cx: &mut App, from: Instant, due: Duration, redraw: bool, data: bool) {
     // Wakes land on one shared grid, so many animations out of phase cost one wake per
     // tick rather than one each; animation-only steps share the animation tick.
     let tick = if redraw { Duration::from_millis(33) } else { anim_tick() };
@@ -1841,7 +1847,7 @@ fn wake(window: &mut Window, cx: &mut App, from: Instant, due: Duration, redraw:
             let mut v = v.borrow_mut();
             let due = v.entry(key.0).or_default().entry(view).or_insert((at, false));
             due.0 = due.0.min(at);
-            due.1 |= !keyed;
+            due.1 |= data && !keyed;
         });
     }
     arm(window, cx, key, at);

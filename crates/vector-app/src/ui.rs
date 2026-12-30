@@ -1322,6 +1322,9 @@ impl VectorApp {
         {
             let app = cx.entity().downgrade();
             window.on_system_back(cx, move |window, cx| {
+                if crate::keyboard::is_open(window) {
+                    return crate::keyboard::close(cx);
+                }
                 if app.update(cx, |app, cx| app.overlay_back(window, cx)).unwrap_or(false) {
                     return;
                 }

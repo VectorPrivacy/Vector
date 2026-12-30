@@ -139,6 +139,22 @@ fn ebay_item(path: &str) -> Option<&str> {
     })
 }
 
+/// X's share code, filed under a name that changes from link to link.
+const X_SHARE_CODES: &[&str] = &[
+    "2A", "2N", "5F", "9W", "AN", "Dk", "EC", "I9", "Ki", "LW", "M5", "Ob", "Ow", "P7", "R5", "RO", "SJ", "WB", "wN", "Yg", // i18n-exempt: X share code names
+];
+
+/// A post or article on X: `/…/status/<id>` or `/…/article/<id>`.
+fn x_post(path: &str) -> bool {
+    let mut parts = path.split('/').peekable();
+    while let Some(part) = parts.next() {
+        if (part == "status" || part == "article") && parts.peek().is_some_and(|id| !id.is_empty() && id.chars().all(digit)) {
+            return true;
+        }
+    }
+    false
+}
+
 const GLOBAL: &[&str] = &[
     // Facebook/Meta
     "fbclid", "fbadid", "fb_action_ids", "fb_action_types", "fb_comment_id", "fb_ref", "fb_source",
@@ -367,8 +383,16 @@ pub fn clean(url: &str) -> String {
     } else if host_is(&["temu.com"]) {
         drop(&mut pairs, &["top_gallery_url", "adg_ctx", "mrk_rec", "freesia_scene", "share_img", "from_share", "spec_gallery_id"]);
         drop_matching(&mut pairs, &|n| starts_any(n, &["_x_", "_oak_", "_p_", "_bg_", "refer_"]), None);
-    } else if host_is(&["twitter.com", "x.com", "t.co"]) {
-        drop(&mut pairs, &["a", "s", "t", "cn", "cxt", "ref_src", "refsrc", "ref_url", "src"]);
+    } else if host_is(&["twitter.com", "x.com", "t.co", "fxtwitter.com", "vxtwitter.com", "fixupx.com", "fixvx.com"]) {
+        if x_post(&path) {
+            // A post needs no query, so a share code under a new name goes too.
+            for p in pairs.iter_mut() {
+                p.keep = p.name == "lang";
+            }
+        } else {
+            drop(&mut pairs, &["a", "s", "t", "cn", "cxt", "ref_src", "refsrc", "ref_url", "src"]);
+            drop(&mut pairs, X_SHARE_CODES);
+        }
     } else if host_is(&["facebook.com", "fb.com", "fb.me", "m.me", "messenger.com"]) {
         drop(&mut pairs, &[
             "sfnsn", "rdid", "paipv", "_rdr", "rdc", "rdr", "__tn__", "_nc_x", "comment_tracking", "dti",
@@ -537,6 +561,19 @@ mod tests {
         assert_eq!(clean("https://x.com/u/status/1?s=20&t=abc"), "https://x.com/u/status/1");
         assert_eq!(clean("https://duckduckgo.com/?q=rust&t=h_"), "https://duckduckgo.com/?q=rust");
         assert_eq!(clean("https://www.notamazon.evil.com/dp/B0ABCDEFGH?ref=x"), "https://www.notamazon.evil.com/dp/B0ABCDEFGH?ref=x");
+    }
+
+    #[test]
+    fn x_share_codes() {
+        let post = "https://x.com/u/status/2137949554876313742";
+        for q in ["Yg=J5Tc2dgCo4sQ7EnLh40", "EC=abc&s=46", "a=abc", "zz=a-name-not-seen-yet"] {
+            assert_eq!(clean(&format!("{post}?{q}")), post);
+        }
+        assert_eq!(clean(&format!("{post}/photo/1?Yg=x&lang=de")), format!("{post}/photo/1?lang=de"));
+        assert_eq!(clean("https://fxtwitter.com/u/status/1?wN=x"), "https://fxtwitter.com/u/status/1");
+        assert_eq!(clean("https://x.com/u?Yg=x"), "https://x.com/u");
+        assert_eq!(clean("https://x.com/search?q=rust&f=live&2N=x"), "https://x.com/search?q=rust&f=live");
+        assert_eq!(clean("https://example.com/u/status/1?Yg=x"), "https://example.com/u/status/1?Yg=x");
     }
 
     #[test]

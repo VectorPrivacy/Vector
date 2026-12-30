@@ -469,14 +469,14 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
                                 .spawn(cx, async move |cx| {
                                     cx.background_executor().timer(interval).await;
                                     delayed_frame_pending.set(false);
-                                    cx.update(move |_, cx| cx.notify(view)).ok();
+                                    cx.update(move |_, cx| cx.notify_motion(view)).ok();
                                 })
                                 .detach();
                         }
                     }
                     // An endless loop shares the coalesced wake grid: a pulse needs no vsync rate.
                     _ if !self.animations[animation_ix].oneshot => {
-                        crate::wake_window_in(window, cx, Duration::ZERO)
+                        crate::wake_motion_in(window, cx, Duration::ZERO)
                     }
                     _ => window.request_slide_frame(),
                 }

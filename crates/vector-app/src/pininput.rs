@@ -26,7 +26,7 @@ pub(crate) fn field<V: 'static>(row: Stateful<gpui::Div>, focus: FocusHandle, vi
     let tapped = focus.clone();
     row.on_mouse_down(MouseButton::Left, move |_, window, cx| {
         window.focus(&tapped, cx);
-        window.request_virtual_keyboard();
+        crate::keyboard::raise(window, cx);
     })
     .child(
         canvas(|_, _, _| (), move |_, _, window, cx| window.handle_input(&focus, Field { view, digits }, cx))

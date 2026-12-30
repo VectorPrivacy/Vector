@@ -4,8 +4,9 @@ use std::sync::Mutex;
 
 use nostr_sdk::prelude::*;
 use vector_core::db;
-use vector_core::state::{self, MNEMONIC_SEED, PENDING_NSEC};
+use vector_core::state::{self, KEY_AWAITS_COMMIT};
 use vector_core::{MY_SECRET_KEY, Profile, STATE, SignerKind};
+use std::sync::atomic::Ordering;
 use zeroize::{Zeroize, Zeroizing};
 
 /// An account created or imported, held until its security step commits it.
@@ -424,16 +425,13 @@ fn store_identity(keys: &Keys) {
 }
 
 /// Sign in with an nsec or a BIP-39 seed phrase.
-pub async fn import(mut key: String) -> Result<Imported, String> {
+pub async fn import(key: Zeroizing<String>) -> Result<Imported, String> {
     let keys = if key.starts_with("nsec") {
-        let parsed = Keys::parse(&key).map_err(|_| crate::t::login_invalid_nsec().to_string());
-        key.zeroize();
-        parsed?
+        Keys::parse(key.as_str()).map_err(|_| crate::t::login_invalid_nsec().to_string())?
     } else {
-        let phrase = Zeroizing::new(std::mem::take(&mut key));
-        Keys::from_mnemonic(phrase.trim(), Some(""))
-            .map_err(|_| crate::t::login_invalid_seed().to_string())?
+        Keys::from_mnemonic(key.trim(), Some("")).map_err(|_| crate::t::login_invalid_seed().to_string())?
     };
+    drop(key);
     *FRESH_ACCOUNT_NPUB.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let npub = keys.public_key().to_bech32().map_err(|e| e.to_string())?;
     if is_committed(&npub) {
@@ -443,12 +441,9 @@ pub async fn import(mut key: String) -> Result<Imported, String> {
     if state::nostr_client().is_some() {
         return Err(crate::t::login_already_signed_in().into());
     }
-    *PENDING_NSEC.lock().unwrap_or_else(|e| e.into_inner()) = Some(keys.secret_key().to_bech32().map_err(|e| e.to_string())?);
-    if let Some(stale) = MNEMONIC_SEED.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        stale.zeroize();
-    }
-    *MNEMONIC_SEED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    state::clear_pending_seed();
     store_identity(&keys);
+    KEY_AWAITS_COMMIT.store(true, Ordering::Release);
     drop(keys);
     install_client();
     insert_own_profile(&npub).await;
@@ -459,15 +454,16 @@ pub async fn import(mut key: String) -> Result<Imported, String> {
 /// A new identity from a fresh 12-word phrase.
 pub async fn create() -> Result<String, String> {
     let mnemonic = bip39::Mnemonic::generate(12).map_err(|e| e.to_string())?;
-    let phrase = mnemonic.to_string();
+    let phrase = state::phrase_of(&mnemonic);
+    drop(mnemonic);
     let keys = Keys::from_mnemonic(phrase.as_str(), None).map_err(|e| e.to_string())?;
-    *PENDING_NSEC.lock().unwrap_or_else(|e| e.into_inner()) = Some(keys.secret_key().to_bech32().map_err(|e| e.to_string())?);
     store_identity(&keys);
+    KEY_AWAITS_COMMIT.store(true, Ordering::Release);
     let npub = keys.public_key().to_bech32().map_err(|e| e.to_string())?;
     drop(keys);
     install_client();
     insert_own_profile(&npub).await;
-    *MNEMONIC_SEED.lock().unwrap_or_else(|e| e.into_inner()) = Some(phrase);
+    state::set_pending_seed(&phrase);
     *PENDING_ACCOUNT.lock().unwrap_or_else(|e| e.into_inner()) = Some(npub.clone());
     *FRESH_ACCOUNT_NPUB.lock().unwrap_or_else(|e| e.into_inner()) = Some(npub.clone());
     Ok(npub)
@@ -578,25 +574,26 @@ async fn commit_with(
     if matches!(vector_core::signer_kind(), SignerKind::Nip55 | SignerKind::Nip07) {
         return super::nip55::commit(sealed, security_type, wrap).await;
     }
-    let nsec = Zeroizing::new(
-        PENDING_NSEC
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .ok_or("No pending key")?, // i18n-exempt: developer error
-    );
-    let seed = MNEMONIC_SEED.lock().unwrap_or_else(|e| e.into_inner()).clone().map(Zeroizing::new);
+    if !KEY_AWAITS_COMMIT.load(Ordering::Acquire) {
+        return Err("No pending key".into()); // i18n-exempt: developer error
+    }
+    let seed = state::pending_seed();
     let (key, kdf) = match sealed {
         Some((key, kdf)) => (Some(key), Some(kdf)),
         None => (None, None),
     };
-    let seal = |plain: &str| -> Result<String, String> {
-        match &key {
-            Some(k) => vector_core::crypto::encrypt_with_key(plain, k),
-            None => Ok(plain.to_string()),
-        }
+    let seal = |plain: &str| -> Result<Zeroizing<String>, String> {
+        Ok(Zeroizing::new(match &key {
+            Some(k) => vector_core::crypto::encrypt_with_key(plain, k)?,
+            None => plain.to_string(),
+        }))
     };
-    let stored_key = seal(&nsec)?;
+    let stored_key = MY_SECRET_KEY
+        .with_keys(|keys| {
+            let nsec = Zeroizing::new(keys.secret_key().to_bech32().map_err(|e| e.to_string())?);
+            seal(&nsec)
+        })
+        .ok_or("No pending key")??; // i18n-exempt: developer error
     let stored_seed = seed.as_deref().map(|s| seal(s)).transpose()?;
     let kdf_row = kdf.as_ref().and_then(|k| k.descriptor());
 
@@ -622,7 +619,7 @@ async fn commit_with(
             &stored_key,
             encrypted,
             security,
-            stored_seed.as_deref(),
+            stored_seed.as_ref().map(|s| s.as_str()),
             wrap.as_deref(),
             kdf_row.as_deref(),
         )?;
@@ -630,13 +627,8 @@ async fn commit_with(
     if let Some(k) = &key {
         vector_core::ENCRYPTION_KEY.set(**k, &[&MY_SECRET_KEY]);
     }
-    for slot in [&PENDING_NSEC, &MNEMONIC_SEED] {
-        let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(s) = guard.as_mut() {
-            s.zeroize();
-        }
-        *guard = None;
-    }
+    KEY_AWAITS_COMMIT.store(false, Ordering::Release);
+    state::clear_pending_seed();
     state::set_encryption_enabled(encrypted);
     touch_last_active();
     vector_core::blossom_servers::refresh_cache();
@@ -679,6 +671,8 @@ pub(super) fn set_pending(npub: String) {
 
 /// Forget an account that was started but never committed.
 pub fn abandon_pending() {
+    KEY_AWAITS_COMMIT.store(false, Ordering::Release);
+    state::clear_pending_seed();
     *PENDING_ACCOUNT.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *FRESH_ACCOUNT_NPUB.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }

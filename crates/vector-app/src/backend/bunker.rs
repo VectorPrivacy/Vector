@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use futures::channel::mpsc::UnboundedSender;
 use nostr_sdk::prelude::*;
-use vector_core::state::{self, PENDING_NSEC};
+use vector_core::state::{self, KEY_AWAITS_COMMIT};
 use vector_core::{BunkerConnectionState, MY_SECRET_KEY, SignerKind};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -40,13 +40,6 @@ pub async fn cancel() {
     MY_SECRET_KEY.clear(&[&vector_core::ENCRYPTION_KEY]);
     vector_core::clear_my_public_key();
     state::clear_pending_bunker_setup();
-    {
-        let mut g = PENDING_NSEC.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(s) = g.as_mut() {
-            s.zeroize();
-        }
-        *g = None;
-    }
     account::abandon_pending();
     if let Some(client) = vector_core::take_nostr_client() {
         let _ = client.shutdown().await;
@@ -78,11 +71,10 @@ async fn stage(remote: PublicKey, client_keys: &Keys, url: String) -> Result<Imp
     if vector_core::bunker_signer().is_none() {
         return Err(crate::t::login_signer_gone().into());
     }
-    let client_nsec = Zeroizing::new(client_keys.secret_key().to_bech32().map_err(|e| e.to_string())?);
-    *PENDING_NSEC.lock().unwrap_or_else(|e| e.into_inner()) = Some(String::clone(&client_nsec));
     state::set_pending_bunker_setup(url, remote.to_hex());
     let secret = Zeroizing::new(client_keys.secret_key().to_secret_bytes());
     MY_SECRET_KEY.set(*secret, &[&vector_core::ENCRYPTION_KEY]);
+    KEY_AWAITS_COMMIT.store(true, std::sync::atomic::Ordering::Release);
     state::set_my_public_key(remote);
     vector_core::set_signer_kind(SignerKind::Bunker);
     account::install_client();

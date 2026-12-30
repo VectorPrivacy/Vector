@@ -1,0 +1,38 @@
+diff --git a/src/whisper.cpp b/src/whisper.cpp
+index 23b7abd..3e21192 100644
+--- a/src/whisper.cpp
++++ b/src/whisper.cpp
+@@ -9924,13 +9924,18 @@ static void whisper_exp_compute_token_level_timestamps_dtw(
+ 
+     ggml_tensor * alignment = dtw_and_backtrace(gctx, w);
+ 
+-    // Place timestamps on segments
+-    int32_t last_v = 0;
++    // Place timestamps on segments. Row 0 of the alignment is the input that predicts the first text
++    // token, so a row's first frame is where its token starts; the last row predicts eot.
++    const int32_t n_text = tokens.size() - sot_sequence_length - 2;
++    int32_t last_v = -1;
++    // The path starts at the window's first frame, whatever silence comes before the first word.
++    const int64_t first_token_max = 16; // in 10 ms
++    int64_t * first_t = nullptr;
+     auto seg_i = state->result_all.begin() + i_segment;
+     auto tok_i = seg_i->tokens.begin();
+     for (int i = 0; i < alignment->ne[1]; ++i) {
+         int32_t v = whisper_get_i32_nd(alignment, 0, i, 0, 0);
+-        if (v != last_v) {
++        if (v != last_v && v < n_text) {
+             int32_t time_index = whisper_get_i32_nd(alignment, 1, i, 0, 0);
+             int64_t timestamp = (time_index * 2) + seek; // Each index on DTW result = 20mS audio
+             last_v = v;
+@@ -9945,6 +9950,11 @@ static void whisper_exp_compute_token_level_timestamps_dtw(
+             }
+ 
+             tok_i->t_dtw = timestamp;
++            if (v == 0) {
++                first_t = &tok_i->t_dtw;
++            } else if (v == 1 && first_t) {
++                *first_t = std::max(*first_t, timestamp - first_token_max);
++            }
+             ++tok_i;
+             if (tok_i == seg_i->tokens.end()) {
+                 ++seg_i;

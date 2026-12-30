@@ -907,3 +907,40 @@ fn session_lines() -> Vec<String> {
     }
     out
 }
+
+#[cfg(test)]
+mod replay_tests {
+    use gpui::{div, prelude::*, px, Animation, AnimationExt as _, Context, Window};
+    use std::time::Duration;
+
+    #[gpui::test]
+    fn an_endless_spinner_replays_the_cards_beside_it(cx: &mut gpui::TestAppContext) {
+        struct Page;
+        impl Render for Page {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let card = gpui::keyed("card", 1, gpui::StyleRefinement::default().w(px(100.)).h(px(100.)), |_, _| {
+                    div().size_full().into_any_element()
+                });
+                let spin = div().size(px(10.)).with_animation("spin", Animation::new(Duration::from_millis(900)).repeat(), |d, t| d.opacity(t));
+                // Clear of the pointer, which rests at the origin.
+                div().size_full().pt(px(200.)).pl(px(200.)).child(card).child(spin)
+            }
+        }
+        // As the store's page is held: a view inside the window's root.
+        struct Root(gpui::Entity<Page>);
+        impl Render for Root {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().child(self.0.clone())
+            }
+        }
+        cx.add_window_view(|_, cx| Root(cx.new(|_| Page)));
+        cx.run_until_parked();
+        gpui::draw_stats::keyed_take();
+        for _ in 0..5 {
+            cx.executor().advance_clock(Duration::from_millis(100));
+            cx.run_until_parked();
+        }
+        let (built, replayed) = gpui::draw_stats::keyed_take();
+        assert!(replayed > 0 && built == 0, "cards built {built}, replayed {replayed}");
+    }
+}

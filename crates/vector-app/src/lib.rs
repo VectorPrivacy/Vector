@@ -127,6 +127,7 @@ mod fileclip;
 mod fileclip {
     include!(concat!(env!("OUT_DIR"), "/webstub/fileclip.rs"));
 }
+mod fieldtext;
 mod filepreview;
 mod staged;
 mod hidetags;
@@ -148,6 +149,7 @@ mod licences;
 mod login;
 mod logoutguard;
 mod markdown;
+mod maths;
 mod marks;
 mod fontcheck;
 mod lang;

@@ -7,7 +7,7 @@ use web_time::Instant;
 use crate::kit::Tipped as _;
 use gpui::{AnimationExt, AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, KeyDownEvent, MouseButton, ObjectFit, ParentElement, Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px, svg};
 use crate::pic::img;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 #[path = "loginnet.rs"]
 mod loginnet;
@@ -112,7 +112,7 @@ pub struct LoginView {
     key: Entity<TextInput>,
     password: Entity<TextInput>,
     reveal: bool,
-    pin: String,
+    pin: Zeroizing<String>,
     pin_focus: FocusHandle,
     /// Unlocking a stored account rather than setting up a new one.
     unlock: bool,
@@ -219,7 +219,7 @@ impl LoginView {
             key,
             password,
             reveal: false,
-            pin: String::new(),
+            pin: Zeroizing::default(),
             pin_focus: cx.focus_handle(),
             unlock: false,
             cred: Cred::Choose,
@@ -586,7 +586,6 @@ impl LoginView {
                 .child(
                     div()
                         .id("login-account-list-backdrop")
-                        .role(gpui::Role::GenericContainer)
                         .absolute()
                         .inset_0()
                         .bg(ca(3, 3, 3, 0.9))
@@ -680,7 +679,7 @@ impl LoginView {
             Step::Encrypt if matches!(self.cred, Cred::Pin | Cred::Password) => {
                 self.cred = Cred::Choose;
                 self.first = None;
-                self.pin.clear();
+                self.pin.zeroize();
                 self.wrong = None;
                 cx.notify();
             }
@@ -769,7 +768,7 @@ impl LoginView {
     }
 
     fn import_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let key = self.key.read(cx).text().trim().to_string();
+        let key = Zeroizing::new(self.key.read(cx).text().trim().to_string());
         if key.is_empty() {
             return;
         }
@@ -1017,7 +1016,7 @@ impl LoginView {
     fn start_credential(&mut self, cred: Cred, window: &mut Window, cx: &mut Context<Self>) {
         self.cred = cred;
         self.first = None;
-        self.pin.clear();
+        self.pin.zeroize();
         self.wrong = None;
         let title = match (cred, self.unlock) {
             (Cred::Biometric, _) => t::login_biometric_unlock(),
@@ -1198,7 +1197,7 @@ impl LoginView {
             }
         }
         if self.pin.len() == 6 {
-            let pin = Zeroizing::new(std::mem::take(&mut self.pin));
+            let pin = std::mem::take(&mut self.pin);
             self.credential_entered(pin, window, cx);
         }
         cx.notify();
@@ -1209,10 +1208,10 @@ impl LoginView {
         if self.busy || self.cred != Cred::Pin {
             return;
         }
-        self.pin.clear();
+        self.pin.zeroize();
         self.pin.extend(digits.chars().filter_map(crate::scan::ascii_digit).take(6));
         if self.pin.len() == 6 {
-            let pin = Zeroizing::new(std::mem::take(&mut self.pin));
+            let pin = std::mem::take(&mut self.pin);
             self.credential_entered(pin, window, cx);
         }
         cx.notify();
@@ -1808,11 +1807,8 @@ impl LoginView {
                     ),
             );
         } else {
-            block = block.child(lg_title(
-                self.title.clone(),
-                true,
-                if self.error { crate::theme::DANGER } else { 0xffffff },
-            ));
+            let title = lg_title(self.title.clone(), true, if self.error { crate::theme::DANGER } else { 0xffffff });
+            block = block.child(title.when(crate::keyboard::cramped(window), |d| d.mb(px(8.))));
         }
         if self.busy {
             return block.into_any_element();
@@ -1846,7 +1842,7 @@ impl LoginView {
                     );
                 }
                 block = block.child(crate::pininput::field(row, self.pin_focus.clone(), cx.entity(), crate::pininput::Digits { read: |v: &Self| &v.pin, edit: Self::pin_edit }));
-                block = block.children(crate::keyboard::offer(window));
+                block = block.children(crate::keyboard::offer(self.pin_focus.clone(), crate::keyboard::Field::Digits, window));
             }
             Cred::Password => {
                 block = block.child(self.field(
@@ -1856,7 +1852,7 @@ impl LoginView {
                     |this, w, cx| this.submit_password(w, cx),
                     cx,
                 ));
-                block = block.children(crate::keyboard::offer(window));
+                block = block.children(crate::keyboard::offer(self.password.focus_handle(cx), crate::keyboard::Field::Text(self.password.downgrade()), window));
             }
             Cred::Choose | Cred::Biometric => {}
         }
@@ -1893,14 +1889,16 @@ impl Render for LoginView {
         // An on-screen keyboard leaves no room for the footer, nor on a phone held sideways the logo.
         let keyboard = window.insets().ime.bottom;
         let foot_shown = keyboard <= px(0.);
-        let head_shown = foot_shown || window.viewport_size().height - keyboard >= px(400.);
+        let room = window.viewport_size().height - keyboard;
+        let head_shown = room >= px(400.);
         let toggle_row = if stacked && foot_shown { 34. } else { 0. };
         let aggro = self.wrong.is_some();
         let stage = self.stage(window, cx);
         // The account takes the logo's place while there is no room for both.
         let pill_top = if head_shown { 51. + lock_h + 23. } else { 12. };
         let account_list = self.account_list(pill_top + 52., cx);
-        let pill = self.pill(cx);
+        // Sideways, a keyboard leaves only the step itself.
+        let pill = self.pill(cx).filter(|_| foot_shown || room >= px(230.));
         // Over a keyboard the step has only the room under the account.
         let stage_top = if pill.is_some() && !foot_shown { pill_top + 52. - 24. } else { 0. };
         let mut root = div()
@@ -1908,7 +1906,11 @@ impl Render for LoginView {
             .relative()
             .font_family(RUBIK)
             .text_color(c(0xffffff))
-            .bg(c(APP_BG));
+            .bg(c(APP_BG))
+            // A click on nothing leaves the box ready to type into. A tap still puts a phone's keyboard away.
+            .when(matches!(self.cred, Cred::Pin | Cred::Password) && !crate::touchsel::touch(), |d| {
+                d.on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            });
 
         // .lg-art: fades with the Background toggle.
         let fade = self.bg_flip.map_or(1., |t| (t.elapsed().as_secs_f32() / BG_FADE).min(1.));

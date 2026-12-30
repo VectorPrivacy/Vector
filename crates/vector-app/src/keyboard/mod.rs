@@ -31,6 +31,19 @@ pub const SHUFFLE_KEY: &str = "keyboard_shuffle";
 
 /// A phone and a browser raise a keyboard of their own.
 pub const HERE: bool = !cfg!(any(target_os = "android", target_family = "wasm"));
+/// Where it takes PINs and passwords. A phone's own keyboard is an app of someone else's.
+pub const SECRETS_HERE: bool = !cfg!(target_family = "wasm");
+
+/// Beside a system keyboard, which has to be kept away from a box this one types into.
+fn phone() -> bool {
+    SECRETS_HERE && crate::touchsel::touch()
+}
+
+/// Whether a phone's secrets are typed here: as last picked under a box, else as the setting says.
+fn chosen() -> bool {
+    let on = setting(SECRETS_KEY);
+    PICKED.get().filter(|p| p.1 == on).map_or(on, |p| p.0)
+}
 
 fn setting(key: &str) -> bool {
     device::get(key).is_some_and(|v| v == "true")
@@ -71,6 +84,10 @@ thread_local! {
     /// The window and box last seen taking typing.
     static FIELD: RefCell<Option<(gpui::WindowId, FocusHandle, Field)>> = const { RefCell::new(None) };
     static OPEN: Cell<Option<gpui::WindowId>> = const { Cell::new(None) };
+    /// The keyboard picked on a phone for the secret being asked for, and the setting it overrides.
+    static PICKED: Cell<Option<(bool, bool)>> = const { Cell::new(None) };
+    /// Fingers on the keys, and what each presses as.
+    static FINGERS: RefCell<Vec<(gpui::TouchId, Src)>> = const { RefCell::new(Vec::new()) };
 }
 
 pub fn keyboard(cx: &mut App) -> Entity<Keyboard> {
@@ -101,16 +118,34 @@ pub fn is_open(window: &Window) -> bool {
 }
 
 /// The box `focus` tracks takes typing: told each time one paints while focused.
-pub fn field(focus: &FocusHandle, window: &mut Window, cx: &mut App, what: impl FnOnce() -> Field) {
+pub fn field(focus: &FocusHandle, window: &mut Window, cx: &mut App, what: impl Fn() -> Field) {
     let id = window.window_handle().window_id();
-    if !focus.is_focused(window) || FIELD.with_borrow(|f| f.as_ref().is_some_and(|f| f.0 == id && f.1 == *focus)) {
+    if !focus.is_focused(window) {
+        return;
+    }
+    if phone() {
+        let secret = mode(&what(), cx) != Mode::Text;
+        if !secret {
+            PICKED.set(None);
+        }
+        window.set_own_keyboard(secret && chosen());
+    }
+    if FIELD.with_borrow(|f| f.as_ref().is_some_and(|f| f.0 == id && f.1 == *focus)) {
+        return;
+    }
+    // Two windows with a box focused would take the keyboard from each other for ever.
+    if !window.is_window_active() && FIELD.with_borrow(|f| f.as_ref().is_some_and(|f| f.0 != id)) {
         return;
     }
     let what = what();
     FIELD.with_borrow_mut(|f| *f = Some((id, focus.clone(), what)));
     window.defer(cx, |window, cx| {
         let secret = current(window).is_some_and(|f| mode(&f, cx) != Mode::Text);
-        if is_open(window) || (HERE && secret && setting(SECRETS_KEY)) {
+        let (wanted, stays) = if phone() { (secret && chosen(), secret && chosen()) } else { (HERE && secret && setting(SECRETS_KEY), true) };
+        if !stays && is_open(window) {
+            return close(cx);
+        }
+        if is_open(window) || wanted {
             let k = keyboard(cx);
             let auto = !is_open(window) || k.read(cx).auto;
             show(None, auto, window, cx);
@@ -128,6 +163,19 @@ fn mode(field: &Field, cx: &App) -> Mode {
         Field::Digits => Mode::Pin,
         Field::Text(t) if t.upgrade().is_some_and(|t| t.read(cx).secret()) => Mode::Secret,
         Field::Text(_) => Mode::Text,
+    }
+}
+
+/// A box was tapped: raises the keyboard that types into it, this one or the phone's.
+pub fn raise(window: &mut Window, cx: &mut App) {
+    window.request_virtual_keyboard();
+    if phone() {
+        window.defer(cx, |window, cx| {
+            let secret = current(window).is_some_and(|f| mode(&f, cx) != Mode::Text);
+            if secret && chosen() && !is_open(window) {
+                show(None, true, window, cx);
+            }
+        });
     }
 }
 
@@ -175,6 +223,7 @@ fn show(pad: Option<crate::pad::Kind>, auto: bool, window: &mut Window, cx: &mut
                 // Another window in front takes focus only for as long as it is there.
                 if window.is_window_active() || !focus.is_focused(window) {
                     FIELD.with_borrow_mut(|f| *f = None);
+                    PICKED.set(None);
                     k.leave(window, cx);
                 }
             })
@@ -190,6 +239,7 @@ pub fn close(cx: &mut App) {
     let k = keyboard(cx);
     let Some(open) = k.update(cx, |k, cx| {
         k.board.drop_holds();
+        FINGERS.with_borrow_mut(Vec::clear);
         k.words = Default::default();
         k.offered.clear();
         k.board.expect(Vec::new());
@@ -211,7 +261,12 @@ pub fn close(cx: &mut App) {
 /// Makes room for the keyboard, or gives it back.
 fn lift(window: &mut Window, cx: &mut App) {
     let k = keyboard(cx);
-    let height = if is_open(window) { k.read(cx).frame.size.height + if k.read(cx).glass { px(2. * MARGIN) } else { px(0.) } } else { px(0.) };
+    let height = if is_open(window) {
+        // Like a system keyboard's, it counts from the window's edge.
+        k.read(cx).frame.size.height + if k.read(cx).glass { px(2. * MARGIN) } else { window.insets().safe_area.bottom }
+    } else {
+        px(0.)
+    };
     window.set_keyboard_inset(height);
 }
 
@@ -226,7 +281,9 @@ impl Keyboard {
     /// The size and layout for this window, box and way of typing.
     fn fit(&mut self, mode: Mode, window: &Window) {
         let v = window.viewport_size();
-        let (w, h) = (f32::from(v.width), f32::from(v.height));
+        let safe = window.insets().safe_area;
+        let (left, w) = (f32::from(safe.left), f32::from(v.width - safe.left - safe.right));
+        let h = f32::from(v.height);
         let touch = crate::touchsel::touch();
         let (mut key_h, gap): (f32, f32) = match (mode, self.glass, self.pad.is_some()) {
             (Mode::Pin, ..) => (58., 8.),
@@ -249,9 +306,9 @@ impl Keyboard {
         self.board.turkic = matches!(lang.split(['-', '_']).next(), Some("tr" | "az"));
         self.board.set(Spec { mode, letters: Letters::of(&lang), symbols, split, width, key_h, gap });
         let (width, height) = (self.board.laid.width, self.board.laid.height);
-        let floor = window.insets().safe_area.bottom;
+        let floor = safe.bottom;
         let bottom = v.height - floor - if self.glass { px(MARGIN) } else { px(0.) };
-        self.frame = Bounds::new(point(px((w - width) / 2.), bottom - px(height)), size(px(width), px(height)));
+        self.frame = Bounds::new(point(px(left + (w - width) / 2.), bottom - px(height)), size(px(width), px(height)));
     }
 
     /// Whether the deck lies under `at`: docked, it is as wide as the window.
@@ -572,17 +629,30 @@ pub fn steered(cx: &App) -> bool {
 
 // ---- in the window
 
+/// A keyboard has left too little height to space a secret's screen out.
+pub fn cramped(window: &Window) -> bool {
+    let ime = window.insets().ime.bottom;
+    ime > px(0.) && window.viewport_size().height - ime < px(400.)
+}
+
 /// Under a PIN or password: the way to the keyboard for someone not signed in yet.
-pub fn offer(window: &Window) -> Option<gpui::AnyElement> {
+pub fn offer(focus: FocusHandle, what: Field, window: &Window) -> Option<gpui::AnyElement> {
     use gpui::prelude::*;
-    if !HERE {
+    if !SECRETS_HERE {
         return None;
     }
-    let up = is_open(window);
+    let up = if phone() { chosen() } else { is_open(window) };
+    let label = match (phone(), up) {
+        (true, true) => crate::t::keyboard_use_phone(),
+        (true, false) => crate::t::keyboard_use_own(),
+        (false, true) => crate::t::keyboard_put_away(),
+        (false, false) => crate::t::keyboard_use(),
+    };
     Some(
         gpui::div()
             .id("use-keyboard")
-            .mt(px(18.))
+            // Sideways over a keyboard, every row counts.
+            .mt(px(if cramped(window) { 6. } else { 18. }))
             .h(px(30.))
             .px(px(12.))
             .flex()
@@ -595,11 +665,90 @@ pub fn offer(window: &Window) -> Option<gpui::AnyElement> {
             .hover(|d| d.bg(crate::theme::white_a(0.06)).text_color(crate::theme::c(0xffffff)))
             // The box keeps its focus: it is what the keyboard types into.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(move |_, window, cx| if up { close(cx) } else { open(None, window, cx) })
+            .on_click(move |_, window, cx| {
+                // It types into this box, which a press elsewhere may have left.
+                if !focus.is_focused(window) {
+                    window.focus(&focus, cx);
+                    FIELD.with_borrow_mut(|f| *f = Some((window.window_handle().window_id(), focus.clone(), what.clone())));
+                }
+                if phone() {
+                    pick(!up, window, cx)
+                } else if up {
+                    close(cx)
+                } else {
+                    open(None, window, cx)
+                }
+            })
             .child(gpui::svg().path("icons/keyboard.svg").size(px(17.)).flex_none().text_color(crate::theme::c(0xb2b2b2)))
-            .child(if up { crate::t::keyboard_put_away() } else { crate::t::keyboard_use() })
+            .child(label)
             .into_any_element(),
     )
+}
+
+/// The same under a phone's other PINs and passwords, where a password this keyboard has no
+/// letters for must still find its way in.
+pub fn offer_phone(focus: FocusHandle, what: Field, window: &Window) -> Option<gpui::AnyElement> {
+    if phone() { offer(focus, what, window) } else { None }
+}
+
+/// A phone's secret is typed here from now on, or with the phone's keyboard.
+fn pick(own: bool, window: &mut Window, cx: &mut App) {
+    PICKED.set(Some((own, setting(SECRETS_KEY))));
+    window.set_own_keyboard(own);
+    if own {
+        show(None, true, window, cx);
+    } else {
+        close(cx);
+        window.request_virtual_keyboard();
+    }
+    window.refresh();
+}
+
+/// A finger on the keys: down as it lands, and never waiting for the one before it to lift.
+fn touched(e: &gpui::TouchEvent, window: &mut Window, cx: &mut App) -> bool {
+    use gpui::TouchPhase::*;
+    let k = keyboard(cx);
+    let lift = |src: Src, window: &mut Window, cx: &mut App| {
+        FINGERS.with_borrow_mut(|f| f.retain(|f| f.1 != src));
+        release(src, window, cx);
+    };
+    match e.phase {
+        Started => {
+            if !is_open(window) || !k.read(cx).covers(e.position) {
+                return false;
+            }
+            let (p, x) = local(&k, e.position, cx);
+            let last = FINGERS.with_borrow(|f| f.last().map(|f| f.1));
+            let src = if last == Some(Src::Pointer) { Src::Ring } else { Src::Pointer };
+            let cap = k.update(cx, |k, _| {
+                k.finger = true;
+                k.board.nav = Nav::None;
+                k.board.hover = None;
+                k.board.at(p)
+            });
+            if let Some(cap) = cap {
+                // Pressed before the other lifts: lifting may deal the keys out again.
+                press(src, cap, x, window, cx);
+                if let Some(last) = last {
+                    lift(last, window, cx);
+                }
+                FINGERS.with_borrow_mut(|f| f.push((e.id, src)));
+            }
+        }
+        Moved => {
+            if FINGERS.with_borrow(|f| f.iter().any(|f| f.0 == e.id && f.1 == Src::Pointer)) {
+                let (_, x) = local(&k, e.position, cx);
+                act(window, cx, |b, _| b.drag(x));
+            }
+        }
+        Ended | Cancelled => {
+            let src = FINGERS.with_borrow(|f| f.iter().find(|f| f.0 == e.id).map(|f| f.1));
+            if let Some(src) = src {
+                lift(src, window, cx);
+            }
+        }
+    }
+    true
 }
 
 /// First in a window's root, so it hears the pointer before anything else: a press on a key is
@@ -611,6 +760,8 @@ pub fn catch(glass: bool, window: &mut Window, cx: &mut App) -> impl IntoElement
     FIELD.with_borrow_mut(|f| {
         if f.as_ref().is_some_and(|f| f.0 == id && !f.1.is_focused(window)) {
             *f = None;
+            // The secret it was picked for is no longer being asked for.
+            PICKED.set(None);
         }
     });
     if on {
@@ -624,6 +775,9 @@ pub fn catch(glass: bool, window: &mut Window, cx: &mut App) -> impl IntoElement
             }
         });
         window.defer(cx, |window, cx| lift(window, cx));
+    }
+    if phone() {
+        window.set_raw_touch(on.then(|| std::rc::Rc::new(touched) as gpui::RawTouch));
     }
     canvas(
         |_, _, _| (),
@@ -702,6 +856,7 @@ mod tests {
     struct Page {
         input: Entity<TextInput>,
         outside: usize,
+        offers: bool,
     }
 
     impl Render for Page {
@@ -710,6 +865,7 @@ mod tests {
                 .size_full()
                 .child(catch(false, window, cx))
                 .child(div().w(px(300.)).h(px(40.)).child(self.input.clone()).on_mouse_down_out(cx.listener(|p, _, _, _| p.outside += 1)))
+                .children(self.offers.then(|| div().debug_selector(|| "offer".into()).children(offer(self.input.focus_handle(cx), Field::Text(self.input.downgrade()), window))))
                 .child(keyboard(cx))
         }
     }
@@ -720,7 +876,7 @@ mod tests {
         cx.update(crate::composer::bind_keys);
         OPEN.set(None);
         FIELD.with_borrow_mut(|f| *f = None);
-        let (page, cx) = cx.add_window_view(|_, cx| Page { input: cx.new(|cx| build(TextInput::new("", cx))), outside: 0 });
+        let (page, cx) = cx.add_window_view(|_, cx| Page { input: cx.new(|cx| build(TextInput::new("", cx))), outside: 0, offers: false });
         cx.update(|window, cx| {
             let focus = page.read(cx).input.focus_handle(cx);
             window.focus(&focus, cx);
@@ -818,6 +974,103 @@ mod tests {
         }
         assert_eq!(text(&page, cx), "secret", "a shuffled key types what it shows");
         cx.update(|_, cx| assert!(keyboard(cx).read(cx).offered.is_empty()));
+    }
+
+    fn finger(id: u64, phase: gpui::TouchPhase, key: Key, cx: &mut VisualTestContext) {
+        let at = cx.update(|_, cx| {
+            let k = keyboard(cx);
+            let k = k.read(cx);
+            let m = k.board.laid.caps[k.board.find(key).unwrap()].at.mid();
+            k.frame.origin + point(px(m[0]), px(m[1]))
+        });
+        cx.simulate_event(gpui::TouchEvent { id: gpui::TouchId(id), phase, position: at, predicted_position: None, force: None, time: None });
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn a_phones_keyboard_is_kept_from_a_secret(cx: &mut TestAppContext) {
+        crate::touchsel::force_touch();
+        PICKED.set(Some((true, setting(SECRETS_KEY))));
+        let (page, cx) = page(cx, |t| t.with_look(crate::composer::Look { masked: true, ..Default::default() }));
+        cx.update(|window, cx| super::raise(window, cx));
+        cx.run_until_parked();
+        assert!(cx.update(|window, _| is_open(window) && window.own_keyboard()));
+        assert!(!cx.update(|window, _| window.has_platform_input_handler()), "the phone is told of no field");
+
+        use gpui::TouchPhase::*;
+        // The second finger lands before the first lifts.
+        finger(1, Started, Key::Char('o'), cx);
+        assert_eq!(text(&page, cx), "o", "typed as the finger lands");
+        finger(2, Started, Key::Char('k'), cx);
+        finger(1, Ended, Key::Char('o'), cx);
+        finger(2, Ended, Key::Char('k'), cx);
+        assert_eq!(text(&page, cx), "ok");
+        assert_eq!(page.read_with(cx, |p, _| p.outside), 0);
+        cx.simulate_keystrokes("a");
+        assert_eq!(text(&page, cx), "oka", "a hardware key still types");
+
+        cx.update(|window, cx| pick(false, window, cx));
+        cx.run_until_parked();
+        assert!(!cx.update(|window, _| is_open(window) || window.own_keyboard()));
+        assert!(cx.update(|window, _| window.has_platform_input_handler()));
+        PICKED.set(None);
+    }
+
+    #[gpui::test]
+    fn a_phones_message_box_keeps_its_own_keyboard(cx: &mut TestAppContext) {
+        crate::touchsel::force_touch();
+        PICKED.set(Some((true, setting(SECRETS_KEY))));
+        let (_page, cx) = page(cx, |t| t.assisted());
+        cx.update(|window, cx| super::raise(window, cx));
+        cx.run_until_parked();
+        assert!(!cx.update(|window, _| is_open(window) || window.own_keyboard()));
+        assert!(cx.update(|window, _| window.has_platform_input_handler()));
+    }
+
+    fn follow_the_link(cx: &mut TestAppContext) {
+        PICKED.set(None);
+        let (page, cx) = page(cx, |t| t.with_look(crate::composer::Look { masked: true, ..Default::default() }));
+        page.update(cx, |p, cx| {
+            p.offers = true;
+            cx.notify();
+        });
+        cx.update(|window, cx| window.blur(cx));
+        cx.run_until_parked();
+        let at = cx.debug_bounds("offer").unwrap();
+        cx.simulate_click(point(at.left() + px(40.), at.bottom() - px(10.)), Modifiers::default());
+        cx.run_until_parked();
+        assert!(cx.update(|window, cx| is_open(window) && page.read(cx).input.focus_handle(cx).is_focused(window)));
+        cx.update(|_, cx| assert_eq!(keyboard(cx).read(cx).board.spec().mode, Mode::Secret));
+        click(Key::Char('a'), cx);
+        assert_eq!(text(&page, cx), "a");
+        PICKED.set(None);
+    }
+
+    #[gpui::test]
+    fn the_link_under_a_secret_opens_onto_its_box(cx: &mut TestAppContext) {
+        follow_the_link(cx);
+    }
+
+    #[gpui::test]
+    fn a_phones_link_opens_onto_its_box(cx: &mut TestAppContext) {
+        crate::touchsel::force_touch();
+        follow_the_link(cx);
+    }
+
+    #[gpui::test]
+    fn a_phones_pick_lasts_only_while_its_box_has_focus(cx: &mut TestAppContext) {
+        crate::touchsel::force_touch();
+        let (page, cx) = page(cx, |t| t.with_look(crate::composer::Look { masked: true, ..Default::default() }));
+        cx.update(|window, cx| pick(true, window, cx));
+        cx.run_until_parked();
+        assert!(PICKED.get().is_some());
+        cx.update(|window, cx| {
+            window.blur(cx);
+            window.refresh();
+        });
+        cx.run_until_parked();
+        assert!(PICKED.get().is_none());
+        drop(page);
     }
 
     #[gpui::test]

@@ -12,3 +12,7 @@ keyboard-shuffle = Shuffle
 keyboard-use = Use On-screen Keyboard
 # In its place while that keyboard is open.
 keyboard-put-away = Hide On-screen Keyboard
+# On a phone, under a PIN or password: types it with Vector's keyboard, not the phone's.
+keyboard-use-own = Use Vector's Keyboard
+# In its place while Vector's keyboard is used: goes back to the phone's.
+keyboard-use-phone = Use Your Phone's Keyboard
