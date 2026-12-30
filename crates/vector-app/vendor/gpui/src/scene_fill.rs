@@ -164,6 +164,52 @@ fn around(bounds: &Area, mask: &ContentMask<ScaledPixels>, cut: &Area) -> Option
     Some(bands.map(|bounds| ContentMask { bounds, corner_radii: Corners::default(), ..mask.clone() }).collect())
 }
 
+/// What `mask` shows of `bounds`, cut clear of both their corners: at most three strips no corner
+/// reaches, and a mask for each corner that rounds as `mask` does there. `radii` and `borders` are
+/// the box's own. `None` where a fade reaches the box, corners meet, or a rounded mask is off
+/// whole pixels, which it antialiases.
+fn corner_cells(
+    bounds: &Area,
+    own: [f32; 4],
+    borders: [f32; 4],
+    mask: &ContentMask<ScaledPixels>,
+) -> Option<(SmallVec<[Area; 3]>, SmallVec<[ContentMask<ScaledPixels>; 4]>)> {
+    let (b, m, clip) = (edges(bounds), edges(&mask.bounds), radii(&mask.corner_radii));
+    let [x0, y0, x1, y1] = edges(&bounds.intersect(&mask.bounds));
+    let fades = ContentMask { corner_radii: Corners::default(), ..mask.clone() };
+    let round = clip.iter().any(|r| 2. * r > (m[2] - m[0]).min(m[3] - m[1]));
+    if round || m.iter().any(|v| v.fract() != 0.) || !fades.is_square_over(bounds) {
+        return None;
+    }
+    // How far in from side `side` corner `corner` reaches. A box rounds by at most half of itself,
+    // so a corner's piece of the mask is at least twice its radius.
+    let depth = |corner: usize, side: usize, shown: f32| {
+        let into = if side < 2 { 1. } else { -1. };
+        let own = if own[corner] > 0. { b[side] + into * own[corner].max(borders[side]) } else { shown };
+        let clip = if clip[corner] > 0. { m[side] + into * 2. * clip[corner] } else { shown };
+        if side < 2 { shown.max(own).max(clip).ceil() } else { shown.min(own).min(clip).floor() }
+    };
+    let (tl, tr, br, bl) = (depth(0, 0, x0), depth(1, 2, x1), depth(2, 2, x1), depth(3, 0, x0));
+    let (top, bottom) = (depth(0, 1, y0).max(depth(1, 1, y0)), depth(2, 3, y1).min(depth(3, 3, y1)));
+    if tl > tr || bl > br || top > bottom {
+        return None;
+    }
+    let some = |b: &[f32; 4]| b[2] > b[0] && b[3] > b[1];
+    let strips = [[x0, top, x1, bottom], [tl, y0, tr, top], [bl, bottom, br, y1]].into_iter().filter(some).map(area).collect();
+    let (r, none) = (&mask.corner_radii, Corners::<ScaledPixels>::default());
+    let cells = [
+        ([m[0], m[1], tl, top], Corners { top_left: r.top_left, ..none }),
+        ([tr, m[1], m[2], top], Corners { top_right: r.top_right, ..none }),
+        ([br, bottom, m[2], m[3]], Corners { bottom_right: r.bottom_right, ..none }),
+        ([m[0], bottom, bl, m[3]], Corners { bottom_left: r.bottom_left, ..none }),
+    ]
+    .into_iter()
+    .filter(|(cell, _)| some(&[cell[0].max(x0), cell[1].max(y0), cell[2].min(x1), cell[3].min(y1)]))
+    .map(|(cell, corner_radii)| ContentMask { bounds: area(cell), corner_radii, ..mask.clone() })
+    .collect();
+    Some((strips, cells))
+}
+
 fn bands(whole: &Area, cut: &Area) -> impl Iterator<Item = Area> + use<> {
     let ([x0, y0, x1, y1], [cx0, cy0, cx1, cy1]) = (edges(whole), edges(cut));
     [[x0, y0, x1, cy0], [x0, cy1, x1, y1], [x0, cy0, cx0, cy1], [cx1, cy0, x1, cy1]]
@@ -283,6 +329,47 @@ impl Quad {
             }
         }
         Some(out)
+    }
+
+    /// This card in pieces cut at its corners and its mask's, where [`Self::corner_cut`] has no
+    /// way: a gradient, or a border under a rounded mask. The flat strips come first, with how
+    /// many of them are fill; then the corners, which keep the full shader. `None` where an edge
+    /// is off whole pixels, or little is saved.
+    fn cell_cut(&self) -> Option<(usize, SmallVec<[Quad; 13]>)> {
+        let w = &self.border_widths;
+        let widths = [w.left.0, w.top.0, w.right.0, w.bottom.0];
+        let (b, r) = (edges(&self.bounds), radii(&self.corner_radii));
+        let whole = b.iter().chain(&widths).all(|v| v.fract() == 0.);
+        let fits = r.iter().all(|r| 2. * r <= (b[2] - b[0]).min(b[3] - b[1]));
+        if !whole || !fits || self.background.pad != 0 || self.border_style != BorderStyle::Solid {
+            return None;
+        }
+        let (strips, cells) = corner_cells(&self.bounds, r, widths, &self.content_mask)?;
+        if strips.iter().map(area_of).sum::<f32>() < CORNERS_WORTH {
+            return None;
+        }
+        let flat = Quad { corner_radii: Corners::default(), border_widths: Edges::default(), ..*self };
+        let mut out = SmallVec::<[Quad; 13]>::new();
+        let solid = self.background.as_solid();
+        if solid.is_none_or(|c| c.a > 0.) {
+            // A gradient's bounds place its colours.
+            let bounds = |strip| if solid.is_some() { strip } else { self.bounds };
+            out.extend(strips.iter().map(|strip| Quad { bounds: bounds(*strip), content_mask: ContentMask::new(*strip), ..flat }));
+        }
+        let fills = out.len();
+        if widths != [0.; 4] {
+            let line = Quad { background: self.border_color.into(), ..flat };
+            let hollow = [b[0] + widths[0], b[1] + widths[1], b[2] - widths[2], b[3] - widths[3]];
+            if hollow[0] > hollow[2] || hollow[1] > hollow[3] {
+                return None;
+            }
+            for side in bands(&self.bounds, &area(hollow)) {
+                let parts = strips.iter().map(|strip| side.intersect(strip)).filter(|b| b.size.width.0 > 0. && b.size.height.0 > 0.);
+                out.extend(parts.map(|bounds| Quad { bounds, content_mask: ContentMask::new(bounds), ..line }));
+            }
+        }
+        out.extend(cells.into_iter().map(|content_mask| Quad { content_mask, ..*self }));
+        Some((fills, out))
     }
 
     /// The device pixels a card leaves to the full shader, cut at its corners and as a rim.
@@ -523,6 +610,15 @@ impl Scene {
                     if let Some(added) = self.slice_gradient(at - 1) {
                         at += added;
                         sliced += 1;
+                    } else if quad.background.is_srgb_gradient()
+                        && fill_saves(FILL_CORNERS)
+                        && fill_saves(FILL_GRADIENTS)
+                        && let Some((_, pieces)) = quad.cell_cut()
+                    {
+                        let left = pieces.len();
+                        self.quads.splice(at - 1..at, pieces);
+                        at = at - 1 + left;
+                        sliced += 1;
                     }
                 }
                 continue;
@@ -574,6 +670,16 @@ impl Scene {
                     sliced += 1;
                     continue;
                 }
+            }
+            let under_rounding = borders != [0.; 4] && !quad.content_mask.is_square_over(&quad.bounds);
+            if fill_saves(FILL_CORNERS) && under_rounding && let Some((fills, pieces)) = quad.cell_cut() {
+                let left = pieces.len();
+                self.quads.splice(at - 1..at, pieces);
+                // Back to front, as each split moves those after it.
+                let more: usize = (at - 1..at - 1 + fills).rev().map(|ix| self.flatten_quad(ix)).sum();
+                at = at - 1 + left + more;
+                sliced += 1;
+                continue;
             }
             let Some(inner) = inner else { continue };
             if area_of(&inner) < WORTH {
@@ -837,6 +943,27 @@ impl Scene {
         }
     }
 
+    /// Cuts each shadow under a rounded mask clear of the mask's corners: only a square one can be
+    /// drawn from its blur, or cut round what covers it.
+    fn square_shadows(&mut self) {
+        let mut at = 0;
+        while at < self.shadows.len() {
+            let shadow = self.shadows[at];
+            at += 1;
+            let reach = shadow.shows();
+            let shown = reach.intersect(&shadow.content_mask.bounds);
+            if shadow.inset == INSET || shadow.pad != 0 || area_of(&shown) < WORTH || shadow.content_mask.is_square_over(&reach) {
+                continue;
+            }
+            let Some((strips, cells)) = corner_cells(&reach, [0.; 4], [0.; 4], &shadow.content_mask) else { continue };
+            let pieces: SmallVec<[Shadow; 7]> =
+                strips.into_iter().map(ContentMask::new).chain(cells).map(|content_mask| Shadow { content_mask, ..shadow }).collect();
+            let left = pieces.len();
+            self.shadows.splice(at - 1..at, pieces);
+            at = at - 1 + left;
+        }
+    }
+
     /// Cuts each shadow round the element that casts it, where it draws nothing, or round the
     /// largest cover over it. Shadows cost the most of anything per pixel. A live one (`pad`)
     /// stays whole, as its glow is restyled in place.
@@ -844,6 +971,7 @@ impl Scene {
         if !fill_saves(FILL_SHADOWS) {
             return;
         }
+        self.square_shadows();
         if let Some(soft) = soft {
             self.soften_shadows(covers, soft);
         }
