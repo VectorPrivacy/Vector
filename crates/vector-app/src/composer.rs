@@ -3290,7 +3290,8 @@ impl TextInput {
         let code = crate::decorate::tokenize(&self.content, &[])
             .into_iter()
             .any(|(r, d)| matches!(d, crate::decorate::Deco::Code | crate::decorate::Deco::CodeMark | crate::decorate::Deco::Block) && r.start < word.end && word.start < r.end);
-        if code || self.subs().iter().any(|s| s.content.start < word.end && word.start < s.content.end) {
+        let maths = vector_maths::delimit::spans(&self.content).iter().any(|r| r.start < word.end && word.start < r.end);
+        if code || maths || self.subs().iter().any(|s| s.content.start < word.end && word.start < s.content.end) {
             return;
         }
         let checker = crate::spell::backend();
@@ -3332,6 +3333,8 @@ impl TextInput {
         words.retain(|r| !subs.iter().any(|s| s.content.start < r.end && r.start < s.content.end));
         words.retain(|r| !code.fences.iter().any(|f| f.span.start < r.end && r.start < f.span.end));
         outside_links(&self.content, &mut words);
+        let formulas = vector_maths::delimit::spans(&self.content);
+        words.retain(|r| !formulas.iter().any(|f| f.start < r.end && r.start < f.end));
         if self.content.is_empty() {
             sp.foreign = None;
         }

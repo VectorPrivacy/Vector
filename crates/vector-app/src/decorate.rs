@@ -174,6 +174,19 @@ fn line_format(src: &str, at: usize) -> Option<(Deco, usize, usize)> {
 
 /// The styled spans of `src`, in order and never overlapping.
 pub fn tokenize(src: &str, names: &[String]) -> Vec<(Range<usize>, Deco)> {
+    let formulas = vector_maths::delimit::spans(src);
+    if formulas.is_empty() {
+        return scan(src, names);
+    }
+    // A formula's `_` and `*` are not formatting: blank it byte for byte, so ranges still line up.
+    let mut masked = src.as_bytes().to_vec();
+    for f in formulas {
+        masked[f].iter_mut().filter(|b| **b != b'\n').for_each(|b| *b = b'a');
+    }
+    scan(&String::from_utf8_lossy(&masked), names)
+}
+
+fn scan(src: &str, names: &[String]) -> Vec<(Range<usize>, Deco)> {
     let mut out = Vec::new();
     let mut i = 0;
     let mut blocks = fences(src).into_iter().peekable();

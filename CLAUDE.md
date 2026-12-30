@@ -121,6 +121,13 @@ a vendored fxtranslate (`vendor/fxtranslate/VECTOR.md` lists the changes), the p
 (`scripts/catalog.py` regenerates it) and the models folder. No network: the client downloads.
 Outgoing messages are never translated; each reader translates the original.
 
+### Vector Maths (`crates/vector-maths/`)
+
+LaTeX maths in messages: parser, TeX-style layout over Latin Modern Math (packed with its metrics,
+unpacked on first use; `tools/build-font.py` rebuilds both) and the delimiter rules every text pass
+shares (`delimit::spans`). Input is a stranger's, so it is bounded throughout. `tools/compare.py`
+renders formulas beside KaTeX.
+
 ### Vector Web (`crates/vector-app/web/`, `web/`)
 
 The same client in a browser: `web/build.sh` compiles it to wasm32 (threads) and binds it into

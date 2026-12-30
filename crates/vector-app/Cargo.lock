@@ -13780,6 +13780,7 @@ dependencies = [
  "vector-installer",
  "vector-jpeg",
  "vector-jxl",
+ "vector-maths",
  "vector-ocr",
  "vector-push",
  "vector-rav1d",
@@ -14020,6 +14021,13 @@ name = "vector-jxl"
 version = "0.1.0"
 
 [[package]]
+name = "vector-maths"
+version = "0.1.0"
+dependencies = [
+ "brotli-decompressor",
+]
+
+[[package]]
 name = "vector-ocr"
 version = "0.1.0"
 dependencies = [
@@ -14101,6 +14109,7 @@ dependencies = [
  "sha2 0.10.9",
  "unicode-general-category",
  "vector-ai",
+ "vector-maths",
  "web-time",
  "whisper-rs-sys",
 ]

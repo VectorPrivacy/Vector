@@ -1,0 +1,22 @@
+I|x+y
+D|\sum_{i=0}^{n} i = \frac{n(n+1)}{2}
+D|x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}
+D|\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
+D|e^{i\pi} + 1 = 0 \qquad \zeta(s)=\prod_{p} \frac{1}{1-p^{-s}}
+D|A = \begin{pmatrix} a_{11} & a_{12} & \cdots & a_{1n} \\ a_{21} & a_{22} & \cdots & a_{2n} \\ \vdots & \vdots & \ddots & \vdots \\ a_{m1} & a_{m2} & \cdots & a_{mn} \end{pmatrix}
+D|f(x) = \begin{cases} x^2 & \text{if } x \ge 0, \\ -x & \text{otherwise.} \end{cases}
+D|\begin{aligned} (a+b)^2 &= a^2 + 2ab + b^2 \\ &\le 2(a^2+b^2) \end{aligned}
+D|\lim_{h \to 0} \frac{f(x+h)-f(x)}{h} = f'(x)
+D|\forall \varepsilon>0\ \exists \delta>0 : |x-a|<\delta \implies |f(x)-L|<\varepsilon
+D|\mathbb{R} \subset \mathbb{C}, \quad \mathcal{F}\{f\}(\xi), \quad \mathfrak{g} = \mathfrak{sl}_2, \quad \mathbf{v}\cdot\boldsymbol{\omega}
+D|\binom{n}{k} = \frac{n!}{k!\,(n-k)!} \qquad \sqrt[3]{\frac{x}{y}} + \sqrt{1+\sqrt{1+\sqrt{1+x}}}
+D|\left( \frac{\partial^2 u}{\partial x^2} + \left[ \sum_{k=1}^N \frac{1}{k^2} \right] \right)^{\!2}
+D|\hat{x} + \bar{y} + \vec{v} + \tilde{n} + \dot{q} + \ddot{q} + \widehat{abc} + \overline{AB} + \underline{z} + \overrightarrow{PQ}
+D|\overbrace{a+b+\cdots+z}^{26\text{ terms}} \qquad \underbrace{1+1+\cdots+1}_{n}
+D|A \xrightarrow{\ f\ } B \xrightarrow[\sim]{g\circ h} C \qquad X \overset{\text{def}}{=} Y
+D|\oint_C \mathbf{B}\cdot d\boldsymbol{\ell} = \mu_0 I_{\text{enc}} \qquad \iint_D f\,dA
+D|\left\{ x \in \mathbb{R} \,\middle|\, x^2 < 2 \right\} \quad \left\lfloor \frac{n}{2} \right\rfloor \quad \lVert v \rVert \quad \langle \psi | \phi \rangle
+D|\left[\begin{array}{cc|c} 1 & 0 & 3 \\ 0 & 1 & -2 \end{array}\right] \quad \det\begin{vmatrix} a & b \\ c & d \end{vmatrix} = ad-bc
+D|\cfrac{1}{1+\cfrac{1}{1+\cfrac{1}{1+x}}} \qquad a_{n_k}^{2^m} \quad {}^{14}_{6}\mathrm{C} \quad x'' + \Gamma(z) = \operatorname{Res}_{z=0}
+D|\cancel{x} + \boxed{E=mc^2} + {\color{red} y} + \not\equiv \; a \equiv b \pmod{n}
+I|When \alpha \le \beta, \sum_{i=1}^n x_i \to \frac{1}{2}

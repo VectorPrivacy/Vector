@@ -29,12 +29,21 @@ pub fn split(text: &str) -> Vec<Piece<'_>> {
 /// [`split`], line by line; each line keeps its own break.
 pub fn lines(text: &str) -> Vec<Vec<Piece<'_>>> {
     let mut fenced = false;
+    let mut blocks = vector_maths::delimit::spans(text);
+    blocks.retain(|r| text[r.clone()].contains('\n'));
+    let mut end = 0;
     text.split_inclusive('\n')
         .map(|line| {
+            let start = end;
+            end += line.len();
             let mut out = Vec::new();
             let body = line.trim_end_matches(['\n', '\r']);
             let fence = body.trim_start().starts_with("```");
-            if fenced || fence {
+            // A formula over several lines passes through whole, with whatever shares its lines.
+            let maths = blocks.iter().any(|r| r.start < end && start < r.end);
+            if maths && !fenced && !fence {
+                push(&mut out, Piece::Keep(line));
+            } else if fenced || fence {
                 push(&mut out, Piece::Keep(line));
                 if fence {
                     fenced = !fenced;
@@ -190,6 +199,13 @@ fn references(s: &str, spans: &mut Vec<(usize, usize, Mark)>, pairs: &mut u16) {
             link = Some((i + at, i + end, *pairs));
             *pairs += 1;
             i += open;
+            continue;
+        } else if (b == b'$' || b == b'\\')
+            && let Some(f) = vector_maths::delimit::formula(rest, s[..i].chars().next_back())
+        {
+            Some((f.len, Mark::Atom))
+        } else if b == b'\\' && matches!(rest.as_bytes().get(1), Some(b'$' | b'\\')) {
+            i += 2;
             continue;
         } else if b == b':' {
             shortcode(s, i).map(|len| (len, Mark::Decoration))
@@ -426,6 +442,16 @@ fn address(s: &str, i: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formulas_pass_through_whole() {
+        let src = "Take $a_1 + *b*$ for \\(x_2\\), then\n$$\n\\text{total} = 2\n$$\nfor $5 or $10.";
+        let pieces = split(src);
+        assert_eq!(pieces.iter().map(|p| p.text()).collect::<String>(), src);
+        let prose: String = pieces.iter().filter_map(|p| match p { Piece::Prose(s) => Some(*s), _ => None }).collect();
+        assert!(prose.contains("Take") && prose.contains("then") && prose.contains("$5"), "{prose}");
+        assert!(!prose.contains("a_1") && !prose.contains("x_2") && !prose.contains("total"), "{prose}");
+    }
     use Piece::*;
 
     fn joined(p: &[Piece]) -> String {
