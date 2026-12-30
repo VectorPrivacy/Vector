@@ -238,6 +238,16 @@ fn building<'s, T>(_: &'s std::thread::Scope<'s, '_>, _: bool, build: impl FnOnc
     Building::Built(build())
 }
 
+/// Takes the source's coverage out of what is drawn, color and alpha alike.
+const ERASE: wgpu::BlendState = {
+    let erase = wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Zero,
+        dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+        operation: wgpu::BlendOperation::Add,
+    };
+    wgpu::BlendState { color: erase, alpha: erase }
+};
+
 /// Frames drawn, by which [`WgpuRenderer::prepare_late`] knows when nothing moves.
 static FRAMES: AtomicU32 = AtomicU32::new(0);
 
@@ -260,6 +270,9 @@ struct WgpuPipelines {
     /// Built with the first frame that punches a hole, or ahead of it:
     /// [`WgpuRenderer::prepare_late`].
     poly_holes: Arc<OnceLock<wgpu::RenderPipeline>>,
+    /// On GL, holes drawn by the sprites' own program until `poly_holes` is built: a program
+    /// already linked costs nothing, and a hole's tile is opaque, so it takes out the same.
+    first_holes: Option<wgpu::RenderPipeline>,
     /// [`gpui::Path::feathered`] paths, built ahead with the holes or for the first of them.
     feathered_paths: Arc<OnceLock<wgpu::RenderPipeline>>,
     #[allow(dead_code)]
@@ -1233,6 +1246,21 @@ impl WgpuRendererCore {
                 &shaders,
             ));
 
+            let first_holes = gl.then(|| {
+                create_pipeline(
+                    "first_holes",
+                    "vs_poly_sprite",
+                    "fs_poly_sprite",
+                    &layouts.globals,
+                    &layouts.instances,
+                    Some(&layouts.texture),
+                    wgpu::PrimitiveTopology::TriangleStrip,
+                    &[Some(wgpu::ColorTargetState { blend: Some(ERASE), ..color_target.clone() })],
+                    1,
+                    &shaders,
+                )
+            });
+
             let surfaces = building(s, apart, || create_pipeline(
                 "surfaces",
                 "vs_surface",
@@ -1284,6 +1312,7 @@ impl WgpuRendererCore {
                 subpixel_sprites: subpixel_sprites.map(Building::done),
                 poly_sprites: poly_sprites.done(),
                 poly_holes: Arc::default(),
+                first_holes,
                 feathered_paths: Arc::default(),
                 surfaces: surfaces.done(),
             }
@@ -1301,11 +1330,6 @@ impl WgpuRendererCore {
         format: wgpu::TextureFormat,
         uses_webgl_instance_data: bool,
     ) -> wgpu::RenderPipeline {
-        let erase = wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::Zero,
-            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-            operation: wgpu::BlendOperation::Add,
-        };
         Self::create_late_pipeline(
             device,
             "poly_holes",
@@ -1314,7 +1338,7 @@ impl WgpuRendererCore {
             wgpu::PrimitiveTopology::TriangleStrip,
             wgpu::ColorTargetState {
                 format,
-                blend: Some(wgpu::BlendState { color: erase, alpha: erase }),
+                blend: Some(ERASE),
                 write_mask: wgpu::ColorWrites::ALL,
             },
             uses_webgl_instance_data,
@@ -2110,7 +2134,7 @@ impl WgpuRendererCore {
             gpui::draw_stats::fill(scene.fill(gpui::size(gpui::ScaledPixels(w), gpui::ScaledPixels(h))), redrawn);
         }
         FRAMES.fetch_add(1, Ordering::Relaxed);
-        if scene.polychrome_sprites.iter().any(|s| s.hole != 0) {
+        if self.resources.pipelines.first_holes.is_none() && scene.polychrome_sprites.iter().any(|s| s.hole != 0) {
             let r = &self.resources;
             r.pipelines.poly_holes.get_or_init(|| {
                 Self::create_hole_pipeline(&r.device, &r.bind_group_layouts, self.target_format, self.uses_webgl_instance_data)
@@ -2458,7 +2482,7 @@ impl WgpuRendererCore {
                             while start < sprites.len() {
                                 let hole = sprites[start].hole != 0;
                                 let len = sprites[start..].iter().take_while(|s| (s.hole != 0) == hole).count();
-                                let pipeline = match (hole, pipelines.poly_holes.get()) {
+                                let pipeline = match (hole, pipelines.poly_holes.get().or(pipelines.first_holes.as_ref())) {
                                     (false, _) => &pipelines.poly_sprites,
                                     (true, Some(holes)) => holes,
                                     (true, None) => {
