@@ -1763,6 +1763,7 @@ pub async fn send_file_dm_from(
             // BUD-04 mirror fan-out: bounded, best-effort. Verified mirrors ride the
             // rumor as NIP-17 `fallback` tags so the message survives its primary
             // host dying later; zero mirrors never delays or fails the send.
+            let t = web_time::Instant::now();
             let mirror_urls = crate::blossom::or_cancelled(cancel.as_ref(), crate::blossom::mirror_blob_to_servers(
                 signer.clone(),
                 &upload_url,
@@ -1771,6 +1772,7 @@ pub async fn send_file_dm_from(
                 std::time::Duration::from_secs(5),
                 std::slice::from_ref(&accepted.server),
             )).await.unwrap_or_default();
+            crate::log_warn!("[send-time] mirror {} ms, {} copies", t.elapsed().as_millis(), mirror_urls.len());
             if !mirror_urls.is_empty() {
                 let mut state = STATE.lock().await;
                 state.update_message(&pending_id, |msg| {
