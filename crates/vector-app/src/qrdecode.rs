@@ -342,6 +342,7 @@ fn text_of(data: &[u8], ver: usize) -> Option<String> {
         at += count;
         Some(v)
     };
+    // i18n-exempt: the QR alphanumeric alphabet
     const ALNUM: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
     let width = |small: usize, mid: usize, big: usize| if ver < 10 { small } else if ver < 27 { mid } else { big };
     let mut out = Vec::new();

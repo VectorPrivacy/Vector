@@ -26,5 +26,6 @@ cp shared/resources/sounds/notif-prelude.mp3 shared/resources/sounds/notif-techn
 cp ../../web/sw.js web/www/sw.js
 cp ../../web/meta/* web/www/
 cp shared/ui/icons/vector_warning.svg web/www/icons/
+web/languages.sh
 wasm-bindgen --target web --out-dir web/www/pkg "target/wasm32-unknown-unknown/$dir/vector-app-web.wasm"
 ls -la web/www/pkg/*.wasm

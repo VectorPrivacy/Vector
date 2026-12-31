@@ -45,6 +45,9 @@ Install the Android SDK, NDK `29.0.14206865`, JDK 17 and the Rust Android target
 `crates/vector-app/web/build.sh [--release]` (nightly Rust with `rust-src`, `wasm-bindgen-cli`, clang),
 then `npm run web:serve`.
 
+Serve all of `web/www`. The build copies the signed language packs into `web/www/languages`
+(`web/languages.sh`, about 9 MB), and the app fetches only the one it needs from your own host.
+
 ## Packages
 
 `crates/vector-app/scripts/bundle-*.sh` and `installer.{nsi,wxs}` make the macOS .app/DMG, AppImage, deb/rpm
