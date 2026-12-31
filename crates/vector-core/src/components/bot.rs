@@ -260,7 +260,7 @@ pub fn check_component(tree: &Components, ix: &Interaction) -> Result<(), FailRe
     }
     let unique = |v: &[Box<str>]| v.iter().enumerate().all(|(i, a)| !v[..i].contains(a));
     let ok = match c {
-        Component::Button(_) => ix.values.is_empty(),
+        Component::Button(_) | Component::MenuItem(_) => ix.values.is_empty(),
         Component::StringSelect(s) => {
             bounded(ix.values.len(), s.min_values, s.max_values)
                 && unique(&ix.values)
@@ -347,6 +347,7 @@ pub fn check_modal(modal: &Modal, ix: &Interaction) -> Result<(), FailReason> {
                 bounded(v.len(), *min_values, *max_values) && v.iter().all(|f| file_ok(f, file_types))
             }
             (Component::Checkbox { .. }, FieldValue::Checked(_)) => true,
+            (Component::ColorPicker { .. }, FieldValue::Color(c)) => *c <= 0xFF_FFFF,
             _ => false,
         };
         if !ok {
@@ -360,7 +361,10 @@ pub fn check_modal(modal: &Modal, ix: &Interaction) -> Result<(), FailReason> {
                 Component::TextInput(t) => t.required,
                 Component::StringSelect(s) => s.required,
                 Component::EntitySelect(s) => s.required,
-                Component::RadioGroup { required, .. } | Component::CheckboxGroup { required, .. } | Component::FileUpload { required, .. } => *required,
+                Component::RadioGroup { required, .. }
+                | Component::CheckboxGroup { required, .. }
+                | Component::FileUpload { required, .. }
+                | Component::ColorPicker { required, .. } => *required,
                 _ => false,
             };
             if required && !ix.fields.iter().any(|f| Some(&*f.custom_id) == c.custom_id()) {

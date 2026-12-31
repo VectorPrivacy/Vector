@@ -121,6 +121,21 @@ fn route(relay: &Relay, slot: Slot) -> Route {
     Route { key, slot, rx, lost: false }
 }
 
+/// Vector's nostr-sdk fork reports the frames a slow reader missed. A published crate resolves
+/// stock nostr-sdk, which has no such stream, so this stands in there; the fork's own method
+/// takes precedence where it exists.
+#[allow(dead_code)]
+trait Checked {
+    fn notifications_checked(&self) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = Result<RelayNotification, u64>> + Send>>;
+}
+
+impl Checked for Relay {
+    fn notifications_checked(&self) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = Result<RelayNotification, u64>> + Send>> {
+        use futures_util::StreamExt;
+        Box::pin(self.notifications().map(Ok))
+    }
+}
+
 /// The router's task. It holds the socket's notifications, never the relay handle, so it doesn't
 /// keep a dropped relay open.
 fn start(relay: &Relay, key: usize) -> Router {

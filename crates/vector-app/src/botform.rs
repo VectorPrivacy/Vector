@@ -16,6 +16,8 @@ pub enum Kind {
     /// A menu, radio group or checkbox group: options picked from a list.
     Choice { options: Vec<(String, String, Option<String>)>, picked: Vec<usize>, min: u8, max: u8 },
     Check(bool),
+    /// A colour, typed as hex or picked from the swatches.
+    Colour { input: Entity<TextInput>, required: bool },
     /// Files to upload when the form is sent: (path, shown name).
     Files { picked: Vec<(std::path::PathBuf, String)>, min: u8, max: u8, types: Vec<Box<str>> },
     Note(String),
@@ -46,6 +48,8 @@ pub struct BotForm {
 pub enum Act {
     Pick(usize, usize),
     Toggle(usize),
+    /// A swatch pressed.
+    Colour(usize, u32),
     /// Choose files for an upload.
     Choose(usize),
     /// Take one chosen file back out.
@@ -55,6 +59,24 @@ pub enum Act {
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
+
+const SWATCHES: [u32; 16] = [
+    0xed4245, 0xe67e22, 0xfee75c, 0x57f287, 0x1abc9c, 0x3498db, 0x5865f2, 0x9b59b6, 0xeb459e, 0xffffff, 0x95a5a6, 0x607d8b, 0x000000, 0x992d22, 0x1f8b4c, 0x206694,
+];
+
+/// `#RRGGBB`, `RRGGBB` or the three-digit short form.
+pub fn parse_colour(text: &str) -> Option<u32> {
+    let hex = text.trim().trim_start_matches('#');
+    if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let v = u32::from_str_radix(hex, 16).ok()?;
+    match hex.len() {
+        6 => Some(v),
+        3 => Some((v >> 8) * 0x110000 + ((v >> 4) & 0xf) * 0x1100 + (v & 0xf) * 0x11),
+        _ => None,
+    }
+}
 
 /// What an entity menu offers: (id, label) for a kind and its Channel types.
 pub type Entities<'a> = &'a dyn Fn(EntityKind, &[u8]) -> Vec<(String, String)>;
@@ -97,6 +119,13 @@ fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<St
             (custom_id.clone(), Kind::Choice { options, picked, min, max: (*max_values).max(1) }, label)
         }
         Component::Checkbox { custom_id, default, .. } => (custom_id.clone(), Kind::Check(*default), label),
+        Component::ColorPicker { custom_id, required, default, .. } => {
+            let input = cx.new(|cx| TextInput::new("#RRGGBB".to_string(), cx));
+            if let Some(v) = default {
+                input.update(cx, |i, cx| i.set_text(&format!("#{v:06X}"), cx));
+            }
+            (custom_id.clone(), Kind::Colour { input, required: *required }, label)
+        }
         Component::EntitySelect(s) => {
             let options = entities(s.kind, &s.channel_types).into_iter().map(|(id, name)| (id, name, None)).collect();
             let min = if s.required { s.min_values.max(1) } else { 0 };
@@ -137,6 +166,14 @@ impl BotForm {
                     FieldValue::Values(picked.iter().map(|&i| options[i].0.as_str().into()).collect())
                 }
                 Kind::Check(on) => FieldValue::Checked(*on),
+                Kind::Colour { input, required } => {
+                    let text = input.read(cx).text().trim().to_string();
+                    match parse_colour(&text) {
+                        Some(v) => FieldValue::Color(v),
+                        None if text.is_empty() && !*required => continue,
+                        None => return None,
+                    }
+                }
                 // Uploaded on send: see `uploads`.
                 Kind::Files { picked, min, max, .. } => {
                     if picked.len() < *min as usize || picked.len() > *max as usize {
@@ -197,6 +234,12 @@ impl BotForm {
             && file < picked.len()
         {
             picked.remove(file);
+        }
+    }
+
+    pub fn colour(&mut self, item: usize, rgb: u32, cx: &mut App) {
+        if let Some(Item { kind: Kind::Colour { input, .. }, .. }) = self.items.get(item) {
+            input.update(cx, |i, cx| i.set_text(&format!("#{rgb:06X}"), cx));
         }
     }
 
@@ -273,6 +316,45 @@ fn field(i: usize, it: &Item, on: &OnAct, window: &Window, cx: &App) -> gpui::An
                 .child(mark(*checked, false))
                 .into_any_element()
         }
+        Kind::Colour { input, .. } => {
+            let chosen = parse_colour(input.read(cx).text());
+            let swatch = |rgb: u32| gpui::rgb(rgb);
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(div().flex().flex_wrap().gap(px(8.)).children(SWATCHES.iter().enumerate().map(|(j, &rgb)| {
+                    let pick = on.clone();
+                    div()
+                        .id(SharedString::from(format!("bf-{i}-c{j}")))
+                        .size(px(26.))
+                        .rounded_full()
+                        .bg(swatch(rgb))
+                        .border_2()
+                        .border_color(if chosen == Some(rgb) { c(ACCENT) } else { white_a(0.15) })
+                        .cursor_pointer()
+                        .on_click(move |_, w, cx| pick(Act::Colour(i, rgb), w, cx))
+                })))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(div().size(px(34.)).flex_shrink_0().rounded(px(8.)).border_1().border_color(white_a(0.15)).when_some(chosen, |d, v| d.bg(swatch(v))))
+                        .child(
+                            div()
+                                .flex_1()
+                                .px(px(12.))
+                                .py(px(8.))
+                                .rounded(px(8.))
+                                .bg(c(0x1a1a1a))
+                                .border_1()
+                                .border_color(if input.focus_handle(cx).is_focused(window) { c(crate::theme::FOCUS) } else { c(0x2c2e2f) })
+                                .child(input.clone()),
+                        ),
+                )
+                .into_any_element()
+        }
         Kind::Files { picked, max, .. } => {
             let choose = on.clone();
             div()
@@ -332,7 +414,7 @@ fn field(i: usize, it: &Item, on: &OnAct, window: &Window, cx: &App) -> gpui::An
         .flex_col()
         .gap(px(6.))
         .children(it.label.as_ref().map(|l| {
-            let required = matches!(&it.kind, Kind::Text { required: true, .. } | Kind::Choice { min: 1.., .. } | Kind::Files { min: 1.., .. });
+            let required = matches!(&it.kind, Kind::Text { required: true, .. } | Kind::Colour { required: true, .. } | Kind::Choice { min: 1.., .. } | Kind::Files { min: 1.., .. });
             div()
                 .flex()
                 .gap(px(4.))
