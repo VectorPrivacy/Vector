@@ -6,6 +6,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+web-time = "1"
 rxing = { version = "0.9", default-features = false, features = ["decoders", "qrcode", "encoding_rs"] }
 qrcodegen = "1.8"
 

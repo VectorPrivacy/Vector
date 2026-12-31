@@ -58,7 +58,7 @@ fn report(name: &str, mut ms: Vec<f64>, read: usize) {
 }
 
 fn main() {
-    let frames = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(150);
+    let frames = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(300);
     let transfer = "Vector transfer code: 7-orbit-lemon-stage";
     // As long as a signer pairing link, the densest code Vector shows.
     let signer = format!("nostrconnect://{}", "a7f3".repeat(163));
@@ -81,7 +81,11 @@ fn main() {
             let start = Instant::now();
             read += reader.read(&set[i % set.len()], W, H).is_some() as usize;
             ms.push(start.elapsed().as_secs_f64() * 1000.0);
+            // The app offers a frame every 100 ms at most: the rest after a slow one needs real time.
+            std::thread::sleep(std::time::Duration::from_millis(100).saturating_sub(start.elapsed()));
         }
+        let busy = ms.iter().sum::<f64>() / ms.iter().map(|m| m.max(100.0)).sum::<f64>();
+        println!("{name:<22} one core {:.0}% busy", busy * 100.0);
         report(name, ms, read);
     }
 }
