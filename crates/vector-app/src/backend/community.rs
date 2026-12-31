@@ -1313,7 +1313,7 @@ pub async fn move_relays(
 
 /// Call off the relay move running for the Community. `false` once it was announced.
 pub fn cancel_relay_move(community_id: &str) -> bool {
-    VectorCore.cancel_community_relay_move(community_id).unwrap_or(false)
+    VectorCore.cancel_community_relay_move(community_id)
 }
 
 pub async fn set_banned(
