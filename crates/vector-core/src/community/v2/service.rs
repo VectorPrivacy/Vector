@@ -3180,15 +3180,16 @@ async fn verify_owner_root_and_reconcile<T: Transport + ?Sized>(
             }
             until = Some(oldest);
             // The genesis is the oldest wrap, so a long plane has to be read whole: named and
-            // downloaded side by side rather than page after page. The pages carry on from here
-            // should what the relays name not hold it.
-            if page_no == 0 && fresh >= PAGE {
+            // downloaded side by side rather than page after page. Short of the whole of it, the
+            // pages carry on from here.
+            if page_no == 0 {
                 let held: Vec<_> = walk.wraps.iter().map(|w| (w.id, w.created_at.as_secs())).collect();
-                let rest = gather::gather(transport, &control_pk, &community.relays, &held).await;
-                crate::log_debug!("[JoinVerify] {} wrap(s) more, named by the relays", rest.len());
-                walk.take(&community, &control, &owner, rest);
-                if anchored(&walk) {
-                    break;
+                if let Some(rest) = gather::gather(transport, &control_pk, &community.relays, &held).await {
+                    crate::log_debug!("[JoinVerify] {} wrap(s) more, named by the relays", rest.len());
+                    walk.take(&community, &control, &owner, rest);
+                    if anchored(&walk) {
+                        break;
+                    }
                 }
             }
         }
@@ -41771,24 +41772,85 @@ mod tests {
         assert_eq!(texts_in(&bed.relay, &only_new, &general).await, vec!["kept"]);
     }
 
-    #[tokio::test]
-    async fn a_community_with_a_long_control_plane_can_be_joined() {
-        let (bed, owner, member) = TestBed::new();
-        bed.swap_to(&owner);
-        let community = create_community(&bed.relay, "Long", bed.relays.clone(), None).await.unwrap();
-        // More wraps since the founding than any few pages hold.
-        let (cp, base) = (control::ControlPlane::of(&community).write_group().unwrap(), now_ms() / 1000);
+    /// Serves everything but `withheld` to a read by id, as a relay that names a wrap and won't
+    /// hand it over does.
+    struct Withholds<'a> {
+        inner: &'a MemoryRelay,
+        withheld: nostr_sdk::prelude::EventId,
+    }
+    #[async_trait::async_trait]
+    impl Transport for Withholds<'_> {
+        async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.inner.publish(e, r).await
+        }
+        async fn fetch(&self, query: &Query, relays: &[String]) -> Result<Vec<Event>, String> {
+            let mut out = self.inner.fetch(query, relays).await?;
+            out.retain(|e| query.ids.is_empty() || e.id != self.withheld);
+            Ok(out)
+        }
+        async fn fetch_plane(&self, plane: &Keys, query: &Query, relays: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+            self.inner.fetch_plane(plane, query, relays).await
+        }
+        async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.inner.publish_durable(e, r).await
+        }
+        fn reconciler(&self) -> Option<&dyn crate::community::transport::Reconcile> {
+            self.inner.reconciler()
+        }
+    }
+
+    /// `community`'s Control Plane, grown by `n` wraps: more than any few pages hold. A ban of
+    /// `banned` lies among the oldest of them.
+    async fn grown(bed: &TestBed, owner: &Actor, community: &CommunityV2, n: u64, banned: Option<PublicKey>) -> Option<Event> {
+        let ban = match banned {
+            Some(pk) => {
+                let before = wraps_by(&bed.relay, &control::ControlPlane::of(community).pk_hex(), "wss://r").await;
+                set_banlist(&bed.relay, community, &[pk.to_hex()]).await.unwrap();
+                let q = Query { kinds: vec![stream::KIND_WRAP], authors: vec![control::ControlPlane::of(community).pk_hex()], ..Default::default() };
+                bed.relay.fetch(&q, &bed.relays).await.unwrap().into_iter().find(|e| !before.contains(&e.id))
+            }
+            None => None,
+        };
+        let (cp, base) = (control::ControlPlane::of(community).write_group().unwrap(), now_ms() / 1000);
         let rumor = control::build_edition_rumor(owner.keys.public_key(), vsk::ROLE, &[0x11; 32], 1, None, "{}", base, None);
-        for i in 1..=2_300u64 {
+        for i in 1..=n {
             let (wrap, _) = control::seal_control_edition(&rumor, &cp, &owner.keys, Timestamp::from_secs(base + i)).unwrap();
             bed.relay.inject(&wrap, &bed.relays);
         }
+        ban
+    }
+
+    #[tokio::test]
+    async fn a_community_with_a_long_control_plane_can_be_joined() {
+        for pages_only in [false, true] {
+            let (bed, owner, member) = TestBed::new();
+            bed.swap_to(&owner);
+            let community = create_community(&bed.relay, "Long", bed.relays.clone(), None).await.unwrap();
+            grown(&bed, &owner, &community, 2_300, None).await;
+            if pages_only {
+                bed.relay.without_reconcile(&bed.relays);
+            }
+            send_direct_invite(&bed.relay, &community, &member.keys.public_key(), None, None).await.unwrap();
+            bed.swap_to(&member);
+            let invite = fetch_direct_invite(&bed.relay, &bed.relays, &member.keys.public_key()).await;
+            let joined = accept_direct_invite(&bed.relay, &invite).await.expect("the founding is found however deep it lies");
+            let held = control_store::View::of(&joined).held().unwrap().len();
+            assert!(held >= 2_300, "and what was read is kept, so the first follow needn't read it again ({held})");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_ban_a_relay_names_but_withholds_still_stops_a_join() {
+        let (bed, owner, member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Long", bed.relays.clone(), None).await.unwrap();
         send_direct_invite(&bed.relay, &community, &member.keys.public_key(), None, None).await.unwrap();
+        let ban = grown(&bed, &owner, &community, 700, Some(member.keys.public_key())).await.expect("the ban's wrap");
         bed.swap_to(&member);
         let invite = fetch_direct_invite(&bed.relay, &bed.relays, &member.keys.public_key()).await;
-        let joined = accept_direct_invite(&bed.relay, &invite).await.expect("the founding is found however deep it lies");
-        let held = control_store::View::of(&joined).held().unwrap().len();
-        assert!(held >= 2_300, "and what was read is kept, so the first follow needn't read it again ({held})");
+        let relay = Withholds { inner: &bed.relay, withheld: ban.id };
+        let err = accept_direct_invite(&relay, &invite).await.expect_err("a gap in what was downloaded is read by pages, which hold the ban");
+        assert!(err.contains("banned"), "{err}");
     }
 
     #[tokio::test]

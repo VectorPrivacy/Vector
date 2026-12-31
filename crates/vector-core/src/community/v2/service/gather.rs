@@ -8,16 +8,16 @@ use nostr_sdk::prelude::{Event, EventId};
 
 use super::control_sync::FETCH_BATCH;
 use super::{stream, Query, Transport, FOLLOW_MAX_PAGES, FOLLOW_PAGE};
-use crate::community::transport::Evidence;
+use crate::community::transport::{Evidence, ReconcileFail};
 
 /// Downloads one read keeps in flight.
 const IN_FLIGHT: usize = 8;
 
-/// Every wrap at `address` that `relays` name and `held` lacks, up to what a follow reads. What a
-/// relay can't name is not here, so this never proves an absence: a caller about to draw one
-/// reads by pages.
-pub(super) async fn gather<T: Transport + ?Sized>(transport: &T, address: &str, relays: &[String], held: &[(EventId, u64)]) -> Vec<Event> {
-    let Some(reconciler) = transport.reconciler() else { return Vec::new() };
+/// Every wrap at `address` that `held` lacks, or `None` when that can't be said: a relay that
+/// answers can't name its set to the end, or a wrap one named never came. A joiner judges bans by
+/// what this returns, so a gap must send it to read by pages, never pass for the whole.
+pub(super) async fn gather<T: Transport + ?Sized>(transport: &T, address: &str, relays: &[String], held: &[(EventId, u64)]) -> Option<Vec<Event>> {
+    let Some(reconciler) = transport.reconciler() else { return None };
     let plane = Query { kinds: vec![stream::KIND_WRAP], authors: vec![address.to_string()], ..Default::default() };
     let budget = FOLLOW_MAX_PAGES * FOLLOW_PAGE;
     let named = futures_util::future::join_all(relays.iter().map(|relay| {
@@ -26,13 +26,22 @@ pub(super) async fn gather<T: Transport + ?Sized>(transport: &T, address: &str, 
     }))
     .await;
     let mut namers: HashMap<EventId, Vec<&String>> = HashMap::new();
+    let mut answered = false;
     for (relay, diff) in &named {
-        for id in diff.iter().flat_map(|d| d.need.iter()) {
-            if namers.len() < budget || namers.contains_key(id) {
-                namers.entry(*id).or_default().push(relay);
+        match diff {
+            Ok(diff) if diff.complete => {
+                answered = true;
+                diff.need.iter().for_each(|id| namers.entry(*id).or_default().push(relay));
             }
+            // It can't be read by pages either.
+            Err(ReconcileFail::Unreached) => {}
+            _ => return None,
         }
     }
+    if !answered || namers.len() > budget {
+        return None;
+    }
+    let wanted: HashSet<EventId> = namers.keys().copied().collect();
     let mut out: Vec<Event> = Vec::with_capacity(namers.len());
     let mut got: HashSet<EventId> = HashSet::with_capacity(namers.len());
     // Each id is asked of one relay that named it, and of the next should that one not serve it.
@@ -52,9 +61,9 @@ pub(super) async fn gather<T: Transport + ?Sized>(transport: &T, address: &str, 
         }
         let mut pages = futures_util::stream::iter(asks).buffer_unordered(IN_FLIGHT);
         while let Some(page) = pages.next().await {
-            out.extend(page.into_iter().filter(|e| got.insert(e.id)));
+            out.extend(page.into_iter().filter(|e| wanted.contains(&e.id) && got.insert(e.id)));
         }
         namers.retain(|id, _| !got.contains(id));
     }
-    out
+    (got.len() == wanted.len()).then_some(out)
 }

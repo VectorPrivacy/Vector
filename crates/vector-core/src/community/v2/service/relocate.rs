@@ -20,7 +20,7 @@ const COPY_BATCH: usize = 16;
 const COPY_BATCH_MAX: usize = 64;
 
 /// Planes read at once.
-const READ_BATCH: usize = 8;
+const READ_BATCH: usize = 16;
 
 /// Channel histories read at once: each sits in memory whole until it is copied.
 const HISTORY_BATCH: usize = 4;
