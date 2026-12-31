@@ -79,6 +79,22 @@ pub fn instance_log_pks(group: &GroupKey, channel: &ChannelId, epoch: Epoch) -> 
         .collect()
 }
 
+/// Every log plane this device can read of every instance it knows in `channel`.
+pub fn channel_log_planes(community: &CommunityV2, channel: &ChannelId) -> Vec<GroupKey> {
+    let topics = crate::db::xdc_state::topics_in_chat(&crate::simd::hex::bytes_to_hex_32(&channel.0)).unwrap_or_default();
+    if topics.is_empty() {
+        return Vec::new();
+    }
+    let Ok(roots) = channel_roots(community, channel) else { return Vec::new() };
+    let mut out = Vec::new();
+    for topic in &topics {
+        let Some(t) = super::topic_bytes(topic) else { continue };
+        out.extend(super::instance::public_secret(topic).map(|p| super::invite::public_plane(&p, &t)));
+        out.extend(log_planes(&roots.all, &t).into_iter().map(|(_, g)| g));
+    }
+    out
+}
+
 /// The log plane of instance `topic` under each root, newest first.
 pub fn log_planes(roots: &[Root], topic: &[u8; 32]) -> Vec<(Root, GroupKey)> {
     let mut out: Vec<(Root, GroupKey)> = roots.iter().map(|r| (*r, derive::xdc_state_group_key(&r.root, topic))).collect();
