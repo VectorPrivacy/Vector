@@ -39,9 +39,12 @@ impl Reader {
 
     /// The symbol is there but no single picture of it reads: weigh each square, then stack.
     fn locked(&mut self, grey: &[u8], mended: Vec<u8>, n: usize) -> Option<String> {
+        // The browser reads on the page's own thread: spend this on one frame in three.
+        if cfg!(target_family = "wasm") && self.turn != 0 {
+            return None;
+        }
         let level = deband(grey, n);
-        let found = qrlock::locate(&level, n).or_else(|| qrlock::locate(&mended, n)).map(|p| qrlock::refine(&level, n, p));
-        let Some(place) = found.or_else(|| qrlock::search(&level, n)) else {
+        let Some((place, fit)) = qrlock::place(&level, &mended, n, self.stack.last.as_ref()) else {
             self.stack.miss();
             return None;
         };
@@ -49,6 +52,10 @@ impl Reader {
         if let Some(text) = place.decode(&soft) {
             self.stack.clear();
             return Some(text);
+        }
+        if fit < qrlock::STACK_FIT {
+            self.stack.miss();
+            return None;
         }
         self.stack.add(&place, &soft);
         let text = self.stack.read()?;
