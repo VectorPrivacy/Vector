@@ -11,6 +11,8 @@ use web_time::Instant;
 
 use crate::qrlock;
 
+const SHARPEN: f32 = 0.7;
+
 /// A search for a damaged code costing more than this earns a rest.
 const BUDGET: Duration = Duration::from_millis(30);
 
@@ -49,7 +51,7 @@ impl Reader {
         let start = Instant::now();
         let found = self.locked(&grey, mended, n);
         let spent = start.elapsed();
-        self.rest = (found.is_none() && spent > BUDGET).then(|| Instant::now() + spent * 2);
+        self.rest = (found.is_none() && spent > BUDGET).then(|| Instant::now() + spent * 3);
         found
     }
 
@@ -60,8 +62,14 @@ impl Reader {
             self.stack.miss();
             return None;
         };
-        let soft = qrlock::sample(&level, n, &place);
-        if let Some(text) = place.decode(&soft) {
+        let soft = qrlock::sample(&level, n, &place, 0.0);
+        // As seen, then with the blur between squares taken out.
+        let mut sharp = Vec::new();
+        let read = place.decode(&soft).or_else(|| {
+            sharp = qrlock::sample(&level, n, &place, SHARPEN);
+            place.decode(&sharp)
+        });
+        if let Some(text) = read {
             self.stack.clear();
             return Some(text);
         }
@@ -69,7 +77,7 @@ impl Reader {
             self.stack.miss();
             return None;
         }
-        self.stack.add(&place, &soft);
+        self.stack.add(&place, &sharp);
         let text = self.stack.read()?;
         self.stack.clear();
         Some(text)

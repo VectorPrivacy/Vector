@@ -517,7 +517,7 @@ pub fn refine(grey: &[u8], n: usize, mut place: Place) -> Place {
 
 /// Every square's value from -1 (surely light) to 1 (surely dark), near 0 where the picture
 /// can't say: little contrast around it, blown out, or not one tone across the square.
-pub fn sample(grey: &[u8], n: usize, place: &Place) -> Vec<f32> {
+pub fn sample(grey: &[u8], n: usize, place: &Place, sharpen: f32) -> Vec<f32> {
     const TILE: usize = 6;
     let dim = place.dim;
     let h = place.map();
@@ -535,6 +535,17 @@ pub fn sample(grey: &[u8], n: usize, place: &Place) -> Vec<f32> {
             level[y * dim + x] = (2.0 * points[0] + points[1] + points[2] + points[3] + points[4]) / 6.0;
             let (lo, hi) = points.iter().fold((255f32, 0f32), |(lo, hi), &v| (lo.min(v), hi.max(v)));
             spread[y * dim + x] = hi - lo;
+        }
+    }
+    if sharpen > 0.0 {
+        // Blur bleeds each square into its neighbours: take some of them back out.
+        let soft = level.clone();
+        for y in 0..dim {
+            for x in 0..dim {
+                let at = |x: usize, y: usize| soft[y.min(dim - 1) * dim + x.min(dim - 1)];
+                let around = at(x.saturating_sub(1), y) + at(x + 1, y) + at(x, y.saturating_sub(1)) + at(x, y + 1);
+                level[y * dim + x] += sharpen * (at(x, y) - around / 4.0);
+            }
         }
     }
     // Black and white as each neighbourhood shows them.
