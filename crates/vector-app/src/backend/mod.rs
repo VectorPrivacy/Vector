@@ -106,6 +106,10 @@ pub mod storage;
 #[cfg(target_family = "wasm")]
 #[path = "storage_web.rs"]
 pub mod storage;
+#[cfg(speech)]
+pub mod transcribe;
+#[cfg(not(speech))]
+#[path = "transcribe_off.rs"]
 pub mod transcribe;
 pub mod translate;
 pub mod vision;
@@ -355,7 +359,10 @@ async fn maintenance() {
     if let Ok(engine) = vector_media::audio_engine::AudioEngine::get() {
         freed |= engine.evict_idle() > 0;
     }
-    freed |= vector_media::whisper::check_ctx_ttl();
+    #[cfg(speech)]
+    {
+        freed |= vector_media::whisper::check_ctx_ttl();
+    }
     freed |= vector_core::STATE.lock().await.trim_unheld_chats() > 0;
     if freed {
         crate::trim::soon();

@@ -35,7 +35,7 @@ const TRACKS_KEPT: usize = 12;
 
 /// Whether this build can make captions: Whisper and a decoder for the clip's sound.
 pub const fn available() -> bool {
-    cfg!(all(feature = "video", not(target_family = "wasm")))
+    cfg!(all(feature = "video", speech, not(target_family = "wasm")))
 }
 
 // ── Preferences ─────────────────────────────────────────────────────────────────────────
@@ -1425,6 +1425,7 @@ mod tests {
         }
     }
 
+    #[cfg(speech)]
     #[test]
     fn sound_tags_read_alike_however_whisper_wrote_them() {
         use crate::backend::transcribe::is_sound_tag;

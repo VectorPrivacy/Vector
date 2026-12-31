@@ -18,7 +18,7 @@ HERE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 OUT = os.path.join(HERE, "licences", "licences.json")
 TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 # As .github/workflows/desktop.yaml builds the macOS releases.
-FEATURES = ["--no-default-features", "--features", "video-static,tor,i2p"]
+FEATURES = ["--no-default-features", "--features", "whisper,video-static,tor,i2p"]
 CARGO = os.environ.get("CARGO", "cargo")
 
 # Of an "A OR B" licence, the first of these: the shortest text that carries its authors' notice.

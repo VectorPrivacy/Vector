@@ -1922,7 +1922,7 @@ impl VectorApp {
         // Fixtures: VECTOR_SETTINGS=<category> opens Settings there.
         if let Ok(cat) = std::env::var("VECTOR_SETTINGS") {
             let cats = crate::settings::categories(&crate::settings::Offers {
-                voice: std::env::var_os("VECTOR_TRANSCRIPT").is_some(),
+                voice: backend::transcribe::AVAILABLE && std::env::var_os("VECTOR_TRANSCRIPT").is_some(),
                 routing: true,
                 updates: crate::settings::UPDATES,
             });
@@ -1952,7 +1952,7 @@ impl VectorApp {
         // Fixtures: VECTOR_REC=recording|locked|preview holds the voice recorder in that state.
         if let Ok(state) = std::env::var("VECTOR_REC") {
             app.rec.fixture(&state);
-            app.rec.can_dictate = std::env::var_os("VECTOR_TRANSCRIPT").is_some();
+            app.rec.can_dictate = backend::transcribe::AVAILABLE && std::env::var_os("VECTOR_TRANSCRIPT").is_some();
         }
         // Fixtures: VECTOR_HUB=1 opens Vector Hub, or =<listing id> that listing's page.
         if let Ok(at) = std::env::var("VECTOR_HUB") {
@@ -21029,7 +21029,7 @@ impl VectorApp {
         };
         let mut parts = path.split('/').filter(|p| !p.is_empty());
         let cats = crate::settings::categories(&crate::settings::Offers {
-            voice: self.live || std::env::var_os("VECTOR_TRANSCRIPT").is_some(),
+            voice: backend::transcribe::AVAILABLE && (self.live || std::env::var_os("VECTOR_TRANSCRIPT").is_some()),
             routing: true,
             updates: crate::settings::UPDATES,
         });
@@ -23178,6 +23178,7 @@ impl VectorApp {
         .unwrap_or_else(|| "full".into());
         self.leave_panes(cx);
         #[cfg(not(target_family = "wasm"))]
+        #[cfg(hy)]
         backend::translate::look_ahead();
         let composer_demo = self.composer_demo(window, cx);
         self.settings = Some(Settings {
@@ -23190,7 +23191,7 @@ impl VectorApp {
             search,
             scroll: gpui::ScrollHandle::new(),
             offers: crate::settings::Offers {
-                voice: self.live || std::env::var_os("VECTOR_TRANSCRIPT").is_some(),
+                voice: backend::transcribe::AVAILABLE && (self.live || std::env::var_os("VECTOR_TRANSCRIPT").is_some()),
                 routing: vector_core::transport::supported().len() > 1,
                 updates: crate::settings::UPDATES,
             },

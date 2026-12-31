@@ -189,7 +189,8 @@ chat live side by side. The manifest publishes automatically when the bot starts
 See [`slash_command_bot`](examples/slash_command_bot.rs) for a full example.
 
 **Buttons, menus and forms** — Discord's embeds, buttons, selects, modals and Components V2,
-in its shapes and limits, from `vector_sdk::ui`. A click or a submitted form arrives as
+in its shapes and limits, from `vector_sdk::ui`, with collapsibles, overflow menus, colour pickers
+and sized thumbnails besides. A click or a submitted form arrives as
 `BotEvent::Interaction(ix)`, already checked; answer with `ix.update`, `ix.reply`,
 `ix.ephemeral` (only the member sees it), `ix.modal` or `ix.defer`. Discord JSON converts as-is
 (`Components::from_discord_json`). Porting a Discord bot? See
