@@ -134,6 +134,30 @@ pub fn hypr_window((clients, monitors): &(serde_json::Value, serde_json::Value),
     Some(Placed { frame, focused: int(&client["focusHistoryID"]) == 0, output })
 }
 
+/// Whether the window of the program `pid` shows: its workspace is up on its monitor, and no
+/// window focused since is drawn over it there.
+pub fn hypr_on_screen((clients, monitors): &(serde_json::Value, serde_json::Value), pid: u32) -> bool {
+    let ours = |c: &serde_json::Value| c["pid"].as_u64() == Some(u64::from(pid));
+    // Lower is more recently focused; a window never focused has none.
+    let rank = |c: &serde_json::Value| c["focusHistoryID"].as_i64().filter(|&r| r >= 0);
+    let rect = |c: &serde_json::Value| [&c["at"][0], &c["at"][1], &c["size"][0], &c["size"][1]].map(|v| v.as_i64().unwrap_or(0));
+    // Tiled windows are drawn under floating ones.
+    let floating = |c: &serde_json::Value| c["floating"].as_bool() == Some(true);
+    let full = |c: &serde_json::Value| c["fullscreen"].as_i64().is_some_and(|f| f > 0);
+    let Some(clients) = clients.as_array() else { return false };
+    let Some(game) = clients.iter().filter(|c| ours(c) && rank(c).is_some()).min_by_key(|c| rank(c)) else { return false };
+    let Some(monitor) = monitors.as_array().and_then(|m| m.iter().find(|m| m["id"] == game["monitor"])) else { return false };
+    let workspace = &game["workspace"]["id"];
+    let special = &monitor["specialWorkspace"]["id"];
+    let up = if special.as_i64().is_some_and(|id| id != 0) { workspace == special } else { *workspace == monitor["activeWorkspace"]["id"] };
+    let [x, y, w, h] = rect(game);
+    up && !clients.iter().any(|c| {
+        let [cx, cy, cw, ch] = rect(c);
+        let above = floating(c) || full(c) || !floating(game);
+        !ours(c) && above && c["workspace"]["id"] == *workspace && rank(c).is_some_and(|r| Some(r) < rank(game)) && cx < x + w && x < cx + cw && cy < y + h && y < cy + ch
+    })
+}
+
 /// `frame`, on the monitor at `from` in the desktop's layout, in the X server's pixels where that
 /// monitor is at `to`. XWayland need not lay monitors out as the desktop does.
 pub fn onto_x([x, y, w, h]: [i32; 4], from: [i32; 4], to: [i32; 4]) -> [i32; 4] {
@@ -609,6 +633,29 @@ mod tests {
         assert_eq!(sway_window(&full, 7).map(|p| p.frame), Some([800, 400, 10, 20]));
         let bordered = serde_json::json!({"pid": 7, "rect": {"x": 10, "y": 20, "width": 104, "height": 80}, "window_rect": {"x": 2, "y": 0, "width": 100, "height": 78}});
         assert_eq!(sway_window(&bordered, 7).map(|p| p.frame), Some([12, 20, 100, 78]));
+    }
+
+    #[test]
+    fn a_hyprland_game_shows_until_its_workspace_leaves_or_it_is_covered() {
+        let window = |pid: u32, ws: i32, at: i32, rank: i32| serde_json::json!({"pid": pid, "at": [at, 0], "size": [100, 100], "monitor": 0, "workspace": {"id": ws}, "focusHistoryID": rank});
+        let up = |ws: i32, special: i32| serde_json::json!([{"id": 0, "activeWorkspace": {"id": ws}, "specialWorkspace": {"id": special}}]);
+        let on = |clients: Vec<serde_json::Value>, monitors: serde_json::Value| hypr_on_screen(&(serde_json::Value::Array(clients), monitors), 7);
+        // Focused on another monitor, or beside it.
+        assert!(on(vec![window(7, 1, 0, 1), window(8, 2, 100, 0)], up(1, 0)));
+        assert!(on(vec![window(7, 1, 0, 1), window(8, 1, 100, 0)], up(1, 0)));
+        assert!(!on(vec![window(7, 1, 0, 1), window(8, 1, 50, 0)], up(1, 0)));
+        assert!(on(vec![window(7, 1, 0, 0), window(8, 1, 50, 1)], up(1, 0)));
+        assert!(!on(vec![window(7, 1, 0, 0)], up(2, 0)));
+        assert!(!on(vec![window(7, 1, 0, 0)], up(1, -98)));
+        assert!(on(vec![window(7, -98, 0, 0)], up(1, -98)));
+        assert!(!on(vec![window(8, 1, 0, 0)], up(1, 0)));
+        // A floating game stays above the tiled window behind it.
+        let mut game = window(7, 1, 0, 1);
+        game["floating"] = true.into();
+        assert!(on(vec![game.clone(), window(8, 1, 50, 0)], up(1, 0)));
+        let mut full = window(8, 1, 50, 0);
+        full["fullscreen"] = 2.into();
+        assert!(!on(vec![game, full], up(1, 0)));
     }
 
     #[test]

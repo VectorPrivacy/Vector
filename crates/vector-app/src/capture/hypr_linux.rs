@@ -22,12 +22,25 @@ fn ask(request: &str) -> Option<serde_json::Value> {
 /// game. Its window rules are written three ways by version and config; it refuses the ones it
 /// doesn't know.
 pub fn no_blur_behind(class: &str) {
-    let rules = [
+    tell(&[
         format!("keyword windowrulev2 noblur,class:{class}"), // i18n-exempt: desktop protocol
         format!("keyword windowrulev2 nodim,class:{class}"), // i18n-exempt: desktop protocol
         format!("keyword windowrule match:class {class}, no_blur on, no_dim on"), // i18n-exempt: desktop protocol
         format!(r#"eval hl.window_rule({{ match = {{ class = "{class}" }}, no_blur = true, no_dim = true }})"#), // i18n-exempt: desktop protocol
-    ];
+    ]);
+}
+
+/// Leaves a window out of Hyprland's search for what to focus or point at. Over an
+/// override-redirect window it keeps whatever had the focus, so a game under one never gets it back.
+pub fn pass_over(class: &str, title: &str) {
+    tell(&[
+        format!("keyword windowrulev2 nofocus,class:{class},title:{title}"), // i18n-exempt: desktop protocol
+        format!("keyword windowrule match:class {class}, match:title {title}, no_focus on"), // i18n-exempt: desktop protocol
+        format!(r#"eval hl.window_rule({{ match = {{ class = "{class}", title = "{title}" }}, no_focus = true }})"#), // i18n-exempt: desktop protocol
+    ]);
+}
+
+fn tell(rules: &[String]) {
     for rule in rules {
         if let Some(mut s) = socket(".socket.sock")
             && s.set_read_timeout(Some(Duration::from_secs(1))).is_ok()

@@ -28,6 +28,10 @@ mod headers;
 mod replay;
 
 #[cfg(target_os = "linux")]
+#[path = "../miniapp/input_layer.rs"]
+mod input_layer;
+
+#[cfg(target_os = "linux")]
 #[path = "../miniapp/overlay_layer.rs"]
 mod overlay_layer;
 
@@ -35,6 +39,10 @@ mod overlay_layer;
 #[path = "../capture/cast_linux.rs"]
 #[allow(dead_code)]
 mod cast;
+
+#[cfg(target_os = "linux")]
+#[path = "../miniapp/sound_priority.rs"]
+mod sound_priority;
 
 #[cfg(target_os = "linux")]
 #[path = "../miniapp/program_host.rs"]
@@ -150,6 +158,7 @@ mod host {
 
     use crate::overlay_layer;
     use crate::program_host;
+    use crate::sound_priority;
     use crate::wire::{self, FromHost, Open, ToHost};
 
     const CRASHED: &str = "Mini App Crashed Unexpectedly";
@@ -474,6 +483,7 @@ mod host {
         let view = builder.build_gtk(&body).map_err(|e| e.to_string())?;
         free_when_destroyed(&view);
         overlay_layer::mend_partial_draws(&view.webview());
+        raise_sound(&view);
         text_menu_only(&view);
         // Blank first: the null proxy, with this origin exempt, must be in place before the app runs.
         if let Some(i) = &spec.isolated {
@@ -636,6 +646,18 @@ mod host {
     fn text_menu_only(view: &wry::WebView) {
         use webkit2gtk::{HitTestResultExt, WebViewExt};
         view.webview().connect_context_menu(|_, _, _, hit| !(hit.context_is_editable() || hit.context_is_selection()));
+    }
+
+    /// Each time the page starts to sound, and once more for threads made just after, such as a
+    /// reverb's.
+    fn raise_sound(view: &wry::WebView) {
+        use webkit2gtk::WebViewExt;
+        view.webview().connect_is_playing_audio_notify(|v| {
+            if v.is_playing_audio() {
+                sound_priority::raise();
+                glib::timeout_add_seconds_local_once(3, sound_priority::raise);
+            }
+        });
     }
 
     /// wry's IPC closure holds the view, which holds the closure's content manager: the ring

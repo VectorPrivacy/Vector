@@ -315,7 +315,7 @@ impl ForumSettings {
 
 /// Whether `member_hex` manages a Forum's posts in `channel_hex`: the owner, an admin (Manage
 /// Channels), or a holder of Manage Threads there.
-pub fn manages_threads(roster: &CommunityRoles, owner_hex: Option<&str>, member_hex: &str, channel_hex: &str, private: bool) -> bool {
+pub fn manages_threads(roster: &impl crate::community::roles::RosterRead, owner_hex: Option<&str>, member_hex: &str, channel_hex: &str, private: bool) -> bool {
     owner_hex == Some(member_hex)
         || roster.is_authorized(member_hex, owner_hex, Permissions::MANAGE_CHANNELS)
         || roster.channel_permissions(owner_hex, member_hex, channel_hex, private).contains(Permissions::MANAGE_THREADS)

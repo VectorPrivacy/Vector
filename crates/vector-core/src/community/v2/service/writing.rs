@@ -1,7 +1,7 @@
 //! Restricted Channels (CORD-03 §1): the writer key, the Writers ledger, and who holds it.
 
 use super::*;
-use crate::community::roles::{CommunityRoles, Permissions};
+use crate::community::roles::{CommunityRoles, Permissions, RoleIndex, RosterRead};
 use crate::community::v2::derive::channel_writer_group_key;
 use crate::community::v2::writers::{self, Ledger, Spell};
 use sha2::Digest;
@@ -85,7 +85,7 @@ impl Rights {
 
 /// What `member_hex` may write in `ch` by `roster` when the Channel is `locked`: everything with
 /// Send; in a Locked Channel, reactions and calls by their own bits, and a moderator's deletions.
-pub(crate) fn rights_of(roster: &CommunityRoles, owner_hex: &str, member_hex: &str, ch: &ChannelV2, locked: bool) -> Option<Rights> {
+pub(crate) fn rights_of(roster: &impl RosterRead, owner_hex: &str, member_hex: &str, ch: &ChannelV2, locked: bool) -> Option<Rights> {
     let p = roster.channel_permissions(Some(owner_hex), member_hex, &hex(&ch.id.0), ch.private);
     if p.contains(Permissions::SEND_MESSAGES) {
         return Some(Rights::Full);
@@ -115,6 +115,7 @@ fn may_comment_here(community: &CommunityV2, ch: &ChannelV2) -> bool {
 /// Who may post in a Channel by a Roster: members it hasn't banned who hold Send there.
 struct Posters<'a> {
     roster: &'a CommunityRoles,
+    index: RoleIndex<'a>,
     owner_hex: String,
     members: std::collections::HashSet<PublicKey>,
     banned: &'a std::collections::BTreeSet<String>,
@@ -124,7 +125,7 @@ impl<'a> Posters<'a> {
     fn of(community: &CommunityV2, roster: &'a CommunityRoles, banned: &'a std::collections::BTreeSet<String>) -> Result<Self, String> {
         let mut members: std::collections::HashSet<PublicKey> = stored_memberlist_strict(community)?.into_iter().collect();
         members.insert(community.owner()?);
-        Ok(Posters { roster, owner_hex: community.owner()?.to_hex(), members, banned })
+        Ok(Posters { roster, index: RoleIndex::of(roster), owner_hex: community.owner()?.to_hex(), members, banned })
     }
 
     /// Whether `p` is owed the writer key: they may write anything there.
@@ -137,7 +138,7 @@ impl<'a> Posters<'a> {
         if !self.members.contains(p) || self.banned.contains(&p.to_hex()) {
             return None;
         }
-        rights_of(self.roster, &self.owner_hex, &p.to_hex(), ch, locks(self.roster, ch))
+        rights_of(&self.index, &self.owner_hex, &p.to_hex(), ch, locks(self.roster, ch))
     }
 
     /// The certificate `p` is owed: a manager's is whole, since a manager holds the key by design.
@@ -154,7 +155,7 @@ impl<'a> Posters<'a> {
     /// Whether the Roster lets `p` manage, here or not: whom they certified, they vouched for.
     fn vouches_as_manager(&self, p: &PublicKey) -> bool {
         let h = p.to_hex();
-        h == self.owner_hex || (!self.banned.contains(&h) && self.roster.is_authorized(&h, Some(&self.owner_hex), Permissions::MANAGE_CHANNELS))
+        h == self.owner_hex || (!self.banned.contains(&h) && self.index.is_authorized(&h, Some(&self.owner_hex), Permissions::MANAGE_CHANNELS))
     }
 }
 
@@ -162,8 +163,8 @@ impl<'a> Posters<'a> {
 /// Whether `p` may no longer write all that `had` covered in `ch`: the Roster narrows or takes
 /// their rights, or a ban. One who left the Community needs no stop line: the Guestbook every
 /// reader holds already stops them.
-fn lost_rights(roster: &CommunityRoles, owner_hex: &str, banned: &std::collections::BTreeSet<String>, p: &PublicKey, ch: &ChannelV2, had: Rights) -> bool {
-    banned.contains(&p.to_hex()) || !rights_of(roster, owner_hex, &p.to_hex(), ch, locks(roster, ch)).is_some_and(|now| now.covers(had))
+fn lost_rights(roster: &impl RosterRead, owner_hex: &str, banned: &std::collections::BTreeSet<String>, p: &PublicKey, ch: &ChannelV2, locked: bool, had: Rights) -> bool {
+    banned.contains(&p.to_hex()) || !rights_of(roster, owner_hex, &p.to_hex(), ch, locked).is_some_and(|now| now.covers(had))
 }
 
 /// The writer secret this device holds for `ch`'s live writer epoch, given or minted here,
@@ -669,9 +670,15 @@ async fn settle_writers_moved_once<T: Transport + ?Sized>(transport: &T, communi
     // Writers come from the memberlist: a member granted a Role moments after joining is in it
     // only once their Join is read. A change that only regrants members already in it needs no
     // read, which is what every Role a gate hands out is.
-    let regranted: Vec<&str> = after.grants.iter().filter(|g| !before.grants.contains(g)).map(|g| g.member.as_str()).collect();
+    let had: crate::fasthash::FastMap<&str, &[String]> = before.grants.iter().map(|g| (g.member.as_str(), g.role_ids.as_slice())).collect();
+    let regranted: Vec<&str> = after.grants.iter().filter(|g| had.get(g.member.as_str()) != Some(&g.role_ids.as_slice())).map(|g| g.member.as_str()).collect();
     let only_grants = before.roles == after.roles && before.overwrites == after.overwrites && before.syncs == after.syncs && before.everyone == after.everyone;
-    let seated = only_grants && !regranted.is_empty() && super::stored_memberlist(&held).is_ok_and(|members| regranted.iter().all(|m| members.iter().any(|pk| pk.to_hex() == *m)));
+    let seated = only_grants
+        && !regranted.is_empty()
+        && super::stored_memberlist(&held).is_ok_and(|members| {
+            let members: std::collections::HashSet<String> = members.iter().map(PublicKey::to_hex).collect();
+            regranted.iter().all(|m| members.contains(*m))
+        });
     if !seated {
         if let Err(e) = super::sync_guestbook(transport, &held).await {
             crate::log_warn!("v2: the Guestbook couldn't be read before settling writers (a backstop serves whoever it missed): {e}");
@@ -680,11 +687,8 @@ async fn settle_writers_moved_once<T: Transport + ?Sized>(transport: &T, communi
     let banned: std::collections::BTreeSet<String> = crate::db::community::get_community_banlist(&hex(&held.id().0)).unwrap_or_default().into_iter().collect();
     let (was, now) = (Posters::of(&held, before, &banned)?, Posters::of(&held, after, &banned)?);
     let mut candidates = writer_candidates(&held, after)?;
-    for pk in writer_candidates(&held, before)? {
-        if !candidates.contains(&pk) {
-            candidates.push(pk);
-        }
-    }
+    let seen: std::collections::HashSet<PublicKey> = candidates.iter().copied().collect();
+    candidates.extend(writer_candidates(&held, before)?.into_iter().filter(|pk| !seen.contains(pk)));
     // A Channel whose ledger won't take this never stops the rest; anything else, a relay that
     // isn't answering, stops them all rather than waiting it out once per Channel.
     let mut failed: Option<String> = None;
@@ -727,7 +731,7 @@ async fn settle_one<T: Transport + ?Sized>(
     let cut: Vec<PublicKey> = lost.iter().filter(|p| !now.writes(p, ch)).copied().collect();
     // A manager who lost the bit, or left, and holds this Channel's certifier: only a fresh epoch
     // takes it back.
-    let dropped: Vec<PublicKey> = candidates.iter().filter(|p| (p.to_hex() == was.owner_hex || before.is_authorized(&p.to_hex(), Some(&was.owner_hex), Permissions::MANAGE_CHANNELS)) && !now.manages(p)).copied().collect();
+    let dropped: Vec<PublicKey> = candidates.iter().filter(|p| (p.to_hex() == was.owner_hex || was.index.is_authorized(&p.to_hex(), Some(&was.owner_hex), Permissions::MANAGE_CHANNELS)) && !now.manages(p)).copied().collect();
     let demoted = match live {
         Some((_, e)) if !dropped.is_empty() && ch.restricted() => certifier_holders(transport, held, ch, e, &dropped, &|d| now.manages(d) || was.manages(d)).await?.iter().any(|h| dropped.contains(h)),
         _ => false,
@@ -974,7 +978,7 @@ async fn duty_for<T: Transport + ?Sized>(transport: &T, held: &CommunityV2, ch: 
     let owner_hex = posters.owner_hex.as_str();
     let me = me_pk()?;
     let me_hex = me.to_hex();
-    let manager = |h: &str| h == owner_hex || (!posters.banned.contains(h) && roster.is_authorized(h, Some(owner_hex), Permissions::MANAGE_CHANNELS));
+    let manager = |h: &str| h == owner_hex || (!posters.banned.contains(h) && posters.index.is_authorized(h, Some(owner_hex), Permissions::MANAGE_CHANNELS));
     let may_manage = manager(&me_hex);
     let restrict = restricts(roster, ch);
     let keyless = may_manage && restrict && ch.restricted() && posters.writes(&me, ch) && live_writer(held, ch).is_none();
@@ -1039,8 +1043,8 @@ async fn duty_for<T: Transport + ?Sized>(transport: &T, held: &CommunityV2, ch: 
         let out: Vec<(PublicKey, Rights)> = vouched(epoch)
             .into_iter()
             .filter(|(p, _)| walked && *p != me && !posters.manages(p) && !ledger.stopped(epoch, &p.to_bytes(), now))
-            .filter(|(p, had)| lost_rights(roster, owner_hex, posters.banned, p, ch, *had))
-            .filter(|(p, _)| me_hex == owner_hex || roster.can_act_on_member(&me_hex, Some(owner_hex), &p.to_hex(), Permissions::MANAGE_CHANNELS))
+            .filter(|(p, had)| lost_rights(&posters.index, owner_hex, posters.banned, p, ch, locks(roster, ch), *had))
+            .filter(|(p, _)| me_hex == owner_hex || posters.index.can_act_on_member(&me_hex, Some(owner_hex), &p.to_hex(), Permissions::MANAGE_CHANNELS))
             .filter(|(p, _)| due(&ch.id, Lane::Cut(*p)))
             .collect();
         if !out.is_empty() {
@@ -1212,7 +1216,8 @@ async fn backstop<T: Transport + ?Sized>(transport: &T, held: &CommunityV2, ch: 
             if sync_guestbook(transport, &fresh).await.is_err() {
                 return Ok(Backstop::Short);
             }
-            let lost = |p: &PublicKey, had: Rights| lost_rights(&now.roles, &posters.owner_hex, posters.banned, p, &ch, had);
+            let (index, locked) = (RoleIndex::of(&now.roles), locks(&now.roles, &ch));
+            let lost = |p: &PublicKey, had: Rights| lost_rights(&index, &posters.owner_hex, posters.banned, p, &ch, locked, had);
             match act {
                 Act::Stop(p, had) if !lost(&p, had) => return Ok(Backstop::StoodDown),
                 Act::Restart(p) if rights_of(&now.roles, &posters.owner_hex, &p.to_hex(), &ch, locks(&now.roles, &ch)).is_none() || posters.banned.contains(&p.to_hex()) => return Ok(Backstop::StoodDown),
