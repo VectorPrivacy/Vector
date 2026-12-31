@@ -1,0 +1,654 @@
+//! Who rings. Everything kept is locked: an address is a hash, a registration's settings and
+//! push address open only with the key a ring carries, and only while it is handled.
+
+use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use super::keys::*;
+use super::wire::*;
+use crate::rules::{passes, resolve_from, Calls, MessageClass, NotifyLevel, ScopePrefs};
+
+/// How many key changes a phone can stay closed through.
+const DEPTH: usize = 100;
+const BANS_PER_MOD: usize = 4_096;
+const LINKS_PER_ADDRESS: usize = 8;
+const DEVICES_PER_OWNER: usize = 16;
+/// Phones at one address before newcomers push each other out.
+const ROOM: usize = 20_000;
+const DAY: u64 = 86_400;
+const KEEP: u64 = 90 * DAY;
+
+type Refused<T> = Result<T, Refusal>;
+
+/// One phone on one line. Only the phone writes this.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Reg {
+    pub owner: K,
+    pub seq: u64,
+    pub first: u64,
+    pub home: K,
+    pub wants_all: bool,
+    pub prefs: Bytes,
+    pub card: Bytes,
+}
+
+/// Each phone's copy of a new key: the ephemeral key it was wrapped with, and the wrap.
+type Wraps = HashMap<Tag, (Bytes, Bytes)>;
+
+/// Brings another address's phones here. Only the moderator this address names can write one.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+struct Link {
+    from: K,
+    lock: Bytes,
+    cards: Bytes,
+    keep: Option<Wraps>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq)]
+struct Say {
+    at: u64,
+    kind: u8,
+}
+const BACK: u8 = 0;
+const KICK: u8 = 1;
+const BAN: u8 = 2;
+
+impl Say {
+    fn is_out(&self, r: &Reg) -> bool {
+        self.kind == BAN || (self.kind == KICK && r.seq / 1000 <= self.at)
+    }
+}
+
+/// An address.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
+struct Room {
+    phones: HashSet<Id>,
+    links: Vec<Link>,
+    mods: Vec<K>,
+    mover: K,
+    /// Each moderator's own word on each slot.
+    says: HashMap<(Tag, K), Say>,
+    /// Phones a ban took elsewhere: rings here pass them by. The address they went to never reads it.
+    cut: HashMap<Tag, u64>,
+    cut_all: u64,
+    no_everyone: bool,
+    /// Moderators taken off the list since: nothing they lead out of here counts, before or after.
+    fired: HashSet<K>,
+    touched: u64,
+}
+
+impl Room {
+    fn crew(&self) -> HashSet<K> {
+        self.mods.iter().copied().collect()
+    }
+
+    /// The latest word on a slot, from moderators who still count.
+    fn say(&self, o: &Tag, mods: &HashSet<K>) -> Option<Say> {
+        if self.says.is_empty() {
+            return None;
+        }
+        mods.iter().filter_map(|m| self.says.get(&(*o, *m))).max_by_key(|s| (s.at, s.kind)).copied()
+    }
+
+    fn is_out(&self, r: &Reg, mods: &HashSet<K>) -> bool {
+        self.say(&slot(&r.owner), mods).is_some_and(|w| w.is_out(r))
+    }
+
+    /// [`say`](Self::say) for everyone at once.
+    fn settled(&self, mods: &HashSet<K>) -> HashMap<Tag, Say> {
+        let mut out: HashMap<Tag, Say> = HashMap::new();
+        for ((t, m), s) in &self.says {
+            if mods.contains(m) && out.get(t).is_none_or(|x| (x.at, x.kind) < (s.at, s.kind)) {
+                out.insert(*t, *s);
+            }
+        }
+        out
+    }
+
+    fn passed(&self, r: &Reg) -> bool {
+        let t = r.seq / 1000;
+        self.cut_all >= t || self.cut.get(&slot(&r.owner)).is_some_and(|c| *c >= t)
+    }
+}
+
+/// A phone as seen from an address: the key its settings open with there, and its wrapped copy
+/// of that address's body key.
+struct Seen<'a> {
+    dev: Id,
+    reg: &'a Reg,
+    lock: Option<K>,
+    wrap: Option<&'a (Bytes, Bytes)>,
+}
+
+/// One phone to push to.
+#[derive(Clone)]
+pub struct Hand {
+    pub dev: Id,
+    pub end: Endpoint,
+    pub class: MessageClass,
+    pub hint: Tag,
+    pub chan: Tag,
+    pub note: Note,
+}
+
+/// The state a pusher keeps, and everything that changes it.
+#[derive(Serialize, Deserialize, PartialEq)]
+pub struct Matcher {
+    rooms: HashMap<K, Room>,
+    regs: HashMap<Id, Reg>,
+    /// The newest `seq` each device used, kept a day past its registration.
+    top: HashMap<Id, u64>,
+    seen: HashMap<K, u64>,
+    /// Decides who gives way in a flood, so whoever sends one can't choose.
+    lot: K,
+    room: usize,
+}
+
+impl Default for Matcher {
+    fn default() -> Self {
+        Matcher { rooms: HashMap::new(), regs: HashMap::new(), top: HashMap::new(), seen: HashMap::new(), lot: crate::random(), room: ROOM }
+    }
+}
+
+/// Whether what a phone registered rings for `r`: the open app's rules over its own settings.
+/// `author` says whether a blocked entry is who wrote it.
+pub fn rings(p: &Prefs, r: &Ring, named: bool, everyone_ok: bool, author: impl Fn(&Id) -> bool, now_ms: i64) -> Option<MessageClass> {
+    if p.hidden.contains(&r.chan) || p.blocked.iter().any(author) {
+        return None;
+    }
+    let mine = |t: &Tag| p.roles.iter().any(|(role, open)| role == t && (*open || everyone_ok));
+    let calls = Calls {
+        everyone: r.whom.everyone && everyone_ok && p.everyone,
+        me: named,
+        role: p.role_pings && r.whom.roles.iter().any(mine),
+        follow: r.thread.and_then(|t| p.threads.iter().find(|x| x.0 == t)).map(|x| x.1),
+    };
+    let class = calls.class()?;
+    let level = |v: u8| NotifyLevel::from_u8(v).unwrap_or(NotifyLevel::Mentions);
+    let own = p.channels.iter().find(|c| c.tag == r.chan).map_or(ScopePrefs::default(), |c| ScopePrefs {
+        level: c.level.map(level),
+        mute_until: c.mute,
+        ..Default::default()
+    });
+    let parent = ScopePrefs { mute_until: p.mute, ..Default::default() };
+    passes(resolve_from(own, parent, level(p.level), now_ms).ring, class).then_some(class)
+}
+
+fn is_mod(mods: &[K], mover: &K, hash: &K, by: &K, digest: &K, sig: &[u8]) -> bool {
+    mods.len() <= MAX_MODS && crew(mods, mover) == *hash && mods.contains(by) && verify(by, digest, sig)
+}
+
+fn fresh(at: u64, now: u64) -> Refused<()> {
+    if at.abs_diff(now) > FRESH_SECS { Err(Refusal::Old) } else { Ok(()) }
+}
+
+impl Matcher {
+    /// Whether this exact request was already handled: a repeat of one that worked is answered
+    /// the same way, since the first answer may have been lost.
+    fn again(&mut self, d: &K, now: u64) -> bool {
+        let live = |t: &u64| *t + 2 * FRESH_SECS > now;
+        if self.seen.len() > 100_000 {
+            self.seen.retain(|_, t| live(t));
+        }
+        self.seen.get(d).is_some_and(live)
+    }
+
+    /// A phone whose push address is gone, or that left.
+    pub fn forget(&mut self, dev: &Id) {
+        if let Some(r) = self.regs.remove(dev) {
+            if let Some(x) = self.rooms.get_mut(&r.home) {
+                x.phones.remove(dev);
+            }
+        }
+    }
+
+    pub fn register(&mut self, r: Register, now: u64) -> Refused<()> {
+        let (addr, m) = (r.head.addr(), r.digest());
+        if self.again(&m, now) {
+            return Ok(());
+        }
+        fresh(r.seq / 1000, now)?;
+        if self.top.get(&r.dev).is_some_and(|t| *t >= r.seq) {
+            return Err(Refusal::Stale);
+        }
+        if !verify(&r.head.reg, &m, &r.reg_sig) {
+            return Err(Refusal::NotMember);
+        }
+        if !verify(&r.owner, &m, &r.own_sig) {
+            return Err(Refusal::NotYours);
+        }
+        if r.prefs.len() > 2 * MAX_PREFS || r.card.len() > 1024 {
+            return Err(Refusal::Full);
+        }
+        if self.rooms.get(&addr).and_then(|x| x.say(&slot(&r.owner), &x.crew())).is_some_and(|s| s.kind == BAN) {
+            return Err(Refusal::Barred);
+        }
+        // A device id belongs to whoever used it first.
+        if self.regs.get(&r.dev).is_some_and(|x| x.owner != r.owner) {
+            return Err(Refusal::NotYours);
+        }
+        if let Some(x) = self.rooms.get(&addr).filter(|x| !r.gone && x.phones.len() >= DEVICES_PER_OWNER) {
+            if x.phones.iter().filter(|d| **d != r.dev && self.regs[*d].owner == r.owner).count() >= DEVICES_PER_OWNER {
+                return Err(Refusal::TooManyDevices);
+            }
+        }
+        let first = self.regs.get(&r.dev).map_or(now, |x| x.first);
+        self.forget(&r.dev);
+        self.top.insert(r.dev, r.seq);
+        self.seen.insert(m, now);
+        if r.gone {
+            return Ok(());
+        }
+        self.make_room(&addr, &m, now);
+        let x = self.rooms.entry(addr).or_default();
+        x.phones.insert(r.dev);
+        x.touched = now;
+        let reg = Reg { owner: r.owner, seq: r.seq, first, home: addr, wants_all: r.wants_all, prefs: r.prefs, card: r.card };
+        self.regs.insert(r.dev, reg);
+        Ok(())
+    }
+
+    /// When an address is full, one of the last day's arrivals gives way, so a flood pushes out
+    /// itself. Only one that goes on for days reaches further back, and then into the newest half.
+    fn make_room(&mut self, addr: &K, digest: &K, now: u64) {
+        let Some(x) = self.rooms.get(addr).filter(|x| x.phones.len() >= self.room) else { return };
+        let mods = x.crew();
+        let (mut outs, mut stay): (Vec<Id>, Vec<Id>) = x.phones.iter().partition(|d| x.is_out(&self.regs[*d], &mods));
+        outs.sort_unstable();
+        stay.sort_by_key(|d| (self.regs[d].first, *d));
+        let draw = |from: &[Id]| {
+            let n = u64::from_be_bytes(cut(&h("lot", &[&self.lot, digest])));
+            from.get((n % from.len().max(1) as u64) as usize).copied()
+        };
+        let newest: Vec<Id> = stay.iter().filter(|d| self.regs[*d].first + DAY > now).copied().collect();
+        let gone = if newest.len() >= self.room {
+            draw(&newest)
+        } else if x.phones.len() >= 3 * self.room {
+            outs.first().copied().or_else(|| draw(&stay[stay.len() / 2..]))
+        } else {
+            None
+        };
+        let Some(dev) = gone else { return };
+        let evicted = self.regs[&dev].owner;
+        self.forget(&dev);
+        if !self.rooms[addr].phones.iter().any(|d| self.regs[d].owner == evicted) {
+            // Its kick has nothing left to keep out, and would use up the moderator's allowance.
+            if let Some(x) = self.rooms.get_mut(addr) {
+                x.says.retain(|k, s| s.kind != KICK || k.0 != slot(&evicted));
+            }
+        }
+    }
+
+    /// Every phone at an address: those that came themselves, then those its links bring, as
+    /// they stand now, nearest first. Nothing another address's moderators wrote counts unless
+    /// this one lists them too.
+    fn at<'a>(&'a self, a: &K, lock: Option<K>) -> (Vec<Seen<'a>>, HashSet<K>) {
+        struct Stop<'a> {
+            room: &'a Room,
+            lock: Option<K>,
+            up: Option<(usize, Option<&'a Wraps>)>,
+            depth: usize,
+            out: HashMap<Tag, Say>,
+        }
+        let Some(room) = self.rooms.get(a) else { return (vec![], HashSet::new()) };
+        let mut all = HashSet::from([*a]);
+        let mods = room.crew();
+        let mut stops = vec![Stop { room, lock, up: None, depth: 0, out: room.settled(&mods) }];
+        let (mut i, mut seen) = (0, vec![]);
+        while i < stops.len() {
+            let (room, lock, depth) = (stops[i].room, stops[i].lock, stops[i].depth);
+            if depth < DEPTH {
+                let named = room.links.iter().filter(|l| l.keep.is_some());
+                for l in named.chain(room.links.iter().filter(|l| l.keep.is_none())) {
+                    let Some(from) = self.rooms.get(&l.from) else { continue };
+                    if from.fired.contains(&room.mover) || !all.insert(l.from) {
+                        continue;
+                    }
+                    let lock = lock.and_then(|k| open(&k, &l.lock)).and_then(|k| k.try_into().ok());
+                    stops.push(Stop { room: from, lock, up: Some((i, l.keep.as_ref())), depth: depth + 1, out: from.settled(&mods) });
+                }
+            }
+            'phone: for d in &room.phones {
+                let reg = &self.regs[d];
+                let t = slot(&reg.owner);
+                let (mut j, mut wrap) = (i, None);
+                loop {
+                    let s = &stops[j];
+                    if s.out.get(&t).is_some_and(|w| w.is_out(reg)) {
+                        continue 'phone;
+                    }
+                    let Some((up, keep)) = s.up else { break };
+                    if let Some(k) = keep {
+                        let Some(w) = k.get(&t) else { continue 'phone };
+                        wrap = Some(w);
+                    }
+                    j = up;
+                }
+                seen.push(Seen { dev: *d, reg, lock, wrap });
+            }
+            i += 1;
+        }
+        (seen, all)
+    }
+
+    /// The phones a ring at `a` would consider.
+    pub fn here(&self, a: &K) -> HashSet<Id> {
+        let Some(r) = self.rooms.get(a) else { return HashSet::new() };
+        self.at(a, None).0.iter().filter(|s| !r.passed(s.reg)).map(|s| s.dev).collect()
+    }
+
+    pub fn move_to(&mut self, m: Move, now: u64) -> Refused<()> {
+        let (a, to, d) = (m.head.addr(), m.to.addr(), m.digest());
+        if self.again(&d, now) {
+            return Ok(());
+        }
+        fresh(m.at, now)?;
+        if !is_mod(&m.mods, &m.mover, &m.head.crew, &m.by, &d, &m.sig) {
+            return Err(Refusal::NotMod);
+        }
+        // Only the moderator the target names can fill it.
+        let names_them = m.to_mods.len() <= MAX_MODS && m.to_mods.contains(&m.by) && crew(&m.to_mods, &m.by) == m.to.crew;
+        if !names_them || a == to || (m.keep.is_none() && m.to.reg != m.head.reg) {
+            return Err(Refusal::Address);
+        }
+        if self.rooms.get(&a).ok_or(Refusal::Nowhere)?.fired.contains(&m.by) {
+            return Err(Refusal::NotMod);
+        }
+        let keep: Option<Wraps> = m.keep.map(|k| k.into_iter().map(|(t, w)| (t, (m.eph.clone(), w))).collect());
+        let target = self.rooms.entry(to).or_default();
+        let old = target.links.iter().position(|l| l.from == a && l.keep.is_some() == keep.is_some());
+        if old.is_none() && target.links.len() >= LINKS_PER_ADDRESS {
+            return Err(Refusal::Full);
+        }
+        target.touched = now;
+        target.mods = m.to_mods.clone();
+        target.mover = m.by;
+        for o in m.out.iter().take(BANS_PER_MOD) {
+            target.says.insert((*o, m.by), Say { at: m.at, kind: BAN });
+        }
+        if let Some(from) = self.rooms.get_mut(&a) {
+            from.touched = now;
+        }
+        // Nobody takes off someone above them.
+        let rank = |k: &K| m.mods.iter().position(|x| x == k);
+        let fire: Vec<K> = m.fire.iter().filter(|k| rank(k) > rank(&m.by)).copied().collect();
+        // What a move shuts out, it shuts out at every address behind it that opens with the same
+        // secret; who it takes off, everywhere behind it.
+        let (mut back, mut done) = (vec![(a, true)], HashSet::new());
+        while let Some((k, same)) = back.pop() {
+            if k == to || !done.insert((k, same)) {
+                continue;
+            }
+            let Some(x) = self.rooms.get_mut(&k) else { continue };
+            x.fired.extend(&fire);
+            if same && m.cut {
+                match &keep {
+                    Some(k) => x.cut.extend(k.keys().map(|t| (*t, m.at))),
+                    None => x.cut_all = m.at,
+                }
+            }
+            if same && m.to.everyone != m.head.everyone {
+                x.no_everyone = true;
+            }
+            back.extend(x.links.iter().map(|l| (l.from, same && l.keep.is_none())));
+        }
+        let Some(target) = self.rooms.get_mut(&to) else { return Err(Refusal::Nowhere) };
+        match old {
+            Some(i) => {
+                let l = &mut target.links[i];
+                l.lock = m.lock;
+                l.cards = m.cards;
+                if let (Some(old), Some(new)) = (&mut l.keep, keep) {
+                    old.extend(new);
+                }
+            }
+            None => target.links.push(Link { from: a, lock: m.lock, cards: m.cards, keep }),
+        }
+        self.seen.insert(d, now);
+        Ok(())
+    }
+
+    pub fn out(&mut self, o: Out, now: u64) -> Refused<()> {
+        let d = o.digest();
+        if self.again(&d, now) {
+            return Ok(());
+        }
+        fresh(o.at, now)?;
+        if !is_mod(&o.mods, &o.mover, &o.head.crew, &o.by, &d, &o.sig) {
+            return Err(Refusal::NotMod);
+        }
+        let most = 3 * self.room;
+        let Some(r) = self.rooms.get_mut(&o.head.addr()) else { return Err(Refusal::Nowhere) };
+        if r.fired.contains(&o.by) {
+            return Err(Refusal::NotMod);
+        }
+        r.mods = o.mods;
+        let kind = match o.bar {
+            None => KICK,
+            Some(true) => BAN,
+            Some(false) => BACK,
+        };
+        let used = r.says.iter().filter(|(k, s)| k.1 == o.by && s.kind == kind).count();
+        let mut left = (if kind == BAN { BANS_PER_MOD } else { most }).saturating_sub(used);
+        for w in o.who {
+            let old = r.says.get(&(w, o.by)).copied();
+            if old.is_some_and(|s| (s.at, s.kind) >= (o.at, kind)) {
+                continue;
+            }
+            if old.is_none_or(|s| s.kind != kind) {
+                left = left.checked_sub(1).ok_or(Refusal::Full)?;
+            }
+            r.says.insert((w, o.by), Say { at: o.at, kind });
+        }
+        self.seen.insert(d, now);
+        Ok(())
+    }
+
+    /// Phones and addresses not heard from for 90 days go.
+    pub fn tidy(&mut self, now: u64) {
+        let gone: Vec<Id> = self.regs.iter().filter(|(_, r)| r.seq / 1000 + KEEP < now).map(|x| *x.0).collect();
+        for d in gone {
+            self.forget(&d);
+        }
+        // A link to an address with nobody left at it, or behind it, has done its job.
+        loop {
+            let before = self.rooms.len();
+            self.rooms.retain(|_, r| {
+                let bare = r.links.is_empty() && r.says.is_empty() && r.touched + DAY < now;
+                !r.phones.is_empty() || (r.touched + KEEP >= now && !bare)
+            });
+            if self.rooms.len() == before {
+                break;
+            }
+            let left: HashSet<K> = self.rooms.keys().copied().collect();
+            for r in self.rooms.values_mut() {
+                r.links.retain(|l| left.contains(&l.from));
+            }
+        }
+        self.top.retain(|_, t| *t / 1000 + DAY >= now);
+        self.seen.retain(|_, t| *t + 2 * FRESH_SECS > now);
+    }
+
+    /// Signed by a moderator, so strangers can't count a Community.
+    fn may_ask(&self, a: &Ask, now: u64) -> Refused<K> {
+        fresh(a.at, now)?;
+        let at = a.head.addr();
+        if !is_mod(&a.mods, &a.mover, &a.head.crew, &a.by, &a.digest(), &a.sig) || self.rooms.get(&at).is_some_and(|r| r.fired.contains(&a.by)) {
+            return Err(Refusal::NotMod);
+        }
+        if !self.rooms.contains_key(&at) {
+            return Err(Refusal::Nowhere);
+        }
+        Ok(at)
+    }
+
+    /// For a moderator building a move: every phone here, with the card only members can open.
+    pub fn list(&self, a: &Ask, now: u64) -> Refused<List> {
+        let (seen, all) = self.at(&self.may_ask(a, now)?, None);
+        let mut had = HashSet::new();
+        Ok(List {
+            slots: seen.iter().filter(|s| had.insert(s.reg.owner)).map(|s| (slot(&s.reg.owner), s.reg.home, s.reg.card.clone())).collect(),
+            links: all.iter().flat_map(|a| self.rooms[a].links.iter().map(move |l| (l.from, *a, l.cards.clone()))).collect(),
+        })
+    }
+
+    /// How many phones a ring here would consider, and every address they came through.
+    pub fn reach(&self, a: &Ask, now: u64) -> Refused<(u32, Vec<K>)> {
+        let at = self.may_ask(a, now)?;
+        Ok((self.here(&at).len() as u32, self.at(&at, None).1.into_iter().collect()))
+    }
+
+    /// Whether anyone is at these addresses, and whether anyone there wants every message.
+    pub fn board(&self, at: &[K]) -> (bool, bool) {
+        at.iter().flat_map(|a| self.here(a)).fold((false, false), |b, d| (true, b.1 | self.regs[&d].wants_all))
+    }
+
+    pub fn addresses(r: &Ring) -> Vec<K> {
+        r.auths.iter().take(4).map(|(crew, everyone)| address(&r.reg, &r.ring, crew, everyone)).collect()
+    }
+
+    /// Everyone this message rings. `now` in seconds.
+    pub fn ring(&mut self, r: &Ring, now: u64) -> Refused<Vec<Hand>> {
+        let at = Self::addresses(r);
+        // Cheap refusals first: nothing is stored for an address nobody registered at.
+        if !at.iter().any(|a| self.rooms.contains_key(a)) {
+            return Err(Refusal::Nobody);
+        }
+        fresh(r.at, now)?;
+        let once = h("ring", &[&r.reg, &r.id]);
+        if self.again(&once, now) {
+            return Err(Refusal::Repeat);
+        }
+        let digest = r.digest();
+        if !verify(&r.ring, &digest, &r.sig) {
+            return Err(Refusal::MayNotPost);
+        }
+        let people: HashSet<Id> = r.whom.people.iter().take(MAX_NAMED).copied().collect();
+        let mut wrote: HashMap<Id, bool> = HashMap::new();
+        let mut had: HashSet<Id> = HashSet::new();
+        let mut touched = HashSet::new();
+        let mut newer: Vec<(&Room, HashSet<K>)> = vec![];
+        let (mut out, mut anyone) = (vec![], false);
+        for (i, a) in at.iter().enumerate() {
+            let Some(room) = self.rooms.get(a) else { continue };
+            let (phones, all) = self.at(a, Some(r.lock));
+            touched.extend(all);
+            anyone |= !phones.is_empty();
+            let everyone_ok = !room.no_everyone && r.every_sigs.get(i).is_some_and(|s| verify(&r.auths[i].1, &digest, s));
+            for s in phones {
+                // Out at a newer address is out here too, never the other way round.
+                if had.contains(&s.dev) || room.passed(s.reg) || newer.iter().any(|(b, mods)| b.is_out(s.reg, mods)) {
+                    continue;
+                }
+                let Some(p) = s.lock.and_then(|k| Prefs::open(&k, &s.reg.prefs)) else { continue };
+                had.insert(s.dev);
+                for b in &p.blocked {
+                    wrote.entry(*b).or_insert_with(|| author_hash(b, &r.author.0) == r.author.1);
+                }
+                let Some(class) = rings(&p, r, people.contains(&p.me), everyone_ok, |b| wrote[b], now as i64 * 1000) else { continue };
+                let why = match class {
+                    MessageClass::Everyone => 0,
+                    MessageClass::Mention => 1,
+                    MessageClass::Normal => 2,
+                };
+                let note = Note { id: r.id, at: r.at, wrap: s.wrap.cloned(), why, body: r.body.clone() };
+                out.push(Hand { dev: s.dev, end: p.end, class, hint: p.hint, chan: r.chan, note });
+            }
+            newer.push((room, room.crew()));
+        }
+        if !anyone {
+            return Err(Refusal::Nobody);
+        }
+        self.seen.insert(once, now);
+        for a in touched {
+            if let Some(x) = self.rooms.get_mut(&a) {
+                x.touched = now;
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn counts(&self) -> (usize, usize) {
+        (self.rooms.len(), self.regs.len())
+    }
+
+    // ── What is written down ─────────────────────────────────────────────────
+
+    /// The whole state, sealed under a key kept apart from it.
+    pub fn save(&self, rest: &K) -> Bytes {
+        seal(rest, &enc(self))
+    }
+
+    pub fn load(rest: &K, disk: &[u8]) -> Option<Self> {
+        dec(&open(rest, disk)?)
+    }
+
+    /// Make a change, now or from the journal. Everything here lands the same way twice, eviction
+    /// included. The second half says whether it must be written down.
+    pub fn apply(&mut self, e: Entry) -> (Refused<()>, bool) {
+        let done = match e {
+            Entry::Register(r, now) => self.register(r, now),
+            Entry::Move(m, now) => self.move_to(m, now),
+            Entry::Out(o, now) => self.out(o, now),
+            Entry::Forget(dev) => {
+                self.forget(&dev);
+                Ok(())
+            }
+            Entry::Rang(once, at, now) => {
+                self.seen.insert(once, now);
+                for a in at {
+                    for k in self.at(&a, None).1 {
+                        if let Some(x) = self.rooms.get_mut(&k) {
+                            x.touched = now;
+                        }
+                    }
+                }
+                Ok(())
+            }
+            Entry::Tidy(now) => {
+                self.tidy(now);
+                Ok(())
+            }
+        };
+        // A full allowance still took what fitted.
+        let kept = matches!(done, Ok(()) | Err(Refusal::Full));
+        (done, kept)
+    }
+
+    /// What to write down for a ring that was taken.
+    pub fn rang(r: &Ring, now: u64) -> Entry {
+        Entry::Rang(h("ring", &[&r.reg, &r.id]), Self::addresses(r), now)
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_room(&mut self, room: usize) {
+        self.room = room;
+    }
+
+    #[cfg(test)]
+    pub(super) fn forget_seen(&mut self) {
+        self.seen.clear();
+    }
+
+    #[cfg(test)]
+    pub(super) fn addrs(&self) -> impl Iterator<Item = &K> {
+        self.rooms.keys()
+    }
+
+    #[cfg(test)]
+    pub(super) fn regs(&self) -> impl Iterator<Item = (&Id, &Reg)> {
+        self.regs.iter()
+    }
+}
+
+/// One change to the state, with when it happened.
+#[derive(Serialize, Deserialize)]
+pub enum Entry {
+    Register(Register, u64),
+    Move(Move, u64),
+    Out(Out, u64),
+    Forget(Id),
+    Rang(K, Vec<K>, u64),
+    Tidy(u64),
+}

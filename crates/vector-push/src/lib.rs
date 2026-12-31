@@ -11,9 +11,13 @@
 //! - [`ticket`]: what a contact holds, and the capability only the pusher can open.
 //! - [`request`]: the Nostr event a sender publishes for the pusher.
 //! - [`payload`]: the notification itself, authenticated per contact.
+//! - [`bell`]: Communities, where one request rings everyone it should.
+//! - [`rules`]: what rings, shared with the app.
 
+pub mod bell;
 pub mod payload;
 pub mod request;
+pub mod rules;
 pub mod ticket;
 #[cfg(feature = "vapid")]
 pub mod vapid;
