@@ -141,6 +141,17 @@ internal class EdgeTab(context: Context, private val onOpen: () -> Unit) : View(
         announceForAccessibility("$title: $body")
     }
 
+    /** A voice party's microphone: 0 none, 1 live, 2 muted. */
+    private var mic = 0
+
+    fun mic(state: Int) {
+        if (mic == state) return
+        mic = state
+        still = null
+        invalidate()
+        run()
+    }
+
     /** Whether anything is unread in Vector. */
     fun unread(any: Boolean) {
         val to = if (any) 1f else 0f
@@ -473,6 +484,14 @@ internal class EdgeTab(context: Context, private val onOpen: () -> Unit) : View(
         val up = ((d - TUCKED) / (AWAKE - TUCKED)).coerceIn(0f, 1f)
         if (talk < 1) mark(canvas, e, x, y, d, held, up, alpha * (1 - talk), 1 - talk)
         if (said != null && talk > 0) words(canvas, said, box(e), talk, alpha * talk)
+        // Never faded: a live microphone must show however far the tab has tucked away.
+        if (mic != 0 && talk < 1) {
+            val off = R * .6f
+            val mx = if (e == Edge.RIGHT) x - off else x + off
+            val my = if (e == Edge.TOP) y + off else y - off
+            FILL.color = ink(if (mic == 1) 0xFF5C5C else 0x8A8A8E, 1f)
+            canvas.drawCircle(mx, my, 5f, FILL)
+        }
         canvas.restore()
     }
 

@@ -142,6 +142,17 @@ pub fn peer_signal_content(topic_id: &str, node_addr: Option<&str>) -> String {
     }
 }
 
+/// [`peer_signal_content`] for an advertisement that also names a voice party address.
+pub fn peer_signal_content_voice(topic_id: &str, node_addr: &str, voice: &str) -> String {
+    serde_json::json!({ "op": "ad", "topic": topic_id, "addr": node_addr, "voice": voice }).to_string()
+}
+
+/// The voice party address an advertisement carries, if any.
+pub fn peer_signal_voice(content: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(content).ok()?;
+    v.get("voice").and_then(|a| a.as_str()).filter(|a| !a.is_empty() && a.len() <= 1024).map(str::to_string)
+}
+
 /// Parse + bound a kind-3310 peer signal: `Some((topic, Some(addr)))` for an
 /// advertisement, `Some((topic, None))` for a departure. Both fields are
 /// author-controlled: the topic must be a 52-char base32 TopicId and the addr is

@@ -32,7 +32,31 @@ pub const VECTOR_API: &str = r#"(function () {
         clear: function () { return call('presence_clear'); },
         onJoin: function (cb) { if (typeof cb === 'function') joins.push(cb); },
     });
-    Object.defineProperty(window, 'vector', { value: Object.freeze({ version: 1, presence: presence }) });
+    var heard = [], last = null;
+    function change(c) { return call('voice_change', { change: c }); }
+    var party = Object.freeze({
+        space: function (s) { return change({ op: 'space', space: s || {} }); },
+        listener: function (l) { return change({ op: 'listener', listener: l }); },
+        players: function (p) { return change({ op: 'players', players: p || {} }); },
+        reach: function (r) { return change({ op: 'reach', reach: +r }); },
+        onchange: function (cb) {
+            if (typeof cb !== 'function') return;
+            heard.push(cb);
+            if (last) cb(last);
+        },
+        leave: function () { return call('voice_leave'); },
+    });
+    var voice = Object.freeze({
+        join: function (o) {
+            return call('voice_join', { unplaced: o && o.unplaced === 'nowhere' ? 'nowhere' : null }).then(function () { return party; });
+        },
+    });
+    Object.defineProperty(window, 'vector', { value: Object.freeze({ version: 1, presence: presence, voice: voice }) });
+    Object.defineProperty(window, '__vectorVoice', { value: function (s) {
+        last = s.joined ? s : null;
+        heard.forEach(function (cb) { try { cb(s); } catch (e) {} });
+        if (!s.joined) heard = [];
+    } });
     Object.defineProperty(window, '__vectorPresenceJoin', { value: function (p) {
         joins.forEach(function (cb) { try { cb(p); } catch (e) {} });
     } });
@@ -233,6 +257,12 @@ pub fn made_private(label: &str) {
     let Some(e) = open.iter_mut().find(|e| e.label == label) else { return };
     e.public = false;
     publish(&open);
+}
+
+/// The name window `label`'s game goes by, and what it is: its App Store listing, or its
+/// package's hash.
+pub fn app_of(label: &str) -> Option<(String, String)> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|e| e.label == label).map(|e| (e.name.clone(), e.store.clone().unwrap_or_else(|| e.app_id.clone())))
 }
 
 /// Where window `label` plays now: (chat, message, topic). A solo game hosted since its

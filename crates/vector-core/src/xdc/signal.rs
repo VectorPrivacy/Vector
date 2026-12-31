@@ -45,6 +45,9 @@ pub async fn send(chat_id: &str, topic: &str, node_addr: Option<&str>) -> Result
                 .tag(Tag::custom("webxdc-topic", vec![topic.to_string()]));
             if let Some(addr) = node_addr {
                 b = b.tag(Tag::custom("webxdc-node-addr", vec![addr.to_string()]));
+                if let Some(voice) = crate::party_ads::mine(topic) {
+                    b = b.tag(Tag::custom("webxdc-voice-addr", vec![voice]));
+                }
             }
             let rumor = b.finalize_unsigned_with_id(me);
             let relays = crate::state::active_trusted_relays().await;

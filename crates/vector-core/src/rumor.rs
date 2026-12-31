@@ -111,6 +111,8 @@ pub enum RumorProcessingResult {
         event_id: String,
         topic_id: String,
         node_addr: String,
+        /// Their voice party address, when they are in one.
+        voice: Option<String>,
         sender_npub: String,
         created_at: u64,
     },
@@ -1041,6 +1043,7 @@ fn process_app_specific(
             event_id: rumor.id.to_hex(),
             topic_id,
             node_addr,
+            voice: rumor.tags.find_kind("webxdc-voice-addr").and_then(|tag| tag.content()).map(str::to_string),
             sender_npub,
             created_at: rumor.created_at.as_secs(),
         });

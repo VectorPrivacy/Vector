@@ -250,6 +250,12 @@ async fn opened_for(topic: &str) -> Result<super::app::Opened, String> {
     super::app::Opened::open(&inst.chat_id, &inst.message_id).await
 }
 
+/// Whether anyone holding `topic`'s invite may join: strangers, in other words.
+pub fn is_public(topic: &str) -> bool {
+    use crate::db::xdc_state as store;
+    store::controls(topic, "public").is_ok_and(|c| !c.is_empty()) || matches!(store::guest(topic), Ok(Some(g)) if g.invite.public)
+}
+
 /// Put this node on the log of an instance open to guests, so players who can't read the chat
 /// still find it. Nothing for an instance that never had a guest.
 pub async fn advertise(topic: &str, node_addr: &str) -> Result<(), String> {
@@ -263,14 +269,15 @@ pub async fn advertise(topic: &str, node_addr: &str) -> Result<(), String> {
     let ttl = crate::clock::now_secs() + AD_TTL_SECS;
     let expires = Some(opened.expires.map_or(ttl, |e| e.min(ttl)));
     let t = crate::community::transport::LiveTransport::with_timeout(std::time::Duration::from_secs(10));
-    log.post_control(&t, &signer, me, Control::Ad { node: node_addr.to_string() }, None, expires).await
+    let ad = Control::Ad { node: node_addr.to_string(), voice: crate::party_ads::mine(topic) };
+    log.post_control(&t, &signer, me, ad, None, expires).await
 }
 
 /// Advertisements on `topic`'s log still standing, newest per player, others only.
 pub fn recent_ads(topic: &str, me_hex: &str, now_secs: u64) -> Vec<(String, String, u64)> {
     let mut newest: std::collections::HashMap<String, (String, u64)> = std::collections::HashMap::new();
     for c in crate::db::xdc_state::controls(topic, "ad").unwrap_or_default() {
-        let Control::Ad { node } = c.control else { continue };
+        let Control::Ad { node, .. } = c.control else { continue };
         let at = c.at_ms / 1000;
         if c.author == me_hex || at + AD_TTL_SECS < now_secs {
             continue;
@@ -306,13 +313,16 @@ pub async fn take_ads(chat_id: &str, topic: &str, controls: &[crate::db::xdc_sta
     {
         let now = crate::clock::now_secs();
         for c in controls {
-            let Control::Ad { node } = &c.control else { continue };
+            let Control::Ad { node, voice } = &c.control else { continue };
             let at = c.at_ms / 1000;
             if c.author == me_hex || at + AD_TTL_SECS < now {
                 continue;
             }
             let (Ok(pk), Ok(addr)) = (PublicKey::from_hex(&c.author), crate::xdc::wire::decode_node_addr(node)) else { continue };
             let Ok(npub) = pk.to_bech32() else { continue };
+            if let Some(voice) = voice {
+                crate::party_ads::note(chat_id, &npub, topic, voice, at);
+            }
             let sig = crate::xdc::signal::Signal { chat_id: chat_id.to_string(), npub, topic: topic.to_string(), node_addr: Some(addr), created_at: at, current: true };
             crate::xdc::session::apply_signal(&sig).await;
             if let Some(hook) = AD_HOOK.get() {
@@ -340,7 +350,12 @@ pub enum Control {
     /// The session went Public: everyone writes the plane `secret` derives from now on.
     Public { secret: String },
     /// A player's Iroh node, for guests who can't read the chat's peer signals.
-    Ad { node: String },
+    Ad {
+        node: String,
+        /// Their voice party address, when they are in one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        voice: Option<String>,
+    },
 }
 
 /// One guest's copy of a plane secret, NIP-44 sealed from the rekey's author.
@@ -593,7 +608,7 @@ mod tests {
             Control::Seat,
             Control::Rekey { epoch: 4, keys: vec![SealedKey { p: "aa".into(), k: "bb".into() }] },
             Control::Public { secret: "cc".into() },
-            Control::Ad { node: "dd".into() },
+            Control::Ad { node: "dd".into(), voice: None },
         ] {
             let json = serde_json::to_string(&c).unwrap();
             assert!(json.contains(&format!("\"t\":\"{}\"", c.name())));

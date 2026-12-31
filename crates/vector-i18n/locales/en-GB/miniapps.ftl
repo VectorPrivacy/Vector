@@ -99,6 +99,10 @@ miniapp-public-title = Make { $app } public?
 miniapp-public-text = Anyone who sees your profile can join and play, along with anyone they pass the invite to. It stays public until you close it; start a new game for a private one.
 miniapp-public-confirm = Make Public
 miniapp-public-failed = Couldn't make the game public
+# A game asked to start a voice chat with its other players. $app is the game's name.
+miniapp-voice-title = Let { $app } start a voice party?
+miniapp-voice-text = Players who join can hear your microphone, and you hear theirs. You can mute or leave at any time. In a public game you start muted.
+miniapp-voice-confirm = Join
 # Sent as a DM to someone playing a private game you can't join yet. $app is the game's name.
 miniapp-ask-to-join = Can I join your { $app } game? 🎮
 # A toast after asking. $name is who was asked.

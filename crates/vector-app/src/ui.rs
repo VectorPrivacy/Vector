@@ -5423,6 +5423,19 @@ impl VectorApp {
                 }))));
                 cx.notify();
             }
+            #[cfg(not(target_family = "wasm"))]
+            "miniapp_ask_voice" => {
+                let s = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+                let asked = crate::miniapp::voice::Asked(Some(s("label")));
+                let mut p = kit::Popup::notice(t::miniapp_voice_title(s("name")));
+                p.icon = None;
+                p.text = Some(t::miniapp_voice_text());
+                p.confirm = t::miniapp_voice_confirm();
+                p.cancel = Some(t::dialog_cancel());
+                crate::steam::raise(window);
+                self.popup = Some((p, PopupAct::Then(Box::new(move |_, _| asked.yes()))));
+                cx.notify();
+            }
             "xdc_import" => {
                 let id = payload.get("id").and_then(Value::as_u64).unwrap_or(0);
                 let filter = payload.get("filter");

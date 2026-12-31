@@ -42,6 +42,8 @@ pub struct Peer {
 pub struct Session {
     pub community_id: String,
     pub channel_id: String,
+    /// A game's voice party: the game's name. No Community or Channel is behind its ids.
+    pub title: Option<String>,
     pub peers: Vec<Peer>,
     pub muted: bool,
     pub deafened: bool,
@@ -325,6 +327,16 @@ impl Voice {
             _ => {}
         }
         self.session = s;
+    }
+
+    /// A party has no presence to list it, so who is in it is who we're linked with.
+    pub fn seat_party(&mut self, me: &str) {
+        self.present.retain(|channel, _| !channel.starts_with(PARTY));
+        let Some(s) = self.session.as_ref().filter(|s| s.title.is_some()) else { return };
+        let ours = Member { npub: me.to_string(), muted: s.muted || !s.mic, deafened: s.deafened, ..Default::default() };
+        let theirs = s.peers.iter().map(|p| Member { npub: p.npub.clone(), muted: p.muted, ..Default::default() });
+        let members = std::iter::once(ours).chain(theirs).collect();
+        self.present.insert(s.channel_id.clone(), members);
     }
 
     /// Steps the speaking glows of `channel`'s call, when it is ours; whether another frame
@@ -1843,6 +1855,9 @@ fn clock(secs: u64) -> String {
     crate::lang::digits(if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m:02}:{s:02}") })
 }
 
+/// How a party's channel id starts.
+pub const PARTY: &str = "party:";
+
 /// `.voice-bar`: the call we are in, as the 1:1 call's pill, off its own channel's screen.
 pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, chrome: f32, on: &OnAct) -> Option<AnyElement> {
     let s = voice.session.as_ref()?;
@@ -1860,10 +1875,9 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, chrome: f32
     // Only our own connection: a member's weak link shows on their tile.
     let own = s.own_trouble();
     let talk = linked.iter().map(|p| voice.glow.borrow().get(&p.npub)).fold(0f32, f32::max);
-    let name = store
-        .community(&s.community_id)
-        .and_then(|c| c.channel(&s.channel_id))
-        .map_or_else(|| t::voice_fallback_name().to_string(), |ch| ch.name.clone());
+    let name = s.title.clone().unwrap_or_else(|| {
+        store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map_or_else(|| t::voice_fallback_name().to_string(), |ch| ch.name.clone())
+    });
     let open = Act::Open(s.community_id.clone(), s.channel_id.clone());
     let grab: OnGrab = {
         let on = on.clone();
@@ -1925,7 +1939,10 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, chrome: f32
                                 inset: false,
                             },
                         ])
-                        .child(crate::community::logo(store, &s.community_id, 30., 15.)),
+                        .child(match s.title {
+                            Some(_) => div().size(px(30.)).flex().items_center().justify_center().rounded(px(15.)).bg(c(0x333333)).child(icon("icons/gamepad.svg", 17., c(0xf6f6f6))).into_any_element(),
+                            None => crate::community::logo(store, &s.community_id, 30., 15.).into_any_element(),
+                        }),
                 )
                 .child(
                     div()

@@ -59,7 +59,8 @@ class CallService : Service() {
         /** A voice Channel's call: the channel by name, its community below. */
         @JvmStatic
         fun showVoice(channel: String, community: String, muted: Boolean, sinceMs: Long) {
-            shown = Shown(channel, "", muted, false, sinceMs, community)
+            // A game's voice party has no community behind it.
+            shown = Shown(channel, "", muted, false, sinceMs, community.ifEmpty { Strings.t("android-call-voice", "Call") })
             running?.post()
         }
 

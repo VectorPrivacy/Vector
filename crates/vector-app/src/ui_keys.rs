@@ -173,6 +173,10 @@ impl VectorApp {
             Action::ToggleDeafen => self.voice_deafen(cx),
             Action::ReturnToVoice => {
                 let Some(channel) = self.voice.session.as_ref().map(|s| s.channel_id.clone()) else { return false };
+                if channel.starts_with(crate::voice::PARTY) {
+                    self.resume_party();
+                    return true;
+                }
                 self.leave_panes(cx);
                 self.open_channel(channel, window, cx);
             }

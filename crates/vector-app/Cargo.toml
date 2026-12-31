@@ -1,6 +1,6 @@
 [package]
 name = "vector-app"
-version = "0.6.0-25"
+version = "0.6.0-26"
 edition = "2024"
 license = "MIT"
 description = "Vector: the private Nostr messenger, natively rendered on every platform."

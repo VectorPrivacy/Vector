@@ -1,0 +1,7 @@
+Vector 0.6 Beta, Preview 26.
+- A much tougher QR code scanner
+- Huge Communities join and move relays reliably
+- Android opens and draws pages faster
+- New bot menus, sections and colour pickers
+- One update card on phones
+- Gaming no longer marks you Away

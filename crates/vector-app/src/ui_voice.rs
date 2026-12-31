@@ -37,6 +37,7 @@ impl VectorApp {
         let session = s.and_then(|s| serde_json::from_value::<Session>(s).ok());
         let now = session.as_ref().map(|s| s.channel_id.clone());
         self.voice.set_session(session);
+        self.seat_party();
         if before != now
             && let Some(ch) = before
         {
@@ -48,9 +49,21 @@ impl VectorApp {
         self.voice_tick(cx);
     }
 
+    fn seat_party(&mut self) {
+        let me = self.store.borrow().my_npub.clone();
+        self.voice.seat_party(&me);
+    }
+
+    /// Back to the game whose party this is.
+    pub(super) fn resume_party(&mut self) {
+        if let Some(label) = crate::miniapp::voice::holder() {
+            crate::miniapp::resume(&label);
+        }
+    }
+
     /// Reads who is in a Channel's call; whether that changed.
     pub(super) fn voice_present(&mut self, channel: &str) -> bool {
-        if !self.live {
+        if !self.live || channel.starts_with(crate::voice::PARTY) {
             return false;
         }
         let list: Vec<Member> = serde_json::from_value(backend::voice::present(channel)).unwrap_or_default();
@@ -64,6 +77,7 @@ impl VectorApp {
             "voice_levels" => {
                 if let Ok(s) = serde_json::from_value::<Session>(payload.clone()) {
                     self.voice.set_session(Some(s));
+                    self.seat_party();
                 }
                 // Rings show in the channel list, the stage and the root's bar.
                 self.notify_side(cx);
@@ -172,6 +186,7 @@ impl VectorApp {
                 let at = self.anchors.borrow().get(&key).copied();
                 self.show_mini(npub, Some(community), at, cx);
             }
+            Act::Open(_, channel) if channel.starts_with(crate::voice::PARTY) => self.resume_party(),
             Act::Open(community, channel) => {
                 if self.community.as_ref().map(|c| c.id.as_str()) != Some(community.as_str()) {
                     self.open_community(community, window, cx);

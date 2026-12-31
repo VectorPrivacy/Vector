@@ -237,6 +237,17 @@ pub async fn rt_join(label: String) -> Result<(), String> {
     realtime::open(w, true).await
 }
 
+/// The window's session, joined if the app hasn't, without delivering to it: the topic it plays.
+pub async fn rt_session(label: &str) -> Result<String, String> {
+    let (id, chat_id, topic) = instance(label).ok_or("This mini app has no realtime channel")?; // i18n-exempt: developer error
+    if is_solo(&chat_id) {
+        return Err("Invite someone to the game first".into()); // i18n-exempt: reply to the Mini App's script
+    }
+    let w = realtime::Window { label, id, chat_id: &chat_id, topic: &topic, advertise: true };
+    realtime::open(w, false).await?;
+    Ok(topic)
+}
+
 pub fn rt_leave(label: &str) {
     realtime::detach(label);
 }

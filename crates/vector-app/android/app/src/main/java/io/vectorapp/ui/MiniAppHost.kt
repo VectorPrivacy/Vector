@@ -2,6 +2,7 @@ package io.vectorapp.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -255,6 +256,7 @@ object MiniAppHost {
             val p = Page(label, host, "http://$host", frame, web, farewell)
             p.tab = EdgeTab(act) { openOverlay(p) }.also {
                 it.unread(unread)
+                it.mic(if (micOf == label) mic else 0)
                 frame.addView(it)
             }
             mount(act, p, slide = true)
@@ -671,6 +673,29 @@ object MiniAppHost {
         }
     }
 
+    /** The host's own question over a game, which its page can't reach: answered once, by [nativeAnswer]. */
+    @JvmStatic fun ask(label: String, title: String, text: String, yes: String, no: String) { main.post {
+        val act = activity.get()
+        if (act == null || page?.label != label) {
+            nativeAnswer(label, false)
+            return@post
+        }
+        var answered = false
+        fun answer(said: Boolean) {
+            if (!answered) {
+                answered = true
+                nativeAnswer(label, said)
+            }
+        }
+        AlertDialog.Builder(act)
+            .setTitle(title)
+            .setMessage(text)
+            .setPositiveButton(yes) { _, _ -> answer(true) }
+            .setNegativeButton(no) { _, _ -> answer(false) }
+            .setOnDismissListener { answer(false) }
+            .show()
+    } }
+
     /** A message slides out of the page's edge tab; a tap opens the overlay on its chat. */
     @JvmStatic fun toast(label: String, title: String, body: String, face: IntArray, width: Int) {
         val picture = if (width > 0) Bitmap.createBitmap(face, width, face.size / width, Bitmap.Config.ARGB_8888) else null
@@ -680,6 +705,15 @@ object MiniAppHost {
     }
 
     private var unread = false
+    private var mic = 0
+    private var micOf = ""
+
+    /** The voice party of game `label`, on its edge tab. */
+    @JvmStatic fun mic(label: String, state: Int) { main.post {
+        micOf = label
+        mic = state
+        page?.takeIf { it.label == label }?.tab?.mic(state)
+    } }
 
     /** Whether anything is unread in Vector: the edge tab's colour. */
     @JvmStatic fun unread(any: Boolean) { main.post {
@@ -1042,6 +1076,7 @@ object MiniAppHost {
 
     @JvmStatic external fun nativeIpc(label: String, body: String)
     @JvmStatic external fun nativeClosed(label: String)
+    @JvmStatic external fun nativeAnswer(label: String, yes: Boolean)
     @JvmStatic external fun nativeOverlay(label: String, open: Boolean)
     @JvmStatic external fun nativeParked(label: String, played: Long)
     @JvmStatic external fun nativeFailed(label: String, error: String)
