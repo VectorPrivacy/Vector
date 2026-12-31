@@ -13,8 +13,8 @@ on [`vector-core`](https://crates.io/crates/vector-core):
 
 ```rust,ignore
 vector_media::install();                                   // once per process
-vector_core::calls::voice::join_also(&community, &channel).await?;
-let engine = vector_media::engine_in(&channel).unwrap();   // this call's media
+vector_core::calls::voice::join_also(&community_id, &channel_id).await?;
+let engine = vector_media::engine_in(&channel_id).unwrap();   // this call's media
 engine.say(&tone);                                         // queue 48 kHz mono samples
 engine.say_stereo(&music);                                 // or stereo, left then right
 engine.set_bitrate(128);                                   // kbit/s; 64 until set

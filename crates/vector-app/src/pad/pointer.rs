@@ -32,6 +32,8 @@ pub struct Pointer {
     target: Option<AnyWindowHandle>,
     main: Option<AnyWindowHandle>,
     shown: bool,
+    /// The controller was used last, in Vector or in a game over it: what the hints go by.
+    used: bool,
     /// The controller asked for the overlay that is about to open or close.
     summoned: bool,
     held: Option<MouseButton>,
@@ -132,18 +134,20 @@ pub fn overlays_changed(cx: &mut App) {
 impl Pointer {
     fn show(&mut self, on: bool) {
         self.shown = on;
+        self.used |= on;
         self.publish();
     }
 
     /// Tells the hints what is in use now.
     fn publish(&self) {
-        let now = self.using().map(|kind| (kind, self.mapper.binds.clone()));
+        let now = self.using(crate::steam::game_mode()).map(|kind| (kind, self.mapper.binds.clone()));
         IN_USE.with(|u| *u.borrow_mut() = now);
     }
 
-    /// The controller while it is what was last used.
-    pub(super) fn using(&self) -> Option<super::Kind> {
-        Some(self.pad.kind).filter(|k| self.shown && *k != super::Kind::None)
+    /// The controller while it is what was last used. In Game Mode it always is: a touch there
+    /// says nothing of a keyboard.
+    fn using(&self, game_mode: bool) -> Option<super::Kind> {
+        Some(self.pad.kind).filter(|k| (self.used || game_mode) && *k != super::Kind::None)
     }
 
     /// The controller to draw: the one connected, the last one that was, or the commonest.
@@ -197,10 +201,10 @@ thread_local! {
 }
 
 /// A simulated state. It reaches Vector's window in the background too, so a test needn't take
-/// the screen from whoever is using it.
+/// the screen from whoever is using it, unless it goes by `focus` as a real one does.
 #[cfg(feature = "devctl")]
-pub fn inject(pad: Pad, cx: &mut App) {
-    SIMULATED.set(true);
+pub fn inject(pad: Pad, focus: bool, cx: &mut App) {
+    SIMULATED.set(!focus);
     drive(pad, cx);
 }
 
@@ -253,6 +257,12 @@ fn drive(pad: Pad, cx: &mut App) {
         let pad = p.capture(pad, cx);
         if target.is_none() {
             p.mapper.adopt(pad);
+            // A game has it, and what Vector shows over the game names its buttons.
+            if !p.used && pad.active() {
+                p.used = true;
+                p.publish();
+                cx.notify();
+            }
             return Vec::new();
         }
         if !p.shown && pad.active() {
@@ -370,6 +380,7 @@ fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
     let active = |w: AnyWindowHandle, cx: &mut App| w.update(cx, |_, window, _| window.is_window_active()).unwrap_or(false);
     #[cfg(feature = "devctl")]
     let active = |w: AnyWindowHandle, cx: &mut App| SIMULATED.get() || active(w, cx);
+    let opened = overlay.is_some();
     let target = overlay.or_else(|| main.filter(|&w| active(w, cx)));
     if target == old {
         return target;
@@ -384,6 +395,8 @@ fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
         p.target = target;
         // An overlay can open after the buttons that asked for it are let go.
         let summoned = std::mem::take(&mut p.summoned);
+        // Opened without the controller, so with a key or the mouse.
+        p.used &= !opened;
         p.show(summoned);
         p.held = None;
         p.typing = None;
@@ -587,13 +600,13 @@ impl Render for Pointer {
             return div().into_any_element();
         }
         let hosted = self.host(window);
-        if !self.shown {
+        if !self.shown && !self.used {
             return div().into_any_element();
         }
         let this = cx.entity().downgrade();
         let [x, y] = self.mapper.at;
         let size = self.size();
-        let drawn = !hosted && !self.resting(window);
+        let drawn = self.shown && !hosted && !self.resting(window);
         // The real mouse takes over: a move that is not where the controller put the pointer.
         let watch = canvas(
             |_, _, _| {},
@@ -604,7 +617,9 @@ impl Render for Pointer {
                     }
                     this.update(cx, |p, cx| {
                         let [x, y] = p.mapper.at;
-                        if p.shown && (f32::from(e.position.x) - x).hypot(f32::from(e.position.y) - y) > 2. {
+                        let apart = !p.shown || (f32::from(e.position.x) - x).hypot(f32::from(e.position.y) - y) > 2.;
+                        if (p.shown || p.used) && apart {
+                            p.used = false;
                             p.show(false);
                             // The pointer picks up where the mouse left off.
                             p.mapper.at = [f32::from(e.position.x), f32::from(e.position.y)];
@@ -636,5 +651,87 @@ impl Render for Pointer {
         )
         .with_priority(1000)
         .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
+
+    use super::super::{Kind, Pad};
+    use super::*;
+
+    const REST: Pad = Pad { kind: Kind::Deck, buttons: 0, left: [0.; 2], right: [0.; 2], lt: 0., rt: 0., share: false };
+    const PRESS: Pad = Pad { buttons: A, ..REST };
+
+    struct Page;
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(cursor(cx))
+        }
+    }
+
+    /// Vector's window, focused, with a controller connected and untouched.
+    fn vector(cx: &mut TestAppContext) -> VisualTestContext {
+        crate::backend::fixture_runtime();
+        let window = cx.add_window(|_, _| Page);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        cx.cx.update(|cx| cursor(cx).update(cx, |p, _| p.main = Some(window.into())));
+        say(REST, &mut cx);
+        cx
+    }
+
+    fn say(pad: Pad, cx: &mut VisualTestContext) {
+        cx.cx.update(|cx| drive(pad, cx));
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn hints_keep_the_controllers_buttons_as_a_game_takes_the_screen(cx: &mut TestAppContext) {
+        let mut cx = vector(cx);
+        assert!(!in_use(), "connected is not used");
+        say(PRESS, &mut cx);
+        say(REST, &mut cx);
+        assert!(in_use());
+        cx.deactivate_window();
+        for pad in [PRESS, REST, PRESS] {
+            say(pad, &mut cx);
+            assert_eq!(summon_hint(), ["View", "Menu"]);
+        }
+    }
+
+    #[gpui::test]
+    fn a_controller_first_used_in_a_game_names_its_buttons(cx: &mut TestAppContext) {
+        let mut cx = vector(cx);
+        cx.deactivate_window();
+        say(REST, &mut cx);
+        assert!(!in_use());
+        say(PRESS, &mut cx);
+        assert_eq!(summon_hint(), ["View", "Menu"]);
+    }
+
+    #[gpui::test]
+    fn the_mouse_takes_the_hints_back_to_keys(cx: &mut TestAppContext) {
+        let mut cx = vector(cx);
+        cx.deactivate_window();
+        say(PRESS, &mut cx);
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        say(REST, &mut cx);
+        assert!(in_use(), "coming back changes nothing by itself");
+        cx.simulate_mouse_move(gpui::point(px(10.), px(10.)), None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert!(!in_use());
+    }
+
+    #[test]
+    fn in_game_mode_a_connected_controller_is_always_the_one_in_use() {
+        let mut p = Pointer::default();
+        assert_eq!(p.using(true), None);
+        p.pad = REST;
+        assert_eq!((p.using(true), p.using(false)), (Some(Kind::Deck), None));
     }
 }

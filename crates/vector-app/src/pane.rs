@@ -263,7 +263,7 @@ mod tests {
     #[gpui::test]
     fn a_window_at_rest_gives_back_a_closed_pictures_tiles(cx: &mut gpui::TestAppContext) {
         let picture = |side| std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(side, side))]));
-        let (dropped, stale) = (picture(4), picture(8));
+        let (dropped, stale) = (picture(4), picture(300));
         let window = cx.add_window(|_, _| Shown(Some(dropped.clone())));
         let show = |cx: &mut gpui::TestAppContext, image: Option<_>| {
             window.update(cx, |v, _, cx| { v.0 = image; cx.notify(); }).unwrap();
@@ -283,6 +283,28 @@ mod tests {
             window.release_unseen_tiles();
             assert!(!window.has_image_atlas_entry(&dropped));
             assert!(!window.has_image_atlas_entry(&stale));
+        }).unwrap();
+    }
+
+    #[gpui::test]
+    fn a_picture_waits_from_when_it_left_the_screen_and_a_small_one_longer(cx: &mut gpui::TestAppContext) {
+        let picture = |side| std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(side, side))]));
+        let (small, big) = (picture(8), picture(300));
+        let window = cx.add_window(|_, _| Shown(Some(small.clone())));
+        let show = |cx: &mut gpui::TestAppContext, image: Option<_>| {
+            window.update(cx, |v, _, cx| { v.0 = image; cx.notify(); }).unwrap();
+            cx.run_until_parked();
+        };
+        show(cx, Some(small.clone()));
+        show(cx, Some(big.clone()));
+        std::thread::sleep(std::time::Duration::from_millis(3000));
+        window.update(cx, |_, window, _| window.release_unseen_tiles()).unwrap();
+        show(cx, None);
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+        window.update(cx, |_, window, _| {
+            window.release_unseen_tiles();
+            assert!(window.has_image_atlas_entry(&big), "off screen for less than its wait");
+            assert!(window.has_image_atlas_entry(&small), "a small picture waits longer");
         }).unwrap();
     }
 

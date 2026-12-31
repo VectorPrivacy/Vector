@@ -64,6 +64,9 @@ bot.channel(id).send("hi").await?;
 | `channel.typing()` | Show a typing indicator |
 | `channel.edit(msg_id, text)` / `channel.delete(msg_id)` | Edit / delete a message the bot sent |
 | `channel.send_file(path)` / `channel.send_bytes(bytes, "chart.png", PostOptions::default().caption("today"))` | Send a file, from disk or memory, with a caption |
+| `channel.send_expiring(text, secs)` | Send a message that disappears (Community channels) |
+| `channel.history(n)` / `channel.history_before(&cursor, n)` | Read what the bot holds locally |
+| `channel.sync(n)` / `channel.sync_before(&cursor, n)` / `channel.sync_since(ms, n)` | Fetch older events from a Community channel's relays |
 | `bot.download_attachment(&att)` / `bot.save_attachment(&att, path)` | Get a received file |
 
 On an incoming message: `msg.reply(text)` answers it, `msg.react(emoji)` reacts to it,
@@ -135,11 +138,26 @@ first), and `refound(..)` / `repair_roster()` for recovery. On a Channel: `info(
 `permissions_of(npub)`, `pins()`. Create and join with `bot.create_community(name, NewCommunity::default())`,
 `bot.join(link)` and `bot.preview_link(link)`.
 
+**Forums** — a Forum channel holds titled posts and their comments, and the bot reads and writes
+them under the same permissions a person has:
+
+```rust
+let forum = community.create_channel_with("help", NewChannel::default()).await?;
+forum.set_view("forum").await?;
+let post = forum.create_post("Read me first", "How to ask for help.", &[]).await?;
+forum.comment(&post, None, "Questions go in their own post.").await?;
+forum.set_post_state(&post, vector_sdk::forum::PostStateChange { title: None, tags: None, locked: Some(true) }).await?;
+for p in forum.forum_posts().await? { println!("{p:?}"); }
+```
+
+`post_comments(post_id)` reads a thread; `forum_settings()` and `set_forum_settings(..)` hold the
+tags, whether one is required, the default order and layout, and auto-lock.
+
 **Joining communities** — to be useful in a community, a bot has to accept invites.
 Choose how:
 
 ```rust
-VectorBot::builder().nsec(key).public().build().await?;                   // accept from anyone
+VectorBot::builder().nsec(&key).public().build().await?;                  // accept from anyone
 VectorBot::builder().nsec(key).whitelist(["npub1owner…"]).build().await?; // only these accounts
 ```
 
@@ -209,8 +227,16 @@ overwrites, bans, kicks, Timeouts, Nicknames, pins, settings and relays, each na
 `bot.run(handler)` is `on_event` that also exits cleanly on Ctrl-C.
 
 **Staying connected** — if the bot loses its connection, it reconnects on its own and
-catches up on what it missed. Your handler fires for messages
-that arrive while the bot is running; to read older history, use `bot.core().get_messages(...)`.
+catches up on what it missed. Your handler fires for everything sent since the bot started
+listening, once; to read older history, use `channel.history(n)` and `channel.sync(n)`. A bot that
+would rather page the offline gap itself sets `.catch_up(CatchUp::External)` on the builder.
+
+**Presence** — a running bot shows Online to the people it grants (contacts who run Vector are
+granted once they show it). `bot.set_activity(Some(..))` shows a game or a track under its name,
+`bot.set_presence(..)` changes the status, `bot.grant_presence(npub)` lets someone see it,
+`bot.watch_presence(&[npub])` and `bot.presence(npub)` read other people's, and
+`bot.presence_delegate()` lets a scrobbler or game server publish activities without the nsec.
+See [`docs/presence.md`](../../docs/presence.md).
 
 **Profiles** — `bot.fetch_profile(npub)`, `bot.update_profile(...)`, `bot.set_status(...)`,
 `bot.block(npub)` / `bot.unblock(npub)`, `bot.set_nickname(...)` (local only).
@@ -233,6 +259,7 @@ in their data folder.
 | [`echo_bot`](examples/echo_bot.rs) | The minimal hello-world — replies to every message. |
 | [`slash_command_bot`](examples/slash_command_bot.rs) | A `/command` router: `/ping`, `/echo`, `/roll`, `/help`. |
 | [`buttons_bot`](examples/buttons_bot.rs) | A button poll, a menu, a form with a file upload, autocomplete, a private command, a message command and an Activity. |
+| [`components_tour_bot`](examples/components_tour_bot.rs) | One button per component API, for testing a client by hand. |
 | [`discord_patterns_bot`](examples/discord_patterns_bot.rs) | Discord's everyday patterns: a settings form, a confirm dialog, a paged list and a role picker. |
 | [`ai_bot`](examples/ai_bot.rs) | An LLM chatbot: typing indicator, threaded replies, per-chat history. |
 | [`community_admin_bot`](examples/community_admin_bot.rs) | Roles, a private category channel, `/timeout`, `/role`, `/pin`, `/audit`, and a log of every change. |
@@ -250,6 +277,7 @@ in their data folder.
 | [`voice_whisper_bot`](examples/voice_whisper_bot.rs) | A voice assistant: writes down what each person says in the call's chat and answers out loud (`whisper` feature). |
 | [`voice_echo_bot`](examples/voice_echo_bot.rs) | Joins a voice Channel and says back what you say (`voice` feature). |
 | [`voice_radio_bot`](examples/voice_radio_bot.rs) | Plays a track on a loop in as many voice Channels as you name (`voice` feature). |
+| [`voice_video_bot`](examples/voice_video_bot.rs) | Shares a video, stream or X display into a voice Channel (`video` feature). |
 | [`xdc_counter_bot`](examples/xdc_counter_bot.rs) | The smallest bot-backed Mini App: a number a whole chat shares (`xdc` feature). |
 | [`xdc_tictactoe_2d_bot`](examples/xdc_tictactoe_2d_bot.rs) | Ships tic-tac-toe, referees it and plays O (`xdc` feature). |
 | [`xdc_oracle_bot`](examples/xdc_oracle_bot.rs) | Ships its own Mini App and streams LLM answers into it (`xdc` feature). |
@@ -308,6 +336,26 @@ if let Some(to) = call.moved_to() {
     call = bot.channel(&to).join_voice().await?;
 }
 ```
+
+### Video
+
+With the `video` feature a bot shares a camera or a screen into a call: a file, a live stream or
+an X display through `ffmpeg` (on the `PATH`), or frames it draws itself.
+
+```sh
+cargo add vector_sdk --features video
+```
+
+```rust
+use vector_sdk::voice::VideoSource;
+
+let share = call.share_video(VideoSource::file("trailer.mp4", false)).await?; // or share_screen(..)
+```
+
+`call.share_frames(width, height)` returns a `VideoFrames` to push pictures into. A URL source is
+fetched by ffmpeg outside Tor and I2P, so it is refused under those unless you allow it, and
+OpenH264 carries no H.264 patent licence in a program you ship; see
+[`vector-media`](../vector-media/README.md#video).
 
 ### Transcribing
 
