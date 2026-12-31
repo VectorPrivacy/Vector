@@ -1421,6 +1421,8 @@ pub struct Prepainted {
     hits: Vec<(Hitbox, Target)>,
     /// The whole paragraph, when it takes its own selection presses.
     body: Option<Hitbox>,
+    /// Selectable text, for the browser's own menu to ask after (Vector Web).
+    paragraph: Option<Hitbox>,
     images: Vec<AnyElement>,
     /// Hover layers under the text: a tag's lift, a time's hint.
     under: Vec<AnyElement>,
@@ -1534,6 +1536,7 @@ impl Element for Inline {
         }
         // Under the links' hit areas, which are inserted after it.
         let body = self.select.as_ref().filter(|k| k.is_alone()).map(|_| window.insert_hitbox(bounds, HitboxBehavior::Normal));
+        let paragraph = (cfg!(target_family = "wasm") && self.select.is_some()).then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal));
         let mut hits = Vec::new();
         let mut images = Vec::new();
         let mut under = Vec::new();
@@ -1731,7 +1734,7 @@ impl Element for Inline {
                 k += 1;
             }
         }
-        Prepainted { hits, body, images, under }
+        Prepainted { hits, body, paragraph, images, under }
     }
 
     fn paint(
@@ -1939,6 +1942,8 @@ impl Element for Inline {
         if let (Some(key), Some(body)) = (&self.select, &pre.body) {
             take_selection(key.clone(), body.clone(), window);
         }
+        #[cfg(target_family = "wasm")]
+        offer_native_menu(&pre.hits, pre.paragraph.take().zip(self.select.clone()), window);
         if pre.hits.is_empty() {
             return;
         }
@@ -1946,6 +1951,7 @@ impl Element for Inline {
             let cursor = if matches!(target, Target::Seek(_)) { CursorStyle::IBeam } else { CursorStyle::PointingHand };
             window.set_cursor_style(cursor, hitbox);
         }
+        let hits: Rc<Vec<(Hitbox, Target)>> = Rc::new(std::mem::take(&mut pre.hits));
         let Some(on_click) = self.on_click.clone() else {
             return;
         };
@@ -1959,7 +1965,6 @@ impl Element for Inline {
             }
             None => Rc::default(),
         };
-        let hits: Rc<Vec<(Hitbox, Target)>> = Rc::new(std::mem::take(&mut pre.hits));
         {
             let (hits, pressed) = (hits.clone(), pressed.clone());
             window.on_mouse_event(move |e: &MouseDownEvent, phase, window, _| {
@@ -1980,6 +1985,34 @@ impl Element for Inline {
             }
         });
     }
+}
+
+/// Tells the browser's own menu what a paragraph holds under the pointer: the selection over a
+/// selected one, else a link.
+#[cfg(target_family = "wasm")]
+fn offer_native_menu(hits: &[(Hitbox, Target)], paragraph: Option<(Hitbox, crate::select::Key)>, window: &mut Window) {
+    let links: Vec<(Hitbox, SharedString)> = hits
+        .iter()
+        .filter_map(|(h, target)| match target {
+            Target::Link(url) => Some((h.clone(), url.clone())),
+            _ => None,
+        })
+        .collect();
+    if links.is_empty() && paragraph.is_none() {
+        return;
+    }
+    window.on_mouse_event(move |e: &MouseDownEvent, phase, window, _| {
+        if !phase.bubble() || e.button != crate::nativemenu::PROBE {
+            return;
+        }
+        let selected = paragraph.as_ref().filter(|(h, key)| h.is_hovered(window) && crate::select::range_in(key, || usize::MAX).is_some());
+        if let Some(text) = selected.and_then(|_| crate::select::text()) {
+            return crate::nativemenu::offer(crate::nativemenu::Under::Text(text));
+        }
+        if let Some((_, url)) = links.iter().find(|(h, _)| h.is_hovered(window)) {
+            crate::nativemenu::offer(crate::nativemenu::Under::Link(url.to_string()));
+        }
+    });
 }
 
 /// The presses and drags of a paragraph selected on its own; the message list runs its own.

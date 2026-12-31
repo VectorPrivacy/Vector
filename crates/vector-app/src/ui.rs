@@ -103,6 +103,100 @@ enum Screen {
     Main,
 }
 
+/// The system's Back: the layer a keyboard's Escape would close, then the step a back arrow
+/// takes. False at a root.
+#[cfg(target_os = "android")]
+fn system_back(app: &gpui::WeakEntity<VectorApp>, window: &mut Window, cx: &mut gpui::App) -> bool {
+    if crate::keyboard::is_open(window) {
+        crate::keyboard::close(cx);
+        return true;
+    }
+    if app.update(cx, |app, cx| app.overlay_back(window, cx)).unwrap_or(false) {
+        return true;
+    }
+    let security = app.upgrade().map(|a| a.read(cx).security.clone());
+    if security.is_some_and(|s| s.update(cx, |f, cx| f.back(cx))) {
+        return true;
+    }
+    // A field or the message list keeps Escape for itself; Back is for layers.
+    // i18n-exempt: key context names
+    if window.context_stack().iter().any(|k| k.contains("TextInput") || k.contains("Timeline")) {
+        // The style editor folds into its bar, which needs the field still focused.
+        if app.update(cx, |app, cx| app.input.update(cx, |i, cx| i.fmt_fold(window, cx))).unwrap_or(false) {
+            return true;
+        }
+        window.blur(cx);
+    }
+    window.dispatch_keystroke(gpui::Keystroke::parse("escape").expect("a key name"), cx)
+        || app.update(cx, |app, cx| app.back_step(window, cx)).unwrap_or(false)
+}
+
+/// Closes the topmost layer for the browser's Back. False with nothing open.
+#[cfg(target_family = "wasm")]
+fn close_layers(app: &gpui::WeakEntity<VectorApp>, window: &mut Window, cx: &mut gpui::App) -> bool {
+    // A dialog's own Escape, which the app can't call into: taken either way, so Back never
+    // moves the page underneath it.
+    if app.upgrade().is_some_and(|a| a.read(cx).dialog_up()) {
+        window.dispatch_keystroke(gpui::Keystroke::parse("escape").expect("a key name"), cx);
+        return true;
+    }
+    app.update(cx, |app, cx| app.close_layer(window, cx)).unwrap_or(false)
+}
+
+/// Where the browser's Back, Forward or a typed address has taken the page.
+#[cfg(target_family = "wasm")]
+pub(crate) fn web_landed(app: gpui::WeakEntity<VectorApp>, landed: crate::webhistory::Landed, window: &mut Window, cx: &mut gpui::App) {
+    use crate::webhistory::Landed;
+    let notify = |cx: &mut gpui::App| {
+        app.update(cx, |_, cx| cx.notify()).ok();
+    };
+    match landed {
+        // Closing what was open can leave another place showing than the entry's own.
+        Landed::Ours(place) => {
+            app.update(cx, |app, cx| {
+                if app.takes_links() && app.place() != place && app.has_place(&place) {
+                    app.show_place(&place, window, cx);
+                }
+            })
+            .ok();
+            notify(cx);
+        }
+        Landed::Link(place) => {
+            if !place.is_empty() {
+                let url = format!("{}{place}", vector_core::deep_link::WEB_BASE);
+                app.update(cx, |app, cx| app.deep_link(&url, window, cx)).ok();
+            }
+            notify(cx);
+        }
+        // Nothing before this place: what's open closes, a phone's chat leaves for its list, and
+        // otherwise Back leaves the page.
+        Landed::Root => {
+            let took = close_layers(&app, window, cx)
+                || app.update(cx, |app, cx| app.back_step(window, cx)).unwrap_or(false);
+            if took {
+                crate::webhistory::rearm();
+                notify(cx);
+            } else {
+                crate::webhistory::leave();
+            }
+        }
+        Landed::Place { place, forward, back, passed } => {
+            if !app.update(cx, |app, _| app.takes_links()).unwrap_or(false) {
+                return;
+            }
+            if !forward && close_layers(&app, window, cx) {
+                crate::webhistory::go(back);
+            // One that's gone is stepped over, and so is the next if it's the place already showing.
+            } else if !app.update(cx, |app, _| app.has_place(&place) && !(passed && app.place() == place)).unwrap_or(true) {
+                crate::webhistory::pass(forward);
+            } else {
+                app.update(cx, |app, cx| app.show_place(&place, window, cx)).ok();
+            }
+            notify(cx);
+        }
+    }
+}
+
 /// `.unread-jump-pill`: the first unread sits above the opened page; a tap pages back to it.
 struct UnreadJump {
     chat: SharedString,
@@ -1330,34 +1424,11 @@ impl VectorApp {
         if !live {
             backend::fixture_runtime();
         }
-        #[cfg(any(target_os = "android", target_family = "wasm"))]
+        #[cfg(target_os = "android")]
         {
             let app = cx.entity().downgrade();
             window.on_system_back(cx, move |window, cx| {
-                if crate::keyboard::is_open(window) {
-                    return crate::keyboard::close(cx);
-                }
-                if app.update(cx, |app, cx| app.overlay_back(window, cx)).unwrap_or(false) {
-                    return;
-                }
-                let security = app.upgrade().map(|a| a.read(cx).security.clone());
-                if security.is_some_and(|s| s.update(cx, |f, cx| f.back(cx))) {
-                    return;
-                }
-                // A field or the message list keeps Escape for itself; Back is for layers.
-                // i18n-exempt: key context names
-                if window.context_stack().iter().any(|k| k.contains("TextInput") || k.contains("Timeline")) {
-                    // The style editor folds into its bar, which needs the field still focused.
-                    if app.update(cx, |app, cx| app.input.update(cx, |i, cx| i.fmt_fold(window, cx))).unwrap_or(false) {
-                        return;
-                    }
-                    window.blur(cx);
-                }
-                // The layer a keyboard's Escape would close, then the step a back arrow takes.
-                if window.dispatch_keystroke(gpui::Keystroke::parse("escape").expect("a key name"), cx) {
-                    return;
-                }
-                if !app.update(cx, |app, cx| app.back_step(window, cx)).unwrap_or(false) {
+                if !system_back(&app, window, cx) {
                     window.minimize_window();
                 }
             });
@@ -1871,6 +1942,11 @@ impl VectorApp {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut app = Self::base(store, false, window, cx);
+        // The page's fixtures have no sync to wait for: history and links work as with an account.
+        #[cfg(target_family = "wasm")]
+        {
+            app.booted = true;
+        }
         Self::start_sweeps(window, cx);
         Self::start_idle_watch(cx);
         Self::start_memory_census(window, cx);
@@ -3830,6 +3906,8 @@ impl VectorApp {
     /// Start over on whichever account boot now finds, as a fresh launch would.
     fn reboot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         crate::golinks::forget_all();
+        #[cfg(target_family = "wasm")]
+        crate::webhistory::forget();
         let mut fresh = Self::base(Store::live(), true, window, cx);
         fresh.screen = Screen::Booting(web_time::Instant::now());
         fresh.release_checks = self.release_checks;
@@ -10090,7 +10168,10 @@ impl VectorApp {
             && let Some(a) = self.pending_link.take()
         {
             cx.defer_in(window, move |app, window, cx| {
-                app.open_deep_link(a, window, cx)
+                app.open_deep_link(a, window, cx);
+                // The place a load asked for takes over the landing's history entry.
+                #[cfg(target_family = "wasm")]
+                crate::webhistory::replace_next();
             });
         }
         #[cfg(target_os = "android")]
@@ -20902,40 +20983,132 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// The address bar says where the app is, in the deep-link grammar, so a reload or a shared
-    /// address opens the same place. Replaced, never pushed: Back is the app's own step.
+    /// The address bar and history say where the app is, in the deep-link grammar, so Back,
+    /// Forward, a reload or a shared address open the same place.
     #[cfg(target_family = "wasm")]
     fn mirror_place(&self) {
+        // Until the account is in, the address is a place still to open.
+        // A new chat or Community being made is a layer over the place it was started from.
+        if !self.takes_links() || self.pending_link.is_some() || self.new_chat.is_some() || self.create_community.is_some() {
+            return;
+        }
+        crate::webhistory::show(&self.place(), &self.store.borrow().my_npub);
+    }
+
+    #[cfg(target_family = "wasm")]
+    fn place(&self) -> String {
+        // A phone's list drawn over a chat is the list, whichever chat waits under it.
+        let listed = self.is_slim && self.slim.drawer && self.slim_flat();
         // i18n-exempt: deep-link paths
-        let place = if !matches!(self.screen, Screen::Main) {
-            String::new()
-        } else if let Some(p) = &self.profile {
+        if let Some(p) = &self.profile {
             format!("profile/{}", p.npub)
         } else if let Some(s) = &self.settings {
             if s.cat.is_empty() { "settings".into() } else { format!("settings/{}", s.cat) }
         } else if let Some(n) = &self.nexus {
             n.details.as_ref().map_or_else(|| "nexus".into(), |app| format!("nexus/{app}"))
-        } else if let Some(c) = &self.community {
+        } else if let Some(h) = &self.hub {
+            h.details.map_or_else(|| "hub".into(), |id| format!("hub/c/{id}"))
+        } else if let Some(c) = self.community.as_ref().filter(|_| !listed) {
             match &self.open {
                 Some(channel) => format!("go/c/{}/{channel}", c.id),
                 None => format!("go/c/{}", c.id),
             }
-        } else if let Some(chat) = self.open.as_ref().filter(|c| c.starts_with("npub1")) {
+        } else if let Some(chat) = self.open.as_ref().filter(|c| !listed && c.starts_with("npub1")) {
             format!("dm/{chat}")
         } else if self.requests_tab {
             "requests".into()
         } else {
             String::new()
-        };
-        // Compared with the live address: Back lands on an entry holding an older one.
-        let Some(w) = web_sys::window() else { return };
-        if w.location().hash().ok().as_deref().map(|h| h.strip_prefix('#').unwrap_or(h)) == Some(place.as_str()) {
-            return;
         }
-        let (Ok(path), Ok(search), Ok(history)) = (w.location().pathname(), w.location().search(), w.history()) else { return };
-        let url = if place.is_empty() { format!("{path}{search}") } else { format!("{path}{search}#{place}") };
-        let state = history.state().unwrap_or(wasm_bindgen::JsValue::NULL);
-        let _ = history.replace_state_with_url(&state, "", Some(&url));
+    }
+
+    /// Whether a place in history can still be shown.
+    #[cfg(target_family = "wasm")]
+    fn has_place(&self, place: &str) -> bool {
+        let store = self.store.borrow();
+        match place.split('/').collect::<Vec<_>>().as_slice() {
+            ["dm", npub] => store.chat(npub).is_some(),
+            ["go", "c", community] => store.community(community).is_some(),
+            ["go", "c", community, channel] => store.community(community).is_some() && store.chat(channel).is_some(),
+            _ => true,
+        }
+    }
+
+    /// Back or Forward onto a place.
+    #[cfg(target_family = "wasm")]
+    fn show_place(&mut self, place: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.stash_draft(cx);
+        self.leave_panes(cx);
+        self.slim_shut_drawer();
+        if matches!(place, "" | "requests") {
+            self.go_home(cx);
+            self.requests_tab = !place.is_empty();
+            if self.live {
+                messaging::set_active_chat(None);
+            }
+        } else {
+            self.deep_link(&format!("{}{place}", vector_core::deep_link::WEB_BASE), window, cx);
+        }
+        cx.notify();
+    }
+
+    /// A dialog holding the keyboard, which closes on its own Escape.
+    #[cfg(target_family = "wasm")]
+    fn dialog_up(&self) -> bool {
+        self.viewer.is_some()
+            || self.model_viewer.is_some()
+            || self.logout_hold.is_some()
+            || self.cropper.is_some()
+            || self.pack_crop.is_some()
+            || self.comm_crop.is_some()
+            || self.pack_import.is_some()
+            || self.file_preview.is_some()
+            || self.invite.is_some()
+            || self.bot_form.is_some()
+            || self.relay_move.is_some()
+            || self.rekey.is_some()
+            || self.qr.is_some()
+            || self.status.is_some()
+            || self.game_prompt.is_some()
+    }
+
+    /// Back closes what's open over the place before it leaves it. False with nothing open.
+    #[cfg(target_family = "wasm")]
+    fn close_layer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if crate::keyboard::is_open(window) {
+            crate::keyboard::close(cx);
+            return true;
+        }
+        if self.overlay_back(window, cx) || self.security.clone().update(cx, |f, cx| f.back(cx)) {
+            return true;
+        }
+        if !matches!(self.screen, Screen::Main) {
+            return false;
+        }
+        if self.inline_full {
+            crate::miniapp::inline_exit_fullscreen();
+        } else if self.escape_fill(cx) {
+        } else if self.search.as_ref().is_some_and(|s| !s.closing) {
+            self.search_escape(window, cx);
+        } else if self.picker_open {
+            self.close_picker(window, cx);
+        } else if self.attach.is_some() {
+            self.attach = None;
+            self.mini = None;
+            crate::pane::notify_alone(&self.panes.chat, cx);
+        } else if self.escape_layers(window, cx) {
+        } else if self.slim.details.is_some() {
+            self.slim_close_details(cx);
+        } else if self.new_chat.is_some() {
+            self.on_new_chat(crate::newchat::Act::Cancel, window, cx);
+        } else if let Some(m) = self.create_community.as_ref() {
+            let act = if m.step == 2 { crate::createcommunity::Act::Back } else { crate::createcommunity::Act::Cancel };
+            self.on_create_community(act, window, cx);
+        } else {
+            return false;
+        }
+        cx.notify();
+        true
     }
 
     /// A link from the OS: held until an account is open.
