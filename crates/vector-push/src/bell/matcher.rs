@@ -569,6 +569,11 @@ impl Matcher {
         Ok(out)
     }
 
+    pub fn knows(&self, dev: &Id) -> bool {
+        self.regs.contains_key(dev)
+    }
+
+    /// Addresses, then phones.
     pub fn counts(&self) -> (usize, usize) {
         (self.rooms.len(), self.regs.len())
     }
@@ -644,6 +649,7 @@ impl Matcher {
 
 /// One change to the state, with when it happened.
 #[derive(Serialize, Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum Entry {
     Register(Register, u64),
     Move(Move, u64),

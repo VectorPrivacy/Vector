@@ -176,8 +176,7 @@ impl Courier {
         let phones: Vec<Phone> = self.lines.iter().filter(|l| !l.1.waits.is_empty()).map(|l| *l.0).collect();
         for k in phones {
             let (burst, every) = k.1.pace();
-            loop {
-                let (Some(l), Some(b)) = (self.lines.get_mut(&k), self.buckets.get_mut(&k)) else { break };
+            while let (Some(l), Some(b)) = (self.lines.get_mut(&k), self.buckets.get_mut(&k)) {
                 if l.waits.is_empty() || !b.take(burst, every, now) {
                     break;
                 }

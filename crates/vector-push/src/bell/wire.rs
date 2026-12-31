@@ -187,7 +187,8 @@ impl Prefs {
         dec(unpadded(&open(lock, sealed)?)?)
     }
 
-    pub fn len(&self) -> usize {
+    /// Bytes before sealing, which [`MAX_PREFS`] limits.
+    pub fn size(&self) -> usize {
         enc(self).len()
     }
 
@@ -428,6 +429,7 @@ pub struct List {
 // ── The envelope ─────────────────────────────────────────────────────────────
 
 /// Append only: a variant's place is its number on the wire.
+#[allow(clippy::large_enum_variant)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub enum Op {
     Register(Register),

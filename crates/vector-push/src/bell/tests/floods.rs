@@ -108,7 +108,7 @@ fn a_small_push_service_gets_everyone_at_its_own_pace() {
     for i in 0..100 {
         w.join(Phone::at(&format!("https://ntfy.example/{i}")));
     }
-    let mut run = |w: &mut World, at: u64, secs: u64| {
+    let run = |w: &mut World, at: u64, secs: u64| {
         w.now = at;
         let mut batch = w.go(&w.say(0, all(), "x"));
         let mut rang = HashSet::new();
