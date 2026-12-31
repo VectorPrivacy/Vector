@@ -1,6 +1,12 @@
 //! `qrbench [frames]`: what one scanner frame costs, at the size the camera delivers.
 
 #[allow(dead_code)]
+#[path = "../../src/qrdecode.rs"]
+mod qrdecode;
+#[allow(dead_code)]
+#[path = "../../src/qrlock.rs"]
+mod qrlock;
+#[allow(dead_code)]
 #[path = "../../src/qrread.rs"]
 mod qrread;
 
