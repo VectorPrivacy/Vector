@@ -18,7 +18,7 @@ pub const GONE_SECS: u64 = 30;
 pub const MAX_CONTENT_B64: usize = 2048 * 4 / 3 + 200;
 pub const MAX_PLAINTEXT: usize = 2048;
 pub const OVER_CAP: &str = "presence content over 2 KB";
-const TEXT_CAP: usize = 64;
+pub const TEXT_CAP: usize = 64;
 const MUSIC_CAP: usize = 128;
 /// The largest party a game may claim.
 const MAX_PARTY: u32 = 1000;
