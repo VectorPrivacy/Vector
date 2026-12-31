@@ -245,14 +245,15 @@ async fn phone(who: &str, lab: Lab) {
     for f in files {
         let Ok(plain) = vector_push::webpush::decrypt(&ua, &auth, &std::fs::read(f).unwrap()) else { continue };
         match bells::ring::receive(&plain).await {
-            bells::ring::Push::Heard(h) => heard.push((h.at_ms, h.text)),
+            bells::ring::Push::Heard(h) => heard.push(h.text),
             _ => unread += 1,
         }
     }
     heard.sort();
-    let heard: Vec<String> = heard.into_iter().map(|(_, t)| t).collect();
     let all: BTreeMap<String, Vec<String>> = serde_json::from_str(&lab.wait("expected", 1).await.unwrap()).unwrap();
-    let want = all.get(who).cloned().unwrap_or_default();
+    // A push is dated to the second, which several share.
+    let mut want = all.get(who).cloned().unwrap_or_default();
+    want.sort();
     checks.check("rang for exactly what it should have", heard == want && unread == 0, format!("heard {heard:?}, wanted {want:?}, unreadable {unread}"));
     bot.logout().await;
     lab.put(&format!("read-{who}"), "1");
