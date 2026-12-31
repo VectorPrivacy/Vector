@@ -2195,6 +2195,41 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_opened_overlay_types_into_its_composer_with_no_click(cx: &mut gpui::TestAppContext) {
+        struct Desk;
+        impl crate::overlay::Host for Desk {
+            fn opened(&self, _: bool, _: &mut Window, _: &mut App) {}
+        }
+        let _app = hooks(cx);
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats.iter().find(|c| !c.messages.is_empty()).unwrap().id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity().downgrade()).unwrap();
+        crate::overlay::set_app(app);
+        let over = cx.add_window(|_, cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        cx.simulate_resize(gpui::size(px(1600.), px(1000.)));
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Desk));
+            o.set_open(true, window, cx);
+            o.act(Act::Chat(chat.clone()), window, cx);
+            o.set_open(false, window, cx);
+        });
+        cx.run_until_parked();
+        for typed in ["hi", "hi there"] {
+            overlay.update_in(&mut cx, |o, window, cx| o.set_open(true, window, cx));
+            cx.run_until_parked();
+            cx.simulate_input(if typed == "hi" { "hi" } else { " there" });
+            assert_eq!(overlay.read_with(&cx, |o, cx| o.composer.read(cx).text().to_string()), typed);
+            // Escape still shuts it from the field.
+            cx.simulate_keystrokes("escape");
+            assert!(!overlay.read_with(&cx, |o, _| o.is_open()));
+        }
+    }
+
+    #[gpui::test]
     fn a_landscape_phone_keeps_its_ring_round_and_takes_back_a_layer_at_a_time(cx: &mut gpui::TestAppContext) {
         let _app = hooks(cx);
         crate::overlay::FORCE_PHONE.set(true);

@@ -234,7 +234,7 @@ impl Component {
         Component::Section { id: 0, components: texts.into_iter().collect(), accessory: Box::new(accessory) }
     }
     pub fn thumbnail(url: impl Into<String>) -> Self {
-        Component::Thumbnail { id: 0, url: s(url), description: None, spoiler: false }
+        Component::Thumbnail { id: 0, url: s(url), description: None, spoiler: false, size: ThumbnailSize::default() }
     }
     pub fn gallery(urls: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Component::MediaGallery { id: 0, items: urls.into_iter().map(|u| GalleryItem { url: s(u), description: None, spoiler: false }).collect() }
@@ -257,9 +257,74 @@ impl Component {
     pub fn checkbox(custom_id: impl Into<String>, default: bool) -> Self {
         Component::Checkbox { id: 0, custom_id: s(custom_id), default }
     }
+    pub fn thumbnail_sized(url: impl Into<String>, size: ThumbnailSize) -> Self {
+        Component::Thumbnail { id: 0, url: s(url), description: None, spoiler: false, size }
+    }
+    /// Rows a member can open and close on their own screen (Components V2).
+    pub fn collapsible(items: impl IntoIterator<Item = CollapsibleItem>) -> Self {
+        Component::Collapsible { id: 0, items: items.into_iter().collect() }
+    }
+    /// A button that opens a menu of up to 8 actions in groups (Components V2).
+    pub fn overflow(groups: impl IntoIterator<Item = MenuGroup>) -> Self {
+        Component::OverflowMenu { id: 0, groups: groups.into_iter().collect() }
+    }
+    /// A modal's colour choice, `0xRRGGBB`, pre-picked with `default`.
+    pub fn color_picker(custom_id: impl Into<String>, default: Option<u32>, required: bool) -> Self {
+        Component::ColorPicker { id: 0, custom_id: s(custom_id), required, default }
+    }
     /// A modal input with its label above it.
     pub fn label(label: impl Into<String>, description: Option<&str>, input: impl Into<Component>) -> Self {
         Component::Label { id: 0, label: s(label), description: description.map(Into::into), component: Box::new(input.into()) }
+    }
+}
+
+impl MenuItem {
+    pub fn new(custom_id: impl Into<String>, label: impl Into<String>) -> Self {
+        MenuItem { custom_id: Some(s(custom_id)), label: s(label), ..Default::default() }
+    }
+    pub fn danger(custom_id: impl Into<String>, label: impl Into<String>) -> Self {
+        MenuItem { style: MenuItemStyle::Danger, ..Self::new(custom_id, label) }
+    }
+    pub fn link(url: impl Into<String>, label: impl Into<String>) -> Self {
+        MenuItem { style: MenuItemStyle::Link, url: Some(s(url)), label: s(label), ..Default::default() }
+    }
+    pub fn description(mut self, v: impl Into<String>) -> Self {
+        self.description = Some(s(v));
+        self
+    }
+    pub fn emoji(mut self, v: Emoji) -> Self {
+        self.emoji = Some(v);
+        self
+    }
+    pub fn disabled(mut self, on: bool) -> Self {
+        self.disabled = on;
+        self
+    }
+}
+
+impl MenuGroup {
+    pub fn new(items: impl IntoIterator<Item = MenuItem>) -> Self {
+        MenuGroup { label: None, items: items.into_iter().map(Component::MenuItem).collect() }
+    }
+    /// The header above the group.
+    pub fn label(mut self, v: impl Into<String>) -> Self {
+        self.label = Some(s(v));
+        self
+    }
+}
+
+impl CollapsibleItem {
+    pub fn new(label: impl Into<String>, components: impl IntoIterator<Item = Component>) -> Self {
+        CollapsibleItem { label: s(label), components: components.into_iter().collect(), ..Default::default() }
+    }
+    pub fn description(mut self, v: impl Into<String>) -> Self {
+        self.description = Some(s(v));
+        self
+    }
+    /// Open when the message is first shown.
+    pub fn expanded(mut self, on: bool) -> Self {
+        self.expanded = on;
+        self
     }
 }
 

@@ -61,6 +61,13 @@ pub fn is_program(label: &str) -> bool {
     label.starts_with(PREFIX)
 }
 
+/// The overlay over program `label` opened or closed: on some desktops its game loses the focus
+/// meanwhile.
+#[cfg(target_os = "linux")]
+pub fn set_opened(label: &str, open: bool) {
+    linux::set_opened(label, open);
+}
+
 /// Whether this platform can follow a program's window.
 pub fn supported() -> bool {
     // Sandboxed, a program's window is only visible through X11.

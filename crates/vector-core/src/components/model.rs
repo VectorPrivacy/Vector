@@ -28,19 +28,15 @@ impl Components {
     }
 
     pub fn find(&self, custom_id: &str) -> Option<&Component> {
-        fn go<'a>(c: &'a Component, id: &str) -> Option<&'a Component> {
-            if c.custom_id() == Some(id) {
-                return Some(c);
-            }
-            if let Some(hit) = c.children().iter().find_map(|ch| go(ch, id)) {
-                return Some(hit);
-            }
-            match c {
-                Component::Section { accessory, .. } => go(accessory, id),
-                _ => None,
-            }
+        let mut hit = None;
+        for c in &self.components {
+            c.walk(&mut |c| {
+                if hit.is_none() && c.custom_id() == Some(custom_id) {
+                    hit = Some(c);
+                }
+            });
         }
-        self.components.iter().find_map(|c| go(c, custom_id))
+        hit
     }
 }
 
@@ -247,13 +243,88 @@ pub struct ChoiceOption {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
+pub enum MenuItemStyle {
+    #[default]
+    Default = 1,
+    Danger = 2,
+    Link = 3,
+}
+
+impl MenuItemStyle {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        Some(match v {
+            1 => Self::Default,
+            2 => Self::Danger,
+            3 => Self::Link,
+            _ => return None,
+        })
+    }
+}
+
+/// One action in an overflow menu: a click like a button's, or a link.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuItem {
+    pub id: u32,
+    pub style: MenuItemStyle,
+    pub label: Box<str>,
+    pub description: Option<Box<str>>,
+    pub emoji: Option<Emoji>,
+    pub custom_id: Option<Box<str>>,
+    pub url: Option<Box<str>>,
+    pub disabled: bool,
+}
+
+/// Items under one optional header. Each of `items` is a [`Component::MenuItem`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuGroup {
+    pub label: Option<Box<str>>,
+    pub items: Vec<Component>,
+}
+
+/// One row of a collapsible: a label that shows or hides its components on the member's screen.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CollapsibleItem {
+    pub label: Box<str>,
+    pub description: Option<Box<str>>,
+    /// Open when the message is first shown.
+    pub expanded: bool,
+    pub components: Vec<Component>,
+}
+
+/// How large a thumbnail draws. Responsive sizes shrink where the message is narrow.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ThumbnailSize {
+    #[default]
+    LargeResponsive = 0,
+    Large = 1,
+    MediumResponsive = 2,
+    Medium = 3,
+    Small = 4,
+}
+
+impl ThumbnailSize {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        Some(match v {
+            0 => Self::LargeResponsive,
+            1 => Self::Large,
+            2 => Self::MediumResponsive,
+            3 => Self::Medium,
+            4 => Self::Small,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
 pub enum Spacing {
     #[default]
     Small = 1,
     Large = 2,
 }
 
-/// Discord component types 1-23, by their numbers.
+/// Discord component types 1-28, by their numbers.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Component {
     ActionRow { id: u32, components: Vec<Component> },
@@ -263,7 +334,7 @@ pub enum Component {
     EntitySelect(EntitySelect),
     Section { id: u32, components: Vec<Component>, accessory: Box<Component> },
     TextDisplay { id: u32, content: Box<str> },
-    Thumbnail { id: u32, url: Box<str>, description: Option<Box<str>>, spoiler: bool },
+    Thumbnail { id: u32, url: Box<str>, description: Option<Box<str>>, spoiler: bool, size: ThumbnailSize },
     MediaGallery { id: u32, items: Vec<GalleryItem> },
     File { id: u32, url: Box<str>, spoiler: bool },
     Separator { id: u32, divider: bool, spacing: Spacing },
@@ -273,6 +344,11 @@ pub enum Component {
     RadioGroup { id: u32, custom_id: Box<str>, options: Vec<ChoiceOption>, required: bool },
     CheckboxGroup { id: u32, custom_id: Box<str>, options: Vec<ChoiceOption>, min_values: u8, max_values: u8, required: bool },
     Checkbox { id: u32, custom_id: Box<str>, default: bool },
+    Collapsible { id: u32, items: Vec<CollapsibleItem> },
+    OverflowMenu { id: u32, groups: Vec<MenuGroup> },
+    MenuItem(MenuItem),
+    /// A modal's colour choice, `0xRRGGBB`.
+    ColorPicker { id: u32, custom_id: Box<str>, required: bool, default: Option<u32> },
     /// A type this build doesn't know: kept in place so the rest renders.
     Unknown { kind: u8 },
 }
@@ -298,6 +374,10 @@ pub mod kind {
     pub const RADIO_GROUP: u8 = 21;
     pub const CHECKBOX_GROUP: u8 = 22;
     pub const CHECKBOX: u8 = 23;
+    pub const COLLAPSIBLE: u8 = 24;
+    pub const OVERFLOW_MENU: u8 = 25;
+    pub const MENU_ACTION_ITEM: u8 = 26;
+    pub const COLOR_PICKER: u8 = 28;
 }
 
 impl Component {
@@ -322,6 +402,10 @@ impl Component {
             Component::RadioGroup { .. } => RADIO_GROUP,
             Component::CheckboxGroup { .. } => CHECKBOX_GROUP,
             Component::Checkbox { .. } => CHECKBOX,
+            Component::Collapsible { .. } => COLLAPSIBLE,
+            Component::OverflowMenu { .. } => OVERFLOW_MENU,
+            Component::MenuItem(_) => MENU_ACTION_ITEM,
+            Component::ColorPicker { .. } => COLOR_PICKER,
             Component::Unknown { kind } => *kind,
         }
     }
@@ -340,7 +424,11 @@ impl Component {
             | Component::FileUpload { id, .. }
             | Component::RadioGroup { id, .. }
             | Component::CheckboxGroup { id, .. }
-            | Component::Checkbox { id, .. } => *id,
+            | Component::Checkbox { id, .. }
+            | Component::Collapsible { id, .. }
+            | Component::OverflowMenu { id, .. }
+            | Component::ColorPicker { id, .. } => *id,
+            Component::MenuItem(i) => i.id,
             Component::Button(b) => b.id,
             Component::StringSelect(s) => s.id,
             Component::TextInput(t) => t.id,
@@ -358,30 +446,32 @@ impl Component {
             Component::FileUpload { custom_id, .. }
             | Component::RadioGroup { custom_id, .. }
             | Component::CheckboxGroup { custom_id, .. }
-            | Component::Checkbox { custom_id, .. } => Some(custom_id),
+            | Component::Checkbox { custom_id, .. }
+            | Component::ColorPicker { custom_id, .. } => Some(custom_id),
+            Component::MenuItem(i) => i.custom_id.as_deref(),
             _ => None,
         }
     }
 
-    pub fn children(&self) -> &[Component] {
+    /// Visit the components directly inside this one, in reading order.
+    pub fn each_child<'a>(&'a self, f: &mut dyn FnMut(&'a Component)) {
         match self {
-            Component::ActionRow { components, .. }
-            | Component::Section { components, .. }
-            | Component::Container { components, .. } => components,
-            Component::Label { component, .. } => std::slice::from_ref(component),
-            _ => &[],
+            Component::ActionRow { components, .. } | Component::Container { components, .. } => components.iter().for_each(f),
+            Component::Section { components, accessory, .. } => {
+                components.iter().for_each(&mut *f);
+                f(accessory);
+            }
+            Component::Label { component, .. } => f(component),
+            Component::Collapsible { items, .. } => items.iter().flat_map(|i| &i.components).for_each(f),
+            Component::OverflowMenu { groups, .. } => groups.iter().flat_map(|g| &g.items).for_each(f),
+            _ => {}
         }
     }
 
-    /// Visit this node and every descendant (a Section's accessory included), depth first.
+    /// Visit this node and every descendant, depth first.
     pub fn walk<'a>(&'a self, f: &mut dyn FnMut(&'a Component)) {
         f(self);
-        for c in self.children() {
-            c.walk(f);
-        }
-        if let Component::Section { accessory, .. } = self {
-            accessory.walk(f);
-        }
+        self.each_child(&mut |c| c.walk(f));
     }
 
     pub fn is_disabled(&self) -> bool {
@@ -389,6 +479,7 @@ impl Component {
             Component::Button(b) => b.disabled,
             Component::StringSelect(s) => s.disabled,
             Component::EntitySelect(s) => s.disabled,
+            Component::MenuItem(i) => i.disabled,
             _ => false,
         }
     }

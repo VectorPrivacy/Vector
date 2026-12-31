@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::rc::Rc;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -77,6 +77,40 @@ static OWN_FOCUS: AtomicBool = AtomicBool::new(false);
 
 const SLOW: Duration = Duration::from_secs(2);
 const FAST: Duration = Duration::from_millis(250);
+/// Programs whose overlay is open, or since when it has been closed.
+static OPENED: LazyLock<Mutex<HashMap<String, Option<std::time::Instant>>>> = LazyLock::new(Default::default);
+/// How long after an overlay closes its game still counts as in front: focus is on its way back.
+const RETURNING: Duration = Duration::from_secs(1);
+
+/// The overlay over `label` opened or closed.
+pub fn set_opened(label: &str, open: bool) {
+    let mut opened = OPENED.lock().unwrap_or_else(|e| e.into_inner());
+    if open {
+        opened.insert(label.to_string(), None);
+    } else if let Some(closed) = opened.get_mut(label) {
+        closed.get_or_insert_with(std::time::Instant::now);
+    }
+    drop(opened);
+    rescan();
+}
+
+/// Hyprland gives an open overlay's input to a surface of its own, so focus says nothing of its
+/// game: it is in front for as long as it is on screen.
+fn keep_front(found: &mut [Found]) {
+    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none() {
+        return;
+    }
+    let mut opened = OPENED.lock().unwrap_or_else(|e| e.into_inner());
+    opened.retain(|_, closed| closed.is_none_or(|at| at.elapsed() < RETURNING));
+    if !found.iter().any(|f| opened.contains_key(&f.label)) {
+        return;
+    }
+    let Some(tree) = wayland::hypr_tree() else { return };
+    for f in found.iter_mut().filter(|f| opened.contains_key(&f.label)) {
+        f.front = wayland::hypr_on_screen(&tree, f.pid);
+    }
+}
+
 /// A window smaller than this is a launcher or a splash, not the game.
 const MIN_SIDE: u16 = 200;
 
@@ -622,6 +656,7 @@ fn scan(x: &X, programs: &[(super::Program, Target)], steam: Option<u32>, procs:
         let native = natives(x, programs, steam, active, &stacking, &found, kept);
         found.extend(native);
     }
+    keep_front(&mut found);
     found.sort_by(|a, b| a.label.cmp(&b.label));
     Seen { found, active }
 }
@@ -796,6 +831,7 @@ pub fn rescan() {
 
 /// The helper restarted, holding no overlays: the next scan places them all again.
 pub fn helper_gone() {
+    OPENED.lock().unwrap_or_else(|e| e.into_inner()).clear();
     RESEND.store(true, Ordering::Relaxed);
     rescan();
 }
@@ -903,6 +939,7 @@ pub fn sync(games: &[Game], _cx: &mut App) -> bool {
     for label in &live {
         if !games.iter().any(|g| &g.label == label) || !found.found.iter().any(|f| &f.label == label) {
             LIVE.with(|l| l.borrow_mut().remove(label));
+            OPENED.lock().unwrap_or_else(|e| e.into_inner()).remove(label);
             crate::miniapp::overlay::program_gone(label);
         }
     }

@@ -206,6 +206,8 @@ pub struct VectorApp {
     /// Test builds: Settings' Performance benchmark and its report.
     perf: perf_ops::Perf,
     rekey: Option<crate::rekey::Rekey>,
+    /// The Community whose relay move that popup shows.
+    relay_move: Option<String>,
     fail_reasons: Rc<RefCell<HashMap<String, String>>>,
     /// What the hover toolbar's delete offers, by message (`_dmsgDeleteMeta`).
     delete_meta: Rc<RefCell<HashMap<String, backend::actions::DeleteOptions>>>,
@@ -1422,6 +1424,7 @@ impl VectorApp {
             logout_hold: None,
             perf: Default::default(),
             rekey: None,
+            relay_move: None,
             fail_reasons: Rc::default(),
             delete_meta: Rc::default(),
             media: crate::media::shared(),
@@ -2147,6 +2150,7 @@ impl VectorApp {
         if let Some(pct) = std::env::var("VECTOR_REKEY").ok().and_then(|p| p.parse::<f32>().ok()) {
             let mut r = crate::rekey::Rekey::new("Moving to new relays"); // i18n-exempt: fixture
             r.set(pct, Some("Copying history".into())); // i18n-exempt: fixture
+            r.may = Some(if pct < 48. { crate::rekey::May::Cancel } else { crate::rekey::May::Leave });
             app.rekey = Some(r);
         }
         // Fixtures: VECTOR_UPLOAD_ERR=<raw error> shows its upload failure popup.
@@ -5168,10 +5172,22 @@ impl VectorApp {
                 self.scoped = true;
             }
             "community_relay_move" => {
-                if let Some(r) = self.rekey.as_mut() {
+                let (id, may) = (payload.get("community_id").and_then(Value::as_str), payload.get("may").and_then(Value::as_str));
+                // With no move on show, only the check before one reports here: a move left
+                // running keeps to itself.
+                let ours = match &self.relay_move {
+                    Some(m) => id == Some(m.as_str()),
+                    None => may == Some("cancel"),
+                };
+                if ours && let Some(r) = self.rekey.as_mut() {
                     let pct = payload.get("pct").and_then(Value::as_f64).unwrap_or(0.) as f32;
                     let label = payload.get("label").and_then(Value::as_str).map(|l| crate::coretext::say(l).into_owned());
                     r.set(pct, label);
+                    r.may = match may.filter(|_| self.relay_move.is_some()) {
+                        Some("cancel") => Some(crate::rekey::May::Cancel),
+                        Some("leave") => Some(crate::rekey::May::Leave),
+                        _ => None,
+                    };
                 }
             }
             "call_video_refused" => {
@@ -10402,7 +10418,11 @@ impl VectorApp {
                 if r.animating() {
                     window.request_slide_frame();
                 }
-                gpui::deferred(crate::rekey::view(r)).with_priority(16)
+                let app = cx.weak_entity();
+                gpui::deferred(crate::rekey::view(r, move |may, _, cx| {
+                    app.update(cx, |app, cx| app.answer_relay_move(may, cx)).ok();
+                }))
+                .with_priority(16)
             }))
             .child(self.security.clone())
             .child(chrome(window, false, rail_mode.collapsed && !slim).children(self.update_banner(cx)))
@@ -17742,6 +17762,14 @@ impl VectorApp {
                 state.menu = (!same).then(|| (target, custom_id, Vec::new()));
                 return self.bot_changed(cx);
             }
+            BotAct::Fold { eph, row } => {
+                let key = (eph.unwrap_or(msg), row);
+                let folds = &mut Rc::make_mut(&mut self.bot).folds;
+                if !folds.remove(&key) {
+                    folds.insert(key);
+                }
+                return self.bot_changed(cx);
+            }
             BotAct::MenuPick(value) => {
                 let Some((target, id, mut picks)) = Rc::make_mut(&mut self.bot).menu.take() else { return };
                 let (kind, max) = self.bot_menu(&msg, &target, &id).unwrap_or((3, 1));
@@ -17766,7 +17794,10 @@ impl VectorApp {
                 let eph = (target != msg).then_some(target);
                 (id, eph, kind, picks)
             }
-            BotAct::Press { eph, custom_id, component_type, values } => (custom_id, eph, component_type, values),
+            BotAct::Press { eph, custom_id, component_type, values } => {
+                Rc::make_mut(&mut self.bot).menu = None;
+                (custom_id, eph, component_type, values)
+            }
         };
         let Some(chat) = self.open.as_ref().map(|c| c.to_string()) else { return };
         let Some(bot) = self.bot_of(&chat, &msg, eph.as_deref()) else { return };
@@ -18020,6 +18051,7 @@ impl VectorApp {
         match act {
             Act::Pick(i, j) => f.pick(i, j),
             Act::Toggle(i) => f.toggle(i),
+            Act::Colour(i, rgb) => f.colour(i, rgb, cx),
             Act::Unpick(i, j) => f.unpick(i, j),
             Act::Choose(i) => return self.choose_form_files(i, cx),
             Act::Close => self.bot_form = None,
@@ -19915,13 +19947,15 @@ impl VectorApp {
     fn move_relays(&mut self, id: String, relays: Vec<String>, cx: &mut Context<Self>) {
         self.set_relay_saving(true);
         self.rekey = Some(crate::rekey::Rekey::new(t::community_settings_moving()));
+        self.relay_move = Some(id.clone());
         cx.notify();
         let rx = backend::run(backend::community::move_relays(id.clone(), relays));
         cx.spawn(async move |this, cx| {
             let res = rx.await.unwrap_or_else(|_| Err(t::save_failed().into()));
             let ok = res.is_ok();
             this.update(cx, |this, cx| {
-                if ok && let Some(r) = this.rekey.as_mut() {
+                if ok && this.relay_move.is_some() && let Some(r) = this.rekey.as_mut() {
+                    r.may = None;
                     r.set(100., Some(t::community_settings_moved().into()));
                 }
                 cx.notify();
@@ -19931,8 +19965,11 @@ impl VectorApp {
                 cx.background_executor().timer(std::time::Duration::from_millis(700)).await;
             }
             this.update(cx, |this, cx| {
-                this.rekey = None;
-                this.set_relay_saving(false);
+                // Left running, it has no popup of its own to close.
+                if this.relay_move.take().is_some() {
+                    this.rekey = None;
+                    this.set_relay_saving(false);
+                }
                 cx.notify();
                 match res {
                     Ok((moved, warnings)) => {
@@ -19953,6 +19990,28 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+
+    /// The relay move's button: call it off, or leave its history copying out of sight.
+    fn answer_relay_move(&mut self, may: crate::rekey::May, cx: &mut Context<Self>) {
+        match may {
+            crate::rekey::May::Cancel => {
+                if let Some(id) = &self.relay_move {
+                    backend::community::cancel_relay_move(id);
+                }
+            }
+            crate::rekey::May::Leave => {
+                self.rekey = None;
+                let id = self.relay_move.take();
+                if let Some(m) = self.comm_settings.as_mut().filter(|m| Some(&m.community) == id.as_ref()) {
+                    m.saving = false;
+                    m.saved.relays = m.relays.clone();
+                }
+                self.reload_communities(cx);
+                self.show_toast(&t::community_settings_moved(), cx);
+            }
+        }
+        cx.notify();
     }
 
     fn set_relay_saving(&mut self, on: bool) {

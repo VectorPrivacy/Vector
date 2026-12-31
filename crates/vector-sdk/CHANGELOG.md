@@ -3,7 +3,9 @@
 All notable changes to `vector-sdk` are documented here. This project adheres to
 [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.15.0 (unreleased)
+
+Requires `vector-core` 0.14.0, with `voice` `vector-media` 0.4.0, and Rust 1.91.
 
 ### Added
 
@@ -19,6 +21,12 @@ All notable changes to `vector-sdk` are documented here. This project adheres to
   `fail`; `defer` when the work is slow. Unanswered for 2 seconds, it is deferred for you; dropped
   unanswered, it fails at once. Interactions travel privately to the bot and are never stored on
   relays. See the `buttons_bot` example.
+- **Collapsibles, overflow menus, colour pickers and thumbnail sizes.**
+  `Component::collapsible([CollapsibleItem::new(label, ..)])`,
+  `Component::overflow([MenuGroup::new([MenuItem::new(id, label), MenuItem::danger(..), MenuItem::link(..)])])`,
+  `Component::color_picker` in forms (read it with `ix.color(id)`) and
+  `Component::thumbnail_sized`. A Components V2 message may hold all 40 components at the top
+  level. Vector apps older than this release can't draw the new three.
 - **Private slash commands.** `bot.command(..).ephemeral()` runs privately in Vector: nobody but
   the member sees the command or its answer, wherever they run it. `ctx.reply` answers only them;
   `ctx.interaction()` answers with components or a form; `ctx.is_private()` tells the two apart.
@@ -50,8 +58,19 @@ All notable changes to `vector-sdk` are documented here. This project adheres to
   `presence_delegate()` hands a scrobbler or game server a token to publish activities without the
   nsec. See `docs/presence.md`.
 
+- **Forums.** `Channel::create_post`, `comment`, `set_post_state`, `forum_posts`,
+  `post_comments`, and `forum_settings` / `set_forum_settings`.
+- **Video in voice Channels** (`video` feature, needs ffmpeg on the PATH). `share_video` and
+  `share_screen` send anything ffmpeg opens; `share_frames` takes your own frames. See the
+  `voice_video_bot` example.
+
+### Changed
+
+- A call's pause or mute is sent twice a second rather than in every frame.
+
 ### Fixed
 
+- A screen shared into a voice Channel now reaches viewers and stays there when busy.
 - A DM's buttons still answer after the bot restarts: a sent message that carries components is
   stored with the bot's history.
 

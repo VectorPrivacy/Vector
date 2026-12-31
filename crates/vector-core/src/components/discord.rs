@@ -160,6 +160,7 @@ pub fn component_from_json(v: &Value) -> Result<Component, String> {
             url: media_url(v, "media").ok_or("thumbnail without \"media\"")?,
             description: s(v, "description"),
             spoiler: b(v, "spoiler", false),
+            size: ThumbnailSize::from_u8(small(v, "size", 0)?).ok_or("unknown thumbnail size")?,
         },
         MEDIA_GALLERY => Component::MediaGallery {
             id: id(v),
@@ -219,6 +220,45 @@ pub fn component_from_json(v: &Value) -> Result<Component, String> {
             }
         }
         CHECKBOX => Component::Checkbox { id: id(v), custom_id: req(v, "custom_id")?, default: b(v, "default", false) },
+        COLLAPSIBLE => Component::Collapsible {
+            id: id(v),
+            items: list(v, "items")
+                .iter()
+                .map(|it| {
+                    Ok(CollapsibleItem {
+                        label: req(it, "label")?,
+                        description: s(it, "description"),
+                        expanded: b(it, "expanded", false),
+                        components: list(it, "components").iter().map(component_from_json).collect::<Result<_, String>>()?,
+                    })
+                })
+                .collect::<Result<_, String>>()?,
+        },
+        OVERFLOW_MENU => Component::OverflowMenu {
+            id: id(v),
+            groups: list(v, "groups")
+                .iter()
+                .map(|g| {
+                    Ok(MenuGroup { label: s(g, "label"), items: list(g, "components").iter().map(component_from_json).collect::<Result<_, String>>()? })
+                })
+                .collect::<Result<_, String>>()?,
+        },
+        MENU_ACTION_ITEM => Component::MenuItem(MenuItem {
+            id: id(v),
+            style: MenuItemStyle::from_u8(small(v, "style", 1)?).ok_or("unknown menu item style")?,
+            label: req(v, "label")?,
+            description: s(v, "description"),
+            emoji: emoji_in(v.get("emoji")),
+            custom_id: s(v, "custom_id"),
+            url: s(v, "url"),
+            disabled: b(v, "disabled", false),
+        }),
+        COLOR_PICKER => Component::ColorPicker {
+            id: id(v),
+            custom_id: req(v, "custom_id")?,
+            required: b(v, "required", true),
+            default: n(v, "default").map(|c| (c & 0xFF_FFFF) as u32),
+        },
         other => return Err(format!("unsupported component type {other}")),
     })
 }
@@ -439,8 +479,12 @@ pub fn component_to_json(c: &Component) -> Value {
         }
         Component::Section { components, accessory, .. } => o.v("components", kids(components)).v("accessory", component_to_json(accessory)).done(),
         Component::TextDisplay { content, .. } => o.s("content", Some(content)).done(),
-        Component::Thumbnail { url, description, spoiler, .. } => {
-            o.v("media", media(url)).s("description", description.as_deref()).flag("spoiler", *spoiler, false).done()
+        Component::Thumbnail { url, description, spoiler, size, .. } => {
+            let mut o = o.v("media", media(url)).s("description", description.as_deref()).flag("spoiler", *spoiler, false);
+            if *size != ThumbnailSize::default() {
+                o = o.v("size", json!(*size as u8));
+            }
+            o.done()
         }
         Component::MediaGallery { items, .. } => o
             .v(
@@ -483,6 +527,47 @@ pub fn component_to_json(c: &Component) -> Value {
             .flag("required", *required, true)
             .done(),
         Component::Checkbox { custom_id, default, .. } => o.s("custom_id", Some(custom_id)).flag("default", *default, false).done(),
+        Component::Collapsible { items, .. } => o
+            .v(
+                "items",
+                Value::Array(
+                    items
+                        .iter()
+                        .map(|it| {
+                            O(Map::new())
+                                .s("label", Some(&it.label))
+                                .s("description", it.description.as_deref())
+                                .flag("expanded", it.expanded, false)
+                                .v("components", kids(&it.components))
+                                .done()
+                        })
+                        .collect(),
+                ),
+            )
+            .done(),
+        Component::OverflowMenu { groups, .. } => o
+            .v(
+                "groups",
+                Value::Array(groups.iter().map(|g| O(Map::new()).s("label", g.label.as_deref()).v("components", kids(&g.items)).done()).collect()),
+            )
+            .done(),
+        Component::MenuItem(i) => {
+            let mut o = o.s("label", Some(&i.label)).s("description", i.description.as_deref()).s("custom_id", i.custom_id.as_deref()).s("url", i.url.as_deref());
+            if i.style != MenuItemStyle::Default {
+                o = o.v("style", json!(i.style as u8));
+            }
+            if let Some(e) = &i.emoji {
+                o = o.v("emoji", emoji_out(e));
+            }
+            o.flag("disabled", i.disabled, false).done()
+        }
+        Component::ColorPicker { custom_id, required, default, .. } => {
+            let mut o = o.s("custom_id", Some(custom_id)).flag("required", *required, true);
+            if let Some(c) = default {
+                o = o.v("default", json!(c));
+            }
+            o.done()
+        }
         Component::Unknown { .. } => o.done(),
     }
 }
