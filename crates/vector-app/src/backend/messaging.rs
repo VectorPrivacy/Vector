@@ -573,12 +573,26 @@ pub async fn warm_upload(mime: &'static str, size: u64) {
 /// The open chat's bot commands, as the `/` picker lists them.
 pub async fn chat_commands(chat: String) -> crate::commands::Snapshot {
     let snap = vector_core::VectorCore.get_chat_commands(&chat).await;
+    // A DM asks for no permissions.
+    let held = (!chat.starts_with("npub1")).then(|| channel_permissions(&chat));
+    let may = |asked: u64| held.is_none_or(|h| h & asked == asked);
     crate::commands::Snapshot {
         bots: snap.bots,
-        commands: snap.commands.iter().flat_map(|b| crate::commands::bot_commands(&b.bot, &b.commands)).collect(),
-        menus: snap.commands.iter().flat_map(|b| crate::commands::bot_menus(&b.bot, &b.menus)).collect(),
+        commands: snap.commands.iter().flat_map(|b| crate::commands::bot_commands(&b.bot, &b.commands)).filter(|c| may(c.permissions)).collect(),
+        menus: snap.commands.iter().flat_map(|b| crate::commands::bot_menus(&b.bot, &b.menus)).filter(|m| may(m.permissions)).collect(),
         fresh: snap.fresh,
     }
+}
+
+/// My permission bits in `channel`, none when its Community can't be read.
+fn channel_permissions(channel: &str) -> u64 {
+    let id = vector_core::simd::hex::hex_to_bytes_32(channel);
+    db::community::community_id_for_channel(channel)
+        .ok()
+        .flatten()
+        .and_then(|c| db::community::load_community_v2(&vector_core::community::CommunityId(vector_core::simd::hex::hex_to_bytes_32(&c))).ok().flatten())
+        .and_then(|c| vector_core::VectorCore::my_channel_permissions(&c).get(&id).copied())
+        .unwrap_or(0)
 }
 
 /// A DM's pins, oldest first, each with its message where this device holds it.

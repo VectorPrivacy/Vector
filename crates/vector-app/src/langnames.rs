@@ -317,7 +317,7 @@ mod tests {
     fn every_language_has_a_name() {
         let detected = DETECTED.split(' ').map(|l| vector_translate::model_lang(l, ""));
         let listed = vector_translate::catalog::languages().iter().chain(&crate::captions::SPOKEN).map(|l| l.to_string());
-        #[cfg(not(target_family = "wasm"))]
+        #[cfg(hy)]
         let listed = listed.chain(vector_translate::hy::languages().iter().map(|l| l.to_string()));
         let unnamed: Vec<String> = detected.chain(listed).filter(|l| name(l).is_none()).collect();
         assert!(unnamed.is_empty(), "{unnamed:?}");

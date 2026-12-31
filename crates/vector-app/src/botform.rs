@@ -65,6 +65,27 @@ const SWATCHES: [u32; 16] = [
 ];
 
 /// `#RRGGBB`, `RRGGBB` or the three-digit short form.
+/// The picked files a bot takes, and why one was refused. Reads sizes: not for the UI thread.
+pub fn check_picked(paths: Vec<std::path::PathBuf>, types: &[Box<str>]) -> (Vec<(std::path::PathBuf, String)>, Option<gpui::SharedString>) {
+    let cap = vector_core::components::MAX_FORM_FILE_BYTES;
+    let mut ok = Vec::new();
+    let mut refused = None;
+    for path in crate::picked::adopt(paths) {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let ext = std::path::Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        let mime = vector_core::crypto::mime_from_extension(&ext);
+        let size = crate::backend::pasted::len(&path).unwrap_or(u64::MAX);
+        if size > cap {
+            refused = Some(crate::t::bot_form_file_too_big(vector_core::crypto::format_bytes(cap), name.as_str()).into());
+        } else if !vector_core::components::bot::file_type_ok(&name, mime, types) {
+            refused = Some(crate::t::bot_form_file_type(name.as_str()).into());
+        } else {
+            ok.push((path, name));
+        }
+    }
+    (ok, refused)
+}
+
 pub fn parse_colour(text: &str) -> Option<u32> {
     let hex = text.trim().trim_start_matches('#');
     if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {

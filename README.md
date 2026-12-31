@@ -200,18 +200,19 @@ cargo build --release --no-default-features   # production
 ### What's Excluded?
 
 Currently, bare builds exclude:
+- Vector Voice AI: Whisper transcription, dictation and video captions, plus High Quality translation, which runs on the same engine. With them goes the whole GPU ML stack, like Vulkan.
 - Tor routing (the embedded `arti` onion-routing client).
 - I2P routing (Vector's SAM client for your own I2P router).
 - FFmpeg: video attachments show as files instead of playing, and aren't compressed.
 
-Whisper transcription and dictation are still built in.
+Message translation with the Firefox models stays.
 
 ### Standard vs Bare
 
 - **Standard Build**: Full suite of features, maximum utility and range of function.
 - **Bare Build**: Core functionality only, maximum efficiency and the smallest dependency tree.
 
-The bare build suits users who put a minimal footprint ahead of features like inline video and in-app Tor or I2P routing. A bare build connects over Clearnet only, so network privacy can still come from a system-level Tor or VPN setup.
+The bare build suits users who put a minimal footprint ahead of features like Local AI, inline video and in-app Tor or I2P routing. A bare build connects over Clearnet only, so network privacy can still come from a system-level Tor or VPN setup.
 
 ---
 

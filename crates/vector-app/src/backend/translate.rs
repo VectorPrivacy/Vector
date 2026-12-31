@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use vector_translate::catalog::{self, Direction, File};
 use vector_translate::store::{self, Sink, Store};
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 use vector_translate::hy;
 use vector_translate::{Need, Translator};
 
@@ -18,19 +18,19 @@ pub use vector_translate::Outcome;
 /// The device key for the language messages are translated into.
 const TARGET_KEY: &str = "translate_to";
 /// Hy-MT3 switched on: "1".
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const HY_KEY: &str = "translate_hy";
 /// Hy's measured decode speed here, tokens a second.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const HY_SPEED_KEY: &str = "translate_hy_speed";
 /// Where Hy measured fastest here: `gpu` or `cpu`.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const HY_DEVICE_KEY: &str = "translate_hy_device";
 /// The Highest Quality model used when there's room for it: "1".
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const BEST_KEY: &str = "translate_hy_best";
 /// Its decode speed here, tokens a second.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const BEST_SPEED_KEY: &str = "translate_hy_best_speed";
 
 static TR: OnceLock<Translator> = OnceLock::new();
@@ -61,13 +61,13 @@ pub fn init(dir: Option<PathBuf>) {
     });
     let Some(dir) = dir else { return };
     let store = Store::new(dir);
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(hy)]
     let stale_hy = store.stale_hy();
-    #[cfg(target_family = "wasm")]
+    #[cfg(not(hy))]
     let stale_hy = Vec::new();
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(hy)]
     let _ = hy::DISK_ROOM.set(vector_core::diskspace::free_bytes);
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(hy)]
     store.sweep_hy();
     for stale in store.stale().into_iter().chain(stale_hy) {
         let _ = std::fs::remove_dir_all(&stale).or_else(|_| std::fs::remove_file(&stale));
@@ -91,7 +91,7 @@ pub async fn init_web() {
     }));
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Whether this device is one Hy may run on at all.
 pub fn hy_offered() -> bool {
     static C: OnceLock<bool> = OnceLock::new();
@@ -101,14 +101,14 @@ pub fn hy_offered() -> bool {
     })
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Where Hy would run here before it's measured. Loads the graphics driver, so never at launch.
 pub fn hy_candidate() -> Option<hy::Device> {
     static C: OnceLock<Option<hy::Device>> = OnceLock::new();
     *C.get_or_init(|| hy_offered().then(|| hy::candidate(super::transcribe::memory_mb(), phone())).flatten())
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Asks after the graphics card off the UI thread, ahead of a Settings page that shows what it can run.
 pub fn look_ahead() {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -117,38 +117,38 @@ pub fn look_ahead() {
     });
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// How fast Hy measured here, once its model was fetched.
 pub fn hy_fit() -> Option<hy::Fit> {
     let speed = super::device::get(HY_SPEED_KEY).and_then(|v| v.parse::<f32>().ok())?;
     Some(hy::Fit::of(speed, hy_device()?, phone()))
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 pub fn hy_installed() -> bool {
     store().is_some_and(|s| s.has_hy())
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Hy-MT3 picked as the engine here, whether or not it can run yet.
 pub fn hy_chosen() -> bool {
     super::device::get(HY_KEY).as_deref() == Some("1")
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Hy can translate here: as the engine, or standing in where Firefox can't.
 pub fn hy_on() -> bool {
     translator().is_some_and(|t| t.hy())
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Picks Hy-MT3 (true) or Firefox Translations as the engine.
 pub fn choose_hy(on: bool) {
     super::device::set(HY_KEY, if on { "1" } else { "0" });
     apply_hy();
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Where Hy runs here: the device measured fastest, else the first it may run on.
 fn hy_device() -> Option<hy::Device> {
     if !hy_offered() {
@@ -161,7 +161,7 @@ fn hy_device() -> Option<hy::Device> {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 fn apply_hy() {
     let Some(tr) = translator() else { return };
     let standard = hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No);
@@ -175,7 +175,7 @@ fn apply_hy() {
     tr.set_prefer_hy(hy_chosen());
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Whether to fetch Hy unasked now: a capable desktop where no engine was ever picked and Hy
 /// was never measured, even if a run closed with the model fetched. Answers true once a run, so
 /// a failed fetch waits for the next launch.
@@ -190,12 +190,12 @@ pub fn hy_auto_due() -> bool {
     due && !ASKED.swap(true, Ordering::Relaxed)
 }
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 pub fn hy_auto_due() -> bool {
     false
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Fetches Hy's model and measures this device on it. Asked for, Hy goes on wherever it runs at
 /// all; fetched unasked (`auto`), only at [`hy::recommended`] speed, and otherwise the model is
 /// deleted again and Firefox stays the engine.
@@ -265,7 +265,7 @@ pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), Str
     Ok(())
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Removes High Quality's model; the speed measured stays, as it's the device's.
 pub fn hy_remove() {
     let Some(tr) = translator() else { return };
@@ -278,7 +278,7 @@ pub fn hy_remove() {
     apply_hy();
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Whether this device has the memory for the Highest Quality model.
 pub fn hy_best_offered() -> bool {
     static C: OnceLock<bool> = OnceLock::new();
@@ -288,35 +288,35 @@ pub fn hy_best_offered() -> bool {
     })
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 pub fn hy_best_installed() -> bool {
     store().is_some_and(|s| s.has_hy_best())
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Switched on; whether it runs right now still depends on the memory free.
 pub fn hy_best_on() -> bool {
     super::device::get(BEST_KEY).as_deref() == Some("1")
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 pub fn hy_best_fit() -> Option<hy::Fit> {
     super::device::get(BEST_SPEED_KEY).and_then(|v| v.parse::<f32>().ok()).map(|s| hy::Fit::of(s, hy::Device::Gpu, phone()))
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Highest Quality can be the engine here: offered, downloaded, on and fast enough.
 pub fn hy_best_ready() -> bool {
     hy_best_on() && hy_best_installed() && hy_best_fit() != Some(hy::Fit::No) && hy_best_offered()
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 pub fn choose_hy_best(on: bool) {
     super::device::set(BEST_KEY, if on { "1" } else { "0" });
     apply_hy();
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Fetches the Highest Quality model, times it if the GPU has room now, and switches it on.
 pub async fn hy_best_download(progress: Arc<AtomicU32>) -> Result<(), String> {
     let store = store().ok_or_else(|| crate::t::translate_unsaved().to_string())?.clone();
@@ -343,7 +343,7 @@ pub async fn hy_best_download(progress: Arc<AtomicU32>) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Removes the Highest Quality model; High Quality carries on where it's here.
 pub fn hy_best_remove() {
     choose_hy_best(false);
@@ -355,43 +355,43 @@ pub fn hy_best_remove() {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 /// Whether `from` into `to` goes to Hy-MT3 here, chosen and able.
 pub fn hy_translates(from: &str, to: &str) -> bool {
     translator().is_some_and(|t| t.hy_translates(from, to))
 }
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 pub fn hy_on() -> bool {
     false
 }
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 pub fn choose_hy(_: bool) {}
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 fn apply_hy() {}
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 pub async fn hy_download(_: Arc<AtomicU32>, _: bool) -> Result<(), String> {
     Err(crate::t::translate_unsaved().to_string())
 }
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 pub fn hy_remove() {}
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 pub fn choose_hy_best(_: bool) {}
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 pub async fn hy_best_download(_: Arc<AtomicU32>) -> Result<(), String> {
     Err(crate::t::translate_unsaved().to_string())
 }
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 pub fn hy_best_remove() {}
 
-#[cfg(target_family = "wasm")]
+#[cfg(not(hy))]
 pub fn hy_translates(_: &str, _: &str) -> bool {
     false
 }
@@ -466,9 +466,9 @@ pub fn targets() -> &'static [&'static str] {
     if !hy_on() {
         return catalog::languages();
     }
-    #[cfg(target_family = "wasm")]
+    #[cfg(not(hy))]
     return BOTH.get_or_init(Vec::new);
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(hy)]
     BOTH.get_or_init(|| {
         let mut v: Vec<&str> = catalog::languages().iter().chain(hy::languages()).copied().collect();
         v.sort_unstable();

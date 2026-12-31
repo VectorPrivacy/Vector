@@ -306,7 +306,7 @@ impl VectorApp {
         let msg = store.chat(&item.chat).and_then(|c| c.messages.iter().find(|m| m.id == item.msg));
         let att = msg.and_then(|m| m.attachments.iter().find(|a| a.id == item.att));
         let voice = item.kind == Kind::Audio && att.is_some_and(|a| a.name.is_empty());
-        let transcribable = voice && att.is_some_and(|a| crate::transcript::supported(a, true, false));
+        let transcribable = crate::backend::transcribe::AVAILABLE && voice && att.is_some_and(|a| crate::transcript::supported(a, true, false));
         let chat_name = match store.community_of(&item.chat) {
             Some(c) => {
                 let ch = c.channel(&item.chat).map(|ch| ch.name.clone()).unwrap_or_default();

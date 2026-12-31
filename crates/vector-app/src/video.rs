@@ -830,7 +830,7 @@ impl Videos {
     fn cc_sync(&mut self, att: &str, input: Option<AudioInputSpec>) {
         let prefs = crate::captions::prefs();
         let Some(c) = self.clips.get_mut(att) else { return };
-        if !prefs.on {
+        if !prefs.on || !crate::captions::available() {
             c.cc.worker = None;
             return;
         }

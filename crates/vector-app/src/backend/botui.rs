@@ -28,16 +28,39 @@ pub struct Press {
     pub component_type: u8,
     pub values: Vec<String>,
     pub fields: Vec<vector_core::components::interaction::Field>,
+    /// Files to encrypt and upload before sending, each list one field.
+    pub uploads: Vec<(Box<str>, Vec<(std::path::PathBuf, String)>)>,
 }
 
-pub async fn press(p: Press) -> Outcome {
-    let Ok(bot) = nostr_sdk::prelude::PublicKey::parse(&p.bot) else { return Outcome::Failed(None) };
+/// A press's outcome, and where its follow-ups arrive when the bot may send some.
+pub struct Pressed {
+    pub outcome: Outcome,
+    pub more: Option<tokio::sync::mpsc::Receiver<Answered>>,
+}
+
+impl From<Outcome> for Pressed {
+    fn from(outcome: Outcome) -> Self {
+        Pressed { outcome, more: None }
+    }
+}
+
+/// A follow-up's private message.
+pub fn follow_up(a: Answered) -> Option<(String, String, Option<Wire>)> {
+    let Answered::Answer(a) = a else { return None };
+    match a.response {
+        Response::Ephemeral { content, components, .. } => Some((a.id.to_hex(), content.into(), components)),
+        _ => None,
+    }
+}
+
+pub async fn press(p: Press) -> Pressed {
+    let Ok(bot) = nostr_sdk::prelude::PublicKey::parse(&p.bot) else { return Outcome::Failed(None).into() };
     // A form in the bot's manifest opens at once; only its answers go to the bot.
     if p.kind == InteractionKind::Component
         && matches!(p.component_type, 2 | 26)
         && let Some(form) = vector_core::bot_interface::stored_modal(&bot.to_hex(), &p.custom_id)
     {
-        return Outcome::Modal(form);
+        return Outcome::Modal(form).into();
     }
     let mut ix = Interaction::new(p.kind, &p.custom_id);
     ix.component_type = p.component_type;
@@ -45,13 +68,20 @@ pub async fn press(p: Press) -> Outcome {
     ix.ephemeral_source = p.ephemeral;
     ix.values = p.values.into_iter().map(Into::into).collect();
     ix.fields = p.fields;
+    if !p.uploads.is_empty() {
+        match upload_files(p.uploads).await {
+            Ok(files) => ix.fields.extend(files),
+            Err(e) => return Outcome::Failed(Some(e)).into(),
+        }
+    }
     let mut rx = match client::send_in(&p.chat, ix, bot).await {
         Ok(rx) => rx,
-        Err(e) => return Outcome::Failed(Some(e)),
+        Err(e) => return Outcome::Failed(Some(e)).into(),
     };
     while let Some(a) = rx.recv().await {
-        let Answered::Answer(answer) = a else { return Outcome::Failed(None) };
-        return match answer.response {
+        let Answered::Answer(answer) = a else { return Outcome::Failed(None).into() };
+        let followable = matches!(answer.response, Response::Ack { .. } | Response::Ephemeral { .. });
+        let outcome = match answer.response {
             Response::Defer { .. } => continue,
             Response::Ack { .. } => Outcome::Done,
             Response::Ephemeral { content, components, replace } => {
@@ -62,8 +92,9 @@ pub async fn press(p: Press) -> Outcome {
             Response::Autocomplete(_) => Outcome::Done,
             Response::Launch => vector_core::bot_interface::stored_activity(&bot.to_hex()).map_or(Outcome::Failed(None), Outcome::Launch),
         };
+        return Pressed { outcome, more: followable.then_some(rx) };
     }
-    Outcome::Failed(None)
+    Outcome::Failed(None).into()
 }
 
 /// The bot's suggestions for argument `focused` of `/command`, given what is typed so far:

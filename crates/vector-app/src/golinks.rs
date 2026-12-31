@@ -266,7 +266,7 @@ fn place_names(store: &Store, path: &str) -> (&'static str, Vec<String>) {
         "requests" => ("icons/mail.svg", vec![t::chats_tab_requests().into()]),
         _ => {
             let cats = crate::settings::categories(&crate::settings::Offers {
-                voice: true,
+                voice: crate::backend::transcribe::AVAILABLE,
                 routing: true,
                 updates: true,
             });

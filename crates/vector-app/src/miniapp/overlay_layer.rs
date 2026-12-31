@@ -38,6 +38,8 @@ pub struct Layer {
     /// The app waits for this frame to show before it writes the next.
     owed: Cell<bool>,
     open: Rc<Cell<bool>>,
+    /// How big a point is, where the desktop says and the window's own scale doesn't.
+    zoom: Cell<Option<f32>>,
     /// The controller's pointer: `[x, y, diameter, border]` in device pixels.
     pointer: Cell<Option<[f32; 4]>>,
     keys: RefCell<Vec<(String, u8)>>,
@@ -110,6 +112,7 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
         frame: RefCell::new(None),
         owed: Cell::new(false),
         open: Rc::new(Cell::new(false)),
+        zoom: Cell::new(None),
         pointer: Cell::new(None),
         keys: RefCell::new(vec![(crate::keys::BACKQUOTE.into(), wire::SHIFT)]),
         clicks: Cell::new((None, 0., 0., 0)),
@@ -396,7 +399,16 @@ impl Layer {
         let size = ((alloc.width() * s) as f32, (alloc.height() * s) as f32);
         // GTK scales windows by whole numbers only: a desktop set to 150% says so in its DPI.
         let dpi = gtk::Settings::default().map_or(0, |g| g.gtk_xft_dpi());
-        (self.send)(&FromHost::OverlaySize { label: self.label.clone(), size, scale: ui_scale(s, dpi) }, &[]);
+        let scale = self.zoom.get().unwrap_or_else(|| ui_scale(s, dpi));
+        (self.send)(&FromHost::OverlaySize { label: self.label.clone(), size, scale }, &[]);
+    }
+
+    pub fn set_zoom(&self, zoom: Option<f32>) {
+        let alloc = self.surface.allocation();
+        // Before its first allocation there is no size to tell; that one carries the new scale.
+        if self.zoom.replace(zoom) != zoom && alloc.width() > 1 {
+            self.sized(&self.surface, &alloc);
+        }
     }
 
     pub fn set_native(&self, native: bool) {
