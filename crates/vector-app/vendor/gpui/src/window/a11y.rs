@@ -120,8 +120,10 @@ pub(crate) const ROOT_NODE_ID: NodeId = NodeId(0);
 pub(crate) type A11yActionListener =
     Box<dyn FnMut(Option<&accesskit::ActionData>, &mut Window, &mut App) + 'static>;
 
-/// The least time between two accessibility trees.
-const TREE_INTERVAL: Duration = Duration::from_millis(100);
+/// The pause in frames after which what moved has settled, and its tree is built.
+const TREE_REST: Duration = Duration::from_millis(100);
+/// The longest a tree waits on frames that don't pause.
+const TREE_STALE: Duration = Duration::from_secs(1);
 
 /// Per-window accessibility state.
 ///
@@ -149,7 +151,8 @@ pub(crate) struct A11y {
     /// At the end of the frame, we re-call [`Self::sync_active_flag`] to
     /// determine whether we should actually send the finished [`TreeUpdate`].
     active_this_frame: bool,
-    /// When the last tree was built, and whether a frame since went without one.
+    /// When the last tree was built and the last frame drawn, and whether a tree is still owed.
+    last_frame: Option<scheduler::Instant>,
     last_tree: Option<scheduler::Instant>,
     owed: bool,
     pub(crate) nodes: A11yNodeBuilder,
@@ -180,6 +183,7 @@ impl A11y {
             force_disabled,
             active_flag,
             active_this_frame: false,
+            last_frame: None,
             last_tree: None,
             owed: false,
             nodes: A11yNodeBuilder::new(),
@@ -227,31 +231,39 @@ impl A11y {
         self.is_enabled() && self.active_flag.load(Ordering::SeqCst)
     }
 
-    /// Called as a frame starts. Building a tree replays nothing, so while frames come quickly
-    /// only one in [`TREE_INTERVAL`] builds it. Returns how long until a skipped frame's tree is
-    /// due, where one has to be asked for.
+    /// Called as a frame starts. Building a tree replays nothing and reads every row, so frames
+    /// that follow each other closely go without one. Returns how long to wait before asking
+    /// whether a skipped tree is due, where that isn't already being waited for.
     pub(crate) fn pace(&mut self, now: scheduler::Instant) -> Option<Duration> {
         self.sync_active_flag();
         if !self.active_this_frame {
             return None;
         }
-        let since = self.last_tree.map(|at| now.saturating_duration_since(at));
-        match since.filter(|since| *since < TREE_INTERVAL) {
-            Some(since) => {
-                self.active_this_frame = false;
-                (!std::mem::replace(&mut self.owed, true)).then(|| TREE_INTERVAL - since)
-            }
-            None => {
-                self.last_tree = Some(now);
-                None
-            }
+        let last_frame = self.last_frame.replace(now);
+        let moving = last_frame.is_some_and(|at| now.saturating_duration_since(at) < TREE_REST);
+        let fresh = self.last_tree.is_some_and(|at| now.saturating_duration_since(at) < TREE_STALE);
+        if moving && fresh {
+            self.active_this_frame = false;
+            return (!std::mem::replace(&mut self.owed, true)).then_some(TREE_REST);
         }
+        self.last_tree = Some(now);
+        self.owed = false;
+        None
     }
 
-    /// Whether a frame still goes unreported once the wait [`Self::pace`] asked for is over.
-    pub(crate) fn settle(&mut self, now: scheduler::Instant) -> bool {
+    /// The wait [`Self::pace`] asked for is over: how much longer to wait, or none, and then
+    /// whether a frame is to be drawn for the tree.
+    pub(crate) fn settle(&mut self, now: scheduler::Instant) -> (Option<Duration>, bool) {
+        if !self.owed || !self.is_connected() {
+            self.owed = false;
+            return (None, false);
+        }
+        let since = self.last_frame.map_or(TREE_REST, |at| now.saturating_duration_since(at));
+        if since < TREE_REST {
+            return (Some(TREE_REST - since), false);
+        }
         self.owed = false;
-        self.is_connected() && self.last_tree.is_none_or(|at| now.saturating_duration_since(at) >= TREE_INTERVAL)
+        (None, true)
     }
 
     pub(crate) fn is_enabled(&self) -> bool {
