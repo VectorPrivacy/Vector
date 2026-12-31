@@ -488,6 +488,15 @@ pub(crate) fn clipboard() -> Option<String> {
     .flatten()
 }
 
+/// Battery saver, charging and heat, in words.
+pub fn power_state() -> Option<String> {
+    with_env(|env, class| {
+        let value = env.call_static_method(class, "powerState", "()Ljava/lang/String;", &[])?.l()?;
+        let value = JString::from(value);
+        Ok(env.get_string(&value)?.into())
+    })
+}
+
 /// The field the keyboard edits, as GPUI holds it: UTF-16 offsets, -1 for no composing region.
 /// The keyboard's edits name `revision` back, as the state they were made on.
 pub(crate) fn set_text_state(text: &str, selection: (i32, i32), composing: (i32, i32), revision: i32) {

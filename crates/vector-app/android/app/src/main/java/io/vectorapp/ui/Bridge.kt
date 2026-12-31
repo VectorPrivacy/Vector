@@ -6,10 +6,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.HapticFeedbackConstants
 import android.view.Surface
 import android.view.View
@@ -134,6 +136,23 @@ object Bridge {
     }
 
     @JvmStatic fun moving(hz: Float) = ui { it.view.moving(hz) }
+
+    /** What slows a phone down, for the performance report. */
+    @JvmStatic fun powerState(): String {
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val battery = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val heat = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) "unknown" else when (power.currentThermalStatus) {
+            PowerManager.THERMAL_STATUS_NONE -> "none"
+            PowerManager.THERMAL_STATUS_LIGHT -> "light"
+            PowerManager.THERMAL_STATUS_MODERATE -> "moderate"
+            PowerManager.THERMAL_STATUS_SEVERE -> "severe"
+            else -> "critical"
+        }
+        val saver = if (power.isPowerSaveMode) "on" else "off"
+        val plugged = if (battery.isCharging) "charging" else "not charging"
+        val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        return "battery saver $saver, $plugged at $level%, thermal throttling $heat"
+    }
 
     @JvmStatic fun showKeyboard() = ui { it.view.showKeyboard() }
 

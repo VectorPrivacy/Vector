@@ -165,6 +165,14 @@ async fn pause(cx: &mut AsyncWindowContext, ms: u64) {
     cx.background_executor().timer(Duration::from_millis(ms)).await;
 }
 
+/// What slows a phone down; nothing to say elsewhere.
+fn power_line() -> Option<String> {
+    #[cfg(target_os = "android")]
+    return gpui_platform::power_state();
+    #[cfg(not(target_os = "android"))]
+    None
+}
+
 /// The window's refresh interval in ms (16.7 when the display doesn't say).
 fn budget_ms(window: &Window, cx: &gpui::App) -> f64 {
     window.display(cx).and_then(|d| d.refresh_interval()).map_or(1000. / 60., |d| d.as_secs_f64() * 1e3)
@@ -381,6 +389,7 @@ impl VectorApp {
             let mut unfocused = false;
             // A service can connect at any time, not only before the header is written.
             let mut read_aloud = false;
+            let power_before = power_line();
             let mut shown = Shown::default();
             let mut unshown: Vec<&'static str> = Vec::new();
             macro_rules! step {
@@ -677,6 +686,10 @@ impl VectorApp {
             lines.push(format!("memory MB: before {}; after {}", memory(&mem_before), memory(&mem_after))); // i18n-exempt: diagnostic report
             lines.push(String::new());
             lines.push("benchmark, ms: draws are CPU, present is the GPU hand-off, gaps are from a frame to the next one it asked for".into()); // i18n-exempt: diagnostic report
+            if let (Some(before), Some(after)) = (&power_before, power_line()) {
+                lines.push(format!("power at start: {before}")); // i18n-exempt: diagnostic report
+                lines.push(format!("power at end: {after}")); // i18n-exempt: diagnostic report
+            }
             if read_aloud {
                 lines.push("an accessibility service read the screen during the run: every row it reads is built again".into()); // i18n-exempt: diagnostic report
             }
@@ -761,6 +774,7 @@ impl VectorApp {
         lines.push(format!("memory MB: {}", memory(&mem))); // i18n-exempt: diagnostic report
         #[cfg(target_os = "android")]
         lines.extend(gpui_platform::rate_fit().line());
+        lines.extend(power_line().map(|p| format!("power: {p}"))); // i18n-exempt: diagnostic report
         lines.push(String::new());
         lines.extend(session_lines());
         self.perf.report = Some(lines.join("\n").into());
