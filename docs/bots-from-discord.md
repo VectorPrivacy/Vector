@@ -136,7 +136,7 @@ fails at once instead of leaving the member waiting.
 | `ephemeral=True` on every reply | `.ephemeral()` on the command: nobody else sees it run or its answer |
 | Subcommands and subcommand groups | `bot.command("mod ban", ..)`, `bot.command("mod roles add", ..)`; describe the parents with `bot.command_group(path, description, permissions)` |
 | Attachment option | `.attachment(name, description, required)`, narrowed with `.file_types(name, &[".txt", "image/*"])`; read with `ctx.attachment(name)` |
-| `default_member_permissions` | `.default_member_permissions(Permissions::BAN)`, or the third argument of `command_group` for everything under it |
+| `default_member_permissions` | `.default_member_permissions(Permissions::BAN)`, or the third argument of `command_group` for everything under it. `user_command` and `message_command` take the same call |
 | Context menu, User | `bot.user_command(name, \|ix\| ..)`; `ix.target_user()` |
 | Context menu, Message | `bot.message_command(name, \|ix\| ..)`; `ix.message()` |
 | A button that opens a modal | `ix.modal(form)`, or `bot.static_modal(button_id, form)` to open it with no round trip |
@@ -257,8 +257,7 @@ the bot.
 - **Files in forms stay private.** The member's client encrypts each file and uploads it to
   their own Blossom servers; only your bot gets the key. Up to 10 files, 25 MB each.
 - **Command scope.** There are no guild and global commands: a bot has one manifest, wherever
-  it's used. Context menu commands take no `default_member_permissions` in the SDK; check in the
-  handler with `bot.community(id).member(npub).permissions()`.
+  it's used.
 
 ## Limits
 
