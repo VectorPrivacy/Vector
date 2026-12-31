@@ -26,6 +26,9 @@ enum Kind {
 }
 
 impl Kind {
+    #[cfg(not(target_family = "wasm"))]
+    const ALL: [Kind; 8] = [Kind::Avatar, Kind::Banner, Kind::Emoji, Kind::PackIcon, Kind::AppIcon, Kind::Cover, Kind::HubIcon, Kind::GameArt];
+
     fn dir(self) -> &'static str {
         match self {
             Kind::Avatar => "avatars",
@@ -253,6 +256,18 @@ fn remember_unavailable(url: &str, kind: Kind, reason: &str) {
     let _ = std::fs::write(path, marker.to_string());
 }
 
+/// Forget which pictures failed: the route they load by has changed.
+pub fn forget_unavailable() {
+    #[cfg(target_family = "wasm")]
+    MARKERS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    #[cfg(not(target_family = "wasm"))]
+    for kind in Kind::ALL {
+        if let Some(dir) = cache_dir(kind) {
+            let _ = std::fs::remove_dir_all(dir.join("unavailable"));
+        }
+    }
+}
+
 async fn cache(url: &str, kind: Kind) -> Result<String, String> {
     if let Some(path) = cached(url, kind) {
         return Ok(path);
@@ -433,6 +448,15 @@ pub fn drop_unreadable(state: &mut vector_core::state::ChatState) {
     }
 }
 
+/// Fetch again what failed: the pictures' route has changed.
+pub async fn retry_failed() {
+    vector_core::db::scoped(async {
+        forget_unavailable();
+        cache_all_profile_images().await;
+    })
+    .await;
+}
+
 /// Every profile whose pictures have no local copy yet.
 pub async fn cache_all_profile_images() {
     let pending: Vec<(String, String, String)> = {
@@ -537,6 +561,20 @@ pub async fn community_image(
 #[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_forgotten_failure_is_fetched_again() {
+        crate::bakes::test_data_dir();
+        let npub = format!("npub1{}", "p".repeat(58));
+        db::set_current_account(npub.clone()).unwrap();
+        db::init_database(&npub).unwrap();
+
+        let url = "https://example.com/refused.png";
+        remember_unavailable(url, Kind::Emoji, "HTTP 403 Forbidden");
+        assert!(unavailable(url, Kind::Emoji).is_some());
+        forget_unavailable();
+        assert!(unavailable(url, Kind::Emoji).is_none());
+    }
 
     #[test]
     fn a_picture_the_cache_key_cannot_open_is_forgotten_and_one_it_can_is_kept() {
