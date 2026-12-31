@@ -5,27 +5,55 @@
 /// The square handed to the decoder, at most this many pixels a side: a 720p frame whole.
 const SIDE: usize = 720;
 
+use crate::qrlock;
+
 #[derive(Default)]
 pub struct Reader {
     turn: u8,
+    stack: qrlock::Stack,
 }
 
 impl Reader {
     /// The text of a code in the centre square of a `w` by `h` luma plane: what a viewfinder frames.
     pub fn read(&mut self, luma: &[u8], w: usize, h: usize) -> Option<String> {
         let (grey, n) = centre_square(luma, w, h)?;
-        decode(grey.clone(), n).or_else(|| {
-            self.turn = (self.turn + 1) % 3;
-            let mended = match self.turn {
-                // Dim, noisy, washed out, dead pixels.
-                0 => stretch(median(&grey, n)),
-                // Dark bands from a flickering backlight.
-                1 => deband(&grey, n),
-                // Grain and the grid of a screen's own pixels.
-                _ => stretch(median(&smooth(&median(&grey, n), n), n)),
-            };
-            decode(mended, n)
-        })
+        if let Some(text) = decode(grey.clone(), n) {
+            self.stack.clear();
+            return Some(text);
+        }
+        self.turn = (self.turn + 1) % 3;
+        let mended = match self.turn {
+            // Dim, noisy, washed out, dead pixels.
+            0 => stretch(median(&grey, n)),
+            // Dark bands from a flickering backlight.
+            1 => deband(&grey, n),
+            // Grain and the grid of a screen's own pixels.
+            _ => stretch(median(&smooth(&median(&grey, n), n), n)),
+        };
+        if let Some(text) = decode(mended.clone(), n) {
+            self.stack.clear();
+            return Some(text);
+        }
+        self.locked(&grey, mended, n)
+    }
+
+    /// The symbol is there but no single picture of it reads: weigh each square, then stack.
+    fn locked(&mut self, grey: &[u8], mended: Vec<u8>, n: usize) -> Option<String> {
+        let level = deband(grey, n);
+        let found = qrlock::locate(&level, n).or_else(|| qrlock::locate(&mended, n)).map(|p| qrlock::refine(&level, n, p));
+        let Some(place) = found.or_else(|| qrlock::search(&level, n)) else {
+            self.stack.miss();
+            return None;
+        };
+        let soft = qrlock::sample(&level, n, &place);
+        if let Some(text) = place.decode(&soft) {
+            self.stack.clear();
+            return Some(text);
+        }
+        self.stack.add(&place, &soft);
+        let text = self.stack.read()?;
+        self.stack.clear();
+        Some(text)
     }
 }
 
@@ -218,6 +246,19 @@ mod tests {
             seed ^= seed >> 17;
             seed ^= seed << 5;
             *p = (*p as u32 / 11 + seed % 9) as u8;
+        }
+        assert_eq!(scan(&luma, w, h).as_deref(), Some(CODE));
+    }
+
+    #[test]
+    fn reads_across_a_crack_through_a_corner() {
+        let (mut luma, w, h) = frame(CODE);
+        // A bright scratch through the top left eye and across the symbol.
+        for t in 0..560usize {
+            let (x, y) = (360 + t, 80 + t * 2 / 3);
+            for k in 0..7 {
+                luma[(y + k) * w + x] = 235;
+            }
         }
         assert_eq!(scan(&luma, w, h).as_deref(), Some(CODE));
     }

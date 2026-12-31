@@ -339,7 +339,13 @@ impl VectorApp {
             return;
         }
         let task = cx.background_executor().spawn(async move {
-            todo.into_iter().filter_map(|(id, p)| Some((id, crate::nexus::wash_of(&p)?))).collect::<Vec<_>>()
+            let mut found = Vec::new();
+            for (id, p) in todo {
+                if let Some(wash) = crate::nexus::wash_of(&p).await {
+                    found.push((id, wash));
+                }
+            }
+            found
         });
         cx.spawn(async move |this, cx| {
             let found = task.await;
