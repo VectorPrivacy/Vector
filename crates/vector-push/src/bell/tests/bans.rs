@@ -102,6 +102,37 @@ fn a_ban_outlives_who_made_it_and_a_rogues_unban_does_not() {
 }
 
 #[test]
+fn a_moderator_finds_who_to_let_back() {
+    let mut w = World::new(4);
+    let (a, b, s) = (w.a, w.b, w.s.clone());
+    w.tell(&s, &a, vec![w.owner(3)], Some(true)).unwrap();
+    w.tell(&s, &a, vec![w.owner(2)], None).unwrap();
+    let list = fetch(&w.m, &s, &b, w.now);
+    assert_eq!((member::members(&list, &s).len(), member::outs(&list, &s).len()), (2, 2));
+    let back = member::outs(&list, &s).into_iter().find(|m| m.npub == w.p[3].id()).unwrap();
+    w.now += 1;
+    w.tell(&s, &b, vec![back.slot], Some(false)).unwrap();
+    assert!(w.here(&s, 3) && !w.here(&s, 2));
+}
+
+#[test]
+fn an_old_ban_of_a_phone_long_gone_is_forgotten() {
+    const DAY: u64 = 86_400;
+    let mut w = World::new(4);
+    let (a, s) = (w.a, w.s.clone());
+    w.tell(&s, &a, vec![w.owner(2), w.owner(3)], Some(true)).unwrap();
+    let gone = w.dev(3);
+    w.m.forget(&gone);
+    for days in [2, 80] {
+        w.m.tidy(T + days * DAY);
+        assert_eq!(w.reg(3, &s, T + days * DAY), Err(Refusal::Barred), "after {days} days");
+    }
+    w.reg(0, &s, T + 80 * DAY).unwrap();
+    w.m.tidy(T + 91 * DAY);
+    assert!(w.reg(3, &s, T + 91 * DAY).is_ok(), "it would have come back under another key anyway");
+}
+
+#[test]
 fn leaving_removes_it() {
     let mut w = World::new(3);
     let r = w.p[0].leave(&w.s, T + 10);

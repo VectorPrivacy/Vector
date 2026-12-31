@@ -1,0 +1,474 @@
+//! What a moderator's device does for phones that are closed: says who moderates, brings them
+//! along when keys or moderators change, and carries bans and kicks. It compares what is with
+//! what should be, so a pass cut short, or two at once, finish the same way.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+use std::time::Duration;
+
+use nostr_sdk::prelude::PublicKey;
+use serde::{Deserialize, Serialize};
+use vector_push::bell::keys::{h, x_only, K};
+use vector_push::bell::member::{self, Member};
+use vector_push::bell::wire::{slot, Answer, List, Op, Refusal};
+use vector_push::bell::Scope;
+
+use super::authority::{self, Held, Plan, Staff};
+use super::{link, Account, Reading, Which};
+use crate::community::roles::RoleIndex;
+use crate::community::v2::community::CommunityV2;
+use crate::community::v2::guestbook::GuestbookEntry;
+use crate::community::v2::service;
+use crate::community::CommunityId;
+use crate::db::settings::{get_sql_setting, set_sql_setting};
+use crate::simd::hex::{bytes_to_hex_32, hex_to_bytes_32_checked};
+
+/// Bans and departures nobody carried are looked for this often.
+const SWEEP_SECS: u64 = 7 * 86_400;
+/// How long another moderator has to finish what falls to them, and how much longer each rank
+/// down waits, so one steps in.
+const ABSENT_SECS: u64 = 120;
+const RANK_SECS: u64 = 60;
+/// Slots in one request to put people out.
+const OUT_CHUNK: usize = 2_500;
+
+/// What this device has seen through.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
+struct Done {
+    /// By line, the address every phone was brought to.
+    settled: BTreeMap<String, K>,
+    /// The ban list last carried, and who moderated then.
+    bans: Option<K>,
+    mods: Vec<K>,
+    swept: u64,
+}
+
+fn done_key(id: &CommunityId) -> String {
+    format!("bells_staff:{}", bytes_to_hex_32(&id.0))
+}
+
+fn read_done(id: &CommunityId) -> Done {
+    let raw = get_sql_setting(done_key(id)).ok().flatten().unwrap_or_default();
+    serde_json::from_str(&crate::crypto::maybe_decrypt_text(&raw)).unwrap_or_default()
+}
+
+fn write_done(id: &CommunityId, d: &Done) -> Result<(), String> {
+    set_sql_setting(done_key(id), crate::crypto::maybe_encrypt_text(&serde_json::to_string(d).map_err(|e| e.to_string())?)?)
+}
+
+pub(super) fn forget(id: &CommunityId) {
+    let _ = crate::db::settings::remove_setting(&done_key(id));
+}
+
+// ── Whose turn it is ─────────────────────────────────────────────────────────
+
+struct Turns;
+#[derive(Default)]
+struct Turn {
+    /// When this device first saw each job waiting.
+    since: HashMap<([u8; 32], String), web_time::Instant>,
+    waking: HashSet<[u8; 32]>,
+    kicked: HashMap<[u8; 32], HashSet<K>>,
+}
+
+fn turns() -> Arc<std::sync::Mutex<Turn>> {
+    crate::db::current_session().scoped::<Turns, _>()
+}
+
+/// Whether `job` has waited `secs` for whoever it belongs to. Looks again once it has.
+fn waited(id: &CommunityId, job: &str, secs: u64) -> bool {
+    let since = *turns().lock().unwrap_or_else(|e| e.into_inner()).since.entry((id.0, job.into())).or_insert_with(web_time::Instant::now);
+    let left = Duration::from_secs(secs).saturating_sub(since.elapsed());
+    if left.is_zero() {
+        return true;
+    }
+    look_again(id, left);
+    false
+}
+
+fn settled_turn(id: &CommunityId, job: &str) {
+    turns().lock().unwrap_or_else(|e| e.into_inner()).since.remove(&(id.0, job.to_string()));
+}
+
+pub(super) fn look_again(id: &CommunityId, after: Duration) {
+    if !turns().lock().unwrap_or_else(|e| e.into_inner()).waking.insert(id.0) {
+        return;
+    }
+    let id = *id;
+    crate::db::spawn_bound(async move {
+        crate::rt::time::sleep(after + Duration::from_secs(1)).await;
+        turns().lock().unwrap_or_else(|e| e.into_inner()).waking.remove(&id.0);
+        super::changed(&id, false);
+    });
+}
+
+/// This device kicked `who`: their closed phones stop ringing with the next pass.
+pub(crate) fn kicked(id: &CommunityId, who: &[PublicKey]) {
+    if super::started() {
+        turns().lock().unwrap_or_else(|e| e.into_inner()).kicked.entry(id.0).or_default().extend(who.iter().map(|p| p.to_bytes()));
+        super::changed(id, true);
+    }
+}
+
+// ── A pass ───────────────────────────────────────────────────────────────────
+
+struct Pass<'a> {
+    c: &'a CommunityV2,
+    account: &'a Account,
+    me: K,
+    now: u64,
+}
+
+/// A line whose phones aren't all at its address yet, and where they may still be.
+struct Behind {
+    which: Which,
+    to: Scope,
+    from: Vec<Scope>,
+}
+
+struct Running;
+
+/// See to `id`'s closed phones, where this account moderates it. `mine` when this device made
+/// the change, which makes it the one to carry it through.
+pub async fn run(id: &CommunityId, mine: bool) -> Result<(), String> {
+    let Some(c) = crate::db::community::load_community_v2(id)? else { return Ok(()) };
+    let cid = bytes_to_hex_32(&id.0);
+    if crate::db::community::get_community_dissolved(&cid).unwrap_or(false) {
+        return Ok(());
+    }
+    let staff = Staff::stored(&c)?;
+    let me = crate::state::my_public_key().ok_or("not signed in")?.to_bytes();
+    let Some(rank) = staff.rank(&me) else { return Ok(()) };
+    let running = crate::db::current_session().scoped::<Running, tokio::sync::Mutex<()>>();
+    let _one = running.lock().await;
+    let account = super::account(true).await?;
+    let p = Pass { c: &c, account: &account, me, now: link::now().await };
+
+    let mut held = authority::held(id);
+    let before = read_done(id);
+    let mut done = before.clone();
+    let mut behind = p.behind(&held, &mut done).await?;
+    let mut fill = Vec::new();
+    for b in &behind {
+        let job = format!("line {}", b.which.key());
+        if held.authority.mover(&b.which) != Some(me) && (mine || waited(id, &job, ABSENT_SECS + RANK_SECS * rank as u64)) {
+            fill.push(b.which);
+            settled_turn(id, &job);
+        }
+    }
+    if let Some(next) = p.should_say(&held, &staff, &fill).await? {
+        // The highest moderator goes first; the rest find it done.
+        let turn = 5 + RANK_SECS * rank as u64 + rand::Rng::gen_range(&mut rand::thread_rng(), 0..20);
+        if mine || !fill.is_empty() || waited(id, "authority", turn) {
+            settled_turn(id, "authority");
+            service::publish_bells(&c, &next.to_content()?).await?;
+            held = authority::held(id);
+            behind = p.behind(&held, &mut done).await?;
+        }
+    } else {
+        settled_turn(id, "authority");
+    }
+    for b in behind.iter().filter(|b| held.authority.mover(&b.which) == Some(me)) {
+        match p.bring(b).await {
+            Ok(()) => {
+                done.settled.insert(b.which.key(), b.to.addr);
+            }
+            Err(e) => {
+                crate::log_net_fail!("[Bells {}] bringing phones along: {}", &cid[..8], e);
+                look_again(id, Duration::from_secs(60));
+            }
+        }
+    }
+    if let Err(e) = p.sweep_if_due(&held, &mut done, mine).await {
+        crate::log_net_fail!("[Bells {}] carrying bans: {}", &cid[..8], e);
+        look_again(id, Duration::from_secs(120));
+    }
+    if done != before {
+        write_done(id, &done)?;
+    }
+    Ok(())
+}
+
+/// The lines of private Channels this device has no key for.
+fn unreadable(c: &CommunityV2) -> Vec<Which> {
+    let closed = c.channels.iter().filter(|ch| ch.private && ch.key.is_none());
+    closed.flat_map(|ch| std::iter::once(Which::Channel(ch.id.0)).chain(ch.restricted().then_some(Which::Posts(ch.id.0)))).collect()
+}
+
+/// `which` as it was read under the keys before these, newest first.
+fn earlier(c: &CommunityV2, which: &Which) -> Vec<Reading> {
+    let (id, cid) = (c.id(), bytes_to_hex_32(&c.id().0));
+    let ch = which.channel().and_then(|w| c.channels.iter().find(|ch| ch.id.0 == *w));
+    let (secret, epoch) = ch.map_or((c.community_root, c.root_epoch), |ch| c.channel_secret(ch));
+    let scope = ch.filter(|ch| ch.private).map_or(crate::community::SERVER_ROOT_SCOPE_HEX.to_string(), |ch| bytes_to_hex_32(&ch.id.0));
+    let mut keys = crate::db::community::held_epoch_keys(&cid, &scope).unwrap_or_default();
+    keys.retain(|(e, _)| e.0 < epoch.0);
+    keys.reverse();
+    keys.truncate(2);
+    let Which::Posts(_) = which else {
+        return keys.into_iter().map(|(e, k)| Reading::at(*which, id, &k, e, None)).collect();
+    };
+    let mut posters: Vec<[u8; 32]> = ch.and_then(|ch| ch.writers.as_ref()).map(|w| w.writers().map(|(_, pk, _)| pk).collect()).unwrap_or_default();
+    posters.reverse();
+    posters.dedup();
+    posters.truncate(3);
+    let live = ch.and_then(super::poster_of);
+    let mut out = Vec::new();
+    for (e, k) in std::iter::once((epoch, secret)).chain(keys) {
+        for p in posters.iter().filter_map(super::even) {
+            if e != epoch || Some(p) != live {
+                out.push(Reading::at(*which, id, &k, e, Some(p)));
+            }
+        }
+    }
+    out
+}
+
+fn banned(c: &CommunityV2) -> Result<Vec<K>, String> {
+    let mut out: Vec<K> = crate::db::community::get_community_banlist(&bytes_to_hex_32(&c.id().0))?.iter().filter_map(|b| hex_to_bytes_32_checked(b)).collect();
+    out.sort_unstable();
+    out.dedup();
+    Ok(out)
+}
+
+impl Pass<'_> {
+    fn hand(&self, which: &Which) -> secp256k1::SecretKey {
+        self.account.bell.moderator(&which.line(self.c.id()))
+    }
+
+    fn names_me(&self, which: &Which, auth: &super::Auth) -> bool {
+        auth.mods.contains(&which.line(self.c.id()).moderator(&self.account.bell.public()))
+    }
+
+    /// The authority the Control Plane should hold, when it doesn't.
+    async fn should_say(&self, held: &Held, staff: &Staff, fill: &[Which]) -> Result<Option<authority::Authority>, String> {
+        let readable: Vec<Which> = super::readings(self.c).into_iter().map(|r| r.which).collect();
+        let cid = bytes_to_hex_32(&self.c.id().0);
+        let roster = crate::db::community::get_community_roles(&cid)?;
+        let owner = self.c.owner().ok().map(|o| o.to_hex());
+        let reader_of = |w: &Which| {
+            let hex = w.channel().map(bytes_to_hex_32)?;
+            staff.ranked().iter().find(|m| held.authority.has_card(m) && roster.is_entitled(owner.as_deref(), &bytes_to_hex_32(m), &hex, &[], &[])).copied()
+        };
+        let secret = held.authority.everyone_secret(&self.me).await.map(|s| s.secret_bytes());
+        let next = authority::next(
+            &held.authority,
+            &Plan { me: &self.account.card, staff, fill, readable: &readable, unreadable: &unreadable(self.c), reader_of: &reader_of, secret, now: self.now },
+        )?;
+        if next.is_some() || held.authority.is_unset() {
+            return Ok(next);
+        }
+        // One that stands, said again by somebody readers take it from.
+        let said = held.author.is_some_and(|a| staff.rank(&a).is_some()) && authority::on_plane(self.c)?;
+        Ok((!said || held.refused).then(|| (*held.authority).clone()))
+    }
+
+    /// Every line whose phones may not all be where they should, with where else they are. One
+    /// found whole is written down in `done`, and never asked about again at that address.
+    async fn behind(&self, held: &Held, done: &mut Done) -> Result<Vec<Behind>, String> {
+        let id = self.c.id();
+        let mut open: Vec<Behind> = Vec::new();
+        for r in super::readings(self.c) {
+            let auth = held.authority.auth(&r.which, id);
+            let to = r.scope(id, &auth);
+            if !self.names_me(&r.which, &auth) || done.settled.get(&r.which.key()) == Some(&to.addr) {
+                continue;
+            }
+            let past: Vec<super::Auth> = held.authority.past(&r.which, id, self.now).into_iter().filter(|a| self.names_me(&r.which, a)).collect();
+            let mut from: Vec<Scope> = past.iter().map(|a| r.scope(id, a)).collect();
+            for old in earlier(self.c, &r.which) {
+                from.extend(std::iter::once(&auth).chain(&past).map(|a| old.scope(id, a)));
+            }
+            let mut had = HashSet::from([to.addr]);
+            from.retain(|s| had.insert(s.addr));
+            open.push(Behind { which: r.which, to, from });
+        }
+        let reach = self.reach(open.iter().map(|b| self.brief(&b.which, &b.to)).collect()).await?;
+        for (b, (_, there)) in open.iter_mut().zip(reach) {
+            b.from.retain(|s| !there.contains(&s.addr));
+        }
+        let phones = self.reach(open.iter().flat_map(|b| b.from.iter().map(|s| self.brief(&b.which, s))).collect()).await?;
+        let mut phones = phones.into_iter();
+        for b in &mut open {
+            let mut behind = HashSet::new();
+            let mut kept = Vec::new();
+            for s in std::mem::take(&mut b.from) {
+                let Some((n, all)) = phones.next() else { break };
+                // One that already leads here through another needs no link of its own.
+                if n > 0 && !behind.contains(&s.addr) {
+                    behind.extend(all);
+                    kept.push(s);
+                }
+            }
+            b.from = kept;
+        }
+        for b in open.iter().filter(|b| b.from.is_empty()) {
+            done.settled.insert(b.which.key(), b.to.addr);
+            settled_turn(id, &format!("line {}", b.which.key()));
+        }
+        open.retain(|b| !b.from.is_empty());
+        Ok(open)
+    }
+
+    fn brief(&self, which: &Which, at: &Scope) -> Op {
+        Op::Ask(member::ask(at, &self.hand(which), true, self.now))
+    }
+
+    /// Phones at each address, and every address they come through. Nothing there is none.
+    async fn reach(&self, asks: Vec<Op>) -> Result<Vec<(u32, HashSet<K>)>, String> {
+        if asks.is_empty() {
+            return Ok(vec![]);
+        }
+        let answers = link::ask(asks).await?;
+        answers
+            .into_iter()
+            .map(|a| match a {
+                Answer::Reach { phones, addrs } => Ok((phones, addrs.into_iter().collect())),
+                // Somebody took this account off the list since: not ours to bring.
+                Answer::Refused(Refusal::Nowhere | Refusal::NotMod) => Ok((0, HashSet::new())),
+                a => Err(format!("the pusher said {a:?}")),
+            })
+            .collect()
+    }
+
+    async fn list(&self, which: &Which, at: &Scope) -> Result<List, String> {
+        match link::ask(vec![Op::Ask(member::ask(at, &self.hand(which), false, self.now))]).await?.pop() {
+            Some(Answer::List { list, .. }) => Ok(list),
+            Some(Answer::Refused(Refusal::Nowhere)) => Ok(List::default()),
+            a => Err(format!("the pusher said {a:?}")),
+        }
+    }
+
+    /// Who may read `which` now, so whose phones come along to its new key.
+    fn stays(&self, which: &Which) -> Result<HashSet<K>, String> {
+        let cid = bytes_to_hex_32(&self.c.id().0);
+        let banned: HashSet<K> = banned(self.c)?.into_iter().collect();
+        let mut members: HashSet<K> = service::stored_memberlist(self.c)?.iter().map(|p| p.to_bytes()).collect();
+        if let Some(ch) = which.channel().and_then(|w| self.c.channels.iter().find(|ch| ch.id.0 == *w)).filter(|ch| ch.private) {
+            let roster = crate::db::community::get_community_roles(&cid)?;
+            let index = RoleIndex::of(&roster);
+            let owner = self.c.owner().ok().map(|o| o.to_hex());
+            let hex = bytes_to_hex_32(&ch.id.0);
+            members.retain(|m| index.is_entitled(owner.as_deref(), &bytes_to_hex_32(m), &hex, &[], &[]));
+        }
+        members.retain(|m| !banned.contains(m));
+        members.insert(self.me);
+        Ok(members)
+    }
+
+    /// Bring `b`'s phones to its address.
+    async fn bring(&self, b: &Behind) -> Result<(), String> {
+        let hand = self.hand(&b.which);
+        let mut ops = Vec::new();
+        for from in &b.from {
+            if from.lock == b.to.lock {
+                ops.push(Op::Move(member::relist(from, &b.to, &hand, from.ring != b.to.ring, vec![], self.now)));
+                continue;
+            }
+            let stays = self.stays(&b.which)?;
+            let list = self.list(&b.which, from).await?;
+            let mut stay = member::members(&list, from);
+            stay.retain(|m| stays.contains(&m.npub));
+            ops.extend(member::moves(&stay, from, &b.to, &hand, true, self.now).into_iter().map(Op::Move));
+        }
+        took(link::ask(ops).await?)
+    }
+
+    // ── Bans, kicks and departures ──
+
+    async fn sweep_if_due(&self, held: &Held, done: &mut Done, mine: bool) -> Result<(), String> {
+        let id = self.c.id();
+        let auth = held.authority.auth(&Which::Community, id);
+        if !self.names_me(&Which::Community, &auth) {
+            return Ok(());
+        }
+        let banned = banned(self.c)?;
+        let digest = h("bans", &banned.iter().map(|b| &b[..]).collect::<Vec<_>>());
+        let kicked = turns().lock().unwrap_or_else(|e| e.into_inner()).kicked.get(&id.0).cloned().unwrap_or_default();
+        let mover = held.authority.mover(&Which::Community) == Some(self.me);
+        let moved = done.bans != Some(digest);
+        let due = (mine && (moved || !kicked.is_empty())) || (mover && {
+            // A moderator's bans count only while they are listed.
+            let lost = !banned.is_empty() && done.mods.iter().any(|m| !held.authority.lists(m));
+            let unlisted = || authority::banlist_author(self.c).ok().flatten().is_none_or(|a| !held.authority.lists(&a));
+            lost || self.now >= done.swept + SWEEP_SECS || (moved && unlisted())
+        });
+        if due {
+            self.sweep(held, &banned, &kicked).await?;
+            done.swept = self.now;
+            let t = turns();
+            let mut t = t.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(k) = t.kicked.get_mut(&id.0) {
+                k.retain(|x| !kicked.contains(x));
+            }
+        }
+        // Somebody listed carries what they banned.
+        done.bans = Some(digest);
+        done.mods = held.authority.mods().to_vec();
+        Ok(())
+    }
+
+    async fn sweep(&self, held: &Held, banned: &[K], kicked: &HashSet<K>) -> Result<(), String> {
+        let id = self.c.id();
+        let lines: Vec<(Reading, Scope)> = super::readings(self.c)
+            .into_iter()
+            .map(|r| {
+                let scope = r.scope(id, &held.authority.auth(&r.which, id));
+                (r, scope)
+            })
+            .filter(|(r, s)| self.names_me(&r.which, &s.auth))
+            .collect();
+        let Some((r, scope)) = lines.first() else { return Ok(()) };
+        let list = self.list(&r.which, scope).await?;
+        let (people, outs) = (member::members(&list, scope), member::outs(&list, scope));
+        let banned: HashSet<K> = banned.iter().copied().collect();
+        let gone = self.departed()?;
+        let pick = |from: &[Member], f: &dyn Fn(&K) -> bool| -> Vec<Member> { from.iter().filter(|m| f(&m.npub)).cloned().collect() };
+        let words = [
+            (Some(true), pick(&people, &|n| banned.contains(n))),
+            (None, pick(&people, &|n| !banned.contains(n) && (kicked.contains(n) || gone.contains(n)))),
+            (Some(false), pick(&outs, &|n| !banned.contains(n) && !kicked.contains(n) && !gone.contains(n))),
+        ];
+        let mut ops = Vec::new();
+        for (r, scope) in &lines {
+            for (bar, who) in words.iter().filter(|(_, w)| !w.is_empty()) {
+                // A person's slot on any line follows from their one bell key.
+                let slots: Vec<_> = who.iter().map(|m| slot(&x_only(&scope.line.owner(&m.bell)))).collect();
+                ops.extend(slots.chunks(OUT_CHUNK).map(|s| Op::Out(member::out(scope, &self.hand(&r.which), s.to_vec(), *bar, self.now))));
+            }
+        }
+        if ops.is_empty() {
+            return Ok(());
+        }
+        took(link::ask(ops).await?)
+    }
+
+    /// Everyone the Guestbook says left or was kicked and hasn't come back. Somebody it never
+    /// mentions stays: this device may not have read it all.
+    fn departed(&self) -> Result<HashSet<K>, String> {
+        let cid = bytes_to_hex_32(&self.c.id().0);
+        let (events, _) = crate::db::community::get_guestbook_shared(&cid)?;
+        let mut named: HashSet<K> = events
+            .iter()
+            .filter_map(|e| match &e.entry {
+                GuestbookEntry::Leave { member, .. } => Some(member.to_bytes()),
+                GuestbookEntry::Kick { target, .. } => Some(target.to_bytes()),
+                _ => None,
+            })
+            .collect();
+        if !named.is_empty() {
+            for m in service::stored_memberlist_from(self.c, &events)? {
+                named.remove(&m.to_bytes());
+            }
+        }
+        Ok(named)
+    }
+}
+
+/// Whether the pusher took every one. An address with nobody left has nothing to do.
+fn took(answers: Vec<Answer>) -> Result<(), String> {
+    match answers.into_iter().find(|a| !matches!(a, Answer::Done | Answer::Refused(Refusal::Nowhere))) {
+        Some(a) => Err(format!("the pusher said {a:?}")),
+        None => Ok(()),
+    }
+}

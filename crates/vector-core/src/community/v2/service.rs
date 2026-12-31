@@ -1060,6 +1060,7 @@ async fn publish_chat_tracked<T: Transport + ?Sized>(
                 None => chat::open_chat_event(&wrap, group, channel_id, epoch),
             };
             if let Ok(event) = echo {
+                crate::community::bells::ring::sent(community, channel_id, &event, wepoch.is_some(), &author_pk);
                 let channel_hex = crate::simd::hex::bytes_to_hex_32(&channel_id.0);
                 super::inbound::hydrate_target(&event, &channel_hex).await;
                 let outcome = {
@@ -3651,6 +3652,7 @@ pub async fn kick_member<T: Transport + ?Sized>(transport: &T, community: &Commu
         let (wrap, _) = guestbook::seal_guestbook_rumor_signed(&signer, my_pk, &rumor, &gb_group, Timestamp::from_secs(at_ms / 1000)).await
             .map_err(|e| e.to_string())?;
         transport.publish(&wrap, &community.relays).await?;
+        crate::community::bells::staff::kicked(community.id(), &[*target]);
         Ok(())
     })
     .await
@@ -4098,6 +4100,9 @@ pub async fn kick_members<T: Transport + ?Sized>(
                 Err(_) => out.failed.push(*target),
             }
             on_progress(i + 1, total);
+        }
+        if !out.kicked.is_empty() {
+            crate::community::bells::staff::kicked(community.id(), &out.kicked);
         }
         Ok(out)
     })
@@ -6025,6 +6030,7 @@ async fn refound_community_with<T: Transport + ?Sized>(transport: &T, community:
         }
         // A restricted Channel's writer key may be held by those this Refounding removed.
         writing::retire_after_refounding(transport, &updated, &away).await;
+        crate::community::bells::changed(cid, true);
         Ok(updated)
     })
     .await
@@ -7645,7 +7651,7 @@ async fn publish_control_edition_wrap_at<T: Transport + ?Sized>(
         // On Roles v2 every edition is marked: its hash covers its signer and it names its
         // Community (CORD-04 §1). A Roles v2 kind is marked even while the switch is under way.
         let everyone_hex = crate::simd::hex::bytes_to_hex_32(&super::derive::everyone_locator(community.id()));
-        let marked = [super::vsk::ROLE_V2, super::vsk::TENURE, super::vsk::CATEGORY, super::vsk::CHANNEL_ACL, super::vsk::CHANNEL_SYNC, super::vsk::WRITERS].contains(&vsk)
+        let marked = [super::vsk::ROLE_V2, super::vsk::TENURE, super::vsk::CATEGORY, super::vsk::CHANNEL_ACL, super::vsk::CHANNEL_SYNC, super::vsk::WRITERS, super::vsk::BELLS].contains(&vsk)
             || crate::db::community::get_edition_head(&cid_hex, &everyone_hex)?.is_some();
         let binding = marked.then(|| super::derive::edition_binding(community.id()));
         let rumor = control::build_edition_rumor_bound(my_pk, vsk, entity_id, version, prev.as_ref(), content, at, citation.as_ref(), binding);
@@ -7668,9 +7674,22 @@ async fn publish_control_edition_wrap_at<T: Transport + ?Sized>(
             crate::db::community::set_family_head_at_epoch(&cid_hex, &entity_hex, ed.version, &ed.self_hash, &ed.inner_id, &ed.author.to_bytes(), community.root_epoch.0, floor_family(&ed.vsk))?;
             hold_own(community, ed);
         }
+        // Whatever this moved, this device brings closed phones along with.
+        if ![super::vsk::BELLS, super::vsk::PINS, super::vsk::INVITE_LINKS, super::vsk::COMMUNITY_METADATA].contains(&vsk) {
+            crate::community::bells::changed(community.id(), true);
+        }
         Ok(wrap)
     })
     .await
+}
+
+/// Say who moderates this Community's push, and go by it here.
+pub(crate) async fn publish_bells(community: &CommunityV2, content: &str) -> Result<(), String> {
+    let transport = crate::community::transport::LiveTransport::with_timeout(std::time::Duration::from_secs(12));
+    let eid = super::derive::bells_locator(community.id());
+    publish_control_edition(&transport, community, vsk::BELLS, &eid, content).await?;
+    let head = crate::db::community::get_edition_head(&crate::simd::hex::bytes_to_hex_32(&community.id().0), &crate::simd::hex::bytes_to_hex_32(&eid))?;
+    crate::community::bells::authority::folded(community, content, head.map_or(1, |h| h.0), &me_pk()?).map(drop)
 }
 
 /// Merge our OWN just-published Role/Grant into the locally stored roster.
@@ -12268,6 +12287,7 @@ async fn rekey_channel_at<T: Transport + ?Sized>(
             c.epoch = new_epoch;
         }
         reseal_rotated(transport, &rotated, channel_id).await;
+        crate::community::bells::changed(community.id(), true);
         // The live subscription is addressed by each Channel's epoch, and a rotation this device
         // made itself folds no change a follow would notice: without this it goes deaf in the room.
         if let Some(client) = crate::state::nostr_client() {
@@ -13724,6 +13744,18 @@ async fn persist_control<T: Transport + ?Sized>(transport: &T, community: &Commu
             }
             None => ControlFollow { updated: None, authority_changed },
         };
+        // After the Roster and the keys are stored, which is what it is judged by.
+        let now = follow.updated.as_ref().unwrap_or(community);
+        let bells = match &fold.bells_persist {
+            Some((content, version, author)) => crate::community::bells::authority::folded(now, content, *version, author).unwrap_or_else(|e| {
+                crate::log_warn!("[Bells] fold persist failed: {e}");
+                false
+            }),
+            None => false,
+        };
+        if bells || authority_changed || follow.updated.is_some() {
+            crate::community::bells::changed(community.id(), false);
+        }
         for channel_id in &fold.deleted_channels {
             purge::purge_deleted_channel(community, channel_id, None).await;
         }
@@ -13856,6 +13888,8 @@ struct ControlFold {
     pins_persist: Vec<(String, String, u64, String, u64)>,
     /// Folded Writers ledger heads to persist: `(channel_hex, raw content, version, rebased)`.
     writers_persist: Vec<(String, String, u64, bool)>,
+    /// Who moderates the Community's push: raw content, version, author.
+    bells_persist: Option<(String, u64, PublicKey)>,
     /// Channels whose Self-Destruct Timer in force this fold moved.
     timer_rows: Vec<TimerRow>,
     /// Channels a standing deletion took out, whose history every device drops.
@@ -13976,6 +14010,8 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
     let mut pins_persist = Vec::new();
     let mut deleted_channels = Vec::new();
     let mut writers_persist = Vec::new();
+    let mut bells_persist = None;
+    let bells_eid = super::derive::bells_locator(community.id());
     let (mut kept, mut admitted) = (std::collections::HashSet::new(), crate::fasthash::FastSet::default());
     let mut timer_heads = TimerHeads::default();
     // Pin List eids are one-way HKDF locators, so attribution runs the other
@@ -14013,7 +14049,7 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
             .iter()
             .filter(|((v, _), g)| v != kind && g.iter().any(|e| claims(v, &e.author)))
             .map(|((_, e), _)| *e)
-            .chain([banlist_eid, super::derive::everyone_locator(community.id())])
+            .chain([banlist_eid, super::derive::everyone_locator(community.id()), bells_eid])
             .collect()
     };
     let (taken, taken_cat) = (taken_by(vsk::CHANNEL_METADATA), taken_by(vsk::CATEGORY));
@@ -14028,6 +14064,7 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
         let pins_channel = (vsk_code == vsk::PINS).then(|| pins_by_eid.get(eid)).flatten();
         let is_category = vsk_code == vsk::CATEGORY && *eid != community.id().0 && !taken_cat.contains(eid);
         let writers_channel = (vsk_code == vsk::WRITERS).then(|| writers_by_eid.get(eid)).flatten();
+        let is_bells = vsk_code == vsk::BELLS && *eid == bells_eid;
         // One aimed at another entity folds as none, so a reader holding it agrees with a fresh one.
         if vsk_code == vsk::CHANNEL_METADATA && !is_channel && *eid != community.id().0 {
             let before = out.channels.len();
@@ -14039,11 +14076,11 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
             out.categories.retain(|c| c.id != *eid);
             changed |= out.categories.len() != before;
         }
-        if !is_meta && !is_channel && !is_category && pins_channel.is_none() && writers_channel.is_none() {
+        if !is_meta && !is_channel && !is_category && !is_bells && pins_channel.is_none() && writers_channel.is_none() {
             continue;
         }
         // A new kind is read marked only (CORD-04 §1): nothing older ever wrote one.
-        let group: Vec<&ParsedEdition> = group.iter().copied().filter(|e| !(is_category || writers_channel.is_some()) || e.binding.is_some()).collect();
+        let group: Vec<&ParsedEdition> = group.iter().copied().filter(|e| !(is_category || is_bells || writers_channel.is_some()) || e.binding.is_some()).collect();
         if group.is_empty() {
             continue;
         }
@@ -14054,6 +14091,8 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
         // highest AUTHORIZED head wins. The owner is supreme.
         let required = if is_meta {
             Permissions::MANAGE_METADATA
+        } else if is_bells {
+            Permissions::BAN
         } else if is_channel || is_category || writers_channel.is_some() {
             Permissions::MANAGE_CHANNELS
         } else {
@@ -14065,9 +14104,11 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
                 let author = e.author.to_hex();
                 // A banned npub's edits are dropped (CORD-04 §4), even if they still
                 // held a bit via a not-yet-stripped grant, unless a Tenure sealed them.
-                let sealed = seal_of(&authority.sealed, &author, &e.self_hash, u32::MAX) & required == required;
+                // Who moderates push is a matter of who does now, so a Tenure keeps nothing there.
+                let sealed = !is_bells && seal_of(&authority.sealed, &author, &e.self_hash, u32::MAX) & required == required;
+                let may = |bit| standing.is_authorized(&author, owner_hex.as_deref(), bit);
                 (sealed || !authority.banned.contains(&author))
-                    && (sealed || standing.is_authorized(&author, owner_hex.as_deref(), required))
+                    && (sealed || may(required) || (is_bells && may(Permissions::MANAGE_CHANNELS)))
                     // …and the CORD-04 §5 sync floor. Resolved against the Grant heads
                     // this same fold settled, so it works on a bootstrap where no
                     // persisted head exists yet.
@@ -14185,6 +14226,8 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
                 .to_bech32()
                 .unwrap_or_else(|_| head.author.to_hex());
             pins_persist.push((channel_hex.clone(), head.content.to_string(), head.version, author_npub, head.created_at));
+        } else if is_bells {
+            bells_persist = Some((head.content.to_string(), head.version, head.author));
         } else if let Some(channel_hex) = writers_channel {
             let ledger = super::writers::Ledger::parse(&head.content).filter(|l| crate::simd::hex::bytes_to_hex_32(&l.channel) == *channel_hex);
             if let Some(ch) = out.channels.iter_mut().find(|c| crate::simd::hex::bytes_to_hex_32(&c.id.0) == *channel_hex) {
@@ -14198,7 +14241,7 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
     }
     changed |= unseal_held(&mut out);
     let timer_rows = if changed { timer_rows(community, &out, &timer_heads) } else { Vec::new() };
-    ControlFold { updated: changed.then_some(out), heads, gapped, pins_persist, writers_persist, timer_rows, deleted_channels, kept, admitted }
+    ControlFold { updated: changed.then_some(out), heads, gapped, pins_persist, writers_persist, bells_persist, timer_rows, deleted_channels, kept, admitted }
 }
 
 /// Whether a Channel (or, with `category`, a Category) edition's content deletes it.

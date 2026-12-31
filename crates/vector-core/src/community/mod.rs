@@ -2,6 +2,7 @@
 //! every layer shares: ids, epochs, images, transport, roles and moderation.
 
 pub mod attachments;
+pub mod bells;
 pub mod cache;
 pub mod cipher;
 pub mod mentions;

@@ -157,6 +157,8 @@ pub struct NotifyEntry {
     pub mute_until: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suppress_everyone: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suppress_roles: Option<bool>,
 }
 
 fn is_zero(v: &i64) -> bool {
@@ -1727,7 +1729,7 @@ mod tests {
         }
         let mut notify = NotifyMap::default();
         let mut j = 0;
-        let widest = NotifyEntry { level: Some("mentions".into()), mute_until: i64::MAX, suppress_everyone: Some(true) };
+        let widest = NotifyEntry { level: Some("mentions".into()), mute_until: i64::MAX, suppress_everyone: Some(true), suppress_roles: Some(true) };
         while notify.set(&format!("{j:0>64}"), widest.clone()).is_ok() {
             j += 1;
         }

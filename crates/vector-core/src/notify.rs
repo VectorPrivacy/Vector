@@ -13,110 +13,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-/// What rings. Ordered loudest first, so the numeric rank orders "quieter".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[repr(u8)]
-pub enum NotifyLevel {
-    All = 0,
-    Mentions = 1,
-    Nothing = 2,
-}
-
-impl NotifyLevel {
-    pub fn as_u8(self) -> u8 {
-        self as u8
-    }
-
-    pub fn from_u8(v: u8) -> Option<Self> {
-        match v {
-            0 => Some(Self::All),
-            1 => Some(Self::Mentions),
-            2 => Some(Self::Nothing),
-            _ => None,
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Mentions => "mentions",
-            Self::Nothing => "nothing",
-        }
-    }
-
-    pub fn from_label(s: &str) -> Option<Self> {
-        match s {
-            "all" => Some(Self::All),
-            "mentions" => Some(Self::Mentions),
-            "nothing" | "none" => Some(Self::Nothing),
-            _ => None,
-        }
-    }
-
-    /// The quieter of the two, which is how a mute clamps a level.
-    pub fn quieter_of(self, other: Self) -> Self {
-        if self >= other { self } else { other }
-    }
-}
-
-/// What a message is, loudest first. Resolved once at classification so a
-/// suppressed @everyone is `Normal` everywhere downstream: notification,
-/// ping badge and muted-row count alike.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MessageClass {
-    Everyone,
-    Mention,
-    Normal,
-}
-
-/// Whether a message of this class rings at this level.
-pub fn passes(level: NotifyLevel, class: MessageClass) -> bool {
-    match level {
-        NotifyLevel::All => true,
-        NotifyLevel::Mentions => !matches!(class, MessageClass::Normal),
-        NotifyLevel::Nothing => false,
-    }
-}
-
-/// `mute_until` sentinel for a mute with no end.
-pub const MUTE_FOREVER: i64 = -1;
-/// `mute_until` sentinel for "not muted".
-pub const MUTE_OFF: i64 = 0;
-
-pub fn is_muted_at(mute_until: i64, now_ms: i64) -> bool {
-    mute_until == MUTE_FOREVER || mute_until > now_ms
-}
+pub use vector_push::rules::{is_muted_at, passes, resolve_from, Calls, MessageClass, NotifyLevel, Resolved, ScopePrefs, MUTE_FOREVER, MUTE_OFF};
 
 pub fn now_ms() -> i64 {
     crate::clock::now_ms() as i64
-}
-
-/// One scope's stored settings. `None` means inherit; `suppress_everyone` is
-/// only ever set at community scope.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ScopePrefs {
-    pub level: Option<NotifyLevel>,
-    pub mute_until: i64,
-    pub suppress_everyone: Option<bool>,
-}
-
-impl ScopePrefs {
-    pub fn is_default(&self) -> bool {
-        self.level.is_none() && self.mute_until == MUTE_OFF && self.suppress_everyone.is_none()
-    }
-    pub fn muted_at(&self, now_ms: i64) -> bool {
-        is_muted_at(self.mute_until, now_ms)
-    }
-}
-
-/// A scope's settings after the chain has been walked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Resolved {
-    /// The level in force before the mute clamp, which is what a menu ticks.
-    pub level: NotifyLevel,
-    pub muted: bool,
-    /// The level after the clamp, which is what actually rings and badges.
-    pub ring: NotifyLevel,
 }
 
 // ============================================================================
@@ -291,6 +191,12 @@ pub fn set_suppress_everyone(scope_id: &str, suppress: Option<bool>) -> Result<(
     set_prefs(scope_id, next)
 }
 
+pub fn set_suppress_roles(scope_id: &str, suppress: Option<bool>) -> Result<(), String> {
+    let mut next = prefs(scope_id);
+    next.suppress_roles = suppress;
+    set_prefs(scope_id, next)
+}
+
 // ============================================================================
 // Resolution
 // ============================================================================
@@ -312,6 +218,11 @@ pub fn everyone_allowed(community_id: Option<&str>) -> bool {
     !community_id.is_some_and(|cid| prefs(cid).suppress_everyone.unwrap_or(false))
 }
 
+/// Whether a mention of one of the account's Roles may ping it in this community.
+pub fn roles_allowed(community_id: &str) -> bool {
+    !prefs(community_id).suppress_roles.unwrap_or(false)
+}
+
 /// Walk the chain for one scope. `community_id` is the channel's community, or
 /// `None` for a DM or for a community resolving itself.
 pub fn resolve(scope_id: &str, community_id: Option<&str>, now_ms: i64) -> Resolved {
@@ -322,15 +233,6 @@ pub fn resolve(scope_id: &str, community_id: Option<&str>, now_ms: i64) -> Resol
         .unwrap_or_default();
     let fallback = default_level(Some(community_id.unwrap_or(scope_id)));
     resolve_from(own, parent, fallback, now_ms)
-}
-
-/// The chain arithmetic on its own: level takes the most specific opinion,
-/// then `fallback`; mute takes either, and the mute clamps the level it hands back.
-pub fn resolve_from(own: ScopePrefs, parent: ScopePrefs, fallback: NotifyLevel, now_ms: i64) -> Resolved {
-    let level = own.level.or(parent.level).unwrap_or(fallback);
-    let muted = own.muted_at(now_ms) || parent.muted_at(now_ms);
-    let ring = level.quieter_of(if muted { NotifyLevel::Mentions } else { NotifyLevel::All });
-    Resolved { level, muted, ring }
 }
 
 /// The community a chat belongs to, or `None` for a DM.
@@ -463,21 +365,21 @@ pub fn sweep_expired(now_ms: i64) -> Vec<String> {
 // Cross-device projection
 // ============================================================================
 
-impl ScopePrefs {
-    pub fn to_wire(self) -> crate::synced_prefs::NotifyEntry {
-        crate::synced_prefs::NotifyEntry {
-            level: self.level.map(|l| l.as_str().to_string()),
-            mute_until: self.mute_until,
-            suppress_everyone: self.suppress_everyone,
-        }
+fn entry_of(p: ScopePrefs) -> crate::synced_prefs::NotifyEntry {
+    crate::synced_prefs::NotifyEntry {
+        level: p.level.map(|l| l.as_str().to_string()),
+        mute_until: p.mute_until,
+        suppress_everyone: p.suppress_everyone,
+        suppress_roles: p.suppress_roles,
     }
+}
 
-    pub fn from_wire(entry: &crate::synced_prefs::NotifyEntry) -> Self {
-        Self {
-            level: entry.level.as_deref().and_then(NotifyLevel::from_label),
-            mute_until: entry.mute_until,
-            suppress_everyone: entry.suppress_everyone,
-        }
+fn prefs_of(entry: &crate::synced_prefs::NotifyEntry) -> ScopePrefs {
+    ScopePrefs {
+        level: entry.level.as_deref().and_then(NotifyLevel::from_label),
+        mute_until: entry.mute_until,
+        suppress_everyone: entry.suppress_everyone,
+        suppress_roles: entry.suppress_roles,
     }
 }
 
@@ -485,7 +387,7 @@ impl ScopePrefs {
 pub fn to_wire() -> crate::synced_prefs::NotifyMap {
     let mut map = crate::synced_prefs::NotifyMap::default();
     for (scope_id, prefs) in all_prefs() {
-        let _ = map.set(&scope_id, prefs.to_wire());
+        let _ = map.set(&scope_id, entry_of(prefs));
     }
     map
 }
@@ -503,7 +405,7 @@ pub fn apply_wire(map: &crate::synced_prefs::NotifyMap) -> Result<Vec<String>, S
     let next: HashMap<String, ScopePrefs> = map
         .scopes
         .iter()
-        .map(|(id, entry)| (id.clone(), ScopePrefs::from_wire(entry)))
+        .map(|(id, entry)| (id.clone(), prefs_of(entry)))
         .filter(|(_, p)| !p.is_default())
         .collect();
     let before = all_prefs();
@@ -1137,7 +1039,7 @@ mod tests {
     }
 
     fn at(level: Option<NotifyLevel>, mute_until: i64) -> ScopePrefs {
-        ScopePrefs { level, mute_until, suppress_everyone: None }
+        ScopePrefs { level, mute_until, ..Default::default() }
     }
 
     #[test]
@@ -1243,10 +1145,10 @@ mod tests {
             mute_until: 1_700_000_000_000,
             suppress_everyone: Some(true),
         };
-        assert_eq!(ScopePrefs::from_wire(&prefs.to_wire()), prefs);
+        assert_eq!(prefs_of(&entry_of(prefs)), prefs);
         // An entry that says nothing must come back as the default, or a sync
         // would keep resurrecting rows the writer meant to drop.
-        assert!(ScopePrefs::from_wire(&crate::synced_prefs::NotifyEntry::default()).is_default());
+        assert!(prefs_of(&crate::synced_prefs::NotifyEntry::default()).is_default());
     }
 
     #[test]

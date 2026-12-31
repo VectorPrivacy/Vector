@@ -567,6 +567,22 @@ pub fn replied_in(root: &str) -> bool {
         .is_some()
 }
 
+/// The Channel threads this account has replied in, newest first: `(channel, root)`. A Forum
+/// post's comments don't count, since its readers follow it by asking.
+pub fn joined_threads(limit: usize) -> Result<Vec<(String, String)>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let mut q = conn
+        .prepare_cached(
+            "SELECT c.chat_identifier, unpack(t.root), MAX(e.created_at) AS newest FROM threads t \
+             JOIN events e ON e.id = t.event_id JOIN chats c ON c.id = t.chat_id \
+             WHERE e.mine = 1 AND t.root != t.event_id AND NOT EXISTS (SELECT 1 FROM threads p WHERE p.event_id = t.root) \
+             GROUP BY t.root ORDER BY newest DESC LIMIT ?1",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = q.query_map([limit as i64], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+    rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+}
+
 /// The author and post of a stored post or comment `id`: `(author npub, root)`.
 pub fn thread_author(id: &str) -> Option<(Option<String>, String)> {
     let conn = super::get_db_connection_guard_static().ok()?;

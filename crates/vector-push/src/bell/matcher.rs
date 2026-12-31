@@ -284,6 +284,11 @@ impl Matcher {
     /// they stand now, nearest first. Nothing another address's moderators wrote counts unless
     /// this one lists them too.
     fn at<'a>(&'a self, a: &K, lock: Option<K>) -> (Vec<Seen<'a>>, HashSet<K>) {
+        self.walk(a, lock, |_| {})
+    }
+
+    /// [`at`](Self::at), handing `out` each phone a moderator has out.
+    fn walk<'a>(&'a self, a: &K, lock: Option<K>, mut out: impl FnMut(&'a Reg)) -> (Vec<Seen<'a>>, HashSet<K>) {
         struct Stop<'a> {
             room: &'a Room,
             lock: Option<K>,
@@ -316,6 +321,7 @@ impl Matcher {
                 loop {
                     let s = &stops[j];
                     if s.out.get(&t).is_some_and(|w| w.is_out(reg)) {
+                        out(reg);
                         continue 'phone;
                     }
                     let Some((up, keep)) = s.up else { break };
@@ -451,6 +457,11 @@ impl Matcher {
         for d in gone {
             self.forget(&d);
         }
+        // A kick of a phone that has gone has nothing left to keep out; a ban waits for it a while.
+        let held: HashSet<Tag> = self.regs.values().map(|r| slot(&r.owner)).collect();
+        for r in self.rooms.values_mut() {
+            r.says.retain(|(t, _), s| held.contains(t) || s.at + (if s.kind == BAN { KEEP } else { DAY }) >= now);
+        }
         // A link to an address with nobody left at it, or behind it, has done its job.
         loop {
             let before = self.rooms.len();
@@ -485,10 +496,16 @@ impl Matcher {
 
     /// For a moderator building a move: every phone here, with the card only members can open.
     pub fn list(&self, a: &Ask, now: u64) -> Refused<List> {
-        let (seen, all) = self.at(&self.may_ask(a, now)?, None);
-        let mut had = HashSet::new();
+        let at = self.may_ask(a, now)?;
+        let mut out: Vec<&Reg> = vec![];
+        let (seen, all) = self.walk(&at, None, |r| out.push(r));
+        let once = |regs: &mut dyn Iterator<Item = &Reg>| {
+            let mut had = HashSet::new();
+            regs.filter(|r| had.insert(r.owner)).map(|r| (slot(&r.owner), r.home, r.card.clone())).collect()
+        };
         Ok(List {
-            slots: seen.iter().filter(|s| had.insert(s.reg.owner)).map(|s| (slot(&s.reg.owner), s.reg.home, s.reg.card.clone())).collect(),
+            slots: once(&mut seen.iter().map(|s| s.reg)),
+            outs: once(&mut out.into_iter()),
             links: all.iter().flat_map(|a| self.rooms[a].links.iter().map(move |l| (l.from, *a, l.cards.clone()))).collect(),
         })
     }

@@ -252,7 +252,7 @@ fn ticket_version(device: &Device) -> String {
 
 /// The pusher tickets name. A build can point at its own (`VECTOR_PUSHER`, a hex pubkey,
 /// and `VECTOR_PUSHER_RELAYS`, comma separated).
-fn pusher() -> (&'static str, Vec<String>) {
+pub(crate) fn pusher() -> (&'static str, Vec<String>) {
     let key = option_env!("VECTOR_PUSHER").unwrap_or(vector_push::DEFAULT_PUSHER);
     let relays = match option_env!("VECTOR_PUSHER_RELAYS") {
         Some(r) => r.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
@@ -499,12 +499,12 @@ fn notice_for(rumor: &UnsignedEvent) -> Option<Notice> {
 
 /// Plain text for a preview: markup and line breaks flattened, mentions left for the
 /// receiver's own names. The notice is cut to fit later.
-fn preview_text(content: &str) -> String {
+pub(crate) fn preview_text(content: &str) -> String {
     let flat: String = crate::notify::strip_ansi(content).split_whitespace().collect::<Vec<_>>().join(" ");
     flat.chars().take(600).collect()
 }
 
-fn file_label(mime: &str) -> &'static str {
+pub(crate) fn file_label(mime: &str) -> &'static str {
     match mime {
         "image/gif" => "a GIF",
         m if m.starts_with("image/") => "a Picture",

@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 143;
+pub const HIGHEST_MIGRATION_ID: u32 = 144;
 
 /// The migration that rewrites every message, and the stretch of an upgrade it takes.
 const PACK_MIGRATION: u32 = 138;
@@ -2168,6 +2168,16 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
              );",
         )
         .map_err(|e| format!("migration 143: {e}"))
+    })?;
+
+    run_atomic_migration(conn, 144, "Role mentions per Community", |tx| {
+        let held: bool = tx
+            .query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('notify_prefs') WHERE name = 'suppress_roles')", [], |r| r.get(0))
+            .map_err(|e| format!("migration 144: {e}"))?;
+        if !held {
+            tx.execute("ALTER TABLE notify_prefs ADD COLUMN suppress_roles INTEGER", []).map_err(|e| format!("migration 144: {e}"))?;
+        }
+        Ok(())
     })?;
 
     Ok(())

@@ -257,6 +257,10 @@ fn parts(whole: List) -> Vec<Answer> {
         room(43 + s.2.len(), &mut out);
         out.last_mut().expect("never empty").slots.push(s);
     }
+    for s in whole.outs {
+        room(43 + s.2.len(), &mut out);
+        out.last_mut().expect("never empty").outs.push(s);
+    }
     let parts = out.len() as u32;
     out.into_iter().enumerate().map(|(i, list)| Answer::List { part: i as u32, parts, list }).collect()
 }

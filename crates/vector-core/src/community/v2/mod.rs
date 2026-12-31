@@ -134,4 +134,6 @@ pub mod vsk {
     pub const CHANNEL_SYNC: &str = "17";
     /// A restricted Channel's Writers ledger (CORD-03 §1).
     pub const WRITERS: &str = "18";
+    /// Who moderates the Community's push (`community::bells`), a Vector extension.
+    pub const BELLS: &str = "19";
 }

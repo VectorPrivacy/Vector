@@ -79,7 +79,8 @@ pub fn ring(bell: &Bell, card: &Card, scope: &Scope, older: &[Auth], secret: &Se
     };
     let m = r.digest();
     r.sig = sign(secret, &m);
-    if r.whom.everyone {
+    // A Role its members keep to themselves rings for whoever may use @everyone too.
+    if r.whom.everyone || !r.whom.roles.is_empty() {
         // Signed with whichever key each authority names; one we don't hold is left to fail there.
         let keys: HashMap<K, &SecretKey> = everyone.iter().map(|k| (x_only(&public(k)), k)).collect();
         r.every_sigs = r.auths.iter().map(|(_, e)| keys.get(e).map_or_else(Vec::new, |k| sign(k, &m))).collect();
@@ -146,6 +147,15 @@ pub struct Member {
 /// Every real card in the pusher's list. A slot its card doesn't match, or a card its npub
 /// didn't sign, is somebody's junk.
 pub fn members(list: &List, from: &Scope) -> Vec<Member> {
+    read_cards(list, &list.slots, from)
+}
+
+/// Everyone the list has out, by the same measure.
+pub fn outs(list: &List, from: &Scope) -> Vec<Member> {
+    read_cards(list, &list.outs, from)
+}
+
+fn read_cards(list: &List, cards: &[(Tag, K, Bytes)], from: &Scope) -> Vec<Member> {
     let mut keys = HashMap::from([(from.addr, from.cards)]);
     let mut todo = vec![from.addr];
     while let Some(at) = todo.pop() {
@@ -164,7 +174,7 @@ pub fn members(list: &List, from: &Scope) -> Vec<Member> {
         let ours = slot(&x_only(&from.line.owner(&bell))) == *slot_id;
         (ours && card.valid()).then_some(Member { slot: *slot_id, bell, npub: card.npub })
     };
-    list.slots.iter().filter_map(real).collect()
+    cards.iter().filter_map(real).collect()
 }
 
 /// The secret changed: everyone in `stay` comes along, each with the new body key wrapped to

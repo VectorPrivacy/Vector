@@ -98,6 +98,9 @@ pub async fn resend(message_id: &str) -> Resend {
         return Resend::Pending;
     }
     let mut state = crate::state::STATE.lock().await;
+    if let Some((chat, m)) = state.find_message(message_id) {
+        crate::community::bells::ring::landed(chat.id(), &m);
+    }
     if !confirm_in(&mut state, message_id) {
         release(message_id);
     }

@@ -424,6 +424,8 @@ pub struct List {
     pub slots: Vec<(Tag, K, Bytes)>,
     /// Older address, newer address, and the older's cards key under the newer's.
     pub links: Vec<(K, K, Bytes)>,
+    /// Kicked and banned, as `slots`: what a moderator needs to let one back.
+    pub outs: Vec<(Tag, K, Bytes)>,
 }
 
 // ── The envelope ─────────────────────────────────────────────────────────────
