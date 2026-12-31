@@ -261,7 +261,19 @@ fn han_fonts(h: Han) -> &'static [&'static str] {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+/// The browser draws Han with whichever of these the machine has, whatever its system.
+#[cfg(target_family = "wasm")]
+fn han_fonts(h: Han) -> &'static [&'static str] {
+    match h {
+        Han::Ja => &["Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", "Noto Sans JP"], // i18n-exempt: font family names
+        Han::Ko => &["Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR"], // i18n-exempt: font family names
+        Han::Sc => &["PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "Noto Sans SC"], // i18n-exempt: font family names
+        Han::Tc => &["PingFang TC", "Microsoft JhengHei UI", "Noto Sans CJK TC", "Noto Sans TC"], // i18n-exempt: font family names
+        Han::Hk => &["PingFang HK", "Microsoft JhengHei UI", "Noto Sans CJK HK", "Noto Sans HK"], // i18n-exempt: font family names
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_family = "wasm")))]
 fn han_fonts(h: Han) -> &'static [&'static str] {
     match h {
         Han::Ja => &["Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans JP", "IPAGothic", "IPAexGothic", "VL Gothic", "TakaoGothic"], // i18n-exempt: font family names

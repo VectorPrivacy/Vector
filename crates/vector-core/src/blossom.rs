@@ -880,11 +880,24 @@ pub async fn blob_is_served(url: &str, timeout: std::time::Duration) -> bool {
     matches!(crate::net::remote_status(url, timeout).await, Some(200..=299))
 }
 
+/// Our default Magnitude answers 2xx only for a blob it has stored and will serve, so it isn't
+/// asked again. A link to any other host is still checked.
+fn taken_at_its_word(url: &str, server: &Url) -> bool {
+    let origin = server.origin();
+    Url::parse(url).is_ok_and(|u| u.origin() == origin)
+        && crate::blossom_servers::DEFAULT_BLOSSOM_SERVERS.iter().any(|d| {
+            Url::parse(d).is_ok_and(|d| d.origin() == origin && d.host_str().is_some_and(crate::proxy::is_own_host))
+        })
+}
+
 /// Post-upload liveness gate: confirm the server actually SERVES the blob it just ACKed.
 /// Some servers 2xx an upload they dedupe against a stale index or quietly drop, so only a
 /// cache-cold fetch tells the truth. A definitive 404/410 (after a short grace retry) fails
 /// the server; anything else passes, so a flaky HEAD can't sink a good upload.
 async fn uploaded_blob_serves(url: &str, server: &Url) -> bool {
+    if taken_at_its_word(url, server) {
+        return true;
+    }
     for attempt in 0..2 {
         if attempt > 0 {
             crate::rt::time::sleep(std::time::Duration::from_secs(1)).await;
@@ -2091,6 +2104,20 @@ mod auth_tests {
             tags("get", AuthScope::Server(&url)),
             r#"[["server","https://blossom.example.com/"],["expiration","1900000000"],["t","get"]]"#
         );
+    }
+
+    #[test]
+    fn only_our_default_server_is_taken_at_its_word() {
+        let word = |url: &str, server: &str| taken_at_its_word(url, &server.parse().unwrap());
+        let ours = "https://magnitude.vectorapp.io";
+        assert!(word(&format!("{ours}/{HASH}.jxl"), ours));
+        // A link it hands out to anywhere else, or over another scheme, is still checked.
+        assert!(!word(&format!("https://cdn.example.com/{HASH}"), ours));
+        assert!(!word(&format!("http://magnitude.vectorapp.io/{HASH}"), ours));
+        // Every other default, and one of our hosts that isn't a default.
+        for server in ["https://blossom.primal.net", "https://blossom.ditto.pub", "https://files.jskitty.com"] {
+            assert!(!word(&format!("{server}/{HASH}"), server), "{server}");
+        }
     }
 
     #[test]
