@@ -795,6 +795,7 @@ enum PopupAct {
     },
     RailRename(String),
     NexusUninstall(String),
+    NexusDelist(String),
     Notice,
     /// The move onto the keystore failed: copy the log for the developers.
     CopyLogs,
@@ -9201,6 +9202,7 @@ impl VectorApp {
             }
             PopupAct::RemoveMiniApp { name, pivx } => self.remove_miniapp(name, pivx, window.modifiers().shift, cx),
             PopupAct::NexusUninstall(id) => self.nexus_uninstall_confirmed(id, cx),
+            PopupAct::NexusDelist(id) => self.nexus_delist_confirmed(id, cx),
             PopupAct::RealtimeThen(then) => {
                 backend::calls::allow_realtime();
                 then(self, cx);

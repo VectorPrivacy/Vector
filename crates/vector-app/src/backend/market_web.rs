@@ -28,7 +28,9 @@ impl Market {
         {
             self.by_hash.remove(&old.blossom_hash);
         }
-        self.by_hash.insert(app.blossom_hash.clone(), app.id.clone());
+        if !app.blossom_hash.is_empty() {
+            self.by_hash.insert(app.blossom_hash.clone(), app.id.clone());
+        }
         self.apps.insert(app.id.clone(), app);
     }
 
@@ -86,11 +88,11 @@ pub fn id_of_hash(hash: &str) -> Option<String> {
 }
 
 pub fn ids() -> Vec<(String, String, bool)> {
-    market(|m| m.apps.values().map(|a| (a.id.clone(), crate::kit::one_line(&a.name).into_owned(), a.installed || a.local_path.is_some())).collect())
+    market(|m| m.apps.values().filter(|a| a.listed()).map(|a| (a.id.clone(), crate::kit::one_line(&a.name).into_owned(), a.installed || a.local_path.is_some())).collect())
 }
 
 pub async fn cached() -> Vec<MarketplaceApp> {
-    tidy(market(|m| m.apps.values().cloned().collect()))
+    tidy(market(|m| m.apps.values().filter(|a| a.listed()).cloned().collect()))
 }
 
 /// The listings from relays at most every 30 s; install state from the origin's files.
@@ -119,6 +121,7 @@ pub async fn refresh() -> Result<Vec<MarketplaceApp>, String> {
                     }
                     app.installed_version = old.installed_version.clone();
                     app.update_available = old.update_available;
+                    app = app.over(old);
                 }
                 m.upsert(app.clone());
                 out.push(app);
@@ -154,11 +157,11 @@ async fn cache_icons() {
 
 /// Install state follows what the origin's files hold.
 async fn sync_installs() {
-    for (id, version) in market(|m| m.apps.values().map(|a| (a.id.clone(), a.version.clone())).collect::<Vec<_>>()) {
+    for (id, version) in market(|m| m.apps.values().map(|a| (a.id.clone(), if a.delisted { String::new() } else { a.version.clone() })).collect::<Vec<_>>()) {
         let path = install_path(&id);
         if vector_core::webfiles::exists(&path).await {
             let installed = db::miniapps::get_miniapp_installed_version(&id).unwrap_or(None);
-            let update = installed.as_ref().is_some_and(|v| v != &version);
+            let update = !version.is_empty() && installed.as_ref().is_some_and(|v| v != &version);
             market(|m| m.set_installed(&id, Some(path.to_string_lossy().into()), installed, update));
         } else {
             market(|m| m.set_installed(&id, None, None, false));
@@ -437,10 +440,27 @@ pub async fn edit_listing(listing: Listing) -> Result<Vec<MarketplaceApp>, Strin
     if !session.is_live() {
         return Err(crate::t::miniapp_edit_account_changed().into());
     }
-    let apps = market(|m| {
-        m.upsert(edited);
+    Ok(keep(edited))
+}
+
+/// One changed listing into the catalogue and its cache; the list as it now stands.
+fn keep(app: MarketplaceApp) -> Vec<MarketplaceApp> {
+    let mut apps = market(|m| {
+        m.upsert(app);
         m.apps.values().cloned().collect::<Vec<_>>()
     });
     let _ = db::miniapps::save_marketplace_cache(&apps);
-    Ok(tidy(apps))
+    apps.retain(MarketplaceApp::listed);
+    tidy(apps)
+}
+
+/// Take your own listing out of the store.
+pub async fn delist(id: String) -> Result<Vec<MarketplaceApp>, String> {
+    let session = db::current_session();
+    let current = market(|m| m.apps.get(&id).cloned()).ok_or_else(|| crate::t::miniapp_listing_not_found().to_string())?;
+    let delisted = vector_core::webxdc::delist_marketplace_app(&current).await?;
+    if !session.is_live() {
+        return Err(crate::t::miniapp_edit_account_changed().into());
+    }
+    Ok(keep(delisted))
 }

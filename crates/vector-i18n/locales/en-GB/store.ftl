@@ -36,6 +36,14 @@ store-see-all = See All
 store-play-with-friends = Play with Friends
 store-details = Details
 store-edit-listing = Edit Listing
+store-delist = Delist from App Store
+# $name is the app's name
+store-delist-title = Delist { $name }?
+store-delist-text = It will disappear from the App Store for everyone. Copies already installed or shared in chats keep working, though some relays may hold on to the old listing. Publishing the same App ID again lists it once more.
+store-delist-confirm = Delist
+store-delisting = Delisting...
+store-delisted = Removed from the App Store
+store-delisted-note = No longer listed in the App Store
 store-copy-link = Copy Link
 store-refresh = Refresh
 store-try-again = Try Again

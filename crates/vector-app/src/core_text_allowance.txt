@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3413 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3421 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 52
 blossom_capabilities.rs 17
@@ -177,7 +177,7 @@ video_poster.rs 24
 voice_languages.rs 2
 wallpaper.rs 28
 webfiles.rs 2
-webxdc.rs 6
+webxdc.rs 14
 webxdc_permissions.rs 2
 xdc/mesh.rs 6
 xdc/session.rs 8

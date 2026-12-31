@@ -85,6 +85,7 @@ pub enum Kind {
     Updating,
     Launching,
     Uninstalling,
+    Delisting,
     Failed,
 }
 
@@ -168,6 +169,7 @@ pub enum Act {
     Retry,
     Card(String),
     Uninstall(String),
+    Delist(String),
     UpdateAll,
     FitOnly(bool),
     More,
@@ -511,7 +513,7 @@ impl Nexus {
     }
 
     pub fn shows(&self, app: &MarketplaceApp) -> bool {
-        !self.fit_only || fits(app, self.device)
+        !app.delisted && (!self.fit_only || fits(app, self.device))
     }
 
     pub fn app(&self, id: &str) -> Option<&MarketplaceApp> {
@@ -2137,7 +2139,7 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
             _ => newest_first(n.apps.iter()),
         }
     };
-    let unfit = if yours { 0 } else { all.iter().filter(|a| !fits(a, n.device)).count() };
+    let unfit = if yours { 0 } else { all.iter().filter(|a| !a.delisted && !fits(a, n.device)).count() };
     if !yours {
         all.retain(|a| n.shows(a));
     }
@@ -2295,7 +2297,8 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
         let b = fill(soft("nx-d-friends", Some("users-multi"), t::store_play_with_friends(), busy));
         actions = actions.child(if busy { b } else { b.on_click(click(on, move || Act::PlayWith(id.clone()))) });
     }
-    if !n.me.is_empty() && app.publisher == n.me {
+    let mine = !n.me.is_empty() && app.publisher == n.me && !app.delisted;
+    if mine {
         let id = app.id.clone();
         actions = actions.child(
             fill(soft("nx-d-edit", Some("edit"), t::store_edit_listing(), false))
@@ -2642,6 +2645,9 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
         false,
     ));
     let mut sec = div().mt(px(32.)).child(h3(t::store_information()).mb(px(10.))).child(info);
+    if app.delisted {
+        sec = sec.child(div().mt(px(10.)).text_size(px(13.)).text_color(c(MUTE)).child(t::store_delisted_note()));
+    }
     if installed {
         let (id, label) = (
             app.id.clone(),
@@ -2668,6 +2674,36 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
                     d.cursor_pointer()
                         .hover(|s| s.bg(crate::theme::ta(crate::theme::DANGER, 0.12)))
                         .on_click(click(on, move || Act::Uninstall(id.clone())))
+                })
+                .child(label),
+        );
+    }
+    if mine {
+        let (id, label) = (
+            app.id.clone(),
+            match action {
+                Some(a) if a.kind == Kind::Delisting => a.label.clone(),
+                _ => t::store_delist(),
+            },
+        );
+        sec = sec.child(
+            div()
+                .id("nx-delist")
+                .flex()
+                .items_center()
+                .justify_center()
+                .w_full()
+                .h(px(44.))
+                .mt(px(if installed { 4. } else { 14. }))
+                .rounded(px(12.))
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(c(DANGER))
+                .when(busy, |d| d.opacity(0.5))
+                .when(!busy, |d| {
+                    d.cursor_pointer()
+                        .hover(|s| s.bg(crate::theme::ta(crate::theme::DANGER, 0.12)))
+                        .on_click(click(on, move || Act::Delist(id.clone())))
                 })
                 .child(label),
         );
