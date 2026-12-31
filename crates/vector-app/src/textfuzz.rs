@@ -121,6 +121,7 @@ fn all(s: &str, r: &mut Rng) {
     let _ = newchat::go_link(s);
     let _ = newchat::invite_key(s);
     let _ = newchat::invite_links(s);
+    let _ = newchat::clean_invite_links(s);
     let _ = newchat::invite_card_keys(s);
     let _ = newchat::extract_npub(s);
     let _ = payaddr::detect(s);
