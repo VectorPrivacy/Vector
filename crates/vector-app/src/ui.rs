@@ -12721,6 +12721,7 @@ fn preview_line_hot(store: &Store, chat: &SerializableChat, color: gpui::Hsla, s
             (store.now_ms() / 1000) as f64,
         );
         let content = store.resolve_mentions(&content, store.community_of(&chat.id).map(|c| c.community_id.as_str()));
+        let content = crate::newchat::replace_invite_links(&content, &t::chats_preview_invite());
         let mut atoms = crate::preview::atoms(&crate::embeds::for_preview(&content), usize::MAX, &look);
         if !m.emoji_tags.is_empty() {
             let media = crate::media::shared();
