@@ -1913,9 +1913,12 @@ impl VectorApp {
 const PULSE_STEP: std::time::Duration = std::time::Duration::from_millis(33);
 const PULSE_SWELL: f32 = 1.2;
 const PULSE_REST: std::time::Duration = std::time::Duration::from_millis(800);
+/// Frames are only paid for in short bursts: a few swells, then a long rest on the plain dot.
+const PULSE_BURST: u32 = 3;
+const PULSE_QUIET: std::time::Duration = std::time::Duration::from_secs(20);
 
-/// `.update-notification-dot`: a ring swells out of the dot every two seconds, restyled in the
-/// presented frame so nothing renders for it. It stops itself once the dot leaves the screen.
+/// `.update-notification-dot`: a ring swells out of the dot, restyled in the presented frame so
+/// nothing renders for it. It stops itself once the dot leaves the screen.
 fn update_dot((level, stepping): (Rc<std::cell::Cell<f32>>, Rc<std::cell::Cell<bool>>)) -> gpui::Div {
     let paint = move |b: Bounds<Pixels>, _: (), window: &mut Window, cx: &mut gpui::App| {
         let make: Rc<dyn Fn(f32) -> [gpui::BoxShadow; 2]> = Rc::new(|l| {
@@ -1936,10 +1939,17 @@ fn update_dot((level, stepping): (Rc<std::cell::Cell<f32>>, Rc<std::cell::Cell<b
             let (level, stepping) = (level.clone(), stepping.clone());
             window
                 .spawn(cx, async move |cx| {
-                    let mut at = 0.;
+                    let (mut at, mut swells) = (0., 0);
                     loop {
                         let rest = at >= PULSE_SWELL;
-                        cx.background_executor().timer(if rest { PULSE_REST } else { PULSE_STEP }).await;
+                        let wait = match rest {
+                            false => PULSE_STEP,
+                            true => {
+                                swells = (swells + 1) % PULSE_BURST;
+                                if swells == 0 { PULSE_QUIET } else { PULSE_REST }
+                            }
+                        };
+                        cx.background_executor().timer(wait).await;
                         at = if rest { 0. } else { at + PULSE_STEP.as_secs_f32() };
                         let going = cx.update(|window, _| {
                             let shown = window.is_window_active() && !gpui::animations_asleep();

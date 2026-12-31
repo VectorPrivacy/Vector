@@ -2157,16 +2157,17 @@ impl VectorApp {
         if std::env::var("VECTOR_START").is_ok() {
             app.toggle_start(window, cx);
         }
-        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|verifying|ready|installing shows what a check found.
+        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|verifying|ready|installing|error shows what a check found.
         match std::env::var("VECTOR_UPDATES").as_deref() {
             Ok("latest") => app.set_updates(|u| u.latest = true),
-            Ok(phase @ ("avail" | "downloading" | "verifying" | "ready" | "installing")) => app.set_updates(|u| {
+            Ok(phase @ ("avail" | "downloading" | "verifying" | "ready" | "installing" | "error")) => app.set_updates(|u| {
                 use crate::settings::UpdPhase;
                 u.phase = match phase {
                     "avail" => UpdPhase::Available,
                     "downloading" => UpdPhase::Downloading(42),
                     "verifying" => UpdPhase::Downloading(100),
                     "ready" => UpdPhase::Ready,
+                    "error" => UpdPhase::Error(t::settings_update_other_key().into()),
                     _ => UpdPhase::Installing,
                 };
                 u.found = Some((
@@ -25580,7 +25581,9 @@ impl VectorApp {
             Act::Transfer => self.security.update(cx, |f, cx| f.open_transfer(true, cx)),
             Act::SecAdvanced => s.sec_advanced = !s.sec_advanced,
             Act::CheckUpdates => {
-                if self.updates.phase == crate::settings::UpdPhase::Available {
+                use crate::settings::UpdPhase;
+                let retry = matches!(self.updates.phase, UpdPhase::Error(_)) && self.updates.found.is_some() && self.update_asset.is_some();
+                if self.updates.phase == UpdPhase::Available || retry {
                     if let Some(asset) = self.update_asset.clone() {
                         self.download_update(asset, cx);
                     } else if backend::install::store().is_some() {
