@@ -17,6 +17,15 @@ use gpui::{
 use gpui_wgpu::{GpuContext, WgpuOffscreenRenderer};
 
 const FRAME: Duration = Duration::from_micros(16_667);
+const COLLECT_EVERY: Duration = Duration::from_millis(1);
+
+fn hand(sink: &mut Option<FrameSink>) -> impl FnMut(&[u8], u32, u32, [u32; 4]) {
+    move |pixels, width, height, damage| {
+        if let Some(sink) = sink.as_mut() {
+            sink(OffscreenFrame { pixels, width, height, damage });
+        }
+    }
+}
 
 #[derive(Default)]
 struct Callbacks {
@@ -41,6 +50,8 @@ pub(crate) struct OffscreenWindow {
     /// A frame is already on its way: wakes in between are folded into it.
     pending: Rc<Cell<bool>>,
     last_frame: Rc<Cell<Option<Instant>>>,
+    /// A task is waiting on a frame's pixels.
+    collecting: Rc<Cell<bool>>,
     foreground: ForegroundExecutor,
     background: BackgroundExecutor,
 }
@@ -78,9 +89,38 @@ impl OffscreenWindow {
             callbacks: Rc::default(),
             pending: Rc::default(),
             last_frame: Rc::default(),
+            collecting: Rc::default(),
             foreground,
             background,
         })
+    }
+
+    /// Hands the sink the frame on the GPU once it arrives. Waiting for it here would hold up
+    /// input for as long as a game keeps the GPU busy.
+    fn collect_later(&self) {
+        if self.collecting.replace(true) {
+            return;
+        }
+        let (state, collecting, bg) = (Rc::downgrade(&self.state), self.collecting.clone(), self.background.clone());
+        self.foreground
+            .spawn(async move {
+                loop {
+                    bg.timer(COLLECT_EVERY).await;
+                    let Some(state) = state.upgrade() else { break };
+                    let mut s = state.borrow_mut();
+                    let State { renderer, sink, .. } = &mut *s;
+                    match renderer.collect(false, &mut hand(sink)) {
+                        Ok(true) => continue,
+                        Ok(false) => break,
+                        Err(e) => {
+                            log::warn!("offscreen frame lost: {e:#}");
+                            break;
+                        }
+                    }
+                }
+                collecting.set(false);
+            })
+            .detach();
     }
 
     fn waker(&self) -> Rc<dyn Fn()> {
@@ -89,15 +129,20 @@ impl OffscreenWindow {
         let last = self.last_frame.clone();
         let fg = self.foreground.clone();
         let bg = self.background.clone();
+        let collecting = self.collecting.clone();
         Rc::new(move || {
             if pending.replace(true) {
                 return;
             }
             let wait = last.get().map_or(Duration::ZERO, |at| FRAME.saturating_sub(at.elapsed()));
-            let (callbacks, pending, last, bg) = (callbacks.clone(), pending.clone(), last.clone(), bg.clone());
+            let (callbacks, pending, last, bg, collecting) = (callbacks.clone(), pending.clone(), last.clone(), bg.clone(), collecting.clone());
             fg.spawn(async move {
                 if !wait.is_zero() {
                     bg.timer(wait).await;
+                }
+                // Drawing over a frame still on the GPU would wait for it.
+                while collecting.get() {
+                    bg.timer(COLLECT_EVERY).await;
                 }
                 pending.set(false);
                 last.set(Some(Instant::now()));
@@ -313,14 +358,11 @@ impl PlatformWindow for OffscreenWindow {
             DevicePixels((f32::from(s.bounds.size.height) * s.scale).round() as i32),
         );
         let State { renderer, sink, .. } = &mut *s;
-        let mut hand = |pixels: &[u8], width: u32, height: u32, damage: [u32; 4]| {
-            if let Some(sink) = sink.as_mut() {
-                sink(OffscreenFrame { pixels, width, height, damage });
-            }
-        };
-        if let Err(e) = renderer.render(scene, device, &mut hand) {
+        if let Err(e) = renderer.render(scene, device, &mut hand(sink)) {
             log::warn!("offscreen frame failed: {e:#}");
         }
+        drop(s);
+        self.collect_later();
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {

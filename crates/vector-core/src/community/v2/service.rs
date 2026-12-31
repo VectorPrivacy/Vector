@@ -31,6 +31,8 @@ pub use inspect::{inspect_bundle, inspect_public_link, InspectedChannel, Inspect
 mod relocate;
 pub use relocate::{cancel_relay_move, check_relays, move_relays, RelayCheck, RelayMove, MOVE_CANCELLED, RETIRED_RELAY_GRACE_MS};
 pub(crate) use relocate::{clean_relays, relays_moved, resume_relay_copy, retired_relays};
+#[cfg(test)]
+use relocate::see_copy_through;
 pub(crate) use audit::{note_moderation_delete, note_voice_directive};
 mod outbox;
 pub use outbox::{confirm_in, discard_unconfirmed, is_unconfirmed, mark_unsent, retry_unconfirmed};
@@ -41613,10 +41615,25 @@ mod tests {
         let nothing = Permissions::SEND_MESSAGES | Permissions::ADD_REACTIONS | Permissions::CONNECT;
         set_overwrite(&bed.relay, &held(), general.0, OverwriteTarget::Everyone, 0, nothing).await.unwrap();
         assert_eq!(sealing::seal_history(&bed.relay, &held(), held().channel(&general).unwrap()).await.unwrap(), Some(4));
+        // A writer key waiting for someone who hasn't fetched it, and a Mini App's log.
+        let topic = [7u8; 32];
+        let hex = crate::simd::hex::bytes_to_hex_32;
+        crate::db::xdc_state::upsert_instance(&crate::webxdc::base32_nopad_encode(&topic), &hex(&general.0), &hex(&topic), "game", None).unwrap();
+        let roots = crate::xdc_state::keys::channel_roots(&held(), &general).unwrap();
+        let log = crate::community::v2::derive::xdc_state_group_key(&roots.current.root, &topic);
+        for plane in [&access_group(&held(), &general), &log] {
+            use crate::event_ext::FinalizeOnClock;
+            let wrap = nostr_sdk::prelude::EventBuilder::new(nostr_sdk::prelude::Kind::Custom(stream::KIND_WRAP), "sealed").finalize_on_clock(plane.keys()).unwrap();
+            bed.relay.publish(&wrap, &bed.relays).await.unwrap();
+        }
         let new = vec!["wss://new".to_string()];
         let moved = move_relays(&bed.relay, &held(), &new).await.unwrap();
         assert_eq!(moved.relays, new);
         let after = held();
+        for plane in [access_group(&after, &general), log] {
+            assert_eq!(wraps_by(&bed.relay, &plane.pk_hex(), "wss://new").await, wraps_by(&bed.relay, &plane.pk_hex(), "wss://r").await);
+            assert!(!wraps_by(&bed.relay, &plane.pk_hex(), "wss://new").await.is_empty());
+        }
         assert_eq!(after.relays, new);
         // Read from the new relay alone: the seal's pages and the ids they name came with it.
         let got = fetch_channel_history(&bed.relay, &after, &general, 50, 6, None, Some(now_ms() / 1000 + 3600), crate::community::transport::Evidence::Quorum, |_, _| true, |_| Default::default()).await.unwrap();
@@ -41750,6 +41767,93 @@ mod tests {
 
         assert_eq!(move_relays(&bed.relay, &held(), &new).await.unwrap().relays, new, "a cancel leaves nothing in the way of the next try");
         assert!(!cancel_relay_move(community.id()), "a finished move can't be called off");
+    }
+
+    /// Doesn't answer the first `misses` reads of `plane` from `relay`.
+    struct Drowsy<'a> {
+        inner: &'a MemoryRelay,
+        plane: String,
+        relay: &'static str,
+        misses: std::sync::atomic::AtomicUsize,
+    }
+    impl Drowsy<'_> {
+        fn asleep(&self, query: &Query, relays: &[String]) -> bool {
+            use std::sync::atomic::Ordering::SeqCst;
+            relays == [self.relay] && query.authors.iter().eq([&self.plane]) && self.misses.fetch_update(SeqCst, SeqCst, |n| n.checked_sub(1)).is_ok()
+        }
+    }
+    #[async_trait::async_trait]
+    impl Transport for Drowsy<'_> {
+        async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.inner.publish(e, r).await
+        }
+        async fn fetch(&self, query: &Query, relays: &[String]) -> Result<Vec<Event>, String> {
+            if self.asleep(query, relays) {
+                return Err("relay not connected".into());
+            }
+            self.inner.fetch(query, relays).await
+        }
+        async fn fetch_plane(&self, plane: &Keys, query: &Query, relays: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+            if self.asleep(query, relays) {
+                return Err("relay not connected".into());
+            }
+            self.inner.fetch_plane(plane, query, relays).await
+        }
+        async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.inner.publish_durable(e, r).await
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn history_an_old_relay_didnt_answer_for_stays_owed_until_it_is_copied() {
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Guild", bed.relays.clone(), None).await.unwrap();
+        let general = community.channels[0].id;
+        send_message(&bed.relay, &community, &general, "before the move").await.unwrap();
+        let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+        let key = format!("v2_relay_copy:{cid_hex}");
+        let owed = || crate::db::settings::get_sql_setting(key.clone()).unwrap();
+        let plane = channel_group_key(&community.community_root, &general, community.root_epoch).pk_hex();
+        let drowsy = Drowsy { inner: &bed.relay, plane, relay: "wss://r", misses: 4.into() };
+        let new = vec!["wss://new".to_string()];
+        let moved = move_relays(&drowsy, &community, &new).await.unwrap();
+        assert_eq!(moved.warnings.len(), 1, "{:?}", moved.warnings);
+        assert!(owed().is_some(), "what wasn't read is still owed");
+        let there = || async { texts_in(&bed.relay, &crate::db::community::load_community_v2(community.id()).unwrap().unwrap(), &general).await };
+        assert!(there().await.is_empty());
+
+        see_copy_through(&drowsy, community.id(), &cid_hex).await;
+        assert_eq!(there().await, vec!["before the move"]);
+        assert!(owed().is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_copy_stops_waiting_for_old_relays_that_are_gone() {
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let old = vec!["wss://r".to_string(), "wss://gone".to_string()];
+        let community = create_community(&bed.relay, "Guild", old, None).await.unwrap();
+        let general = community.channels[0].id;
+        let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+        let key = format!("v2_relay_copy:{cid_hex}");
+        let owed = || crate::db::settings::get_sql_setting(key.clone()).unwrap();
+        let plane = channel_group_key(&community.community_root, &general, community.root_epoch).pk_hex();
+        let gone = Drowsy { inner: &bed.relay, plane, relay: "wss://gone", misses: usize::MAX.into() };
+        move_relays(&gone, &community, &["wss://new".to_string()]).await.unwrap();
+        assert!(owed().is_some(), "the relay may only be away for a moment");
+        see_copy_through(&gone, community.id(), &cid_hex).await;
+        assert!(owed().is_none(), "the other old relay's word is taken after a few tries");
+
+        // With no old relay left at all, only the deadline ends it.
+        let gone = Drowsy { relay: "wss://new", ..gone };
+        let held = crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+        move_relays(&gone, &held, &["wss://next".to_string()]).await.unwrap();
+        let mut late: serde_json::Value = serde_json::from_str(&owed().unwrap()).unwrap();
+        late["expires"] = 1.into();
+        crate::db::settings::set_sql_setting(key.clone(), late.to_string()).unwrap();
+        see_copy_through(&gone, community.id(), &cid_hex).await;
+        assert!(owed().is_none());
     }
 
     #[tokio::test]
