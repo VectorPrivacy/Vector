@@ -139,7 +139,7 @@ The payload is at most 128,000 bytes. Receivers strip the trailer and hand the p
 1. **Topic isolation**: every shared copy of an app has its own topic.
 2. **Chat isolation**: signals are encrypted to the chat (NIP-17 gift wraps, or the Community channel's sealed stream), and a client bootstraps only from advertisements received in the same chat.
 3. **Relay-only addresses**: advertised node addresses carry relay URLs only, and clients dial only relays they trust.
-4. **IP exposure**: Iroh connects outside Tor and may still reveal IP addresses to connected peers. Clients SHOULD tell users before starting a session while Tor is on.
+4. **IP exposure**: Iroh traffic is relayed unless the user allows direct connections, and it runs outside Tor and I2P, so it can reveal an IP address to relays and connected peers. Clients SHOULD tell users before starting a session while Tor is on.
 
 ## Compatibility
 

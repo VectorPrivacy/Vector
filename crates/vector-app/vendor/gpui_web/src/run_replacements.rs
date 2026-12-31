@@ -1,4 +1,4 @@
-use crate::canvas_fallback::classify_canvas_fallback;
+use crate::canvas_fallback::CanvasFontFallback;
 use gpui::{FontId, FontRun, LineLayout, Pixels, Point, ShapedGlyph, ShapedRun};
 use smallvec::SmallVec;
 use std::ops::Range;
@@ -27,6 +27,7 @@ pub(crate) fn collect_candidates(
     text: &str,
     font_runs: &[FontRun],
     layout: &LineLayout,
+    policy: CanvasFontFallback,
 ) -> Vec<Candidate> {
     let mut font_runs = font_runs.iter().peekable();
     let mut font_run = font_runs.next();
@@ -47,7 +48,7 @@ pub(crate) fn collect_candidates(
         if end > run_end {
             continue;
         }
-        let Some(fallback) = classify_canvas_fallback(grapheme) else {
+        let Some(fallback) = policy.classify(grapheme) else {
             continue;
         };
         candidates.push(Candidate {
@@ -235,6 +236,7 @@ mod tests {
                 font_id: FontId(7),
             }],
             &layout,
+            CanvasFontFallback::EmojiAndCjk,
         );
         assert_eq!(candidates.len(), 2);
         let first = candidates.first().context("missing first candidate")?;
@@ -276,7 +278,7 @@ mod tests {
                 font_id: FontId(7),
             },
         ];
-        let candidates = collect_candidates(text, &font_runs, &layout);
+        let candidates = collect_candidates(text, &font_runs, &layout, CanvasFontFallback::EmojiAndCjk);
         assert_eq!(candidates.len(), 1);
         let span = candidates
             .first()
@@ -288,7 +290,7 @@ mod tests {
         assert!(span.contiguous);
 
         font_runs[1].font_id = FontId(8);
-        assert!(collect_candidates(text, &font_runs, &layout).is_empty());
+        assert!(collect_candidates(text, &font_runs, &layout, CanvasFontFallback::EmojiAndCjk).is_empty());
         Ok(())
     }
 
@@ -308,6 +310,7 @@ mod tests {
                 font_id: FontId(7),
             }],
             &layout,
+            CanvasFontFallback::EmojiAndCjk,
         );
         let first = candidates
             .first()
@@ -337,7 +340,7 @@ mod tests {
         }];
         for (id, color) in [(0, false), (1, false), (0, true), (1, true)] {
             layout.runs[0].glyphs = vec![source_glyph(0, 0.0, id, color)];
-            let candidates = collect_candidates("😀", &font_runs, &layout);
+            let candidates = collect_candidates("😀", &font_runs, &layout, CanvasFontFallback::EmojiAndCjk);
             let candidate = candidates.first().context("missing candidate")?;
             assert!(candidate.color);
             let span = candidate.glyphs.as_ref().context("missing span")?;
@@ -345,7 +348,7 @@ mod tests {
             assert_eq!(span.native_color, color);
         }
         layout.runs[0].glyphs.clear();
-        let candidates = collect_candidates("😀", &font_runs, &layout);
+        let candidates = collect_candidates("😀", &font_runs, &layout, CanvasFontFallback::EmojiAndCjk);
         assert!(
             candidates
                 .first()

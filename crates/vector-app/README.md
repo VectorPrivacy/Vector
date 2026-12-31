@@ -15,11 +15,10 @@ cargo run -- --size 385x650         # any window size
 cargo run --release                 # fat LTO, one codegen unit
 ```
 
-Linux needs the usual GPUI packages: `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
-libx11-xcb-dev libvulkan-dev libfontconfig1-dev libfreetype-dev`.
+Linux needs a handful of development packages first: [docs/building.md](../../docs/building.md) lists them.
 
 Video attachments decode through FFmpeg (the default `video` feature): the system's
-(`libavcodec-dev libavformat-dev libavutil-dev clang`), or the desktop
+(`libavcodec-dev libavformat-dev libavutil-dev libswresample-dev clang`), or the desktop
 client's selective static build with `FFMPEG_DIR` set and `--features video-static`.
 `--no-default-features` draws every clip as a file.
 The Android Gradle build makes that static FFmpeg itself, one per ABI, and decodes anything past
