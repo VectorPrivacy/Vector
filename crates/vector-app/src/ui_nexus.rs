@@ -389,6 +389,7 @@ impl VectorApp {
                             }
                             a
                         })
+                        .filter(|a| a.listed())
                         .collect();
                 }
                 self.nexus_apps_changed(cx);
@@ -540,6 +541,7 @@ impl VectorApp {
                 n.returning = false;
             }
             Act::EditListing(id) => return self.open_edit_listing(id, window, cx),
+            Act::Delist(id) => return self.nexus_delist(id, cx),
             Act::LibFilter(f) => n.set_lib_filter(f),
             Act::SteamPlay(app) => cx.open_url(&vector_core::presence::steam::run_uri(app)),
             Act::SteamShare(app, share) => {
@@ -746,6 +748,44 @@ impl VectorApp {
         .detach();
     }
 
+    fn nexus_delist(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(app) = self.nexus.as_ref().and_then(|n| n.app(&id)).cloned() else { return };
+        let mut p = crate::kit::Popup::notice(t::store_delist_title(app.name.as_str()));
+        p.text = Some(t::store_delist_text());
+        p.confirm = t::store_delist_confirm();
+        p.cancel = Some(t::dialog_cancel());
+        self.popup = Some((p, super::PopupAct::NexusDelist(id)));
+        cx.notify();
+    }
+
+    pub(super) fn nexus_delist_confirmed(&mut self, id: String, cx: &mut Context<Self>) {
+        let (run_id, done_id) = (id.clone(), id.clone());
+        let out = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let filled = out.clone();
+        self.nexus_run(
+            id,
+            Kind::Delisting,
+            &t::store_delisting(),
+            t::store_failed_action(),
+            async move {
+                let list = backend::market::delist(run_id).await?;
+                *filled.lock().unwrap_or_else(|e| e.into_inner()) = list;
+                Ok(None)
+            },
+            move |this, _, cx| {
+                if let Some(n) = this.nexus.as_mut() {
+                    n.apps = std::mem::take(&mut *out.lock().unwrap_or_else(|e| e.into_inner()));
+                    if n.details.as_deref() == Some(done_id.as_str()) && n.app(&done_id).is_none() {
+                        n.close_details(cx);
+                    }
+                }
+                this.nexus_apps_changed(cx);
+                this.show_toast(&t::store_delisted(), cx);
+            },
+            cx,
+        );
+    }
+
     fn nexus_uninstall(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(app) = self.nexus.as_ref().and_then(|n| n.app(&id)).cloned() else { return };
         let mut p = crate::kit::Popup::notice(t::store_uninstall_title(app.name.as_str()));
@@ -774,6 +814,11 @@ impl VectorApp {
                         a.update_available = false;
                     });
                     n.played = backend::market::plays();
+                    // A delisted app is here only while installed.
+                    n.apps.retain(|a| a.listed());
+                    if n.details.as_deref() == Some(patch_id.as_str()) && n.app(&patch_id).is_none() {
+                        n.close_details(cx);
+                    }
                 }
                 this.show_toast(&t::store_uninstalled(), cx);
             },
