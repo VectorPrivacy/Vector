@@ -631,7 +631,7 @@ impl Platform for WebPlatform {
     }
 
     fn read_from_clipboard(&self) -> Option<ClipboardItem> {
-        None
+        crate::clipboard::pasting()
     }
 
     fn read_from_clipboard_async(&self) -> Task<Result<Option<ClipboardItem>, ClipboardReadError>> {
@@ -696,6 +696,9 @@ impl Platform for WebPlatform {
     }
 
     fn write_to_clipboard(&self, item: ClipboardItem) {
+        if crate::clipboard::take_for_copy(&item) {
+            return;
+        }
         if let Some(text) = item.text()
             && let Some(window) = web_sys::window()
         {

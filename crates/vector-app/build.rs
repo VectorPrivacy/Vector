@@ -260,7 +260,6 @@ const WEB_STUBS: &[&str] = &[
     "backend/updates",
     "fileclip",
     "winstate",
-    "paste_md",
     "shared__animated_webp=../shared/src/shared/animated_webp.rs",
 ];
 

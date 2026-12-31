@@ -28,7 +28,9 @@ const SKIP: &[&str] = &[
 
 /// The clipboard's HTML, read beside GPUI's own clipboard, which carries no HTML.
 pub fn clipboard_html() -> Option<String> {
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_family = "wasm")]
+    return gpui_web::pasted_html();
+    #[cfg(not(any(target_os = "android", target_family = "wasm")))]
     return arboard::Clipboard::new().ok()?.get().html().ok();
     // Android's clipboard reaches GPUI as text only.
     #[cfg(target_os = "android")]
