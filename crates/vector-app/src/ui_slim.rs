@@ -368,9 +368,13 @@ impl VectorApp {
         cx.notify();
     }
 
-    pub(super) fn slim_leave_chat(&mut self) {
+    pub(super) fn slim_shut_drawer(&mut self) {
         self.slim.drawer = false;
         self.slim.drawer_p.set(0.);
+    }
+
+    pub(super) fn slim_leave_chat(&mut self) {
+        self.slim_shut_drawer();
         if self.community.is_some() {
             self.leave_community();
         } else {
@@ -383,7 +387,7 @@ impl VectorApp {
 
     /// A chat with no drawer of its own: a DM, or a community of one channel. Its drawer is the
     /// whole list, out only to leave for it.
-    fn slim_flat(&self) -> bool {
+    pub(super) fn slim_flat(&self) -> bool {
         self.community.as_ref().is_none_or(|v| self.store.borrow().community(&v.id).is_none_or(|c| c.channels.len() <= 1))
     }
 
