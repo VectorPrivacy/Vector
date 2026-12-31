@@ -1,0 +1,16 @@
+# Times the camera QR reader on a device: synthetic frames only.
+[package]
+name = "qrbench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rxing = { version = "0.9", default-features = false, features = ["decoders", "qrcode", "encoding_rs"] }
+qrcodegen = "1.8"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+[workspace]
