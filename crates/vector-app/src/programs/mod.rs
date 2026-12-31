@@ -39,17 +39,44 @@ pub use win::{hotkey_mods, mask_alt, vk_of};
 /// Every program's overlay label starts so; the rest is its path, lowercased.
 pub const PREFIX: &str = "program:";
 const STORE_KEY: &str = "overlay_programs";
+/// Characters a chosen name holds: as many as friends' Playing status carries.
+pub const NAME_MAX: usize = vector_core::presence::wire::TEXT_CAP;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Program {
     /// The executable, as picked.
     pub path: String,
     pub name: String,
+    /// The executable's own name, kept while another was chosen over it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<String>,
 }
 
 impl Program {
     pub fn label(&self) -> String {
         label_of(&self.path)
+    }
+
+    /// The executable's own name, whether or not another was chosen.
+    pub fn own_name(&self) -> &str {
+        self.original.as_deref().unwrap_or(&self.name)
+    }
+
+    /// Takes `chosen` as its name, or its own again when that's blank: whether anything changed.
+    fn set_name(&mut self, chosen: &str) -> bool {
+        // Kept as it is, an executable's own name may run past what a chosen one can.
+        if chosen == self.name {
+            return false;
+        }
+        let chosen = vector_core::presence::wire::clean(chosen, NAME_MAX);
+        let own = self.own_name().to_string();
+        let name = if chosen.is_empty() { own.clone() } else { chosen };
+        if name == self.name {
+            return false;
+        }
+        self.original = (name != own).then_some(own);
+        self.name = name;
+        true
     }
 }
 
@@ -130,7 +157,7 @@ pub fn add(path: &Path) -> Result<Program, Refused> {
     if let Some(p) = all.iter().find(|p| if cfg!(target_os = "linux") { p.path == shown } else { p.path.eq_ignore_ascii_case(&shown) }) {
         return Ok(p.clone());
     }
-    let p = Program { path: shown, name: name_of(path) };
+    let p = Program { path: shown, name: name_of(path), original: None };
     all.push(p.clone());
     store(all);
     Ok(p)
@@ -186,6 +213,18 @@ fn watch(mut child: std::process::Child, failed: futures::channel::oneshot::Send
     if let Err(e) = std::thread::Builder::new().name("vector-program-wait".into()).spawn(waiter) {
         log::warn!("program not waited on: {e}");
     }
+}
+
+/// Names the program at `path`; a blank name gives it back its own.
+pub fn rename(path: &str, name: &str) {
+    let mut all = list();
+    let Some(p) = all.iter_mut().find(|p| p.path == path) else { return };
+    if !p.set_name(name) {
+        return;
+    }
+    let (label, name) = (p.label(), p.name.clone());
+    store(all);
+    crate::miniapp::presence::renamed(&label, &name);
 }
 
 pub fn remove(path: &str) {
@@ -355,6 +394,33 @@ mod tests {
         let mut found = vec![("b", 20)];
         keep_parked(&last, &mut found, |f| f.0, |f| f.0 != "c");
         assert_eq!(found, [("b", 20), ("a", 1)]);
+    }
+
+    #[test]
+    fn a_chosen_name_keeps_the_programs_own_to_go_back_to() {
+        let mut p = Program { path: "/games/th08".into(), name: "th08".into(), original: None };
+        assert!(p.set_name("  Imperishable\n Night \u{202E}"));
+        assert_eq!((p.name.as_str(), p.own_name()), ("Imperishable Night", "th08"));
+        assert!(p.set_name("Touhou 8"));
+        assert_eq!(p.original.as_deref(), Some("th08"));
+        assert!(!p.set_name("Touhou 8"));
+        assert!(p.set_name("   "));
+        assert_eq!((p.name.as_str(), p.original.as_deref()), ("th08", None));
+        assert!(!p.set_name("th08"));
+    }
+
+    #[test]
+    fn a_chosen_name_is_no_longer_than_friends_are_shown() {
+        let mut p = Program { path: "/games/a".into(), name: "a".into(), original: None };
+        assert!(p.set_name(&"é".repeat(NAME_MAX * 2)));
+        assert_eq!(p.name.chars().count(), NAME_MAX);
+        assert_eq!(vector_core::presence::wire::clean(&p.name, NAME_MAX), p.name);
+    }
+
+    #[test]
+    fn a_list_saved_before_names_could_change_still_loads() {
+        let l: Vec<Program> = serde_json::from_str(r#"[{"path":"/games/th08","name":"th08"}]"#).unwrap();
+        assert_eq!(l[0].own_name(), "th08");
     }
 
     #[test]

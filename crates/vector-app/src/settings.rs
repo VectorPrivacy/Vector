@@ -806,6 +806,7 @@ pub enum Act {
     OverlayGame(String, String, bool),
     AddProgram,
     RemoveProgram(String),
+    RenameProgram(String),
     /// Copy the Vector link to `category/anchor`.
     CopyPlace(&'static str, &'static str),
     Category(&'static str),
@@ -5675,6 +5676,21 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
             false,
             click(on, move || Act::OverlayGame(key.clone(), name.clone(), off)),
         );
+        let rename = g.path.clone().map(|path| {
+            div()
+                .id(SharedString::from(format!("overlay-rename-{}", g.key)))
+                .size(px(32.))
+                .flex_none()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|d| d.bg(c(0x262626)))
+                .child(svg().path("icons/edit.svg").size(px(16.)).text_color(white_a(0.45)))
+                .tip(t::dialog_rename())
+                .on_click(click(on, move || Act::RenameProgram(path.clone())))
+        });
         let remove = g.path.map(|path| {
             div()
                 .id(SharedString::from(format!("overlay-remove-{}", g.key)))
@@ -5705,6 +5721,7 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
                         .child(div().truncate().text_size(px(15.)).line_height(px(19.)).text_color(c(0xffffff)).child(g.name))
                         .child(div().truncate().text_size(px(12.)).line_height(px(16.)).text_color(white_a(0.4)).child(kind)),
                 )
+                .children(rename)
                 .children(remove)
                 // Inert under the main switch: each choice is kept for when it is back on.
                 .child(div().flex_none().relative().child(switch).when(!enabled, |d| d.child(div().absolute().inset_0().occlude()))),
