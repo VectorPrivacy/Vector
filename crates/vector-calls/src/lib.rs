@@ -7,6 +7,7 @@
 //! same code runs under tokio, on a thread, and in a browser.
 
 pub mod declick;
+pub mod effects;
 pub mod gate;
 pub mod jitter;
 pub mod level;
@@ -15,6 +16,7 @@ pub mod rate;
 pub mod resample;
 pub mod ring;
 pub mod share;
+pub mod spatial;
 pub mod stats;
 pub mod wire;
 
