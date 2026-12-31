@@ -58,6 +58,7 @@ pub struct Stats {
 #[derive(Default)]
 pub struct Reply {
     pub answers: Vec<Answers>,
+    #[allow(dead_code)] // Held, not read.
     pub room: Vec<Room>,
 }
 
