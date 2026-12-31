@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use crate::t;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::Duration;
 use web_time::Instant;
 
@@ -46,8 +47,55 @@ fn preview(pic: &callvideo::yuv::I420) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
 }
 
-/// Shows a frame and reads it for a code. False once there is nothing more to scan.
-fn scan(got: In, reader: &mut crate::qrread::Reader, last: &mut Instant, out: &UnboundedSender<Out>) -> bool {
+/// The luma of one frame for the reading thread.
+struct Look {
+    luma: Vec<u8>,
+    w: usize,
+    h: usize,
+}
+
+/// Reads codes on a thread of its own, so the preview never waits on a hard frame.
+struct Decoder {
+    looks: SyncSender<Look>,
+    busy: Arc<AtomicBool>,
+}
+
+impl Decoder {
+    fn new(out: UnboundedSender<Out>) -> Self {
+        let (looks, rx) = sync_channel::<Look>(1);
+        let busy = Arc::new(AtomicBool::new(false));
+        let done = busy.clone();
+        crate::thread::Builder::new()
+            .name("qr-read".into())
+            .spawn(move || {
+                let mut reader = crate::qrread::Reader::default();
+                loop {
+                    match crate::thread::recv_timeout(&rx, Duration::from_secs(1)) {
+                        Ok(look) => {
+                            if let Some(text) = reader.read(&look.luma, look.w, look.h) {
+                                let _ = out.unbounded_send(Out::Read(text.trim().to_string()));
+                            }
+                            done.store(false, Ordering::Release);
+                        }
+                        Err(RecvTimeoutError::Timeout) => {}
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    }
+                }
+            })
+            .ok();
+        Self { looks, busy }
+    }
+
+    /// A frame offered while the last is still being read is skipped, never queued.
+    fn offer(&self, luma: &[u8], w: usize, h: usize) {
+        if !self.busy.swap(true, Ordering::AcqRel) && self.looks.try_send(Look { luma: luma.to_vec(), w, h }).is_err() {
+            self.busy.store(false, Ordering::Release);
+        }
+    }
+}
+
+/// Shows a frame and offers it to be read for a code. False once there is nothing more to scan.
+fn scan(got: In, decoder: &Decoder, last: &mut Instant, out: &UnboundedSender<Out>) -> bool {
     match got {
         In::Frame { pic, .. } => {
             if let Some(image) = preview(&pic)
@@ -57,9 +105,7 @@ fn scan(got: In, reader: &mut crate::qrread::Reader, last: &mut Instant, out: &U
             }
             if last.elapsed() >= DECODE_EVERY {
                 *last = Instant::now();
-                if let Some(text) = reader.read(&pic.data[..pic.w * pic.h], pic.w, pic.h) {
-                    let _ = out.unbounded_send(Out::Read(text.trim().to_string()));
-                }
+                decoder.offer(&pic.data[..pic.w * pic.h], pic.w, pic.h);
             }
             true
         }
@@ -75,7 +121,7 @@ fn scan(got: In, reader: &mut crate::qrread::Reader, last: &mut Instant, out: &U
 #[cfg(not(target_family = "wasm"))]
 fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
     let mut last = Instant::now() - DECODE_EVERY;
-    let mut reader = crate::qrread::Reader::default();
+    let decoder = Decoder::new(out.clone());
     loop {
         let mut newest = match rx.recv() {
             Ok(m) => m,
@@ -88,7 +134,7 @@ fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
                 Err(TryRecvError::Disconnected) => return,
             }
         }
-        if !scan(newest, &mut reader, &mut last, &out) {
+        if !scan(newest, &decoder, &mut last, &out) {
             return;
         }
     }
@@ -98,7 +144,7 @@ fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
 #[cfg(target_family = "wasm")]
 async fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
     let mut last = Instant::now() - DECODE_EVERY;
-    let mut reader = crate::qrread::Reader::default();
+    let decoder = Decoder::new(out.clone());
     while !out.is_closed() {
         callvideo::pause(66).await;
         let mut newest = None;
@@ -109,7 +155,7 @@ async fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
                 Err(TryRecvError::Disconnected) => return,
             }
         }
-        if newest.is_some_and(|got| !scan(got, &mut reader, &mut last, &out)) {
+        if newest.is_some_and(|got| !scan(got, &decoder, &mut last, &out)) {
             return;
         }
     }

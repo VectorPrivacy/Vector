@@ -1693,6 +1693,19 @@ impl TextInput {
             return;
         }
         let item = cx.read_from_clipboard();
+        // A Paste picked from Vector's own menu or keys: the page has to ask the browser.
+        #[cfg(target_family = "wasm")]
+        if item.is_none() {
+            let read = cx.read_from_clipboard_async();
+            return cx
+                .spawn_in(window, async move |this, cx| match read.await {
+                    Ok(item) => {
+                        this.update_in(cx, |this, window, cx| this.paste_item(item, window, cx)).ok();
+                    }
+                    Err(e) => log::warn!("clipboard read: {e}"),
+                })
+                .detach();
+        }
         self.paste_item(item, window, cx);
     }
 

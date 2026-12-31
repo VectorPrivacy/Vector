@@ -47,6 +47,10 @@ const CONTEXT_CHARS: usize = 512;
 /// element write and therefore an IME restart.
 const MIN_EDGE_CHARS: usize = 64;
 
+/// Flattens the field sideways: it scrolls and offsets its own text, and an IME window placed by
+/// that drifts from the drawn text. Flattened, every column of it is at the left edge we chose.
+const FLAT: &str = "scaleX(0.0001)";
+
 /// The hidden `<textarea>` IMEs edit, plus the bookkeeping that relates it
 /// to the document.
 ///
@@ -81,6 +85,8 @@ pub(crate) struct ImeMirror {
     /// selection has moved; a rejected import means no import is coming,
     /// so the next sync must reassert the app's state instead of waiting.
     selection_import_rejected: Cell<bool>,
+    /// Whether the element stands under the pointer for the browser's own context menu.
+    menu_target: Cell<bool>,
 }
 
 impl ImeMirror {
@@ -108,6 +114,16 @@ impl ImeMirror {
         // whose font is smaller than 16px; with page zoom disabled the user
         // can never zoom back out, so keep the hidden IME input at 16px.
         style.set_property("font-size", "16px").ok();
+        // It follows the caret over the canvas, so it must never take the pointer.
+        style.set_property("pointer-events", "none").ok();
+        style.set_property("padding", "0").ok();
+        style.set_property("border", "0").ok();
+        style.set_property("outline", "0").ok();
+        style.set_property("overflow", "hidden").ok();
+        style.set_property("resize", "none").ok();
+        style.set_property("white-space", "pre").ok();
+        style.set_property("transform-origin", "0 0").ok();
+        style.set_property("transform", FLAT).ok();
         body.append_child(&element)
             .map_err(|e| anyhow::anyhow!("Failed to append input to body: {e:?}"))?;
         Self::focus_element(&element);
@@ -129,6 +145,7 @@ impl ImeMirror {
             window_hint: Cell::new(0),
             sync_scheduled: Cell::new(false),
             selection_import_rejected: Cell::new(false),
+            menu_target: Cell::new(false),
         };
         // Until an input handler asks otherwise, the element is an IME
         // conduit, not a form field: browser-side text assistance would
@@ -176,6 +193,62 @@ impl ImeMirror {
             Some(hint) => element.set_attribute("enterkeyhint", hint).ok(),
             None => element.remove_attribute("enterkeyhint").ok(),
         };
+    }
+
+    /// Puts the element at the caret, in the page's pixels: browsers open the IME's candidate
+    /// window where the focused field's caret is.
+    pub(crate) fn place(&self, x: f32, y: f32, height: f32) {
+        if self.menu_target.get() {
+            return;
+        }
+        let style = self.element.style();
+        let height = format!("{height}px");
+        style.set_property("left", &format!("{x}px")).ok();
+        style.set_property("top", &format!("{y}px")).ok();
+        style.set_property("height", &height).ok();
+        style.set_property("line-height", &height).ok();
+    }
+
+    /// Stands the element under the pointer with something selected, so that a context menu the
+    /// page can't refuse (Firefox's Shift + right-click) offers text's Copy and Paste rather
+    /// than the canvas's image entries.
+    pub(crate) fn offer_menu(&self, x: f32, y: f32) {
+        self.menu_target.set(true);
+        let style = self.element.style();
+        for (property, value) in [
+            ("left", format!("{}px", x - 8.)),
+            ("top", format!("{}px", y - 8.)),
+            ("width", "16px".into()),
+            ("height", "16px".into()),
+            ("pointer-events", "auto".into()),
+            ("transform", "none".into()),
+            ("z-index", "2147483647".into()),
+        ] {
+            style.set_property(property, &value).ok();
+        }
+        self.element.set_value(" ");
+        self.focus();
+        self.element.select();
+    }
+
+    /// Takes the element back from under the pointer. Answers whether it was there.
+    pub(crate) fn withdraw_menu(&self) -> bool {
+        if !self.menu_target.replace(false) {
+            return false;
+        }
+        let style = self.element.style();
+        for (property, value) in [("width", "1px"), ("pointer-events", "none"), ("z-index", "auto"), ("transform", FLAT)] {
+            style.set_property(property, value).ok();
+        }
+        // The next sync finds the element unlike the document and writes it afresh.
+        self.element.set_value(&self.text.borrow());
+        let (start, end) = self.selection.get();
+        self.element.set_selection_range(start, end).ok();
+        true
+    }
+
+    pub(crate) fn has_menu(&self) -> bool {
+        self.menu_target.get()
     }
 
     pub(crate) fn event_target(&self) -> &web_sys::EventTarget {
