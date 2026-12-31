@@ -264,6 +264,7 @@ pub struct VectorApp {
     nexus_leaving: Option<(Box<crate::nexus::Nexus>, web_time::Instant)>,
     launch: Option<miniapps_ops::Launch>,
     perm_prompt: Option<nexus_ops::PermPrompt>,
+    prompt_keys: kit::PromptKeys,
     publish: Option<publish_ops::PublishForm>,
     file_preview: Option<Entity<crate::filepreview::FilePreview>>,
     /// The avatar cropper, and the picked file it cuts.
@@ -484,6 +485,10 @@ pub struct VectorApp {
     /// This build's bundle in the release found, when it can replace itself.
     update_asset: Option<backend::install::Asset>,
     release_checks: bool,
+    /// The found version whose Updates section has been shown this run.
+    update_seen: Option<String>,
+    /// The phone navbar's update dot: its pulse, and whether something is stepping it.
+    update_pulse: (std::rc::Rc<std::cell::Cell<f32>>, std::rc::Rc<std::cell::Cell<bool>>),
     /// The verified bundle, waiting on Restart Now.
     update_bundle: Option<std::path::PathBuf>,
     /// A volume change waits on its throttle.
@@ -1519,6 +1524,7 @@ impl VectorApp {
             nexus_leaving: None,
             launch: None,
             perm_prompt: None,
+            prompt_keys: Default::default(),
             publish: None,
             file_preview: None,
             profile: None,
@@ -1580,6 +1586,8 @@ impl VectorApp {
             update_url: None,
             update_asset: None,
             release_checks: false,
+            update_seen: None,
+            update_pulse: Default::default(),
             update_bundle: None,
             audio_save_pending: false,
             call: crate::call::Call::at(Self::saved_pill_pos()),
@@ -2149,14 +2157,15 @@ impl VectorApp {
         if std::env::var("VECTOR_START").is_ok() {
             app.toggle_start(window, cx);
         }
-        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|ready|installing shows what a check found.
+        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|verifying|ready|installing shows what a check found.
         match std::env::var("VECTOR_UPDATES").as_deref() {
             Ok("latest") => app.set_updates(|u| u.latest = true),
-            Ok(phase @ ("avail" | "downloading" | "ready" | "installing")) => app.set_updates(|u| {
+            Ok(phase @ ("avail" | "downloading" | "verifying" | "ready" | "installing")) => app.set_updates(|u| {
                 use crate::settings::UpdPhase;
                 u.phase = match phase {
                     "avail" => UpdPhase::Available,
                     "downloading" => UpdPhase::Downloading(42),
+                    "verifying" => UpdPhase::Downloading(100),
                     "ready" => UpdPhase::Ready,
                     _ => UpdPhase::Installing,
                 };
@@ -3043,7 +3052,7 @@ impl VectorApp {
                 let input = cx.new(|cx| {
                     TextInput::localised(t::start_folder, cx)
                         .with_look(kit::field_look())
-                        .keep_on_submit()
+                        .submit_empty()
                         .submit_empty()
                 });
                 if let Some(name) = current {
@@ -3225,7 +3234,7 @@ impl VectorApp {
                 self.store.borrow_mut().ensure_dm(&me);
                 self.open_chat(me.into(), window, cx);
             }
-            "settings" => self.open_settings("appearance", window, cx),
+            "settings" => self.open_settings_home(window, cx),
             "miniapps" => self.show_nexus(None, window, cx),
             "switch" if self.switcher.is_some() => self.close_switcher(cx),
             "switch" => {
@@ -3750,6 +3759,7 @@ impl VectorApp {
                         Ok(None) if !silent => {
                             this.set_updates(|u| {
                                 u.phase = UpdPhase::NoUpdates;
+                                u.found = None;
                                 u.latest = true;
                             });
                             Some((UpdPhase::NoUpdates, 3000))
@@ -3810,6 +3820,12 @@ impl VectorApp {
         let mut fresh = Self::base(Store::live(), true, window, cx);
         fresh.screen = Screen::Booting(web_time::Instant::now());
         fresh.release_checks = self.release_checks;
+        // A found update belongs to the install, not the account.
+        fresh.updates = self.updates.clone();
+        fresh.update_url = self.update_url.take();
+        fresh.update_asset = self.update_asset.take();
+        fresh.update_bundle = self.update_bundle.take();
+        fresh.update_seen = self.update_seen.take();
         *self = fresh;
         self.probe(window, cx);
         cx.notify();
@@ -6774,6 +6790,12 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// Inline code has no button to tick, so a toast says it was taken.
+    fn copy_inline_code(&mut self, text: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+        self.show_toast(&t::copied_clipboard(), cx);
+    }
+
     /// A click on a message's text.
     /// Something pressed inside a channel's description, in the header or its card.
     fn on_topic(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
@@ -6790,7 +6812,7 @@ impl VectorApp {
                 let at = gpui::Bounds::new(window.mouse_position(), gpui::size(px(0.), px(0.)));
                 self.show_mini(npub.to_string(), None, Some(at), cx);
             }
-            Target::Code(text) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string())),
+            Target::Code(text) => self.copy_inline_code(text.to_string(), cx),
             Target::Spoiler(id) => {
                 if let Some(v) = self.topic_card.as_mut() {
                     v.revealed.insert(id);
@@ -6819,9 +6841,7 @@ impl VectorApp {
                 cx.notify();
             }
             Target::Link(url) => self.follow_url(&url, None, window, cx),
-            Target::Code(text) => {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string()))
-            }
+            Target::Code(text) => self.copy_inline_code(text.to_string(), cx),
             Target::Mention(npub) => {
                 let at = gpui::Bounds::new(window.mouse_position(), gpui::size(px(0.), px(0.)));
                 self.show_mini(npub.to_string(), None, Some(at), cx)
@@ -8391,6 +8411,22 @@ impl VectorApp {
     }
 
     /// A voice message that ended hands on to the next one in its chat.
+    /// Settings shows what is being fetched for TinyASR, and lists it once it lands.
+    fn voice_fetching(&mut self, event: &Value, cx: &mut Context<Self>) {
+        let Some(name) = event.get("fetch").and_then(Value::as_str) else { return };
+        let Some(voice) = self.settings.as_mut().and_then(|s| s.voice.as_mut()) else { return };
+        if event.get("done").is_some() {
+            voice.fetching = None;
+            self.load_voice(cx);
+        } else if event.get("tinyasr").is_some() || name == "small" {
+            voice.fetching = Some(crate::settings::Fetching {
+                name: name.to_string(),
+                language: event.get("language").and_then(Value::as_str).map(str::to_string),
+                pct: event.get("progress").and_then(Value::as_f64).unwrap_or(0.) as u32,
+            });
+        }
+    }
+
     fn on_audio_event(&mut self, name: &str, v: serde_json::Value, cx: &mut Context<Self>) {
         if name == "audio_ended"
             && self.rec.source.is_some()
@@ -8398,13 +8434,27 @@ impl VectorApp {
         {
             self.rec.ended();
         }
+        if name == "whisper_download_progress" {
+            self.voice_fetching(&v, cx);
+        }
+        // A language or the helper fetched by a transcription has its own row.
         if name == "whisper_download_progress"
+            && v.get("language").and_then(Value::as_str).is_none()
+            && v.get("fetch").and_then(Value::as_str) != Some("small")
+            && v.get("done").is_none()
             && let Some(d) = self.settings.as_mut().and_then(|s| s.voice.as_mut()).and_then(|v| v.download.as_mut())
         {
-            let mb = |k: &str| v.get(k).and_then(Value::as_f64).filter(|b| *b > 0.).map(|b| b / (1024. * 1024.));
-            *d = match (mb("downloaded_bytes"), mb("total_bytes")) {
-                (Some(a), Some(b)) => t::progress_mb(a, b).into(),
-                _ => format!("{}%", v.get("progress").and_then(Value::as_f64).unwrap_or(0.).round()),
+            let bytes = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
+            let (mut got, mut total) = (bytes("downloaded_bytes"), bytes("total_bytes"));
+            if v.get("tinyasr").is_some() {
+                (got, total) = crate::transcript::setup_so_far(v.get("fetch").and_then(Value::as_str).unwrap_or_default(), got);
+            }
+            let mb = |b: u64| b as f64 / (1024. * 1024.);
+            *d = if total > 0 {
+                ((got * 100 / total) as u32, t::progress_mb(mb(got), mb(total)).into())
+            } else {
+                let pct = v.get("progress").and_then(Value::as_f64).unwrap_or(0.).round();
+                (pct as u32, format!("{pct}%"))
             };
         }
         let ended = self.media.borrow_mut().audio.on_event(name, &v);
@@ -9736,7 +9786,7 @@ fn safe_area(el: impl IntoElement, overlaid: bool, window: &Window) -> gpui::Any
     let global = |k: &str| js_sys::Reflect::get(&js_sys::global(), &k.into()).ok();
     let keyboard = global("__vectorKeyboard").is_some_and(|v| v.is_truthy());
     // A Home Screen app runs under the home indicator: the floor clears the display's corners.
-    let floor = px(global("__vectorFloor").and_then(|v| v.as_f64()).unwrap_or(0.) as f32);
+    let floor = px(global("__vectorFloor").and_then(|v| v.as_f64()).unwrap_or(0.) as f32 / gpui::ui_zoom());
     div()
         .size_full()
         .relative()
@@ -10101,7 +10151,10 @@ impl VectorApp {
         }
         let launch = self.launch_view(cx);
         let pick = self.nexus_picker_view(window, cx);
-        let perm = self.perm_prompt_view(window, cx);
+        // After the menu's: a prompt asked from a menu returns to what the menu would have.
+        let asks = self.popup.as_ref().is_some_and(|(p, _)| p.input.is_none()) || self.perm_prompt.is_some();
+        let prompt = self.prompt_keys.sync(asks, window, cx);
+        let perm = self.perm_prompt_view(&prompt, window, cx);
         let publish = self.publish_view(window, cx);
         let root = div()
             .track_focus(&self.root_focus)
@@ -10202,7 +10255,7 @@ impl VectorApp {
                     .children(self.qr_scanner_view(window, cx).map(crate::kit::lit))
                     .children(self.popup.as_ref().map(|(p, _)| {
                         let app = cx.entity().downgrade();
-                        gpui::deferred(kit::popup(p, move |yes, window, cx| {
+                        gpui::deferred(kit::popup(p, &prompt, move |yes, window, cx| {
                             app.update(cx, |app, cx| app.answer_popup(yes, window, cx)).ok();
                         }))
                         .with_priority(15)
@@ -10267,7 +10320,7 @@ impl VectorApp {
         let popup_gone = kit::popup_gone(&self.fades.popup, self.popup.is_some(), window);
         let popup = self.popup.as_ref().map(|(p, _)| {
             let app = cx.entity().downgrade();
-            kit::popup(p, move |yes, window, cx| {
+            kit::popup(p, &prompt, move |yes, window, cx| {
                 app.update(cx, |app, cx| app.answer_popup(yes, window, cx))
                     .ok();
             })
@@ -10988,7 +11041,8 @@ impl VectorApp {
 impl VectorApp {
     /// `.chrome-update`: a find is announced in the title strip until it is acted on.
     fn update_banner(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        if cfg!(target_os = "android") {
+        // Phone width has the navbar's dot, and no room for the words.
+        if cfg!(target_os = "android") || self.is_slim {
             return None;
         }
         let version = match (&self.updates.phase, &self.updates.found) {
@@ -15175,6 +15229,7 @@ fn composer_input(store: &Shared, cx: &mut Context<TextInput>) -> TextInput {
         .held()
         .twemoji()
         .decorated()
+        .clear_on_submit()
         .format_bar()
         .spellchecked();
     let names = Rc::downgrade(store);
@@ -17438,7 +17493,7 @@ impl VectorApp {
                     line_height: px(18.),
                     ..kit::field_look()
                 })
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe_in(&name, window, |app, _, _: &SendText, window, cx| {
             app.on_create_channel(crate::createchannel::Act::Submit, window, cx)
@@ -18207,7 +18262,7 @@ impl VectorApp {
             let input = cx.new(|cx| {
                 TextInput::new(name.clone(), cx)
                     .with_look(kit::field_look())
-                    .keep_on_submit()
+                    .submit_empty()
                     .submit_empty()
             });
             cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| {
@@ -18384,7 +18439,7 @@ impl VectorApp {
             TextInput::localised(t::invite_label_placeholder, cx)
                 .assisted()
                 .with_look(kit::field_look())
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty()
         });
         cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| {
@@ -18551,7 +18606,7 @@ impl VectorApp {
                     .assisted()
                     .with_look(look())
                     .max_chars(max)
-                    .keep_on_submit();
+                    .submit_empty();
                 t.set_text(text, cx);
                 t
             })
@@ -18591,13 +18646,13 @@ impl VectorApp {
             TextInput::new("wss://relay.example.com", cx)
                 .with_look(add_look())
                 .max_chars(256)
-                .keep_on_submit()
+                .submit_empty()
         });
         let voice_in = cx.new(|cx| {
             TextInput::new("https://relay.example.com", cx)
                 .with_look(add_look())
                 .max_chars(256)
-                .keep_on_submit()
+                .submit_empty()
         });
         let audit_query = cx.new(|cx| {
             TextInput::localised(t::search, cx).with_look(crate::composer::Look {
@@ -18891,7 +18946,7 @@ impl VectorApp {
                                 ..kit::field_look()
                             })
                             .max_chars(7)
-                            .keep_on_submit();
+                            .submit_empty();
                         t.set_text(&format!("#{color:06x}"), cx);
                         t
                     });
@@ -19458,7 +19513,7 @@ impl VectorApp {
                             weight: FontWeight::NORMAL,
                             ..kit::field_look()
                         })
-                        .keep_on_submit();
+                        .submit_empty();
                     t.set_text(&url, cx);
                     t
                 });
@@ -19938,7 +19993,7 @@ impl VectorApp {
             let mut t = TextInput::new(placeholder, cx)
                 .assisted()
                 .with_look(kit::field_look())
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty();
             t.set_text(&current, cx);
             t
@@ -21425,8 +21480,8 @@ impl VectorApp {
         .detach();
     }
 
-    /// Enter confirms an open popup and Escape dismisses it; a popup's field, while it has focus,
-    /// answers both itself.
+    /// Escape dismisses an open popup, and Enter confirms one that lost its focus to the window;
+    /// a popup's field, while it has focus, answers both itself.
     fn popup_key(&mut self, e: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((p, _)) = self.popup.as_ref() else { return false };
         let typing = p.input.as_ref().is_some_and(|i| i.focus_handle(cx).is_focused(window));
@@ -21434,7 +21489,7 @@ impl VectorApp {
             return false;
         }
         let yes = match e.keystroke.key.as_str() {
-            "enter" if p.input.is_none() => true,
+            "enter" if p.input.is_none() && !e.is_held && self.root_focus.is_focused(window) => true,
             "escape" => p.cancel.is_none(),
             _ => return false,
         };
@@ -21497,10 +21552,11 @@ impl VectorApp {
             self.on_hub(crate::hub::Act::CloseDetails, window, cx);
         } else if self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
             self.nav_to("chat", window, cx);
-        } else if crate::touchsel::touch() && self.open.is_some() && crate::select::selected() {
-            // Back drops selected message text before it leaves the chat.
+        } else if crate::touchsel::touch() && crate::select::selected() {
+            // Back drops selected text before it leaves the page.
             crate::select::clear();
             crate::pane::notify(&self.panes.timeline, cx);
+            window.refresh();
         } else if crate::touchsel::touch() && self.open.is_some() && self.input.update(cx, |input, cx| input.collapse_selection(window, cx)) {
             // And the message box's, the same way.
             crate::pane::notify_alone(&self.panes.chat, cx);
@@ -21673,6 +21729,7 @@ impl VectorApp {
         use crate::embeds::Act;
         match act {
             Act::OpenUrl(url) => self.open_web(&url, cx),
+            Act::CopyCode(text) => self.copy_inline_code(text, cx),
             Act::Copy(text, label) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
                 self.toast = Some((t::embed_copied(label), web_time::Instant::now()));
@@ -22627,6 +22684,7 @@ impl VectorApp {
             Act::Steam(link) => cx.open_url(&link),
             Act::Translate(field, a) => self.profile_translate_act(&npub, field, a, cx),
             Act::EmojiMissing(why) => self.show_emoji_missing(&why),
+            Act::CopyCode(text) => self.copy_inline_code(text, cx),
             Act::Back => {
                 let back = p.back.clone();
                 self.profile = None;
@@ -22701,7 +22759,7 @@ impl VectorApp {
                     TextInput::localised(t::profile_nickname, cx)
                         .assisted()
                         .with_look(kit::field_look())
-                        .keep_on_submit()
+                        .submit_empty()
                         .submit_empty()
                 });
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| {
@@ -22788,7 +22846,7 @@ impl VectorApp {
                         .assisted()
                         .with_look(look.clone())
                         .centered()
-                        .keep_on_submit();
+                        .submit_empty();
                     i.set_text(&me.name, cx);
                     i
                 });
@@ -22798,7 +22856,7 @@ impl VectorApp {
                         .with_look(look)
                         .centered()
                         .multiline(px(100000.))
-                        .keep_on_submit();
+                        .submit_empty();
                     i.set_text(&crate::data::details::get(&npub).about, cx);
                     i
                 });
@@ -23109,7 +23167,7 @@ impl VectorApp {
             net: Default::default(),
             book: Default::default(),
             slim: self.is_slim,
-            slim_open: None,
+            slim_open: (cat == "updates").then_some(cat),
             narrow: false,
             phone: false,
             slim_geo: Default::default(),
@@ -23193,7 +23251,35 @@ impl VectorApp {
             self.load_languages(false, cx);
         }
         self.mark_settings_seen(None);
+        if cat == "updates" {
+            self.mark_update_seen();
+        }
         cx.notify();
+    }
+
+    /// Settings opened with no page in mind: a phone goes to an update it hasn't shown yet.
+    fn open_settings_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cat = if self.is_slim && self.update_unseen() { "updates" } else { "appearance" };
+        self.open_settings(cat, window, cx);
+    }
+
+    /// The version of an update still waiting on the user.
+    fn update_pending(&self) -> Option<&str> {
+        use crate::settings::UpdPhase;
+        match (&self.updates.phase, &self.updates.found) {
+            (UpdPhase::Available | UpdPhase::Ready, Some((v, _))) => Some(v),
+            _ => None,
+        }
+    }
+
+    fn update_unseen(&self) -> bool {
+        self.update_pending().is_some_and(|v| self.update_seen.as_deref() != Some(v))
+    }
+
+    fn mark_update_seen(&mut self) {
+        if let Some(v) = self.update_pending() {
+            self.update_seen = Some(v.to_owned());
+        }
     }
 
     /// `renderBlossomInfo`: what is held paints first, then the document, then the stats it moved.
@@ -23585,7 +23671,17 @@ impl VectorApp {
         if !self.settings.as_ref().is_some_and(|s| s.offers.voice) {
             return;
         }
-        fn read() -> (Vec<backend::transcribe::Model>, u64, bool, String, bool, bool) {
+        type Read = (
+            Vec<backend::transcribe::Model>,
+            u64,
+            bool,
+            String,
+            bool,
+            bool,
+            Vec<backend::transcribe::Language>,
+            Option<backend::transcribe::Helper>,
+        );
+        fn read() -> Read {
             let (model, translate) = backend::transcribe::choice();
             (
                 backend::transcribe::models(),
@@ -23594,6 +23690,8 @@ impl VectorApp {
                 model,
                 translate,
                 backend::transcribe::auto_transcribe(),
+                backend::transcribe::languages(),
+                backend::transcribe::helper(),
             )
         }
         let rx = if self.live {
@@ -23604,10 +23702,10 @@ impl VectorApp {
             rx
         };
         cx.spawn(async move |this, cx| {
-            let Ok((models, memory_mb, large, model, translate, transcribe)) = rx.await else { return };
+            let Ok((models, memory_mb, large, model, translate, transcribe, languages, helper)) = rx.await else { return };
             this.update(cx, |this, cx| {
                 let Some(s) = this.settings.as_mut() else { return };
-                let (download, error) = s.voice.take().map_or((None, String::new()), |v| (v.download, v.error));
+                let (download, error, fetching) = s.voice.take().map_or((None, String::new(), None), |v| (v.download, v.error, v.fetching));
                 let mut v = crate::settings::VoiceView {
                     models,
                     memory_mb,
@@ -23617,6 +23715,9 @@ impl VectorApp {
                     auto_transcribe: transcribe,
                     download,
                     error,
+                    languages,
+                    helper,
+                    fetching,
                 };
                 let want = v.models.iter().find(|m| m.name == model).map(|m| m.name);
                 v.selected = match v.models.iter().find(|m| Some(m.name) == want) {
@@ -24931,6 +25032,9 @@ impl VectorApp {
                         s.cat = id;
                         s.tab = crate::settings::keys_tab();
                         self.mark_settings_seen(None);
+                        if id == "updates" {
+                            self.mark_update_seen();
+                        }
                     }
                 } else if let Some(i) = s.slim_shut.iter().position(|x| *x == id) {
                     s.slim_shut.remove(i);
@@ -25314,7 +25418,7 @@ impl VectorApp {
                 crate::pane::notify(&self.panes.settings, cx);
             }
             Act::AddServer => {
-                let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).keep_on_submit());
+                let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).submit_empty());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.answer_popup(true, window, cx)).detach();
                 cx.subscribe_in(&input, window, |app, _, _: &CancelInput, window, cx| app.answer_popup(false, window, cx)).detach();
                 window.focus(&input.focus_handle(cx), cx);
@@ -25332,7 +25436,7 @@ impl VectorApp {
                 self.popup = Some((popup, PopupAct::AddServer));
             }
             Act::AddRelay => {
-                let input = cx.new(|cx| TextInput::new("relay.example.com", cx).with_look(kit::field_look()).keep_on_submit());
+                let input = cx.new(|cx| TextInput::new("relay.example.com", cx).with_look(kit::field_look()).submit_empty());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.on_net(crate::netdialog::Act::Add, window, cx)).detach();
                 cx.subscribe_in(&input, window, |app, _, _: &CancelInput, window, cx| app.on_net(crate::netdialog::Act::Close, window, cx)).detach();
                 cx.observe(&input, |_, _, cx| cx.notify()).detach();
@@ -25368,12 +25472,39 @@ impl VectorApp {
             Act::DonutHover(at) => s.donut.hover = at,
             Act::DonutPick(i) => s.donut.picked = if s.donut.picked == Some(i) { None } else { Some(i) },
             Act::DonutDelete => self.confirm_storage_delete(),
+            Act::VoiceGetHelper => {
+                let Some(v) = s.voice.as_mut() else { return };
+                let Some(name) = v.helper.as_ref().filter(|h| !h.downloaded).map(|h| h.name) else { return };
+                if v.fetching.as_ref().is_some_and(|f| f.name == name) {
+                    return;
+                }
+                // Its own row shows the progress; the status line is the chosen model's.
+                v.fetching = Some(crate::settings::Fetching { name: name.to_string(), language: None, pct: 0 });
+                v.error.clear();
+                let rx = backend::run(backend::transcribe::download(name.to_string()));
+                cx.spawn(async move |this, cx| {
+                    let res = rx.await.unwrap_or_else(|_| Err("cancelled".into()));
+                    this.update(cx, |this, cx| {
+                        if let Some(v) = this.settings.as_mut().and_then(|s| s.voice.as_mut()) {
+                            v.fetching = None;
+                            if let Err(e) = &res
+                                && !e.contains("cancelled")
+                            {
+                                v.error = t::settings_voice_download_failed(e.as_str()).to_string();
+                            }
+                        }
+                        this.load_voice(cx);
+                    })
+                    .ok();
+                })
+                .detach();
+            }
             Act::VoiceDownload => {
                 let Some(v) = s.voice.as_mut() else { return };
                 if v.download.is_some() || v.current().is_none_or(|m| m.downloaded) {
                     return;
                 }
-                v.download = Some("0%".into());
+                v.download = Some((0, "0%".into()));
                 v.error.clear();
                 let rx = backend::run(backend::transcribe::download(v.selected.to_string()));
                 cx.spawn(async move |this, cx| {
@@ -25395,11 +25526,27 @@ impl VectorApp {
                 .detach();
             }
             Act::VoiceCancel => backend::transcribe::cancel_download(),
+            act @ (Act::VoiceDeleteLanguage(_) | Act::VoiceDeleteHelper) => {
+                let rx = match act {
+                    Act::VoiceDeleteLanguage(file) => backend::run(backend::transcribe::delete_language(file)),
+                    _ => {
+                        let Some(h) = s.voice.as_ref().and_then(|v| v.helper.as_ref()) else { return };
+                        backend::run(backend::transcribe::delete(h.name.to_string()))
+                    }
+                };
+                cx.spawn(async move |this, cx| {
+                    let _ = rx.await;
+                    this.update(cx, |this, cx| this.load_voice(cx)).ok();
+                })
+                .detach();
+            }
             Act::VoiceDelete => {
                 let Some(m) = s.voice.as_ref().and_then(|v| v.current()) else { return };
                 let mut popup = kit::Popup::notice(t::settings_voice_delete_title());
-                let name = if m.name == "tinyasr" { m.display } else { m.name };
-                popup.text = Some(t::settings_voice_delete_text(name));
+                popup.text = Some(match m.name {
+                    "tinyasr" => t::settings_voice_delete_tinyasr(),
+                    _ => t::settings_voice_delete_text(m.display),
+                });
                 popup.confirm = t::dialog_confirm();
                 popup.cancel = Some(t::dialog_cancel());
                 self.popup = Some((popup, PopupAct::DeleteModel(m.name)));
@@ -25449,14 +25596,6 @@ impl VectorApp {
                 }
             }
             Act::RestartUpdate => self.restart_update(cx),
-            Act::UpdateNotes => {
-                // Without notes of its own, the release's page has them.
-                if self.updates.found.as_ref().is_some_and(|f| !f.1.is_empty()) {
-                    self.set_updates(|u| u.notes_open = !u.notes_open);
-                } else if let Some(url) = self.update_url.clone() {
-                    self.open_web(&url, cx);
-                }
-            }
             Act::OverRestart(over) => self.set_updates(|u| u.over_restart = over),
             Act::Volume(key, v) => {
                 if let Some(a) = s.audio.as_mut() {
@@ -25780,7 +25919,7 @@ impl VectorApp {
             TextInput::localised(t::create_community_name_placeholder, cx)
                 .assisted()
                 .max_chars(crate::createcommunity::NAME_MAX)
-                .keep_on_submit()
+                .submit_empty()
                 .with_look(crate::composer::Look {
                     weight: FontWeight::MEDIUM,
                     size: px(16.),
@@ -26920,7 +27059,7 @@ impl VectorApp {
                 .assisted()
                 .with_look(look)
                 .twemoji()
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty();
             i.set_text(&current, cx);
             i
@@ -28759,6 +28898,42 @@ mod tests {
         cx.run_until_parked();
         escape(&mut cx);
         assert!(!open(&mut cx), "the field that held the focus left the page");
+    }
+
+    #[gpui::test]
+    fn a_phone_goes_to_a_waiting_update_once(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(400.), px(800.)));
+        let found = |a: &mut VectorApp, v: &str| {
+            a.updates.phase = crate::settings::UpdPhase::Available;
+            a.updates.found = Some((v.into(), String::new()));
+        };
+        let open = |app: &gpui::Entity<VectorApp>, cx: &mut gpui::VisualTestContext| {
+            app.update_in(cx, |a, window, cx| {
+                a.settings = None;
+                a.open_settings_home(window, cx);
+                let s = a.settings.as_ref().unwrap();
+                (s.cat, s.slim_open)
+            })
+        };
+        app.update_in(&mut cx, |a, _, cx| {
+            found(a, "v9.9.9");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(app.read_with(&cx, |a, _| a.is_slim && a.update_unseen()));
+        assert_eq!(open(&app, &mut cx), ("updates", Some("updates")));
+        cx.run_until_parked();
+        assert!(!app.read_with(&cx, |a, _| a.update_unseen()));
+        assert_eq!(open(&app, &mut cx), ("appearance", None));
+        // A newer find is news again.
+        app.update_in(&mut cx, |a, _, _| found(a, "v10.0.0"));
+        assert_eq!(open(&app, &mut cx), ("updates", Some("updates")));
     }
 
     // The test window's `start_window_move` panics, so this also fails if the press reaches the strip.

@@ -39,6 +39,7 @@ file-why-busy = The server is busy, try later
 file-why-down = The server is down ({ $code })
 file-why-timeout = The server took too long
 file-why-unreachable = Couldn't reach the server
+file-why-unreadable = Damaged, or sent with the wrong key
 # $host is the website the Mini App comes from.
 file-tap-to-load = Tap to Load · { $host }
 file-unavailable-gone = Unavailable · Deleted, or lost by its server

@@ -116,6 +116,7 @@ pub struct ErrorBox {
 #[derive(Default)]
 pub struct Overlays {
     confirm: Option<Confirm>,
+    confirm_keys: crate::kit::PromptKeys,
     progress: Option<(String, String)>,
     naming: Option<Naming>,
     error: Option<ErrorBox>,
@@ -186,7 +187,7 @@ impl EmojiPicker {
                 .assisted()
                 .with_look(look)
                 .max_chars(NAME_MAX)
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe(&name, |this, _, _: &InputChanged, cx| {
             if let Some(cr) = this.creator.as_mut() {
@@ -418,7 +419,7 @@ impl EmojiPicker {
                 .with_look(look)
                 .centered()
                 .max_chars(SHORTCODE_MAX)
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty();
             t.set_text(&initial, cx);
             t
@@ -1701,7 +1702,8 @@ impl EmojiPicker {
     }
 
     /// The overlays over the whole panel, the last raised on top.
-    pub fn overlays(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub fn overlays(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let keys = self.overlays.confirm_keys.sync(self.overlays.confirm.is_some(), window, cx);
         let media = self.media.clone();
         let mut out = Vec::new();
         let shell = |id: &'static str, border: gpui::Hsla| {
@@ -1745,6 +1747,16 @@ impl EmojiPicker {
         if let Some(cf) = &self.overlays.confirm {
             out.push(
                 shell("pc-confirm", c(DANGER))
+                    .track_focus(&keys)
+                    .on_key_down({
+                        let held = keys.clone();
+                        cx.listener(move |this, e: &gpui::KeyDownEvent, window, cx| {
+                            if held.is_focused(window) && crate::kit::confirms(e) {
+                                cx.stop_propagation();
+                                this.confirm_finish(true, cx);
+                            }
+                        })
+                    })
                     .bg(ca(8, 8, 8, 0.82))
                     .child(glow(crate::theme::ta(crate::theme::DANGER, 0.22)))
                     .child(

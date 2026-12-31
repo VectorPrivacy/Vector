@@ -131,6 +131,7 @@ pub struct LoginView {
     /// When the background last flipped: `.lg-art` fades over 0.3 s.
     bg_flip: Option<Instant>,
     popup: Option<Popup>,
+    prompt_keys: kit::PromptKeys,
     born: Instant,
     /// Adding a profile over a live account: whether that account was already torn down.
     adding: Option<bool>,
@@ -186,19 +187,19 @@ impl LoginView {
         let key = cx.new(|cx| {
             TextInput::localised(t::login_key_placeholder, cx)
                 .with_look(field.clone())
-                .keep_on_submit()
+                .submit_empty()
         });
         let password = cx.new(|cx| {
             TextInput::localised(t::login_password_placeholder, cx)
                 .with_look(field.clone())
-                .keep_on_submit()
+                .submit_empty()
                 // A tap on its own eye or arrow mustn't drop the phone's keyboard.
                 .held()
         });
         let bunker_url = cx.new(|cx| {
             TextInput::localised(t::login_bunker_placeholder, cx)
                 .with_look(Look { masked: false, masked_size: None, ..field.clone() })
-                .keep_on_submit()
+                .submit_empty()
         });
         cx.subscribe_in(&bunker_url, window, |this, _, _: &SendText, window, cx| {
             this.signer_connect(window, cx)
@@ -232,6 +233,7 @@ impl LoginView {
             bg_hidden: false,
             bg_flip: None,
             popup: None,
+            prompt_keys: Default::default(),
             born: Instant::now(),
             adding: None,
             picker: None,
@@ -1881,6 +1883,7 @@ fn cred_for(security: &str) -> Cred {
 
 impl Render for LoginView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let prompt = self.prompt_keys.sync(self.popup.is_some(), window, cx);
         let wide = window.viewport_size().width >= px(900.);
         let vw = f32::from(window.viewport_size().width);
         let (lock_w, lock_h) = lockup_size(vw);
@@ -1975,7 +1978,7 @@ impl Render for LoginView {
         .children(pill.map(|pill| div().absolute().top(px(pill_top)).left_0().right_0().px(px(24.)).flex().justify_center().child(pill)))
         .when_some(self.popup.clone(), |root, p| {
             let entity = cx.entity();
-            root.child(kit::popup(&p, move |yes, window, cx| {
+            root.child(kit::popup(&p, &prompt, move |yes, window, cx| {
                 entity.update(cx, |this, cx| this.answer_popup(yes, window, cx))
             }))
         })

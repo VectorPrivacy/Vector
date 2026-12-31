@@ -160,7 +160,7 @@ impl VectorApp {
         let input = cx.new(|cx| {
             crate::composer::TextInput::new(placeholder, cx)
                 .with_look(kit::field_look())
-                .keep_on_submit()
+                .submit_empty()
                 .submit_empty()
         });
         cx.subscribe_in(&input, window, |app, _, _: &crate::composer::SendText, window, cx| {

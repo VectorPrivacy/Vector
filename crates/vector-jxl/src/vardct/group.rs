@@ -661,9 +661,11 @@ fn emit(
             let luma = round(luma_means[y * cx + x] * quant.dc[Y]);
             group.dc[Y][block] = luma;
             group.dc[X][block] = round(chroma_means[0][y * cx + x] * quant.dc[X]);
-            // B's DC is predicted from the luma the decoder will have.
-            let blue = chroma_means[1][y * cx + x] * quant.dc[B] - luma as f32 * 0.5;
-            group.dc[B][block] = round(blue);
+            let (blue, asked) = (
+                chroma_means[1][y * cx + x] * quant.dc[B],
+                luma_means[y * cx + x] * quant.dc[Y],
+            );
+            group.dc[B][block] = round(blue_residual(blue, luma, asked));
         }
     }
 
@@ -733,6 +735,17 @@ fn keep(q: &[i32], count: u32, group: &mut Group, shape: Shape, channel: usize) 
             used[i] += 1;
         }
     }
+}
+
+/// How much of luma's rounding miss B's DC is made to share: an error both have in common shows
+/// less than one in blue alone.
+const BLUE_FOLLOWS: f32 = 0.75;
+
+/// What is left of B's DC once predicted from the `luma` level the decoder will have, where
+/// `asked` is the luma it stands for.
+#[inline(always)]
+pub(super) fn blue_residual(blue: f32, luma: i32, asked: f32) -> f32 {
+    blue - (luma as f32 - BLUE_FOLLOWS * (luma as f32 - asked)) * 0.5
 }
 
 #[inline(always)]

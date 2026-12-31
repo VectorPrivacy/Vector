@@ -214,6 +214,16 @@ pub struct Directory {
     wide: Option<std::collections::HashMap<String, f32>>,
 }
 
+fn channel_name(ch: &crate::data::Channel) -> String {
+    // i18n-exempt: channel sigil
+    if ch.is_voice() { ch.name.clone() } else { format!("#{}", ch.name) }
+}
+
+/// `chats` as a restriction: none of them left still restricts.
+pub fn within(chats: Vec<String>) -> Vec<String> {
+    if chats.is_empty() { vec![NOBODY.into()] } else { chats }
+}
+
 /// How much a moment counts towards relevance: 1 now, halving every fortnight, never quite
 /// nothing.
 fn recency(at: u64, now: u64) -> f32 {
@@ -252,17 +262,15 @@ impl Directory {
                     chats.push(Named::new(chat.id.clone(), store.name(&chat.id), None, None, false));
                 }
             } else if let Some(com) = store.community_of(&chat.id)
-                && let Some(ch) = com.channel(&chat.id).filter(|c| c.view != "voice" && c.visible())
+                && let Some(ch) = com.channel(&chat.id).filter(|c| c.visible())
             {
                 seen.insert(ch.channel_id.clone());
-                // i18n-exempt: channel sigil
-                chats.push(Named::new(ch.channel_id.clone(), format!("#{}", ch.name), Some(com.name.clone()), Some(com.community_id.clone()), false));
+                chats.push(Named::new(ch.channel_id.clone(), channel_name(ch), Some(com.name.clone()), Some(com.community_id.clone()), false));
             }
         }
         for com in &store.communities {
-            for ch in com.channels.iter().filter(|c| c.view != "voice" && c.visible() && !seen.contains(&c.channel_id)) {
-                // i18n-exempt: channel sigil
-                chats.push(Named::new(ch.channel_id.clone(), format!("#{}", ch.name), Some(com.name.clone()), Some(com.community_id.clone()), false));
+            for ch in com.channels.iter().filter(|c| c.visible() && !seen.contains(&c.channel_id)) {
+                chats.push(Named::new(ch.channel_id.clone(), channel_name(ch), Some(com.name.clone()), Some(com.community_id.clone()), false));
             }
         }
         for com in &store.communities {
@@ -293,9 +301,8 @@ impl Directory {
         let chats = com
             .channels
             .iter()
-            .filter(|c| c.view != "voice" && c.visible())
-            // i18n-exempt: channel sigil
-            .map(|ch| Named::new(ch.channel_id.clone(), format!("#{}", ch.name), None, None, false))
+            .filter(|c| c.visible())
+            .map(|ch| Named::new(ch.channel_id.clone(), channel_name(ch), None, None, false))
             .collect();
         let mut dir = Self { me: store.my_npub.clone(), people, chats, ..Default::default() };
         dir.rank(None, &[], store.now_ms());
@@ -335,10 +342,11 @@ impl Directory {
         self.ranked = Some(key);
     }
 
-    /// A Community entry's channels, else the chat itself.
+    /// A Community entry's channels, else the chat itself. Never empty: a filter reads an
+    /// empty list as every chat.
     fn expand(&self, id: &str) -> Vec<String> {
         match self.chats.iter().find(|n| n.id == id && n.whole) {
-            Some(com) => self.chats.iter().filter(|n| !n.whole && n.group == com.group).map(|n| n.id.clone()).collect(),
+            Some(com) => within(self.chats.iter().filter(|n| !n.whole && n.group == com.group).map(|n| n.id.clone()).collect()),
             None => vec![id.to_string()],
         }
     }
@@ -1154,9 +1162,8 @@ pub fn button(on: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -
 /// Where a chat is: its name, and the picture that stands for it.
 fn place(store: &Store, chat: &str) -> (String, Option<std::path::PathBuf>, bool) {
     if let Some(com) = store.community_of(chat) {
-        let ch = com.channel(chat).map(|c| c.name.clone()).unwrap_or_default();
-        // i18n-exempt: channel sigil
-        return (format!("#{ch} · {}", com.name), store.icon(&com.community_id), false);
+        let ch = com.channel(chat).map(channel_name).unwrap_or_default();
+        return (format!("{ch} · {}", com.name), store.icon(&com.community_id), false);
     }
     (store.name(chat), store.avatar_path(chat), true)
 }
@@ -2283,6 +2290,19 @@ mod tests {
         let (start, _) = days_ms(day(11, 3), day(11, 3)).unwrap();
         let (_, end) = days_ms(day(11, 30), day(11, 30)).unwrap();
         assert_eq!((f.after, f.before), (Some(start), Some(end)));
+    }
+
+    #[test]
+    fn a_community_with_nothing_to_search_matches_nothing() {
+        let mut d = dir();
+        d.chats.push(Named::new("com-Empty".into(), "Roger's Hangout".into(), None, Some("com-Empty".into()), true));
+        let pinned = filter_of(&[], &[Pin::In("com-Empty".into())], &d, 0, false);
+        let typed = filter_of(&parse("in:\"roger's hangout\"").tokens, &[], &d, 0, false);
+        for f in [pinned, typed] {
+            assert_eq!(f.chats, [NOBODY]);
+        }
+        let f = filter_of(&[], &[Pin::In("com-Empty".into()), Pin::In("chan1".into())], &d, 0, false);
+        assert!(f.chats.iter().any(|c| c == "chan1"));
     }
 
     #[test]

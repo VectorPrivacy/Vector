@@ -546,13 +546,15 @@ pub async fn leave() {
     if all.is_empty() {
         return;
     }
-    if let Some(ringer) = super::session::ringer() {
-        ringer.voice(None);
-    }
+    all.iter().for_each(|v| step_out(v));
+    show_out();
     for v in all {
         shutdown(v).await;
     }
-    crate::emit_event("voice_state", &serde_json::Value::Null);
+    // Again, over any update a task had in flight; unless a join installed during the shutdown.
+    if VOICE.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        show_out();
+    }
 }
 
 /// Leave the call in `channel_hex`, if in one, and stay in any other.
@@ -567,20 +569,45 @@ pub async fn leave_channel(channel_hex: &str) {
     if gone.is_empty() {
         return;
     }
+    gone.iter().for_each(|v| step_out(v));
+    if VOICE.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        show_out();
+    }
     for v in gone {
         shutdown(v).await;
     }
     // Read after: a join that installed during the shutdown keeps its notification.
     if VOICE.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
-        if let Some(ringer) = super::session::ringer() {
-            ringer.voice(None);
-        }
-        crate::emit_event("voice_state", &serde_json::Value::Null);
+        show_out();
     }
 }
 
-/// Take a call down: its tasks, its links, its devices, a `left`, its endpoint.
+/// Stop the call's upkeep and take us off its list before any relay hears of it: a `left` can
+/// take seconds to publish, or never land.
+fn step_out(v: &Voice) {
+    for t in v.tasks.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+        t.abort();
+    }
+    let at = now_ms();
+    presence::note(&v.channel_hex, v.me, at, presence::Heard::default(), at);
+}
+
+fn show_out() {
+    if let Some(ringer) = super::session::ringer() {
+        ringer.voice(None);
+    }
+    crate::emit_event("voice_state", &serde_json::Value::Null);
+}
+
+/// Take a call down: its tasks, a `left`, its links, its devices, its endpoint.
 async fn shutdown(v: Arc<Voice>) {
+    // Sent beside the teardown, so closing the devices never delays what others see.
+    let leaving = v.clone();
+    let left = crate::db::spawn_bound(async move {
+        if let Err(e) = announce(&leaving, false).await {
+            crate::log_warn!("[voice] leaving presence failed: {e}");
+        }
+    });
     if let Some(m) = v.engine() {
         m.chime(Chime::Left);
     }
@@ -601,7 +628,7 @@ async fn shutdown(v: Arc<Voice>) {
         engine.stop();
     }
     v.call_audio.lock().unwrap_or_else(|e| e.into_inner()).take();
-    let _ = announce(&v, false).await;
+    let _ = left.await;
     v.endpoint.close().await;
     v.awake.lock().unwrap_or_else(|e| e.into_inner()).take();
 }
@@ -1069,7 +1096,10 @@ async fn levels(v: Arc<Voice>) {
     loop {
         crate::rt::time::sleep(Duration::from_millis(200)).await;
         if v.engine().is_some() {
-            crate::emit_event("voice_levels", &state(&v));
+            let state = state(&v);
+            if is_live(&v) {
+                crate::emit_event("voice_levels", &state);
+            }
         }
     }
 }
@@ -1455,6 +1485,20 @@ mod tests {
         let left: Vec<String> = VOICE.lock().unwrap().iter().map(|v| format!("{}:{}", &v.channel_hex[..2], v.owner - me)).collect();
         assert_eq!(left, vec!["b2:0", "a1:1"], "only this account's call in that channel");
         VOICE.lock().unwrap().clear();
+    }
+
+    #[tokio::test]
+    async fn leaving_takes_us_off_the_list_though_no_relay_hears_it() {
+        let _guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        let call = call_in(0xE5, crate::db::current_session().id(), true).await;
+        VOICE.lock().unwrap().push(call.clone());
+        let joined = presence::Heard::announcing(Some(([9; 32], None)), Default::default());
+        let at = now_ms() - 1;
+        presence::note(&call.channel_hex, call.me, at, joined, at);
+        assert_eq!(in_call(&call.channel_hex).len(), 1);
+        // Its Community isn't held, so the `left` can't be published.
+        leave().await;
+        assert!(in_call(&call.channel_hex).is_empty());
     }
 
     #[tokio::test]

@@ -1,0 +1,7 @@
+Vector 0.6 Beta, Preview 25.
+- Cleaner calls: less breathing and room noise
+- TinyASR speech model for voice messages
+- LaTeX maths in messages
+- Faster picture and file sending
+- Copy bios, statuses and code
+- Phones can type PINs on Vector's keyboard

@@ -570,8 +570,6 @@ settings-update-downloading = Deskargatzen…
 settings-update-checking = Eguneraketak bilatzen…
 
 settings-update-card-ready = { $version } prest dago
-settings-update-card-hint = Berrabiarazi aplikatzeko.
-settings-update-card-notes = Zer berri
 
 settings-update-no-newer = Oraindik ez dago bertsio berriagorik. Ofiziala atera bezain laster eskainiko dizugu.
 

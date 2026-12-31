@@ -59,7 +59,7 @@ impl VectorApp {
             })
         });
         let name_in = cx.new(|cx| {
-            let mut t = TextInput::new("", cx).assisted().with_look(look(15., 18., FontWeight::MEDIUM)).keep_on_submit();
+            let mut t = TextInput::new("", cx).assisted().with_look(look(15., 18., FontWeight::MEDIUM)).submit_empty();
             t.set_text(&name, cx);
             t
         });
@@ -77,7 +77,7 @@ impl VectorApp {
         let add_query = cx.new(|cx| {
             TextInput::localised(t::channel_editor_find_target, cx)
                 .with_look(look(14., 17., FontWeight::NORMAL))
-                .keep_on_submit()
+                .submit_empty()
         });
         for input in [&search, &name_in, &topic_in, &add_query] {
             cx.subscribe(input, |_, _, _: &InputChanged, cx| cx.notify()).detach();
@@ -155,12 +155,12 @@ impl VectorApp {
     fn tag_draft(&mut self, tag: &ForumTag, window: &mut Window, cx: &mut Context<Self>) -> TagDraft {
         let look = crate::composer::Look { size: px(14.), line_height: px(17.), weight: FontWeight::NORMAL, ..kit::field_look() };
         let name = cx.new(|cx| {
-            let mut t = TextInput::localised(t::forum_settings_tag_placeholder, cx).assisted().with_look(look.clone()).keep_on_submit();
+            let mut t = TextInput::localised(t::forum_settings_tag_placeholder, cx).assisted().with_look(look.clone()).submit_empty();
             t.set_text(&tag.name, cx);
             t
         });
         let emoji = cx.new(|cx| {
-            let mut t = TextInput::localised(t::forum_settings_emoji_placeholder, cx).with_look(look).keep_on_submit();
+            let mut t = TextInput::localised(t::forum_settings_emoji_placeholder, cx).with_look(look).submit_empty();
             t.set_text(tag.emoji.as_deref().unwrap_or(""), cx);
             t
         });

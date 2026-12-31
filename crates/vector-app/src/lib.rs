@@ -553,9 +553,12 @@ pub fn run() {
         cx.on_app_quit(|_| {
             #[cfg(not(target_family = "wasm"))]
             release_ggml_for_exit();
+            // Others in a voice call see us leave now, not when our presence ages out.
+            let left = backend::run(backend::voice::leave());
             // Contacts see this device go offline now, not when its slot lapses.
             let offline = backend::run(vector_core::presence::shutdown());
             async move {
+                let _ = left.await;
                 let _ = offline.await;
                 #[cfg(not(target_family = "wasm"))]
                 vector_core::logging::flush_stderr();

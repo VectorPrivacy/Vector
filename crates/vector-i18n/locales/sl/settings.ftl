@@ -572,8 +572,6 @@ settings-update-downloading = Prenašanje ...
 settings-update-checking = Iskanje posodobitev ...
 
 settings-update-card-ready = { $version } je pripravljena
-settings-update-card-hint = Uveljavi se ob ponovnem zagonu.
-settings-update-card-notes = Novosti
 
 settings-update-no-newer = Novejše različice še ni. Uradno ti ponudimo takoj, ko izide.
 

@@ -1687,6 +1687,9 @@ fn failure(raw: &str) -> String {
         text = rest;
     }
     let lower = text.to_ascii_lowercase();
+    if lower.starts_with("decrypt:") || lower.starts_with("decryption failed") { // i18n-exempt: core's English errors
+        return t::file_why_unreadable().into();
+    }
     let code = lower
         .strip_prefix("http ")
         .and_then(|r| r.get(..3))
@@ -1715,6 +1718,7 @@ mod tests {
         assert_eq!(super::failure("download failed: HTTP 502 Bad Gateway"), "The server is down (502)");
         assert_eq!(super::failure("Failed: download failed: HTTP 404 Not Found"), "Not on the server (404)");
         assert_eq!(super::failure("operation timed out"), "The server took too long");
+        assert_eq!(super::failure("decrypt: aead::Error"), "Damaged, or sent with the wrong key");
         assert_eq!(super::failure("download failed: checksum mismatch\nmore"), "checksum mismatch");
     }
 }

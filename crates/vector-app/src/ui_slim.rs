@@ -348,7 +348,7 @@ impl VectorApp {
         }
         self.slim.edge_claim = span;
         #[cfg(target_os = "android")]
-        crate::android::claim_left_edge(span);
+        crate::android::claim_left_edge(span.map(|(top, bottom)| (top * gpui::ui_zoom(), bottom * gpui::ui_zoom())));
     }
 
     /// Out of the chat on screen: a community of many channels to its drawer, else the list,
@@ -1870,6 +1870,7 @@ impl VectorApp {
         let on_profile = self.profile.as_ref().is_some_and(|p| p.npub == me);
         let on_settings = self.settings.is_some();
         let on_chat = !on_profile && !on_settings;
+        let dot = self.update_unseen().then(|| update_dot(self.update_pulse.clone()));
         let tab = |id: &'static str, icon: &'static str, label: SharedString, on: bool| {
             div()
                 .id(id)
@@ -1877,9 +1878,9 @@ impl VectorApp {
                 .flex_col()
                 .items_center()
                 .cursor_pointer()
-                .when(!on, |d| d.opacity(0.5))
-                .child(svg().path(icon).size(px(30.)).text_color(c(0xffffff)))
-                .child(div().mt(px(-2.)).text_size(px(12.)).line_height(px(24.)).text_color(c(TEXT)).child(label))
+                // Dimmed part by part, so a dot on the tab keeps its full colour.
+                .child(svg().path(icon).size(px(30.)).text_color(c(0xffffff)).when(!on, |d| d.opacity(0.5)))
+                .child(div().mt(px(-2.)).text_size(px(12.)).line_height(px(24.)).text_color(c(TEXT)).when(!on, |d| d.opacity(0.5)).child(label))
         };
         div()
             .h(px(NAV_H))
@@ -1899,15 +1900,71 @@ impl VectorApp {
             .child(tab("nav-chat", "icons/chats.svg", t::start_chat(), on_chat).on_click(cx.listener(|app, _, _, cx| {
                 app.slim_home(cx);
             })))
-            .child(tab("nav-settings", "icons/settings.svg", t::start_settings(), on_settings).on_click(cx.listener(
+            .child(tab("nav-settings", "icons/settings.svg", t::start_settings(), on_settings).relative().children(dot).on_click(cx.listener(
                 |app, _, window, cx| {
                     app.slim_home(cx);
-                    app.open_settings("appearance", window, cx);
+                    app.open_settings_home(window, cx);
                 },
             )))
             .into_any_element()
     }
 }
+
+const PULSE_STEP: std::time::Duration = std::time::Duration::from_millis(33);
+const PULSE_SWELL: f32 = 1.2;
+const PULSE_REST: std::time::Duration = std::time::Duration::from_millis(800);
+
+/// `.update-notification-dot`: a ring swells out of the dot every two seconds, restyled in the
+/// presented frame so nothing renders for it. It stops itself once the dot leaves the screen.
+fn update_dot((level, stepping): (Rc<std::cell::Cell<f32>>, Rc<std::cell::Cell<bool>>)) -> gpui::Div {
+    let paint = move |b: Bounds<Pixels>, _: (), window: &mut Window, cx: &mut gpui::App| {
+        let make: Rc<dyn Fn(f32) -> [gpui::BoxShadow; 2]> = Rc::new(|l| {
+            let halo = |color, spread| gpui::BoxShadow {
+                color,
+                offset: gpui::point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(spread),
+                inset: false,
+            };
+            let swell = 1.5 * (l * std::f32::consts::PI).sin().max(0.);
+            [halo(c(ACCENT).opacity(0.7 * (1. - l)), 7. * l), halo(c(ACCENT), swell)]
+        });
+        window.paint_live_shadows(b, gpui::Corners::all(b.size.width / 2.), UPDATE_DOT_GLOW, gpui::LiveShadow { level: level.clone(), make });
+        if crate::motion::reduced() {
+            level.set(1.);
+        } else if !stepping.replace(true) {
+            let (level, stepping) = (level.clone(), stepping.clone());
+            window
+                .spawn(cx, async move |cx| {
+                    let mut at = 0.;
+                    loop {
+                        let rest = at >= PULSE_SWELL;
+                        cx.background_executor().timer(if rest { PULSE_REST } else { PULSE_STEP }).await;
+                        at = if rest { 0. } else { at + PULSE_STEP.as_secs_f32() };
+                        let going = cx.update(|window, _| {
+                            let shown = window.is_window_active() && !gpui::animations_asleep();
+                            level.set(if shown { (at / PULSE_SWELL).min(1.) } else { 1. });
+                            window.present_live() && shown
+                        });
+                        if !going.unwrap_or(false) {
+                            break;
+                        }
+                    }
+                    stepping.set(false);
+                })
+                .detach();
+        }
+    };
+    div()
+        .absolute()
+        .top(px(0.))
+        .right(px(-3.))
+        .size(px(9.))
+        .child(gpui::canvas(|_, _, _| (), paint).absolute().size_full())
+        .child(div().absolute().size_full().rounded_full().bg(c(ACCENT)))
+}
+
+const UPDATE_DOT_GLOW: u64 = 0x7570_6461_7465;
 
 /// `body.cc .chatlist-contact`: a chat at thumb size.
 fn slim_row(store: &Store, chat: &SerializableChat) -> gpui::Stateful<gpui::Div> {

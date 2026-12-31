@@ -12,7 +12,16 @@ const MIN_GAIN_DB: f32 = -12.0;
 /// Voice scores: enough to open the way, to hold it open, and to learn a level from.
 /// Breaths and key clicks rarely reach the first twice running.
 const OPEN_VOICE: f32 = 0.85;
-const HOLD_VOICE: f32 = 0.5;
+/// Low, so the trailing syllable of a mumbled word stays.
+const HOLD_VOICE: f32 = 0.3;
+/// A mumble may never score high, but it keeps scoring longer than a breath does.
+const SOFT_VOICE: f32 = 0.5;
+const SOFT_RUN: u32 = 5;
+/// Such a run only counts this close to the learned voice: a breath is further under it.
+const SOFT_UNDER_DB: f32 = 13.0;
+/// How far the sound runs behind its scores while hushing, so the way is open before
+/// a word's first, unsure sounds come out.
+pub const LOOKAHEAD: usize = 4;
 const LEARN_VOICE: f32 = 0.9;
 /// Steps of speech in a row before any is learned from: a syllable lasts, a breath
 /// that fools the detector rarely does.
@@ -28,7 +37,7 @@ const EASE_AFTER: u32 = 1_500;
 const EASE_STEP_DB: f32 = 0.003;
 const EASE_MAX_DB: f32 = 6.0;
 /// How long the way stays open after the voice stops: word endings and short pauses.
-const HANG: u32 = 35;
+const HANG: u32 = 45;
 /// Hushing: the turn-down while closed, on top of dropping any lift.
 const HUSH_DB: f32 = -30.0;
 /// Not hushing: the most lift kept while closed, so a quiet room sounds as it is.
@@ -42,6 +51,14 @@ const LEARNING: u32 = 100;
 const CLOSE_DB: f32 = 2.0;
 const CEILING: f32 = 29_000.0;
 
+struct Ahead([[i16; STEP]; LOOKAHEAD]);
+
+impl Default for Ahead {
+    fn default() -> Self {
+        Self([[0; STEP]; LOOKAHEAD])
+    }
+}
+
 #[derive(Default)]
 pub struct Leveller {
     voice_db: Option<f32>,
@@ -53,6 +70,10 @@ pub struct Leveller {
     hang: u32,
     last_voice: f32,
     run: u32,
+    soft: u32,
+    /// The steps still to come out, `oldest` the next.
+    ahead: Ahead,
+    oldest: usize,
     /// What the last step ended on, so changes ramp instead of stepping.
     applied_db: f32,
 }
@@ -71,9 +92,10 @@ pub fn step_db(step: &[i16]) -> f32 {
 }
 
 impl Leveller {
-    /// Levels `step` in place. `voice` is the detector's score and `heard_db` the level of
-    /// the sound it scored, which may run a step ahead of `step`.
-    pub fn process(&mut self, step: &mut [i16], voice: f32, heard_db: f32, want: Level) {
+    /// Levels `step` in place, `LOOKAHEAD` steps late while hushing. `voice` is the
+    /// detector's score and `heard_db` the level of the sound it scored, which may run a
+    /// step ahead of `step`.
+    pub fn process(&mut self, step: &mut [i16; STEP], voice: f32, heard_db: f32, want: Level) {
         let own = match self.voice_db {
             Some(v) => heard_db > v - OTHERS_DB,
             None => heard_db > FIRST_DB,
@@ -82,7 +104,9 @@ impl Leveller {
         if self.run >= LEARN_RUN {
             self.learn(heard_db, own);
         }
-        let sure = voice >= OPEN_VOICE && self.last_voice >= HOLD_VOICE;
+        self.soft = if voice >= SOFT_VOICE { self.soft.saturating_add(1) } else { 0 };
+        let near = self.voice_db.is_none_or(|v| heard_db > v - SOFT_UNDER_DB);
+        let sure = (voice >= OPEN_VOICE && self.last_voice >= SOFT_VOICE) || (near && self.soft >= SOFT_RUN);
         self.last_voice = voice;
         if own && (sure || (self.hang > 0 && voice >= HOLD_VOICE)) {
             self.hang = HANG;
@@ -98,6 +122,12 @@ impl Leveller {
         } else {
             lift.min(AMBIENT_DB)
         };
+        if want.hush {
+            std::mem::swap(step, &mut self.ahead.0[self.oldest]);
+            self.oldest = (self.oldest + 1) % LOOKAHEAD;
+        } else {
+            self.ahead = Ahead::default();
+        }
         // Opens within the step, closes gently.
         let mut to = target.max(self.applied_db - CLOSE_DB);
         let peak = step.iter().map(|s| (*s as i32).unsigned_abs()).max().unwrap_or(0) as f32;
@@ -215,9 +245,31 @@ mod tests {
         run(&mut l, 500, -40.0, 1.0);
         run(&mut l, 2_000, -60.0, 0.0);
         // Two scores in a row open it, and the first runs ahead of the audio.
-        let out = run(&mut l, 2, -40.0, 1.0);
-        assert!(out > TARGET_DB - 6.0, "{out}");
-        assert!((run(&mut l, 3, -40.0, 1.0) - TARGET_DB).abs() < 1.5);
+        // Heard before it comes out: the first step of the word is already open.
+        let out = run(&mut l, LOOKAHEAD + 1, -40.0, 1.0);
+        assert!((out - TARGET_DB).abs() < 1.5, "{out}");
+    }
+
+    #[test]
+    fn a_mumble_the_detector_is_unsure_of_comes_through_from_its_start() {
+        let mut l = Leveller::default();
+        run(&mut l, 500, -30.0, 1.0);
+        run(&mut l, 2_000, -60.0, 0.0);
+        let unsure = (SOFT_VOICE + OPEN_VOICE) / 2.0;
+        run(&mut l, LOOKAHEAD, -40.0, unsure);
+        let out = run(&mut l, 1, -40.0, unsure);
+        assert!(out > -40.0, "{out}");
+    }
+
+    #[test]
+    fn a_moment_of_doubt_opens_nothing() {
+        let mut l = Leveller::default();
+        run(&mut l, 500, -30.0, 1.0);
+        run(&mut l, 2_000, -60.0, 0.0);
+        run(&mut l, SOFT_RUN as usize - 1, -40.0, 0.7);
+        for _ in 0..LOOKAHEAD + 1 {
+            assert!(run(&mut l, 1, -40.0, 0.0) < -55.0);
+        }
     }
 
     #[test]
@@ -233,7 +285,10 @@ mod tests {
         let mut l = Leveller::default();
         run(&mut l, 500, -40.0, 1.0);
         let mut loud = step(-6.0);
-        l.process(&mut loud, 1.0, -6.0, ON);
+        for _ in 0..=LOOKAHEAD {
+            loud = step(-6.0);
+            l.process(&mut loud, 1.0, -6.0, ON);
+        }
         assert!(loud.iter().all(|s| (*s as i32).abs() <= CEILING as i32 + 1));
     }
 

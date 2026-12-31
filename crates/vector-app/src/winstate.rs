@@ -61,7 +61,7 @@ pub fn restore(fresh: Size<Pixels>, min: Size<Pixels>, cx: &App) -> (WindowBound
         });
         // Wayland outputs report neither rotation nor fractional scale: the backend fits the
         // window to the compositor's bounds instead.
-        if let Some(d) = display.as_ref().filter(|_| cx.compositor_name() == "Wayland") {
+        if let Some(d) = display.as_ref().filter(|_| cx.compositor_name() == "Wayland") { // i18n-exempt: compositor name
             let b = Bounds::new(point(px(0.), px(0.)), size(px(s.w).max(min.width), px(s.h).max(min.height)));
             return (wrap(s.mode, b), Some(d.id()));
         }

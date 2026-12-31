@@ -1422,30 +1422,44 @@ fn pill(call: &Call, store: &Store, proc_: &Processing, seen: &Seen, win: gpui::
         .on_mouse_down(gpui::MouseButton::Left, call.float.grip())
         .child(
             div()
-                .flex()
-                .flex_shrink_0()
                 .relative()
-                .rounded_full()
-                .shadow(ring)
-                .child(crate::voice::glow_layer(call.glow.borrow_mut().cell("peer"), 2., None, "call-pill"))
-                .child(crate::ui::avatar(store, &call.peer, 30.)),
-        )
-        .child(
-            div()
                 .flex()
-                .flex_col()
                 .flex_1()
+                .items_center()
+                .gap(px(8.))
                 .min_w_0()
+                .my(px(-6.))
+                .ml(px(-6.))
+                .py(px(6.))
+                .pl(px(6.))
+                .child(call.float.touch_grip("call-pill-grip", &grab))
                 .child(
                     div()
-                        .truncate()
-                        .text_size(px(13.))
-                        .line_height(px(15.))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(c(0xf6f6f6))
-                        .child(store.name(&call.peer)),
+                        .flex()
+                        .flex_shrink_0()
+                        .relative()
+                        .rounded_full()
+                        .shadow(ring)
+                        .child(crate::voice::glow_layer(call.glow.borrow_mut().cell("peer"), 2., None, "call-pill"))
+                        .child(crate::ui::avatar(store, &call.peer, 30.)),
                 )
-                .child(status),
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(13.))
+                                .line_height(px(15.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(c(0xf6f6f6))
+                                .child(store.name(&call.peer)),
+                        )
+                        .child(status),
+                )
         )
         .when(!ended, |d| d.children(crate::callpics::buttons(call, seen, on)).children(route_btn("call-route", on)).child(mic_btn(call, on)).child(hangup_btn(on)));
     let pictures = crate::callpics::showing(call);

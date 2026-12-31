@@ -570,8 +570,6 @@ settings-update-downloading = डाउनलोड हुँदै...
 settings-update-checking = अपडेट जाँचिँदै छ...
 
 settings-update-card-ready = { $version } तयार छ
-settings-update-card-hint = लागू गर्न रिस्टार्ट गर्नुहोस्।
-settings-update-card-notes = नयाँ के छ
 
 settings-update-no-newer = अझै नयाँ बिल्ड आएको छैन। आधिकारिक बिल्ड आउनेबित्तिकै तपाईंलाई खबर गरिनेछ।
 

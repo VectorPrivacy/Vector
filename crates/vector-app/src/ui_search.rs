@@ -21,10 +21,8 @@ impl VectorApp {
     /// Opens search over every chat, or over the open one when `here`.
     pub(super) fn open_search(&mut self, here: bool, window: &mut Window, cx: &mut Context<Self>) {
         let dir = Directory::read(&self.store.borrow(), self.open.as_deref());
-        let scope = here
-            .then(|| self.open.clone())
-            .flatten()
-            .and_then(|id| dir.chats.iter().find(|c| c.id == id.as_ref()).cloned());
+        // Not looked up in `dir`: a chat it leaves out (a new or blocked DM) is still the scope.
+        let scope = self.open.clone().filter(|_| here);
         // A slim window's list docks search in its header; over a chat it fills the window.
         let docked = self.is_slim && scope.is_none() && self.open.is_none() && self.community.is_none();
         if let Some(s) = self.search.as_mut() {
@@ -96,7 +94,7 @@ impl VectorApp {
         let reuse = self.search.as_mut().and_then(|s| s.corpus.take());
         let mut search = Search::new(input, dir);
         if let Some(c) = scope {
-            search.pins.push(Pin::In(c.id));
+            search.pins.push(Pin::In(c.to_string()));
         }
         if docked {
             search.docked = true;
@@ -487,7 +485,7 @@ impl VectorApp {
             if let Some(com) = store.community(&v.id) {
                 let people = v.members.iter().chain(v.unlisted.keys()).cloned();
                 v.find.dir = Directory::community(&store, com, people);
-                v.find.scope = com.channels.iter().filter(|c| c.view != "voice" && c.visible()).map(|c| c.channel_id.clone()).collect();
+                v.find.scope = crate::search::within(com.channels.iter().filter(|c| c.visible()).map(|c| c.channel_id.clone()).collect());
             }
             drop(store);
             v.find.loading = true;

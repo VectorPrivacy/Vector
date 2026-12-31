@@ -2203,11 +2203,21 @@ fn default_bounds(display_id: Option<DisplayId>, cx: &mut App) -> WindowBounds {
     window_bounds_ctor(Bounds::new(final_origin, base_size))
 }
 
+#[cfg(not(any(test, feature = "test-support")))]
 static UI_ZOOM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+// Tests share a process, each on a thread of its own.
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static UI_ZOOM: Cell<f32> = const { Cell::new(1.) };
+}
 
 /// How much larger every window draws everything than the platform's own scale: the window lays
 /// out in `1 / zoom` as many points, and paints each at `zoom` times the device pixels.
 pub fn ui_zoom() -> f32 {
+    #[cfg(any(test, feature = "test-support"))]
+    return UI_ZOOM.get();
+    #[cfg(not(any(test, feature = "test-support")))]
     f32::from_bits(UI_ZOOM.load(std::sync::atomic::Ordering::Relaxed))
 }
 
@@ -2221,6 +2231,16 @@ fn unzoom_size(s: Size<Pixels>) -> Size<Pixels> {
     size(s.width / z, s.height / z)
 }
 
+fn unzoom_insets(insets: WindowInsets) -> WindowInsets {
+    let z = ui_zoom();
+    let edges = |e: Edges<Pixels>| e.map(|v| *v / z);
+    WindowInsets {
+        safe_area: edges(insets.safe_area),
+        ime: edges(insets.ime),
+        corner_radii: insets.corner_radii.map(|v| *v / z),
+    }
+}
+
 impl App {
     /// Zooms every window: from now each lays out and draws at `zoom` times its platform scale.
     pub fn set_ui_zoom(&mut self, zoom: f32) {
@@ -2228,6 +2248,9 @@ impl App {
         if zoom == ui_zoom() {
             return;
         }
+        #[cfg(any(test, feature = "test-support"))]
+        UI_ZOOM.set(zoom);
+        #[cfg(not(any(test, feature = "test-support")))]
         UI_ZOOM.store(zoom.to_bits(), std::sync::atomic::Ordering::Relaxed);
         // Deferred: a caller inside a window's update holds that window, which can't be updated
         // again until it returns.
@@ -4178,7 +4201,7 @@ impl Window {
     /// Returns the regions of this window obscured by system UI and the keyboard.
     pub fn insets(&self) -> WindowInsets {
         self.reads(Facts::INSETS);
-        let mut insets = self.platform_window.insets();
+        let mut insets = unzoom_insets(self.platform_window.insets());
         insets.ime.bottom = insets.ime.bottom.max(self.keyboard_inset);
         insets
     }
@@ -4346,7 +4369,8 @@ impl Window {
     /// During drawing this is a consistent frame snapshot. Outside drawing it
     /// reflects the latest platform sample, not a synchronous geometry query.
     pub fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
-        self.platform_window.visual_viewport_bounds()
+        let bounds = self.platform_window.visual_viewport_bounds();
+        Bounds::new(unzoom_point(bounds.origin), unzoom_size(bounds.size))
     }
 
     /// Returns a conservative rectangle avoiding platform-known obscured content.
@@ -5415,7 +5439,19 @@ impl Window {
         self.invalidator.set_phase(DrawPhase::Prepaint);
         self.tooltip_bounds.take();
 
-        self.a11y.sync_active_flag();
+        if let Some(wait) = self.a11y.pace(cx.background_executor().now()) {
+            let timer = cx.background_executor().timer(wait);
+            self.spawn(cx, async move |cx| {
+                timer.await;
+                cx.update(|window, cx| {
+                    if window.a11y.settle(cx.background_executor().now()) {
+                        window.refresh();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
         if self.a11y.is_active() {
             self.a11y.begin_frame();
         }
@@ -6628,6 +6664,16 @@ impl Window {
         let result = self.with_zoom_state(None, |window| f(window, own));
         self.element_opacity = opacity;
         self.look = look;
+        result
+    }
+
+    /// Runs `f` free of every ancestor's opacity, for what it defers to draw over the window.
+    pub fn out_of_fades<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let element = std::mem::replace(&mut self.element_opacity, 1.);
+        let look = std::mem::replace(&mut self.look.opacity, 1.);
+        let result = f(self);
+        self.element_opacity = element;
+        self.look.opacity = look;
         result
     }
 
@@ -11073,6 +11119,12 @@ impl Window {
     /// See the [accessibility guide](crate::_accessibility) for an overview.
     pub fn is_a11y_active(&self) -> bool {
         self.a11y.is_active()
+    }
+
+    /// Whether an assistive technology is connected. Unlike [`Self::is_a11y_active`], it holds
+    /// through the frames that build no tree: use it for what the window draws.
+    pub fn a11y_connected(&self) -> bool {
+        self.a11y.is_connected()
     }
 
     /// Build the accessibility tree from the next frame on as if assistive technology had

@@ -138,7 +138,7 @@ pub struct TextInput {
     /// The edit menu is drawn above everything, for a field inside a floating card.
     lift_menu: bool,
     look: Look,
-    /// Enter keeps the text (a login field's caller reads and clears it).
+    /// Submitting empties the field: message composers only.
     clear_on_submit: bool,
     submit_empty: bool,
     /// Enter submits this multiline field rather than breaking the line.
@@ -1013,6 +1013,20 @@ impl Layout {
     /// The char boundary after `index`.
     fn after(&self, index: usize) -> usize {
         index + self.text.get(index..).and_then(|t| t.chars().next()).map_or(0, char::len_utf8)
+    }
+
+    /// Where something opening at `index` is drawn: at a soft wrap `position` answers with the
+    /// end of the row above.
+    fn opening(&self, index: usize, end: usize) -> Point<Pixels> {
+        let at = self.position(index);
+        let second = self.after(index);
+        if second <= end {
+            let y = self.position(second).y;
+            if y > at.y {
+                return point(px(0.), y);
+            }
+        }
+        at
     }
 
     /// Where `index` sits, from the text's top left.
@@ -2717,7 +2731,7 @@ impl Element for TextElement {
             .map(|sub| {
                 let p = match layout.has_bidi() {
                     true => layout.spans(sub.display.clone(), px(0.)).first().map_or_else(|| layout.position(sub.display.start), |s| point(s.0, s.2)),
-                    false => layout.position(sub.display.start),
+                    false => layout.opening(sub.display.start, sub.display.end),
                 };
                 let (mut art, side) = match (sub.src.clone(), sub.icon) {
                     (Some(src), _) => (crate::pic::img(src).size(side).into_any_element(), side),
@@ -2801,15 +2815,7 @@ impl Element for TextElement {
                     }
                     continue;
                 }
-                let (mut a, b) = (layout.position(range.start), layout.position(range.end));
-                // A chip opening right at a soft wrap reads as the end of the row above.
-                let second = layout.after(range.start);
-                if second <= range.end {
-                    let p = layout.position(second);
-                    if p.y > a.y {
-                        a = point(px(0.), p.y);
-                    }
-                }
+                let (a, b) = (layout.opening(range.start, range.end), layout.position(range.end));
                 let rows = if a.y == b.y {
                     vec![(a.x, b.x, a.y)]
                 } else {
@@ -3177,7 +3183,7 @@ impl TextInput {
             menu: None,
             lift_menu: false,
             look: Look::default(),
-            clear_on_submit: true,
+            clear_on_submit: false,
             submit_empty: false,
             enter_submits: false,
             takes_files: false,
@@ -3474,8 +3480,12 @@ impl TextInput {
                             found.push((r, None, Some(format!("@{name}")), None));
                         }
                     } else if let Some(l) = self.link_label.as_ref().and_then(|label| label(url, self.here.as_deref())) {
-                        let slot = if l.icon.is_some() { EMOJI_SLOT } else { "" };
-                        found.push((r, None, Some(format!("{slot}{}", l.text)), l.icon));
+                        // The word joiner keeps the icon on the same row as its name.
+                        let shown = match l.icon {
+                            Some(_) => format!("{EMOJI_SLOT}\u{2060}{}", l.text),
+                            None => l.text,
+                        };
+                        found.push((r, None, Some(shown), l.icon));
                     }
                 }
             }
@@ -3715,9 +3725,8 @@ impl TextInput {
         self.submit_empty = on;
     }
 
-    pub fn keep_on_submit(mut self) -> Self {
-        self.clear_on_submit = false;
-        self.submit_empty = true;
+    pub fn clear_on_submit(mut self) -> Self {
+        self.clear_on_submit = true;
         self
     }
 
@@ -4584,14 +4593,19 @@ mod enter_tests {
 
     #[gpui::test]
     fn enter_still_submits_where_asked(cx: &mut gpui::TestAppContext) {
-        assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits(), "a enter"), "");
+        assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits().clear_on_submit(), "a enter"), "");
+    }
+
+    #[gpui::test]
+    fn enter_keeps_what_a_field_holds(cx: &mut gpui::TestAppContext) {
+        assert_eq!(press(cx, |i| i, "a enter b"), "ab");
     }
 
     #[gpui::test]
     fn the_send_button_sends_with_send_on_enter_off(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         crate::backend::device::set("send_on_enter", "false");
-        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).decorated());
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).decorated().clear_on_submit());
         cx.update(|window, cx| window.focus(&input.focus_handle(cx), cx));
         cx.run_until_parked();
         cx.simulate_keystrokes("a enter b");

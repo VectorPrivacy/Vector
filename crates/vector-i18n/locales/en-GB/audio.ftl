@@ -2,7 +2,7 @@
 
 audio-not-found = Audio file not found
 audio-video-not-found = Video file not found
-audio-model-downloading = Downloading model...
+
 audio-play = Play
 audio-pause = Pause
 audio-previous = Previous
@@ -48,10 +48,19 @@ video-popped-out = Playing in its own window
 
 ## Turning a voice message into text
 
-# $percent is from 0 to 100.
-transcript-downloading = Downloading... { $percent }%
-transcript-ready = Ready!
-transcript-download-failed = Download Failed
+# The first transcription fetches the files it needs. Shown under the voice message as they arrive.
+transcript-setup = Getting ready to transcribe
+# Those are here, and the recording is being listened to.
+transcript-listening = Listening for the language…
+# $language is what is spoken in the recording, or the name of a speech model.
+transcript-getting-language = Getting { $language }
+# Under the two lines about fetching, before how many megabytes of it are in.
+transcript-once = One-time download
+transcript-writing = Writing it down…
+# Under the lines about listening and writing: nothing leaves this device.
+transcript-on-device = All on your device
+transcript-fetch-failed = The download didn't finish
+transcript-fetch-failed-why = Check your connection
 # $error is why.
 transcript-error = Error: { $error }
 transcript-language = Language Detected:

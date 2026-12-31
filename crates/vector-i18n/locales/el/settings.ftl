@@ -565,8 +565,6 @@ settings-update-downloading = Λήψη...
 settings-update-checking = Έλεγχος ενημερώσεων...
 
 settings-update-card-ready = Η έκδοση { $version } είναι έτοιμη
-settings-update-card-hint = Κάνε επανεκκίνηση για να εφαρμοστεί.
-settings-update-card-notes = Τι νέο υπάρχει
 
 settings-update-no-newer = Δεν υπάρχει ακόμη νεότερη έκδοση. Θα πάρεις την επίσημη μόλις κυκλοφορήσει.
 

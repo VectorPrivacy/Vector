@@ -76,7 +76,7 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     /** The rail's left-edge pull (top, bottom) in this view's pixels, while one shows. */
     private var leftPull: Pair<Int, Int>? = null
 
-    /** `top`..`bottom` in GPUI's pixels; none to release it. */
+    /** `top`..`bottom` in dp; none to release it. */
     fun claimLeft(span: Pair<Float, Float>?) {
         val density = resources.displayMetrics.density
         leftPull = span?.let { (top, bottom) -> (top * density).toInt() to (bottom * density).toInt() }

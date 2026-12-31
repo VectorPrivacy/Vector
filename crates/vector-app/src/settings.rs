@@ -855,7 +855,6 @@ pub enum Act {
     SecAdvanced,
     CheckUpdates,
     RestartUpdate,
-    UpdateNotes,
     OverRestart(bool),
     Beta(bool),
     /// `mic` or `speaker`, 0..1, while a slider moves.
@@ -875,6 +874,9 @@ pub enum Act {
     VoiceDownload,
     VoiceCancel,
     VoiceDelete,
+    VoiceDeleteLanguage(&'static str),
+    VoiceDeleteHelper,
+    VoiceGetHelper,
     ClearSearch,
     /// The reader scrolled the page: the spy takes over from a jump.
     Scrolled,
@@ -2617,8 +2619,7 @@ fn typing_words(s: &Settings, on: &OnAct) -> AnyElement {
                     .border_color(c(0x262626))
                     .child(s.typing_own.clone()),
             )
-            .child(div().truncate().text_size(px(13.)).text_color(c(0x8a8a8a)).child(crate::kit::rich_with(&shown, strong)))
-            .child(div().mt(px(4.)).mb(px(18.)).text_size(px(12.)).text_color(c(0x6e6e6e)).child(t::settings_typing_words_plain()))
+            .child(div().mb(px(18.)).truncate().text_size(px(13.)).text_color(c(0x8a8a8a)).child(crate::kit::rich_with(&shown, strong)))
         })
         .into_any_element()
 }
@@ -4424,7 +4425,6 @@ pub struct Updates {
     pub beta: bool,
     /// What the system installer wants of the user, while it holds the update.
     pub note: Option<String>,
-    pub notes_open: bool,
     pub over_restart: bool,
 }
 
@@ -4459,15 +4459,177 @@ fn upd_card(lead: Option<(&str, gpui::Hsla)>, rest: &str) -> AnyElement {
         .into_any_element()
 }
 
+impl Updates {
+    /// An update was found and isn't installed yet: the phone keeps it in a card of its own.
+    pub(crate) fn waiting(&self) -> bool {
+        self.found.is_some() && self.phase != UpdPhase::NoUpdates
+    }
+}
+
+/// One slot for the whole update, the same size from the button through the download and
+/// verification to the restart, so nothing around it moves.
+fn update_slot(u: &Updates, on: &OnAct) -> AnyElement {
+    let android = cfg!(target_os = "android");
+    let store = crate::backend::install::store();
+    let button = |label: SharedString, glyph: Option<AnyElement>, act: fn() -> Act| {
+        div()
+            .id("update-btn")
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(8.))
+            .rounded(px(10.))
+            .bg(c(PRIMARY))
+            .cursor_pointer()
+            .hover(|d| d.opacity(0.88))
+            .on_click(click(on, act))
+            .text_size(px(16.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(c(BADGE_INK))
+            .children(glyph)
+            .child(label)
+    };
+    let progress = |mark: AnyElement, title: SharedString, pct: Option<u8>| {
+        div()
+            .size_full()
+            .px(px(14.))
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(white_a(0.1))
+            .text_size(px(15.))
+            .text_color(c(0xffffff))
+            .child(mark)
+            .child(div().flex_1().min_w_0().truncate().child(title))
+            .children(pct.map(|p| div().flex_shrink_0().text_color(white_a(0.6)).child(t::percent(p))))
+            .into_any_element()
+    };
+    let busy = || crate::attachments::spinner(24., 3., 0.9, 0.25, white_a(0.15), c(PRIMARY));
+    let slot = match u.phase {
+        // All of it is in: the signature check and the write come before Ready.
+        UpdPhase::Downloading(pct) if pct >= 100 => progress(busy(), t::file_stage_verifying(), None),
+        UpdPhase::Downloading(pct) => progress(crate::attachments::ring(24., Some(pct as f32)), t::settings_update_downloading(), Some(pct)),
+        // Android only reads the APK's certificate here; the system installs it.
+        UpdPhase::Installing if android => progress(busy(), t::file_stage_verifying(), None),
+        UpdPhase::Installing => progress(busy(), t::store_installing(), None),
+        UpdPhase::Checking => progress(busy(), t::settings_update_checking(), None),
+        UpdPhase::Ready => {
+            let turned = crate::kit::turn("restart-glyph", u.over_restart, std::f32::consts::PI, 0.45, crate::kit::css_ease());
+            let glyph = svg().path("icons/refresh.svg").size(px(16.)).flex_shrink_0().text_color(c(BADGE_INK)).with_transformation(turned);
+            let hovered = on.clone();
+            let label = if android { t::settings_update_install() } else { t::settings_update_restart() };
+            button(label, Some(glyph.into_any_element()), || Act::RestartUpdate)
+                .on_hover(move |over, window, cx| hovered(Act::OverRestart(*over), window, cx))
+                .into_any_element()
+        }
+        UpdPhase::Available => {
+            let label = match store {
+                Some(store) => t::settings_update_via(store),
+                None if android => t::settings_update_download_install(),
+                None => t::settings_update_download(),
+            };
+            button(label, None, || Act::CheckUpdates).into_any_element()
+        }
+        _ => button(t::settings_update_check(), None, || Act::CheckUpdates).into_any_element(),
+    };
+    let under: Option<(SharedString, gpui::Hsla)> = match &u.phase {
+        UpdPhase::Error(e) => Some((e.clone().into(), c(0xff5252))),
+        UpdPhase::Ready => u.note.clone().map(|t| (t.into(), white_a(0.6))),
+        _ => None,
+    };
+    div()
+        .w_full()
+        .max_w(px(420.))
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(div().h(px(48.)).child(slot))
+        .children(under.map(|(text, color)| div().text_size(px(13.)).line_height(px(18.)).text_color(color).child(text)))
+        .into_any_element()
+}
+
+/// What the found release changes, shown the same way at every step.
+fn update_notes(u: &Updates) -> Option<gpui::Div> {
+    let (version, notes) = u.found.clone().filter(|f| !f.1.is_empty())?;
+    Some(
+        div()
+            .w_full()
+            .max_w(px(420.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(c(0xf6f6f6)).child(t::settings_update_whats_new()))
+            .child(
+                div()
+                    .id(SharedString::from(format!("changelog-{version}")))
+                    .max_h(px(220.))
+                    .overflow_y_scroll()
+                    .p(px(14.))
+                    .rounded(px(8.))
+                    .bg(ca(0, 0, 0, 0.3))
+                    .border_1()
+                    .border_color(crate::theme::ta(crate::theme::ACCENT, 0.2))
+                    .text_size(px(14.))
+                    .line_height(px(21.))
+                    .text_color(white_a(0.8))
+                    .child(notes),
+            ),
+    )
+}
+
+/// The phone's update card, opened.
+pub(crate) fn update_sheet(s: &Settings, on: &OnAct) -> AnyElement {
+    let u = &s.updates;
+    let store = crate::backend::install::store();
+    let current = crate::backend::updates::Version::current();
+    let beta = u.beta;
+    div()
+        .px(px(16.))
+        .pb(px(14.))
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(update_slot(u, on))
+        .children(update_notes(u))
+        .child(
+            div()
+                .pt(px(10.))
+                .border_t_1()
+                .border_color(white_a(0.08))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .gap(px(12.))
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .text_color(white_a(0.6))
+                        .child(t::settings_update_current())
+                        .child(current.display()),
+                )
+                .when(store.is_none() && crate::flatpak::beta_branch().is_none(), |d| {
+                    d.child(div().mb(px(-10.)).child(toggle_row(
+                        "beta",
+                        t::settings_update_beta(),
+                        Some(Box::new(click(on, || Act::Help("beta")))),
+                        toggle("tg-beta", beta, s.flipped.contains("beta"), click(on, move || Act::Beta(!beta))),
+                        false,
+                    )))
+                }),
+        )
+        .into_any_element()
+}
+
 /// `Updates.svelte`: the version and its standing, what a check found, the one action.
 fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
     let u = &s.updates;
     let current = crate::backend::updates::Version::current();
-    let found = if matches!(u.phase, UpdPhase::Available | UpdPhase::Downloading(_)) {
-        u.found.as_ref()
-    } else {
-        None
-    };
+    let found = u.found.as_ref().filter(|_| u.waiting());
     let standing = if found.is_some() {
         "outdated"
     } else if current.preview.is_some() {
@@ -4520,7 +4682,7 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
         .items_start()
         .child(div().w_full().child(version_row));
     col = match standing {
-        "outdated" if u.phase == UpdPhase::Available => col.child(upd_card(None, &t::settings_update_outdated(found.map(|f| f.0.as_str()).unwrap_or("")))),
+        "outdated" => col.child(upd_card(None, &t::settings_update_outdated(found.map(|f| f.0.as_str()).unwrap_or("")))),
         "latest" => col.child(upd_card(Some((&t::settings_update_latest(), c(ACCENT))), &t::settings_update_latest_more())),
         "preview" => col.child(upd_card(
             Some((&t::settings_update_preview(), c(crate::timeline::DANGER))),
@@ -4528,47 +4690,8 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
         )),
         _ => col,
     };
-    if let Some((_, notes)) = found.filter(|f| u.phase == UpdPhase::Available && !f.1.is_empty()) {
-        col = col.child(
-            div()
-                .w_full()
-                .flex()
-                .justify_center()
-                // The card's 16px margin collapses into this 20.
-                .mt(px(4.))
-                .mb(px(20.))
-                .child(
-                    div()
-                        .w_full()
-                        .max_w(px(400.))
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .mb(px(10.))
-                                .text_size(px(16.))
-                                .line_height(px(24.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(c(0xf6f6f6))
-                                .child(t::settings_update_whats_new()),
-                        )
-                        .child(
-                            div()
-                                .id("changelog")
-                                .max_h(px(200.))
-                                .overflow_y_scroll()
-                                .p(px(15.))
-                                .rounded(px(8.))
-                                .bg(ca(0, 0, 0, 0.3))
-                                .border_1()
-                                .border_color(crate::theme::ta(crate::theme::ACCENT, 0.2))
-                                .text_size(px(14.))
-                                .line_height(px(22.4))
-                                .text_color(white_a(0.8))
-                                .child(notes.clone()),
-                        ),
-                ),
-        );
+    if found.is_some() {
+        col = col.child(update_slot(u, on)).children(update_notes(u).map(|d| d.mt(px(16.)).mb(px(16.))));
     }
     let beta = u.beta;
     let store = crate::backend::install::store();
@@ -4588,18 +4711,11 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
             false,
         )),
     ));
-    let android = cfg!(target_os = "android");
     let (label, enabled) = match u.phase {
         UpdPhase::Checking => (t::settings_update_button_checking(), false),
-        UpdPhase::Available => match store {
-            Some(store) => (t::settings_update_via(store), true),
-            None if android => (t::settings_update_download_install(), true),
-            None => (t::settings_update_download(), true),
-        },
         _ => (t::settings_update_check(), true),
     };
-    let carded = matches!(u.phase, UpdPhase::Downloading(_) | UpdPhase::Ready | UpdPhase::Installing);
-    col = col.when(!carded, |col| col.child(
+    col = col.when(found.is_none(), |col| col.child(
         div()
             .id("check-updates-btn")
             .h(px(37.))
@@ -4620,6 +4736,7 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
             }),
     ));
     let status = match &u.phase {
+        _ if found.is_some() => None,
         UpdPhase::Checking => Some((t::settings_update_checking(), white_a(0.8))),
         UpdPhase::Error(e) => Some((e.clone().into(), c(0xff5252))),
         UpdPhase::NoUpdates if current.preview.is_some() => Some((t::settings_update_no_newer(), c(ACCENT))),
@@ -4636,139 +4753,7 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .child(text),
         );
     }
-    if carded {
-        col = col.child(update_card(u, on));
-    }
     col.into_any_element()
-}
-
-/// One card for the whole update: the ring fills as it downloads, then offers the restart.
-fn update_card(u: &Updates, on: &OnAct) -> AnyElement {
-    let (version, notes) = u.found.clone().unwrap_or_default();
-    let version = if version.is_empty() { env!("CARGO_PKG_VERSION").into() } else { version };
-    let android = cfg!(target_os = "android");
-    let ready = u.phase == UpdPhase::Ready;
-    let (mark, title, under): (AnyElement, SharedString, Option<SharedString>) = match u.phase {
-        UpdPhase::Downloading(pct) => (
-            crate::attachments::ring(24., Some(pct as f32)),
-            t::settings_update_downloading(),
-            Some(t::percent(pct)),
-        ),
-        UpdPhase::Installing => (
-            crate::attachments::spinner(24., 3., 0.9, 0.25, white_a(0.15), c(PRIMARY)),
-            t::store_installing(),
-            None,
-        ),
-        _ => (
-            svg().path("ui/upd-arrow.svg").size(px(20.)).text_color(c(PRIMARY)).into_any_element(),
-            t::settings_update_card_ready(&version),
-            u.note.clone().map(Into::into).or_else(|| (!android).then(t::settings_update_card_hint)),
-        ),
-    };
-    let head = div()
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .child(
-            div()
-                .size(px(42.))
-                .flex_shrink_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(11.))
-                .border_1()
-                .border_color(white_a(0.1))
-                .child(mark),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .text_size(px(15.))
-                        .line_height(px(21.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(c(0xffffff))
-                        .child(title),
-                )
-                .children(under.map(|under| div().text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.6)).child(under))),
-        );
-    let whats_new = div()
-        .id("update-notes-btn")
-        .cursor_pointer()
-        .text_size(px(13.))
-        .line_height(px(18.))
-        .text_color(white_a(0.65))
-        .hover(|d| d.text_color(c(0xffffff)))
-        .on_click(click(on, || Act::UpdateNotes))
-        .child(t::settings_update_card_notes());
-    let turned = crate::kit::turn("restart-glyph", u.over_restart, std::f32::consts::PI, 0.45, crate::kit::css_ease());
-    let hovered = on.clone();
-    let restart = div()
-        .id("restart-update-btn")
-        .h(px(36.))
-        .px(px(16.))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .rounded_full()
-        .bg(c(PRIMARY))
-        .cursor_pointer()
-        .hover(|d| d.opacity(0.88))
-        .on_hover(move |over, window, cx| hovered(Act::OverRestart(*over), window, cx))
-        .on_click(click(on, || Act::RestartUpdate))
-        .text_size(px(14.))
-        .line_height(px(18.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(c(BADGE_INK))
-        .child(svg().path("icons/refresh.svg").size(px(14.)).flex_shrink_0().text_color(c(BADGE_INK)).with_transformation(turned))
-        .child(if android { t::settings_update_install() } else { t::settings_update_restart() });
-    div()
-        .w_full()
-        .max_w(px(420.))
-        .mt(px(10.))
-        .mb(px(15.))
-        .p(px(16.))
-        .flex()
-        .flex_col()
-        .rounded(px(12.))
-        .border_1()
-        .border_color(c(0x2c2c2c))
-        .bg(white_a(0.03))
-        .child(head)
-        .child(
-            // Held at the button's height, so the card keeps its size as the download lands.
-            div()
-                .mt(px(14.))
-                .pt(px(12.))
-                .h(px(49.))
-                .border_t_1()
-                .border_color(white_a(0.08))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(12.))
-                .child(whats_new)
-                .when(ready, |d| d.child(restart)),
-        )
-        .when(u.notes_open && !notes.is_empty(), |d| {
-            d.child(
-                div()
-                    .id("update-notes")
-                    .mt(px(12.))
-                    .max_h(px(200.))
-                    .overflow_y_scroll()
-                    .text_size(px(13.))
-                    .line_height(px(20.))
-                    .text_color(white_a(0.8))
-                    .child(notes),
-            )
-        })
-        .into_any_element()
 }
 
 pub struct VoiceView {
@@ -4779,9 +4764,22 @@ pub struct VoiceView {
     pub selected: &'static str,
     pub auto_translate: bool,
     pub auto_transcribe: bool,
-    /// The fetch under way, as its progress line.
-    pub download: Option<String>,
+    /// The fetch under way: its percentage, and how much of it is in.
+    pub download: Option<(u32, String)>,
     pub error: String,
+    /// TinyASR's downloaded languages, and the Whisper model for the ones it lacks.
+    pub languages: Vec<crate::backend::transcribe::Language>,
+    pub helper: Option<crate::backend::transcribe::Helper>,
+    /// What TinyASR is fetching on its own.
+    pub fetching: Option<Fetching>,
+}
+
+#[derive(Clone)]
+pub struct Fetching {
+    /// The file's or model's name.
+    pub name: String,
+    pub language: Option<String>,
+    pub pct: u32,
 }
 
 impl VoiceView {
@@ -4790,7 +4788,7 @@ impl VoiceView {
         self.large
             .then_some("large-v3")
             .into_iter()
-            .chain(["tinyasr", "small", "base", "tiny"])
+            .chain(["tinyasr", "small", "base"])
             .find(|n| self.models.iter().any(|m| m.name == *n && self.memory_mb >= m.ram as u64))
             .or(self.models.first().map(|m| m.name))
             .unwrap_or("small")
@@ -4940,32 +4938,21 @@ fn voice_block(s: &Settings, on: &OnAct) -> AnyElement {
             .child(div().flex_1().min_w_0().child(text))
             .into_any_element()
     };
-    let status: Option<AnyElement> = if let Some(d) = &v.download {
+    let about = current.and_then(|m| match m.name {
+        "tinyasr" => Some(t::settings_voice_fast_about()),
+        "large-v3" => Some(t::settings_voice_accurate_about()),
+        _ => None,
+    });
+    let status: Option<AnyElement> = if let Some((pct, d)) = &v.download {
         Some(
             div()
                 .flex()
                 .items_center()
-                .text_color(c(crate::theme::ACCENT))
-                .child(
-                    div()
-                        .size(px(16.))
-                        .mr(px(6.))
-                        .rounded_full()
-                        .border_2()
-                        .border_color(white_a(0.1))
-                        .child(
-                            svg()
-                                .path("icons/loading.svg")
-                                .size_full()
-                                .text_color(c(PRIMARY))
-                                .with_animation(
-                                    "model-spin",
-                                    gpui::Animation::new(std::time::Duration::from_millis(800)).repeat(),
-                                    |s, t| s.with_transformation(gpui::Transformation::rotate(gpui::percentage(t))),
-                                ),
-                        ),
-                )
-                .child(SharedString::from(format!(" {}", t::settings_voice_downloading(d))))
+                .gap(px(8.))
+                .text_color(c(0xb2b2b2))
+                .child(crate::attachments::spinner(20., 2.5, 2., (*pct as f32 / 100.).clamp(0.04, 1.), white_a(0.16), c(PRIMARY)))
+                .child(SharedString::from(t::settings_voice_downloading(d)))
+                .child(row_button("cancel-download".into(), "icons/x.svg", t::settings_voice_cancel_download(), || Act::VoiceCancel, on))
                 .into_any_element(),
         )
     } else if !v.error.is_empty() {
@@ -4977,19 +4964,24 @@ fn voice_block(s: &Settings, on: &OnAct) -> AnyElement {
     } else {
         None
     };
+    // With one model to choose from there is nothing to pick: it is named instead.
+    let select = if v.models.len() > 1 {
+        select.into_any_element()
+    } else {
+        div().flex_1().flex().justify_end().text_size(px(16.)).text_color(c(0xb2b2b2)).children(current.map(|m| m.display)).into_any_element()
+    };
     let model = div()
         .mb(px(10.))
         .child(
             fit(label, pick_box(width + if trash.is_some() { 36. } else { 0. }, div().flex().items_center().gap(px(8.)).children(trash).child(select))),
         )
-        .child(div().mt(px(8.)).min_h(px(24.)).text_size(px(14.)).line_height(px(24.)).children(status));
+        .children(about.map(|a| div().mt(px(8.)).text_size(px(14.)).line_height(px(20.)).text_color(c(0x8a8a8a)).child(a)))
+        .child(div().mt(px(4.)).min_h(px(24.)).text_size(px(14.)).line_height(px(24.)).children(status));
+    let languages = current
+        .filter(|m| m.name == "tinyasr" && (m.downloaded || v.fetching.is_some() || !v.languages.is_empty()))
+        .map(|_| voice_languages(v, on));
     let action: Option<AnyElement> = if busy {
-        Some(
-            div()
-                .mt(px(16.))
-                .child(small_button("cancel-download", t::settings_voice_cancel_download(), || Act::VoiceCancel, on))
-                .into_any_element(),
-        )
+        None
     } else {
         current.filter(|m| !m.downloaded).map(|m| {
             div()
@@ -5023,6 +5015,119 @@ fn voice_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(transcribe)
         .child(model)
         .children(action)
+        .children(languages)
+        .into_any_element()
+}
+
+/// The languages a file reads, by their English names.
+fn language_names(langs: &[&str]) -> String {
+    let mut names: Vec<String> = Vec::new();
+    for code in langs {
+        let base = code.split('-').next().unwrap_or(code);
+        let name = crate::langnames::english(base).map_or_else(|| base.to_uppercase(), str::to_string);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(", ")
+}
+
+/// A small square icon button at the end of a row.
+fn row_button(id: SharedString, icon: &'static str, tip: SharedString, act: impl Fn() -> Act + 'static, on: &OnAct) -> AnyElement {
+    div()
+        .id(id)
+        .tip(tip)
+        .size(px(28.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .rounded(px(6.))
+        .cursor_pointer()
+        .opacity(0.6)
+        .hover(|d| d.opacity(1.).bg(white_a(0.06)))
+        .on_click(click(on, act))
+        .child(svg().path(icon).size(px(16.)).text_color(c(0xffffff)))
+        .into_any_element()
+}
+
+/// A title over a line of detail, with what can be done about it at the end.
+fn voice_row(id: SharedString, title: SharedString, detail: SharedString, pct: Option<u32>, tail: AnyElement) -> AnyElement {
+    div()
+        .id(id.clone())
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .px(px(12.))
+        .py(px(9.))
+        .rounded(px(8.))
+        .hover(|d| d.bg(c(0x151515)))
+        .children(pct.map(|p| crate::attachments::spinner(22., 2.5, 2., (p as f32 / 100.).clamp(0.04, 1.), white_a(0.16), c(PRIMARY))))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(title))
+                .child(div().text_size(px(13.)).line_height(px(16.)).text_color(c(0x8a8a8a)).child(detail)),
+        )
+        .child(tail)
+        .into_any_element()
+}
+
+/// TinyASR's languages on this device, the one on its way, and the model for the rest.
+fn voice_languages(v: &VoiceView, on: &OnAct) -> AnyElement {
+    let size = |bytes: u64| crate::media::format_bytes(bytes);
+    let cancel = || row_button("voice-fetch-cancel".into(), "icons/x.svg", t::settings_voice_cancel_download(), || Act::VoiceCancel, on);
+    let fetching = v.fetching.as_ref();
+    let getting = |pct: u32| SharedString::from(t::settings_translate_hy_downloading(pct));
+    let mut list = div().flex().flex_col().gap(px(2.));
+    for l in &v.languages {
+        let file = l.file;
+        list = list.child(voice_row(
+            SharedString::from(format!("voice-lang-{file}")),
+            language_names(l.langs).into(),
+            t::settings_translate_ready(size(l.bytes)).into(),
+            None,
+            row_button(SharedString::from(format!("voice-rm-{file}")), "icons/trash.svg", t::settings_translate_remove(), move || Act::VoiceDeleteLanguage(file), on),
+        ));
+    }
+    let helper_name = v.helper.as_ref().map(|h| h.name);
+    // A language on its way, or the detector before the first one.
+    // The chosen model's own download already has the status line.
+    let coming = fetching.filter(|f| f.language.is_some() || v.download.is_none());
+    if let Some(f) = coming.filter(|f| Some(f.name.as_str()) != helper_name && !v.languages.iter().any(|l| l.file == f.name)) {
+        let title = match &f.language {
+            Some(code) => language_names(&[code.as_str()]).into(),
+            None => t::settings_voice_basics().into(),
+        };
+        list = list.child(voice_row("voice-lang-coming".into(), title, getting(f.pct), Some(f.pct), cancel()));
+    }
+    let none = v.languages.is_empty() && fetching.is_none();
+    let large = v.models.iter().any(|m| m.name == "large-v3" && m.downloaded);
+    // Large reads every language itself, so the smaller helper is only listed once it is here.
+    let other = v.helper.as_ref().filter(|h| h.downloaded || !large).map(|h| {
+        let coming = fetching.filter(|f| f.name == h.name);
+        let mb = size(h.size as u64 * 1024 * 1024);
+        let tail = if coming.is_some() {
+            cancel()
+        } else if h.downloaded {
+            row_button("voice-rm-other".into(), "icons/trash.svg", t::settings_translate_remove(), || Act::VoiceDeleteHelper, on)
+        } else {
+            small_button("voice-get-other", t::settings_voice_get(), || Act::VoiceGetHelper, on)
+        };
+        let detail = coming.map_or_else(|| t::settings_voice_other_detail(mb).into(), |f| getting(f.pct));
+        voice_row("voice-other".into(), t::settings_voice_other().into(), detail, coming.map(|f| f.pct), tail)
+    });
+    let note = |text: SharedString| div().px(px(12.)).text_size(px(13.)).line_height(px(18.)).text_color(c(0x8a8a8a)).child(text);
+    div()
+        .child(group_label(&t::settings_translate_languages(), false))
+        .child(list)
+        .when(none, |d| d.child(note(t::settings_voice_languages_none().into())))
+        .children(other)
+        .when(!none, |d| d.child(div().mt(px(6.)).child(note(t::settings_voice_languages_hint().into()))))
         .into_any_element()
 }
 
@@ -6186,10 +6291,29 @@ mod tests {
     use crate::backend::transcribe::Model;
 
     fn voice(large: bool, memory_mb: u64, here: &[&str]) -> VoiceView {
-        let models = [("tinyasr", 40, 400), ("tiny", 75, 500), ("base", 142, 700), ("small", 466, 1500), ("large-v3", 1080, 4000)]
+        let models = [("tinyasr", 40, 400), ("base", 142, 700), ("small", 466, 1500), ("large-v3", 1080, 4000)]
             .map(|(name, size, ram)| Model { name, display: name, size, ram, downloaded: here.contains(&name) })
             .to_vec();
-        VoiceView { models, memory_mb, large, selected: "tinyasr", auto_translate: false, auto_transcribe: false, download: None, error: String::new() }
+        VoiceView {
+            models,
+            memory_mb,
+            large,
+            selected: "tinyasr",
+            auto_translate: false,
+            auto_transcribe: false,
+            download: None,
+            error: String::new(),
+            languages: Vec::new(),
+            helper: None,
+            fetching: None,
+        }
+    }
+
+    #[test]
+    fn a_file_is_named_by_the_languages_it_reads() {
+        assert_eq!(super::language_names(&["en", "es"]), "English, Spanish");
+        assert_eq!(super::language_names(&["ku-Sorani", "ku-Kurmanji"]), "Kurdish");
+        assert_eq!(super::language_names(&["xx"]), "XX");
     }
 
     #[test]

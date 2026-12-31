@@ -110,13 +110,51 @@ pub fn is_downloaded<R: Runtime>(handle: &AppHandle<R>) -> bool {
 }
 
 pub async fn download<R: Runtime>(handle: &AppHandle<R>) -> Result<(), String> {
-    fetch(handle, &VAD).await?;
-    fetch(handle, &DETECTOR).await.map(drop)
+    fetch(handle, &VAD, None).await?;
+    fetch(handle, &DETECTOR, None).await.map(drop)
 }
 
 pub fn delete<R: Runtime>(handle: &AppHandle<R>) -> bool {
     unload();
     dir(handle).is_ok_and(|d| !d.exists() || std::fs::remove_dir_all(d).is_ok())
+}
+
+/// A downloaded language file.
+pub struct Installed {
+    pub file: &'static str,
+    /// The languages read from it.
+    pub langs: &'static [&'static str],
+    pub bytes: u64,
+}
+
+pub fn installed<R: Runtime>(handle: &AppHandle<R>) -> Vec<Installed> {
+    dir(handle).map_or_else(|_| Vec::new(), |d| installed_in(&d))
+}
+
+fn installed_in(dir: &Path) -> Vec<Installed> {
+    PACKS
+        .iter()
+        .filter_map(|p| {
+            let bytes = std::fs::metadata(dir.join(p.file.name)).ok()?.len();
+            Some(Installed { file: p.file.name, langs: p.langs, bytes })
+        })
+        .collect()
+}
+
+/// Deletes one language file, waiting out a transcription that is using it.
+pub fn delete_pack<R: Runtime>(handle: &AppHandle<R>, file: &str) -> bool {
+    dir(handle).is_ok_and(|d| delete_pack_in(&d, file))
+}
+
+/// Only a published name is deleted, so nothing outside the folder can be named.
+fn delete_pack_in(dir: &Path, file: &str) -> bool {
+    let Some(pack) = PACKS.iter().find(|p| p.file.name == file) else { return false };
+    let mut held = loaded();
+    if let Some(l) = held.as_mut().filter(|l| l.pack.as_ref().is_some_and(|(n, _)| *n == pack.file.name)) {
+        l.pack = None;
+    }
+    let path = dir.join(pack.file.name);
+    !path.exists() || std::fs::remove_file(path).is_ok()
 }
 
 /// Set by [`cancel_download`], cleared as a download starts.
@@ -128,8 +166,14 @@ pub fn cancel_download() {
     CANCELLED.store(true, Ordering::SeqCst);
 }
 
+async fn stopped() {
+    while !CANCELLED.load(Ordering::SeqCst) {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 /// The unpacked file, downloaded first where it isn't here.
-async fn fetch<R: Runtime>(handle: &AppHandle<R>, file: &File) -> Result<PathBuf, String> {
+async fn fetch<R: Runtime>(handle: &AppHandle<R>, file: &File, language: Option<&str>) -> Result<PathBuf, String> {
     let dir = dir(handle)?;
     let path = dir.join(file.name);
     let mut whole = FETCHING.lock().await;
@@ -146,12 +190,22 @@ async fn fetch<R: Runtime>(handle: &AppHandle<R>, file: &File) -> Result<PathBuf
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     CANCELLED.store(false, Ordering::SeqCst);
     let part = dir.join(format!("{}.gz.part", file.name));
-    let got = download_to(handle, file, &part).await.and_then(|()| unpack(&part, &path));
+    let mut about = serde_json::json!({ "tinyasr": true, "fetch": file.name, "language": language });
+    // Raced, as a connection that stalled has no chunk to notice the press at.
+    let got = tokio::select! {
+        got = download_to(handle, file, &part, &about) => got,
+        () = stopped() => Err("Download cancelled".to_string()),
+    };
+    let got = got.and_then(|()| unpack(&part, &path));
     let _ = std::fs::remove_file(&part);
+    // Said whether it landed or not, so nothing keeps spinning.
+    about["done"] = true.into();
+    about["progress"] = 100.into();
+    let _ = handle.emit("whisper_download_progress", about);
     got.map(|()| path)
 }
 
-async fn download_to<R: Runtime>(handle: &AppHandle<R>, file: &File, part: &Path) -> Result<(), String> {
+async fn download_to<R: Runtime>(handle: &AppHandle<R>, file: &File, part: &Path, about: &serde_json::Value) -> Result<(), String> {
     let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true)?;
     let url = format!("{BASE}/{}.gz", file.name);
     let mut out = std::fs::File::create(part).map_err(|e| e.to_string())?;
@@ -168,9 +222,6 @@ async fn download_to<R: Runtime>(handle: &AppHandle<R>, file: &File, part: &Path
                 let mut stream = r.bytes_stream();
                 loop {
                     let Some(chunk) = stream.next().await else { break "the download ended early".to_string() };
-                    if CANCELLED.load(Ordering::SeqCst) {
-                        return Err("Download cancelled".into());
-                    }
                     let chunk = match chunk {
                         Ok(c) => c,
                         Err(e) => break e.to_string(),
@@ -184,12 +235,12 @@ async fn download_to<R: Runtime>(handle: &AppHandle<R>, file: &File, part: &Path
                     let now = got * 100 / file.bytes;
                     if now != percent {
                         percent = now;
-                        let _ = handle.emit("whisper_download_progress", serde_json::json!({
-                            "progress": now,
-                            "downloaded_bytes": got,
-                            "total_bytes": file.bytes,
-                            "speed_bps": (got as f64 / started.elapsed().as_secs_f64().max(0.001)) as u64,
-                        }));
+                        let mut event = about.clone();
+                        event["progress"] = now.into();
+                        event["downloaded_bytes"] = got.into();
+                        event["total_bytes"] = file.bytes.into();
+                        event["speed_bps"] = ((got as f64 / started.elapsed().as_secs_f64().max(0.001)) as u64).into();
+                        let _ = handle.emit("whisper_download_progress", event);
                     }
                     if got == file.bytes {
                         break String::new();
@@ -282,8 +333,8 @@ const CLEAR_SECONDS: f32 = 3.0;
 /// The language spoken, leaning on `usual`, the shares of the languages the speaker is known to
 /// use. `None` where nobody is heard speaking.
 pub async fn detect<R: Runtime>(handle: &AppHandle<R>, pcm: &[f32], usual: &[(String, f32)]) -> Result<Option<Spoken>, String> {
-    let vad = fetch(handle, &VAD).await?;
-    let detector = fetch(handle, &DETECTOR).await?;
+    let vad = fetch(handle, &VAD, None).await?;
+    let detector = fetch(handle, &DETECTOR, None).await?;
     let mut guard = loaded();
     let l = guard.get_or_insert_with(|| Loaded { detector: None, pack: None, used: std::time::Instant::now() });
     l.used = std::time::Instant::now();
@@ -343,8 +394,8 @@ pub async fn transcribe<R: Runtime>(
     cancel: Option<&AtomicBool>,
 ) -> Result<TranscriptionResult, String> {
     let pack = pack_for(lang).ok_or_else(|| format!("TinyASR has no model for {lang}"))?;
-    let vad = fetch(handle, &VAD).await?;
-    let file = fetch(handle, &pack.file).await?;
+    let vad = fetch(handle, &VAD, None).await?;
+    let file = fetch(handle, &pack.file, Some(base(lang))).await?;
     let mut guard = loaded();
     let l = guard.get_or_insert_with(|| Loaded { detector: None, pack: None, used: std::time::Instant::now() });
     if l.pack.as_ref().is_none_or(|(name, _)| *name != pack.file.name) {
@@ -427,7 +478,7 @@ fn sections(words: &[tinyasr::Word], confidence: f32) -> Vec<TranscriptionSectio
 
 #[cfg(test)]
 mod tests {
-    use super::{best, covers, judge, pack_for, sections};
+    use super::{best, covers, delete_pack_in, installed_in, judge, pack_for, sections};
 
     #[test]
     fn a_language_is_found_by_its_base_code() {
@@ -435,6 +486,27 @@ mod tests {
         assert_eq!(pack_for("zh").unwrap().file.name, "zh.tzf");
         assert!(covers("no") && covers("ku-Sorani"));
         assert!(!covers("sw") && !covers("cy"));
+    }
+
+    #[test]
+    fn downloaded_languages_are_listed_and_deleted_one_at_a_time() {
+        let dir = std::env::temp_dir().join(format!("tinyasr-packs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("fr-de.tzf"), [0u8; 7]).unwrap();
+        std::fs::write(dir.join("ja.tzf"), [0u8; 9]).unwrap();
+        std::fs::write(dir.join("tinylid.bin"), [0u8; 3]).unwrap();
+        std::fs::write(dir.join("zh.part"), [0u8; 3]).unwrap();
+        let have: Vec<(&str, u64)> = installed_in(&dir).iter().map(|i| (i.file, i.bytes)).collect();
+        assert_eq!(have, [("fr-de.tzf", 7), ("ja.tzf", 9)]);
+        // Nothing but a published pack can be named.
+        for stranger in ["tinylid.bin", "../fr-de.tzf", "", "."] {
+            assert!(!delete_pack_in(&dir, stranger), "{stranger}");
+        }
+        assert!(delete_pack_in(&dir, "fr-de.tzf"));
+        assert!(delete_pack_in(&dir, "fr-de.tzf"));
+        assert_eq!(installed_in(&dir).len(), 1);
+        assert!(dir.join("tinylid.bin").exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

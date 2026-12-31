@@ -564,8 +564,6 @@ settings-update-downloading = Ngundhuh...
 settings-update-checking = Mriksa pembaruan...
 
 settings-update-card-ready = { $version } wis siyap
-settings-update-card-hint = Wiwiti maneh kanggo nrapake.
-settings-update-card-notes = Sing Anyar
 
 settings-update-no-newer = Durung ana build sing luwih anyar. Kowe bakal ditawani build resmi sanalika dirilis.
 

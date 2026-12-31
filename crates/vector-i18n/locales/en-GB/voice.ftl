@@ -104,4 +104,4 @@ voice-restore = Back to the channel (Esc)
 voice-back = Back to the channel
 
 # $language is the name of the language heard in a voice message.
-voice-uncovered = TinyASR can't hear { $language } yet. Download a Whisper model to transcribe it.
+voice-uncovered = To transcribe { $language }, get More Languages in Settings, under Speech Model.

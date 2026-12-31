@@ -127,10 +127,7 @@ pub struct TimedText {
 fn alignment_heads(model: &str) -> Option<whisper_rs::DtwModelPreset> {
     use whisper_rs::DtwModelPreset as P;
     Some(match model {
-        "tiny" => P::Tiny,
-        "base" => P::Base,
         "small" => P::Small,
-        "medium" => P::Medium,
         "large-v3" => P::LargeV3,
         _ => return None,
     })
@@ -231,31 +228,44 @@ pub struct WhisperModel {
     pub supports_translate: bool,
 }
 
-/// Android: FUTO ACFT models (Q8_0) with dynamic audio_ctx support for 3-5x faster short-audio inference
+/// The Whisper models offered beside TinyASR: large for the best transcripts, small for the
+/// languages TinyASR lacks. FUTO's ACFT weights for small cost a short note only its own length.
 #[cfg(target_os = "android")]
-pub const MODELS: [WhisperModel; 2] = [
-    WhisperModel { name: "base", display_name: "Good Quality - Fast", filename: "base_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/base_acft_q8_0.bin", acft: true, size: 74, ram_required: 400, supports_translate: false },
-    WhisperModel { name: "small", display_name: "Best Quality - Moderate", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", acft: true, size: 244, ram_required: 770, supports_translate: true },
+pub const MODELS: [WhisperModel; 1] = [
+    WhisperModel { name: "small", display_name: "Whisper Small", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", acft: true, size: 244, ram_required: 770, supports_translate: true },
 ];
 
-/// Desktop: FUTO ACFT for base and small, which cost a short note only its own length. Their tiny
-/// one hears worse than stock, and none are published above small.
 #[cfg(not(target_os = "android"))]
-pub const MODELS: [WhisperModel; 5] = [
-    WhisperModel { name: "tiny", display_name: "Lowest Quality - Fastest", filename: "ggml-tiny-q8_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q8_0.bin", acft: false, size: 44, ram_required: 310, supports_translate: false },
-    WhisperModel { name: "base", display_name: "Base Quality - Fast", filename: "base_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/base_acft_q8_0.bin", acft: true, size: 82, ram_required: 360, supports_translate: false },
-    WhisperModel { name: "small", display_name: "Good Quality - Fast", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", acft: true, size: 264, ram_required: 620, supports_translate: true },
-    WhisperModel { name: "medium", display_name: "High Quality - Moderate", filename: "ggml-medium-q8_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q8_0.bin", acft: false, size: 823, ram_required: 1320, supports_translate: true },
-    WhisperModel { name: "large-v3", display_name: "Highest Quality - Slowest", filename: "ggml-large-v3-q5_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin", acft: false, size: 1080, ram_required: 2400, supports_translate: true },
+pub const MODELS: [WhisperModel; 2] = [
+    WhisperModel { name: "small", display_name: "Whisper Small", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", acft: true, size: 264, ram_required: 620, supports_translate: true },
+    WhisperModel { name: "large-v3", display_name: "Whisper Large", filename: "ggml-large-v3-q5_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin", acft: false, size: 1080, ram_required: 2400, supports_translate: true },
 ];
 
 /// The stock file desktop downloaded before its ACFT one, still used where it is all there is.
 fn stock_filename(model: &WhisperModel) -> Option<&'static str> {
     match model.filename {
         _ if cfg!(target_os = "android") => None,
-        "base_acft_q8_0.bin" => Some("ggml-base-q8_0.bin"),
         "small_acft_q8_0.bin" => Some("ggml-small-q8_0.bin"),
         _ => None,
+    }
+}
+
+/// Models TinyASR replaced, by every file name they were saved under.
+const RETIRED_FILES: &[&str] = &["ggml-tiny-q8_0.bin", "base_acft_q8_0.bin", "ggml-base-q8_0.bin", "ggml-medium-q8_0.bin"];
+
+/// Whether a replaced model is still on disk.
+pub fn has_retired<R: Runtime>(handle: &AppHandle<R>) -> bool {
+    models_dir(handle).is_ok_and(|dir| {
+        RETIRED_FILES.iter().map(|f| dir.join(f)).any(|p| p.exists() || aligned::path_for(&p).exists())
+    })
+}
+
+pub fn remove_retired<R: Runtime>(handle: &AppHandle<R>) {
+    let Ok(dir) = models_dir(handle) else { return };
+    for path in RETIRED_FILES.iter().map(|f| dir.join(f)) {
+        for path in [aligned::path_for(&path), path.with_extension("part"), path] {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
@@ -881,7 +891,15 @@ pub async fn list_models(app_handle: tauri::AppHandle) -> Vec<WhisperModelStatus
         .collect()
 }
 
+/// One download at a time: two would write the same part file.
+static DOWNLOADING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_name: &str) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+    download_for(handle, model_name, None).await
+}
+
+/// [`download_whisper_model`], its progress naming the language it is fetched to hear.
+pub async fn download_for<R: Runtime>(handle: &AppHandle<R>, model_name: &str, language: Option<&str>) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
     let model_def = MODELS
         .iter()
         .find(|m| m.name == model_name)
@@ -890,7 +908,21 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
     let models_dir = models_dir(handle)?;
     std::fs::create_dir_all(&models_dir)?;
 
-    let model_path = model_file(&models_dir, model_def);
+    let here = model_file(&models_dir, model_def);
+    // A model already here never waits behind another's download.
+    if here.exists() || aligned::usable(&here).is_some() {
+        return fetch_model(handle, model_def, &models_dir, language).await;
+    }
+    let _one = DOWNLOADING.lock().await;
+    let got = fetch_model(handle, model_def, &models_dir, language).await;
+    // Said whether it landed or not, so nothing keeps spinning.
+    let _ = handle.emit("whisper_download_progress", serde_json::json!({ "fetch": model_name, "progress": 100, "done": true }));
+    got
+}
+
+async fn fetch_model<R: Runtime>(handle: &AppHandle<R>, model_def: &WhisperModel, models_dir: &std::path::Path, language: Option<&str>) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+    let model_name = model_def.name;
+    let model_path = model_file(models_dir, model_def);
     let model_filename = model_def.filename;
 
     if !model_path.exists() {
@@ -1007,6 +1039,8 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
                             let speed_bps = if elapsed > 0.0 { downloaded as f64 / elapsed } else { 0.0 };
 
                             let _ = handle.emit("whisper_download_progress", serde_json::json!({
+                                "fetch": model_name,
+                                "language": language,
                                 "progress": percent,
                                 "downloaded_bytes": downloaded,
                                 "total_bytes": total_size,

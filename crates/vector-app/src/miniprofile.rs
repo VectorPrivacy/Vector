@@ -66,6 +66,8 @@ pub enum Act {
     OpenStore(String),
     /// The message we hold their track or game in: (message, chat).
     ShowMessage(String, String),
+    /// Inline code, clicked.
+    CopyCode(String),
     /// A custom emoji that didn't draw: why, or empty.
     EmojiMissing(String),
 }
@@ -275,9 +277,12 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                     let tags = p.map(|p| p.status().emoji_tags.as_slice()).unwrap_or_default();
                     crate::profile::rich_tr(store, None, &status, tags, status_tr, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)), false)
                         .single_line()
+                        .selectable_alone(4, npub)
                         .id("mini-profile-status")
                         .on_click(Rc::new(move |t, w, cx| {
-                            if let crate::inline::Target::Action(a) = t {
+                            if let crate::inline::Target::Code(text) = &t {
+                                on(Act::CopyCode(text.to_string()), w, cx)
+                            } else if let crate::inline::Target::Action(a) = t {
                                 if let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING) {
                                     on(Act::EmojiMissing(why.to_string()), w, cx)
                                 } else if let Some(act) = crate::translation::parse(&a) {
@@ -289,9 +294,12 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                 } else if crate::profile::status_has_emoji(store, npub) {
                     let on = on.clone();
                     crate::profile::status(store, npub, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)))
+                        .selectable_alone(4, npub)
                         .id("mini-profile-status")
                         .on_click(Rc::new(move |t, w, cx| {
-                            if let crate::inline::Target::Action(a) = t
+                            if let crate::inline::Target::Code(text) = &t {
+                                on(Act::CopyCode(text.to_string()), w, cx)
+                            } else if let crate::inline::Target::Action(a) = t
                                 && let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING)
                             {
                                 on(Act::EmojiMissing(why.to_string()), w, cx)
@@ -299,7 +307,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                         }))
                         .into_any_element()
                 } else {
-                    crate::inline::emoji_line(&status, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)), 13., 2.).into_any_element()
+                    crate::inline::emoji_line(&status, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)), 13., 2.).selectable_alone(4, npub).into_any_element()
                 }),
             )
     });
@@ -499,6 +507,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                             .on_click(Rc::new(move |t, w, cx| match t {
                                 crate::inline::Target::Mention(npub) => on(Act::View(npub.to_string()), w, cx),
                                 crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
+                                crate::inline::Target::Code(text) => on(Act::CopyCode(text.to_string()), w, cx),
                                 crate::inline::Target::Action(a) => {
                                     if let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING) {
                                         on(Act::EmojiMissing(why.to_string()), w, cx)
@@ -584,7 +593,10 @@ fn presence_card(store: &Store, npub: &str, v: &vector_core::presence::View, on:
         std::rc::Rc::new(move |id, w, cx| on(Act::OpenStore(id), w, cx))
     };
     // "Playing …" above, then the Rich Presence card with everything else, Join included.
-    let row = crate::presence::activity_row(store, v, "mp-activity", 13., Some(open))?;
+    let row = crate::presence::activity_row(store, v, "mp-activity", 13., Some(open));
+    if row.is_none() && !crate::presence::calling(v) {
+        return None;
+    }
     let steam = crate::presence::steam_game(v);
     let join = crate::presence::joinable(npub, v)
         .map(|full| {
@@ -594,6 +606,10 @@ fn presence_card(store: &Store, npub: &str, v: &vector_core::presence::View, on:
         .or_else(|| {
             let link = crate::presence::steam_join_link(steam.as_ref()?)?;
             Some(crate::presence::join_on_steam_button("mp-join-steam").w_full().on_click(click(on, Act::Steam(link))).into_any_element())
+        })
+        .or_else(|| {
+            let (community, channel) = crate::presence::voice_join(store, v).filter(|_| crate::presence::calling(v))?;
+            Some(crate::presence::join_button("mp-join-voice", false).w_full().on_click(click(on, Act::JoinVoice(community, channel))).into_any_element())
         });
     let view_game = crate::presence::store_game(store, v)
         .map(|g| crate::presence::view_game_button("mp-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element())
@@ -611,17 +627,8 @@ fn presence_card(store: &Store, npub: &str, v: &vector_core::presence::View, on:
             }
             crate::presence::play_link(v).map(|(link, service)| crate::presence::play_on_button("mp-play-on", service).w_full().on_click(click(on, Act::Link(link))).into_any_element())
         });
-    let mut col = div().w_full().flex().flex_col().items_start().gap(px(6.)).text_color(white_a(0.92)).child(row.w_full());
-    match crate::presence::rich_card(store, v, WIDTH - 2. - 24., 0x222222, join, view_game) {
-        Some(card) => col = col.child(card),
-        None => {
-            if let Some((community, channel)) = crate::presence::voice_join(store, v) {
-                col = col.child(
-                    crate::presence::join_button("mp-join-voice", false).w_full().on_click(click(on, Act::JoinVoice(community, channel))),
-                );
-            }
-        }
-    }
+    let mut col = div().w_full().flex().flex_col().items_start().gap(px(6.)).text_color(white_a(0.92)).children(row.map(|r| r.w_full()));
+    col = col.children(crate::presence::rich_card(store, v, WIDTH - 2. - 24., 0x222222, join, view_game));
     Some(col)
 }
 

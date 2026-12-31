@@ -420,7 +420,7 @@ impl LoginView {
         self.net.info = tab;
         if tab == Some("i2p") && self.net.port.is_none() {
             let port = cx.new(|cx| {
-                let mut i = TextInput::new("", cx).with_look(field_look(true, false)).centered().max_chars(5).keep_on_submit();
+                let mut i = TextInput::new("", cx).with_look(field_look(true, false)).centered().max_chars(5).submit_empty();
                 i.set_text(&self.net.sam_port.to_string(), cx);
                 i
             });
@@ -454,7 +454,7 @@ impl LoginView {
         self.net.sam_open = true;
         let make = |placeholder: &str, masked: bool, cx: &mut Context<Self>| {
             let placeholder = placeholder.to_string();
-            cx.new(|cx| TextInput::new(placeholder, cx).with_look(field_look(false, masked)).keep_on_submit())
+            cx.new(|cx| TextInput::new(placeholder, cx).with_look(field_look(false, masked)).submit_empty())
         };
         let user = make("", false, cx);
         let password = make("", true, cx);

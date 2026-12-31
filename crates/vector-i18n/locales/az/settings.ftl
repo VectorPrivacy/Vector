@@ -570,8 +570,6 @@ settings-update-downloading = Endirilir...
 settings-update-checking = Yeniləmələr yoxlanılır...
 
 settings-update-card-ready = { $version } hazırdır
-settings-update-card-hint = Qüvvəyə minməsi üçün Vector-u yenidən başladın.
-settings-update-card-notes = Yeniliklər
 
 settings-update-no-newer = Hələ daha yeni versiya yoxdur. Rəsmi versiya çıxan kimi sizə təklif olunacaq.
 

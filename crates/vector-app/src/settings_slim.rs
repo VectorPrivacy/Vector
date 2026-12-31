@@ -176,47 +176,44 @@ fn cat_row(cat: &Category, first: bool, open: bool, s: &Settings, on: &OnAct) ->
 }
 
 /// `.sm-update`: a waiting update, lifted out of the list into a card of its own.
-fn update_row(version: Option<String>, open: bool, s: &Settings, on: &OnAct) -> AnyElement {
+fn update_row(u: &Updates, open: bool, s: &Settings, on: &OnAct) -> AnyElement {
+    // Open, the slot below says how far along it is.
+    let shut = if open { &UpdPhase::Available } else { &u.phase };
+    let title = match *shut {
+        UpdPhase::Downloading(pct) if pct < 100 => crate::t::settings_update_downloading(),
+        UpdPhase::Downloading(_) => crate::t::file_stage_verifying(),
+        UpdPhase::Installing if !cfg!(target_os = "android") => crate::t::store_installing(),
+        UpdPhase::Installing => crate::t::file_stage_verifying(),
+        _ => crate::t::slim_settings_update_pending(),
+    };
+    let ready = u.phase == UpdPhase::Ready;
+    let found = u.found.as_ref().map(|f| f.0.clone()).unwrap_or_default();
+    // Ready says which version itself.
+    let (title, version) = if ready { (crate::t::settings_update_card_ready(&found), None) } else { (title, Some(found)) };
+    let mark = match *shut {
+        UpdPhase::Downloading(pct) if pct < 100 => crate::attachments::ring(24., Some(pct as f32)),
+        _ => svg().path("icons/refresh.svg").size(px(24.)).text_color(c(ACCENT)).into_any_element(),
+    };
     div()
         .id("sm-row-updates")
         .relative()
         .child(row_probe("updates", s))
-        .min_h(px(54.))
+        .min_h(px(62.))
         .px(px(16.))
         .flex()
         .items_center()
         .gap(px(14.))
         .cursor_pointer()
         .on_click(click(on, || Act::Fold("updates")))
-        .child(svg().path("icons/refresh.svg").size(px(24.)).flex_shrink_0().text_color(c(ACCENT)))
+        .child(div().flex_shrink_0().child(mark))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .flex()
-                .items_center()
-                .text_size(px(17.))
-                .line_height(px(22.))
-                .text_color(c(ACCENT))
-                .child(div().flex_shrink_0().child(crate::t::slim_settings_update_pending()))
-                .children(version.map(|v| {
-                    div().ml(px(8.)).min_w_0().truncate().text_size(px(13.)).text_color(c(0x8a8a8a)).child(format!("– {v}"))
-                })),
-        )
-        .child(
-            div()
-                .flex_shrink_0()
-                .min_w(px(24.))
-                .h(px(24.))
-                .rounded(px(12.))
-                .bg(c(ACCENT))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(c(0x000000))
-                .child("1"),
+                .flex_col()
+                .child(div().truncate().text_size(px(17.)).line_height(px(22.)).text_color(c(ACCENT)).child(title))
+                .children(version.map(|v| div().truncate().text_size(px(13.)).line_height(px(18.)).text_color(c(0x8a8a8a)).child(v))),
         )
         .child(
             svg()
@@ -233,14 +230,13 @@ pub fn slim_view(s: &Settings, on: &OnAct, cx: &App) -> AnyElement {
     let q = query(s, cx);
     let mut card = div().rounded(px(10.)).bg(c(CARD)).flex().flex_col();
     let mut first = true;
-    let waiting = s.updates.phase == UpdPhase::Available;
+    let waiting = s.updates.waiting();
     let mut pending = None;
     for cat in &cats {
         let shown = hits(cat, &q);
         if waiting && cat.id == "updates" {
             let open = if q.is_empty() { s.slim_open == Some(cat.id) } else { !s.slim_shut.contains(&cat.id) };
             pending = shown.contains(&true).then(|| {
-                let version = s.updates.found.as_ref().map(|f| f.0.clone());
                 div()
                     .mb(px(14.))
                     .rounded(px(10.))
@@ -249,8 +245,8 @@ pub fn slim_view(s: &Settings, on: &OnAct, cx: &App) -> AnyElement {
                     .border_color(c(ACCENT))
                     .flex()
                     .flex_col()
-                    .child(update_row(version, open, s, on))
-                    .when(open, |d| d.child(body(cat, &shown, s, on, cx)))
+                    .child(update_row(&s.updates, open, s, on))
+                    .when(open, |d| d.child(update_sheet(s, on)))
             });
             continue;
         }

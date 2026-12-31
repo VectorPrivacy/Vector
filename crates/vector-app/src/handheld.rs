@@ -8,10 +8,10 @@ fn is_handheld(maker: &str, model: &str) -> bool {
         "valve" => matches!(model.as_str(), "jupiter" | "galileo"),
         "lenovo" => matches!(model.as_str(), "83e1" | "83l3" | "83n6" | "83q2" | "83q3" | "83n0" | "83n1"), // Legion Go, Go S, Go 2
         "gpd" => ["g1617-", "g1618-", "g1619-"].iter().any(|n| model.starts_with(n)), // Win Mini, Win 4, Win Max 2
-        "ayaneo" | "ayadevice" => !model.starts_with("am") && !model.contains("mini pc"),
+        "ayaneo" | "ayadevice" => !model.starts_with("am") && !model.contains("mini pc"), // i18n-exempt: firmware names
         "ayn" => model.starts_with("loki"),
         m if m.starts_with("micro-star") => model.starts_with("claw"),
-        _ => has(&["rog ally", "rog xbox ally", "onexplayer", "one xplayer", "onexfly", "aokzoe", "zotac gaming zone", "nitro blaze", "win600"]),
+        _ => has(&["rog ally", "rog xbox ally", "onexplayer", "one xplayer", "onexfly", "aokzoe", "zotac gaming zone", "nitro blaze", "win600"]), // i18n-exempt: firmware names
     }
 }
 
@@ -30,7 +30,7 @@ fn firmware() -> Option<(String, String)> {
         let mut size = size_of_val(&data) as u32;
         // SAFETY: a string read into a buffer of the size passed.
         let got = unsafe {
-            RegGetValueW(HKEY_LOCAL_MACHINE, w!("HARDWARE\\DESCRIPTION\\System\\BIOS"), name, RRF_RT_REG_SZ, None, Some(data.as_mut_ptr().cast()), Some(&mut size))
+            RegGetValueW(HKEY_LOCAL_MACHINE, w!("HARDWARE\\DESCRIPTION\\System\\BIOS"), name, RRF_RT_REG_SZ, None, Some(data.as_mut_ptr().cast()), Some(&mut size)) // i18n-exempt: registry path
         };
         let len = data.iter().position(|&c| c == 0).unwrap_or(data.len());
         got.is_ok().then(|| String::from_utf16_lossy(&data[..len]))

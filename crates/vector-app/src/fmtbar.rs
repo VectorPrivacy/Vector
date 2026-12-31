@@ -956,7 +956,7 @@ impl TextInput {
                 color: c(0xffffff),
                 ..crate::kit::field_look()
             };
-            let mut t = TextInput::new("#000000", cx).with_look(look).max_chars(16).keep_on_submit();
+            let mut t = TextInput::new("#000000", cx).with_look(look).max_chars(16).submit_empty();
             t.set_text(&code, cx);
             t.selected_range = 0..t.content.len();
             t.lift_menu = true;

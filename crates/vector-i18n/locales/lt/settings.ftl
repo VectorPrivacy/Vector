@@ -572,8 +572,6 @@ settings-update-downloading = Atsisiunčiama…
 settings-update-checking = Ieškoma naujinimų…
 
 settings-update-card-ready = { $version } paruošta
-settings-update-card-hint = Paleisk iš naujo, kad jis būtų pritaikytas.
-settings-update-card-notes = Kas naujo
 
 settings-update-no-newer = Naujesnės versijos dar nėra. Kai tik pasirodys oficiali versija, pasiūlysime ją įdiegti.
 

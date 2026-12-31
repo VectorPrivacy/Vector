@@ -76,6 +76,25 @@ fn a_picture_wider_than_an_lf_group_decodes() {
     }
 }
 
+/// Black sky over a soft glow: coded as drawn, with its DC predicted the self-correcting way.
+#[test]
+fn a_night_sky_across_lf_groups_stays_close() {
+    let (w, h) = (2100, 400);
+    let mut noise = Noise(5);
+    let grain = picture(0, w, h, 3, &mut noise);
+    let pixels: Vec<u8> = (0..w * h * 3)
+        .map(|i| {
+            let (x, y) = (i / 3 % w, i / 3 / w);
+            match y < h / 3 {
+                true => 0,
+                false => (x / 16 + y / 4) as u8 + grain[i] % 6,
+            }
+        })
+        .collect();
+    let e = error(w, h, &pixels, 1.0, "night sky");
+    assert!(e < 3.0, "{e}");
+}
+
 #[test]
 fn extreme_distances_decode() {
     let mut noise = Noise(11);

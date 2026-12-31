@@ -379,13 +379,16 @@ impl VectorApp {
             let mut skipped: Vec<&'static str> = Vec::new();
             let mut self_test: Vec<String> = Vec::new();
             let mut unfocused = false;
+            // A service can connect at any time, not only before the header is written.
+            let mut read_aloud = false;
             let mut shown = Shown::default();
             let mut unshown: Vec<&'static str> = Vec::new();
             macro_rules! step {
                 (|$app:ident, $window:ident, $cx:ident| $body:expr) => {
-                    let (unfocused, shown) = (&mut unfocused, &mut shown);
+                    let (unfocused, shown, read_aloud) = (&mut unfocused, &mut shown, &mut read_aloud);
                     let done = this.update_in(cx, |$app, $window, $cx| {
                         *unfocused |= !$window.is_window_active();
+                        *read_aloud |= $window.a11y_connected();
                         shown.ask($window);
                         $body
                     });
@@ -674,6 +677,9 @@ impl VectorApp {
             lines.push(format!("memory MB: before {}; after {}", memory(&mem_before), memory(&mem_after))); // i18n-exempt: diagnostic report
             lines.push(String::new());
             lines.push("benchmark, ms: draws are CPU, present is the GPU hand-off, gaps are from a frame to the next one it asked for".into()); // i18n-exempt: diagnostic report
+            if read_aloud {
+                lines.push("an accessibility service read the screen during the run: every row it reads is built again".into()); // i18n-exempt: diagnostic report
+            }
             if unfocused {
                 lines.push("the window lost focus during the run: frames are held to 30 a second then, so gaps measured meanwhile say nothing".into()); // i18n-exempt: diagnostic report
             }
@@ -790,7 +796,7 @@ impl VectorApp {
             ),
             format!(
                 "accessibility tree: {}, instances: {}", // i18n-exempt: diagnostic report
-                if window.a11y_active() { "on (no replay)" } else { "off" }, // i18n-exempt: diagnostic report
+                if window.a11y_connected() { "on (no replay while it is read)" } else { "off" }, // i18n-exempt: diagnostic report
                 match gpui::draw_stats::instance_transport() {
                     Some(true) => "texture",   // i18n-exempt: diagnostic report
                     Some(false) => "storage",  // i18n-exempt: diagnostic report
@@ -972,17 +978,28 @@ fn session_lines() -> Vec<String> {
 #[cfg(test)]
 mod replay_tests {
     use gpui::{div, prelude::*, px, Animation, AnimationExt as _, Context, Window};
-    use std::time::Duration;
+    use std::{cell::Cell, rc::Rc, time::Duration};
 
     #[gpui::test]
     fn an_endless_spinner_replays_the_cards_beside_it(cx: &mut gpui::TestAppContext) {
-        struct Page;
+        // Counted here, not by `draw_stats`: its totals take in every test running beside this one.
+        #[derive(Clone, Default)]
+        struct Counts {
+            frames: Rc<Cell<u32>>,
+            built: Rc<Cell<u32>>,
+        }
+        struct Page(Counts);
         impl Render for Page {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                let card = gpui::keyed("card", 1, gpui::StyleRefinement::default().w(px(100.)).h(px(100.)), |_, _| {
+                let Counts { frames, built } = self.0.clone();
+                let card = gpui::keyed("card", 1, gpui::StyleRefinement::default().w(px(100.)).h(px(100.)), move |_, _| {
+                    built.set(built.get() + 1);
                     div().size_full().into_any_element()
                 });
-                let spin = div().size(px(10.)).with_animation("spin", Animation::new(Duration::from_millis(900)).repeat(), |d, t| d.opacity(t));
+                let spin = div().size(px(10.)).with_animation("spin", Animation::new(Duration::from_millis(900)).repeat(), move |d, t| {
+                    frames.set(frames.get() + 1);
+                    d.opacity(t)
+                });
                 // Clear of the pointer, which rests at the origin.
                 div().size_full().pt(px(200.)).pl(px(200.)).child(card).child(spin)
             }
@@ -994,15 +1011,19 @@ mod replay_tests {
                 div().size_full().child(self.0.clone())
             }
         }
-        cx.add_window_view(|_, cx| Root(cx.new(|_| Page)));
+        let counts = Counts::default();
+        let page = counts.clone();
+        cx.add_window_view(|_, cx| Root(cx.new(|_| Page(page))));
         cx.run_until_parked();
-        gpui::draw_stats::keyed_take();
+        assert!(counts.built.get() > 0, "the card was drawn");
+        counts.built.set(0);
+        counts.frames.set(0);
         for _ in 0..5 {
             cx.executor().advance_clock(Duration::from_millis(100));
             cx.run_until_parked();
         }
-        let (built, replayed) = gpui::draw_stats::keyed_take();
-        assert!(replayed > 0 && built == 0, "cards built {built}, replayed {replayed}");
+        let (frames, built) = (counts.frames.get(), counts.built.get());
+        assert!(frames > 0 && built == 0, "frames {frames}, card built {built}");
     }
 }
 
@@ -1025,5 +1046,53 @@ mod shown_tests {
         std::thread::sleep(super::UNSHOWN + std::time::Duration::from_millis(50));
         cx.update(|window, _| shown.ask(window));
         assert!(shown.waiting() && shown.missed);
+    }
+}
+
+#[cfg(test)]
+mod read_aloud_tests {
+    use gpui::{div, prelude::*, px, Context, Window};
+    use std::time::Duration;
+
+    #[gpui::test]
+    fn frames_between_accessibility_trees_replay_their_cards(cx: &mut gpui::TestAppContext) {
+        struct Page;
+        impl Render for Page {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let card = gpui::keyed("card", 1, gpui::StyleRefinement::default().w(px(100.)).h(px(100.)), |_, _| {
+                    div().size_full().into_any_element()
+                });
+                div().size_full().pt(px(200.)).pl(px(200.)).child(card)
+            }
+        }
+        struct Root(gpui::Entity<Page>);
+        impl Render for Root {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().child(self.0.clone())
+            }
+        }
+        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|_| Page)));
+        let page = root.update(cx, |root, _| root.0.clone());
+        let scroll = |cx: &mut gpui::VisualTestContext| {
+            page.update(cx, |_, cx| {
+                let id = cx.entity_id();
+                gpui::App::notify_motion(cx, id);
+            });
+            cx.run_until_parked();
+        };
+        cx.update(|window, _| window.force_a11y_active());
+        cx.run_until_parked();
+        scroll(cx);
+        gpui::draw_stats::keyed_take();
+        for _ in 0..5 {
+            scroll(cx);
+        }
+        let (built, replayed) = gpui::draw_stats::keyed_take();
+        assert!(replayed >= 4 && built <= 1, "built {built}, replayed {replayed}");
+        // Once the wait is over a tree is built again, which builds the card.
+        cx.executor().advance_clock(Duration::from_millis(150));
+        cx.run_until_parked();
+        let (built, _) = gpui::draw_stats::keyed_take();
+        assert!(built >= 1, "no tree was built after the frames that went without one");
     }
 }

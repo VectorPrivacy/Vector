@@ -171,6 +171,42 @@ mod system {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::prelude::*;
+
+    /// A message box on the floor of a phone's window, clear of what covers the edges.
+    struct Floor(std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>);
+
+    impl gpui::Render for Floor {
+        fn render(&mut self, window: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            let (safe, at) = (window.insets().effective(), self.0.clone());
+            let probe = gpui::canvas(move |b, _, _| at.set(b), |_, _, _, _| {});
+            gpui::div().size_full().pt(safe.top).pb(safe.bottom).child(probe.size_full())
+        }
+    }
+
+    #[gpui::test]
+    fn at_every_zoom_the_page_ends_where_the_keyboard_and_bars_begin(cx: &mut gpui::TestAppContext) {
+        let at = std::rc::Rc::new(std::cell::Cell::new(gpui::Bounds::default()));
+        let (_, cx) = cx.add_window_view(|_, _| Floor(at.clone()));
+        cx.simulate_resize(gpui::size(px(384.), px(832.)));
+        for zoom in ZOOMS {
+            let z = zoom as f32 / 100.;
+            cx.update(|_, cx| cx.set_ui_zoom(z));
+            // The keyboard comes up, grows a toolbar, loses it and goes.
+            for ime in [304., 352., 304., 0.] {
+                cx.simulate_insets(gpui::WindowInsets {
+                    safe_area: gpui::Edges { top: px(35.), bottom: px(24.), ..Default::default() },
+                    ime: gpui::Edges { bottom: px(ime), ..Default::default() },
+                    ..Default::default()
+                });
+                let (top, bottom) = (f32::from(at.get().top()) * z, f32::from(at.get().bottom()) * z);
+                assert!((top - 35.).abs() < 1., "{zoom}%: the page starts at {top}");
+                assert!((bottom - (832. - ime.max(24.))).abs() < 1., "{zoom}%, keyboard {ime}: the page ends at {bottom}");
+                let visible = cx.update(|window, _| window.fully_visible_bounds());
+                assert!((f32::from(visible.bottom()) * z - bottom).abs() < 1., "{zoom}%: {visible:?}");
+            }
+        }
+    }
 
     #[test]
     fn snaps_to_the_nearest_step() {

@@ -255,6 +255,7 @@ class VectorNotificationService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannels(this)
+        NetworkWatch.start(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
