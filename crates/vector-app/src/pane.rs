@@ -56,6 +56,8 @@ pub struct Panes {
     pub forum: Entity<Pane>,
     /// Vector Hub or the App Store: their scrolls and hovers redraw them alone.
     pub page: Entity<Pane>,
+    /// The App Store's chat picker, over everything.
+    pub picker: Entity<Pane>,
 }
 
 impl Panes {
@@ -81,6 +83,7 @@ impl Panes {
             drawer: pane("drawer"),
             forum: pane("forum"),
             page: pane("page"),
+            picker: pane("picker"),
         }
     }
 }
