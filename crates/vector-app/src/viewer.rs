@@ -1112,7 +1112,7 @@ impl Viewer {
             .inset_0()
         };
 
-        let picture = div()
+        let picture = crate::nativemenu::picture(div(), &image)
             .id("viewer-image")
             .absolute()
             .left(px(self.t.x))

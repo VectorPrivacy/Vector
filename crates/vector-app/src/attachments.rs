@@ -749,7 +749,7 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
                 }),
             };
             Some(
-                div()
+                crate::nativemenu::picture(div(), &image)
                     .id(SharedString::from(format!("pic-{}", att.id)))
                     .relative()
                     .when(!pending && !ctx.overlay, |d| {

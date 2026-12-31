@@ -247,7 +247,7 @@ impl WebWindowInner {
             this.withdraw_native_menu();
             // Firefox opens its own menu for Shift + right-click whatever the page says.
             if this.is_firefox && event.shift_key() && event.button() == 2 {
-                this.ime_mirror.offer_menu(event.client_x() as f32, event.client_y() as f32);
+                this.stand_for_native_menu(&event);
                 return;
             }
 
@@ -1224,7 +1224,35 @@ impl WebWindowInner {
         })
     }
 
+    /// Puts under the pointer what the app draws there, for the browser's menu to act on.
+    fn stand_for_native_menu(self: &Rc<Self>, event: &web_sys::PointerEvent) {
+        let position = pointer_position_in_element(event);
+        let under = crate::native_menu::probe(|| {
+            let button = crate::native_menu::PROBE;
+            let modifiers = Modifiers::default();
+            self.dispatch_input(PlatformInput::MouseDown(MouseDownEvent {
+                button,
+                position,
+                modifiers,
+                click_count: 1,
+                first_mouse: false,
+            }));
+            self.dispatch_input(PlatformInput::MouseUp(MouseUpEvent {
+                button,
+                position,
+                modifiers,
+                click_count: 1,
+            }));
+        });
+        let (x, y) = (event.client_x() as f32, event.client_y() as f32);
+        match under {
+            Some(crate::native_menu::Under::Field) => self.ime_mirror.offer_menu(x, y),
+            under => crate::native_menu::stand(self.ime_mirror.event_target(), under, x.into(), y.into()),
+        }
+    }
+
     fn withdraw_native_menu(self: &Rc<Self>) {
+        crate::native_menu::stand_down();
         if self.ime_mirror.withdraw_menu() {
             self.schedule_ime_mirror_sync();
         }

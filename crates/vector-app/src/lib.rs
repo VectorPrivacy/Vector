@@ -260,6 +260,7 @@ mod viktor;
 #[cfg(feature = "devctl")]
 mod devctl;
 mod pane;
+mod nativemenu;
 mod select;
 mod touchsel;
 mod sprite;

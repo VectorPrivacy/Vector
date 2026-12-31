@@ -36,6 +36,8 @@ mod keyboard;
 #[cfg(target_family = "wasm")]
 mod logging;
 #[cfg(target_family = "wasm")]
+pub mod native_menu;
+#[cfg(target_family = "wasm")]
 mod platform;
 #[cfg(any(target_family = "wasm", test))]
 mod run_replacements;
