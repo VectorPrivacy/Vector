@@ -5440,15 +5440,21 @@ impl Window {
         self.tooltip_bounds.take();
 
         if let Some(wait) = self.a11y.pace(cx.background_executor().now()) {
-            let timer = cx.background_executor().timer(wait);
             self.spawn(cx, async move |cx| {
-                timer.await;
-                cx.update(|window, cx| {
-                    if window.a11y.settle(cx.background_executor().now()) {
-                        window.refresh();
-                    }
-                })
-                .ok();
+                let mut wait = Some(wait);
+                while let Some(left) = wait {
+                    cx.background_executor().timer(left).await;
+                    wait = cx
+                        .update(|window, cx| {
+                            let (more, due) = window.a11y.settle(cx.background_executor().now());
+                            if due {
+                                window.refresh();
+                            }
+                            more
+                        })
+                        .ok()
+                        .flatten();
+                }
             })
             .detach();
         }

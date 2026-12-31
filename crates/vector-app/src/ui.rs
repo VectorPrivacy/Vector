@@ -9502,6 +9502,7 @@ impl VectorApp {
             }
         };
         let text = crate::untrack::text(&text);
+        let text = crate::newchat::clean_invite_links(&text);
         let text = crate::mentions::resolve(&text, &std::mem::take(&mut self.tracked));
         self.sync_mentions(cx);
         let mode = std::mem::replace(&mut self.mode, Mode::Normal);
@@ -10201,7 +10202,7 @@ impl VectorApp {
             }
         }
         let launch = self.launch_view(cx);
-        let pick = self.nexus_picker_view(window, cx);
+        let pick = self.nexus_picker_view(cx);
         // After the menu's: a prompt asked from a menu returns to what the menu would have.
         let asks = self.popup.as_ref().is_some_and(|(p, _)| p.input.is_none()) || self.perm_prompt.is_some();
         let prompt = self.prompt_keys.sync(asks, window, cx);
@@ -25994,6 +25995,7 @@ impl VectorApp {
             strangers: Vec::new(),
             contacts: dm,
             joining: false,
+            scroll: Default::default(),
         });
         if self.live {
             let rx = backend::run(async {

@@ -1098,11 +1098,13 @@ mod read_aloud_tests {
         cx.run_until_parked();
         scroll(cx);
         gpui::draw_stats::keyed_take();
-        for _ in 0..5 {
+        // Half a second of frames a refresh apart.
+        for _ in 0..30 {
+            cx.executor().advance_clock(Duration::from_millis(16));
             scroll(cx);
         }
         let (built, replayed) = gpui::draw_stats::keyed_take();
-        assert!(replayed >= 4 && built <= 1, "built {built}, replayed {replayed}");
+        assert!(replayed >= 29 && built <= 1, "built {built}, replayed {replayed}");
         // Once the wait is over a tree is built again, which builds the card.
         cx.executor().advance_clock(Duration::from_millis(150));
         cx.run_until_parked();
