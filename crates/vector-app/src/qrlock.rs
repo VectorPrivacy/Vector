@@ -12,6 +12,16 @@ const LOST_AFTER: u8 = 8;
 /// Two views of one symbol agree on far more of their sure squares than this; two symbols on half.
 const SAME_SYMBOL: f32 = 0.72;
 
+/// Above this a place is right and nothing else is tried.
+const SURE_FIT: f32 = 0.9;
+/// Below this a place is too doubtful for its squares to join the others.
+pub const STACK_FIT: f32 = 0.72;
+/// Guesses a search weighs at most, so a busy scene can't stall the camera.
+const TRIES: usize = 18;
+/// The densest symbol a search looks for; Vector draws none past version 27. The usual finder
+/// still reads larger ones.
+const LARGEST: usize = 30;
+
 /// Where a symbol's squares are in the picture: a map from grid units to pixels.
 #[derive(Clone, Copy)]
 pub struct Place {
@@ -168,7 +178,7 @@ fn cross(dark: &[bool], n: usize, at: (usize, usize), vertical: bool, module: f3
 fn eyes(dark: &[bool], n: usize) -> Vec<Eye> {
     let mut found: Vec<Eye> = Vec::new();
     let mut runs: Vec<(usize, usize)> = Vec::new();
-    for y in (1..n).step_by(2) {
+    for y in 1..n {
         runs.clear();
         let row = &dark[y * n..(y + 1) * n];
         let mut start = 0;
@@ -202,6 +212,8 @@ fn eyes(dark: &[bool], n: usize) -> Vec<Eye> {
             }
         }
     }
+    // A real eye is crossed by many rows; noise by one.
+    found.retain(|e| e.hits >= 2);
     found.sort_by_key(|e| std::cmp::Reverse(e.hits));
     found.truncate(8);
     found
@@ -251,24 +263,50 @@ pub fn search(grey: &[u8], n: usize) -> Option<Place> {
             guesses.push(([(a.x, a.y), (b.x, b.y), (a.x - dy, a.y + dx)], module));
             guesses.push(([(a.x, a.y), (a.x + dy, a.y - dx), (b.x, b.y)], module));
             // `a` top right and `b` bottom left, across the diagonal.
-            let tl = ((a.x + b.x) / 2.0 + dy / 2.0, (a.y + b.y) / 2.0 - dx / 2.0);
+            let tl = ((a.x + b.x) / 2.0 - dy / 2.0, (a.y + b.y) / 2.0 + dx / 2.0);
             guesses.push(([tl, (a.x, a.y), (b.x, b.y)], module));
         }
     }
+    // A corner guessed from the other two misses by the perspective: take the eye seen there.
+    let mut corners: Vec<(usize, [(f32, f32); 3], f32)> = Vec::new();
+    for (guess, module) in guesses {
+        let mut real = 0;
+        let points = guess.map(|p| {
+            let far = |e: &(f32, f32)| (e.0 - p.0).hypot(e.1 - p.1);
+            let near = eyes.iter().map(|e| (e.x, e.y)).min_by(|a, b| far(a).total_cmp(&far(b)));
+            let seen = near.filter(|e| far(e) < module * 8.0);
+            real += seen.is_some() as usize;
+            seen.unwrap_or(p)
+        });
+        let inside = points.iter().all(|p| p.0 > 0.0 && p.1 > 0.0 && p.0 < n as f32 && p.1 < n as f32);
+        if inside && !corners.iter().any(|c| c.1 == points) {
+            corners.push((real, points, module));
+        }
+    }
+    // Three corners seen beat two; then the guess most like a square.
+    let skew = |[tl, tr, bl]: [(f32, f32); 3]| {
+        let (ax, ay, bx, by) = (tr.0 - tl.0, tr.1 - tl.1, bl.0 - tl.0, bl.1 - tl.1);
+        let (a, b) = (ax.hypot(ay), bx.hypot(by));
+        ((ax * bx + ay * by) / (a * b).max(1.0)).abs() + (a / b.max(1.0) - 1.0).abs()
+    };
+    // Further from square than a steep view of one.
+    corners.retain(|c| skew(c.1) < 0.6);
+    corners.sort_by(|a, b| b.0.cmp(&a.0).then(skew(a.1).total_cmp(&skew(b.1))));
     let mut cache: Vec<(usize, Vec<(f32, f32, bool)>)> = Vec::new();
     let mut ranked: Vec<(f32, Place)> = Vec::new();
-    for ([tl, tr, bl], module) in guesses {
-        let inside = [tl, tr, bl].iter().all(|p| p.0 > 0.0 && p.1 > 0.0 && p.0 < n as f32 && p.1 < n as f32);
-        if !inside {
-            continue;
-        }
+    for (_, [tl, tr, bl], module) in corners.into_iter().take(10) {
         let span = ((tr.0 - tl.0).hypot(tr.1 - tl.1) + (bl.0 - tl.0).hypot(bl.1 - tl.1)) / 2.0;
         let near = ((span / module + 7.0 - 17.0) / 4.0).round() as isize;
-        for ver in (near - 1).max(1)..=(near + 1).min(40) {
+        if near > LARGEST as isize || ranked.len() >= TRIES {
+            continue;
+        }
+        // A dense symbol's module is measured too roughly to name its size outright.
+        let reach = (near / 10).clamp(1, 3);
+        for ver in (near - reach).max(1)..=(near + reach).min(LARGEST as isize) {
             let dim = ver as usize * 4 + 17;
             let k = if dim > 21 { (dim as f32 - 10.0) / (dim as f32 - 7.0) } else { 1.0 };
             let far = (tl.0 + k * (tr.0 - tl.0 + bl.0 - tl.0), tl.1 + k * (tr.1 - tl.1 + bl.1 - tl.1));
-            let place = Place { dim, pins: [tl, tr, bl, far] };
+            let place = find_far(grey, n, Place { dim, pins: [tl, tr, bl, far] });
             if !cache.iter().any(|c| c.0 == dim) {
                 cache.push((dim, known(dim)));
             }
@@ -279,7 +317,7 @@ pub fn search(grey: &[u8], n: usize) -> Option<Place> {
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
     ranked
         .into_iter()
-        .take(3)
+        .take(4)
         .map(|(_, place)| {
             let place = refine(grey, n, place);
             let marks = cache.iter().find(|c| c.0 == place.dim).map_or(&[][..], |c| &c.1);
@@ -287,8 +325,150 @@ pub fn search(grey: &[u8], n: usize) -> Option<Place> {
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))
         // Half of all squares agree by chance.
-        .filter(|best| best.0 > 0.72)
+        .filter(|best| best.0 > 0.68)
         .map(|best| best.1)
+}
+
+/// How well a small square mark (dark centre, light ring, dark ring) sits at `points` moved by
+/// `off`, -1 to 1.
+fn mark(grey: &[u8], n: usize, points: &[(f32, f32); 25], off: (f32, f32)) -> f32 {
+    let (mut sum, mut lo, mut hi) = (0.0, 255f32, 0f32);
+    for (i, &(u, v)) in points.iter().enumerate() {
+        let p = pixel(grey, n, (u + off.0, v + off.1));
+        (lo, hi) = (lo.min(p), hi.max(p));
+        // 16 squares are dark-ringed, 8 light, weighed to cancel.
+        let ring = (i % 5).abs_diff(2).max((i / 5).abs_diff(2));
+        sum += if ring == 1 { p * 2.0 } else { -p * 16.0 / 17.0 };
+    }
+    if hi - lo < 16.0 { 0.0 } else { sum / (16.0 * (hi - lo)) }
+}
+
+/// The offset, within `reach` modules of where `h` puts it, that best shows a mark at `at`.
+fn seek(grey: &[u8], n: usize, h: &[f32; 8], at: (f32, f32), from: (f32, f32), reach: f32) -> Option<(f32, f32)> {
+    let points: [(f32, f32); 25] = std::array::from_fn(|i| project(h, at.0 + (i % 5) as f32 - 2.0, at.1 + (i / 5) as f32 - 2.0));
+    let module = (points[13].0 - points[12].0).hypot(points[13].1 - points[12].1);
+    let step = (module * 0.3).max(0.7);
+    let steps = (reach * module / step).ceil() as i32;
+    let mut best = (0.0, from);
+    for dy in -steps..=steps {
+        for dx in -steps..=steps {
+            let off = (from.0 + dx as f32 * step, from.1 + dy as f32 * step);
+            // Nearer the prediction wins a tie: data squares can imitate a mark.
+            let score = mark(grey, n, &points, off) - 0.004 * (dx.abs() + dy.abs()) as f32;
+            if score > best.0 {
+                best = (score, off);
+            }
+        }
+    }
+    (best.0 > 0.45).then_some(best.1)
+}
+
+/// Walks the alignment marks outwards from the top left, predicting each from the ones before,
+/// so a tilt that the four pins misjudge is followed a little at a time. Moves the far pin onto
+/// the last mark.
+fn find_far(grey: &[u8], n: usize, mut place: Place) -> Place {
+    if place.dim <= 21 {
+        return place;
+    }
+    let far = Place::grid_pins(place.dim)[3];
+    let off = if place.dim < 45 {
+        seek(grey, n, &place.map(), far, (0.0, 0.0), 5.0)
+    } else {
+        Bend::of(grey, n, &place).off.last().copied()
+    };
+    if let Some(off) = off {
+        place.pins[3].0 += off.0;
+        place.pins[3].1 += off.1;
+    }
+    place
+}
+
+/// What is left after the four pins: how far each alignment mark sits from where they put it.
+/// Lens distortion, a curved screen and a tilt misjudged all show up here.
+struct Bend {
+    at: Vec<f32>,
+    off: Vec<(f32, f32)>,
+}
+
+impl Bend {
+    fn of(grey: &[u8], n: usize, place: &Place) -> Self {
+        let centres = qrdecode::version_of(place.dim).map(qrdecode::alignment_centres).unwrap_or_default();
+        let at: Vec<f32> = centres.iter().map(|&c| c as f32 + 0.5).collect();
+        let k = at.len();
+        let h = place.map();
+        let mut off = vec![(0.0, 0.0); k * k];
+        for sum in 0..(2 * k).saturating_sub(1) {
+            for j in 0..k {
+                let Some(i) = sum.checked_sub(j).filter(|&i| i < k) else { continue };
+                if (i == 0 && j == 0) || (i == k - 1 && j == 0) || (i == 0 && j == k - 1) {
+                    continue;
+                }
+                let o = |i: usize, j: usize| off[j * k + i];
+                let on = |a: (f32, f32), b: (f32, f32), c: (f32, f32)| (a.0 + b.0 - c.0, a.1 + b.1 - c.1);
+                let from = match (i, j) {
+                    (1, 0) | (0, 1) => (0.0, 0.0),
+                    (_, 0) => on(o(i - 1, 0), o(i - 1, 0), o(i - 2, 0)),
+                    (0, _) => on(o(0, j - 1), o(0, j - 1), o(0, j - 2)),
+                    _ => on(o(i - 1, j), o(i, j - 1), o(i - 1, j - 1)),
+                };
+                off[j * k + i] = seek(grey, n, &h, (at[i], at[j]), from, 1.5).unwrap_or(from);
+            }
+        }
+        Self { at, off }
+    }
+
+    fn shift(&self, x: f32, y: f32) -> (f32, f32) {
+        let k = self.at.len();
+        if k < 2 {
+            return (0.0, 0.0);
+        }
+        let cell = |v: f32| {
+            let i = self.at.partition_point(|&c| c <= v).clamp(1, k - 1) - 1;
+            (i, ((v - self.at[i]) / (self.at[i + 1] - self.at[i])).clamp(0.0, 1.0))
+        };
+        let ((i, fx), (j, fy)) = (cell(x), cell(y));
+        let o = |i: usize, j: usize| self.off[j * k + i];
+        let mix = |a: (f32, f32), b: (f32, f32), t: f32| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+        mix(mix(o(i, j), o(i + 1, j), fx), mix(o(i, j + 1), o(i + 1, j + 1), fx), fy)
+    }
+}
+
+/// The last frame's place, moved onto where its corners are now.
+fn follow(grey: &[u8], n: usize, dark: &[bool], last: &Place) -> Place {
+    let seen = eyes(dark, n);
+    let d = last.dim as f32;
+    let module = (last.pins[1].0 - last.pins[0].0).hypot(last.pins[1].1 - last.pins[0].1) / (d - 7.0);
+    let [tl, tr, bl] = [0, 1, 2].map(|i| {
+        let p = last.pins[i];
+        let far = |e: &Eye| (e.x - p.0).hypot(e.y - p.1);
+        let near = seen.iter().min_by(|a, b| far(a).total_cmp(&far(b))).filter(|e| far(e) < module * 10.0);
+        near.map_or(p, |e| (e.x, e.y))
+    });
+    // The far pin moves with the corners.
+    let shift = |i: usize, p: (f32, f32)| (p.0 - last.pins[i].0, p.1 - last.pins[i].1);
+    let (a, b, c) = (shift(0, tl), shift(1, tr), shift(2, bl));
+    let far = (last.pins[3].0 + b.0 + c.0 - a.0, last.pins[3].1 + b.1 + c.1 - a.1);
+    refine(grey, n, Place { dim: last.dim, pins: [tl, tr, bl, far] })
+}
+
+/// The best account of where the symbol is, and the share of its own patterns that read right
+/// there: from the usual finder, from the frame before, or from our own search when those fail.
+pub fn place(level: &[u8], mended: &[u8], n: usize, last: Option<&Place>) -> Option<(Place, f32)> {
+    let dark = threshold(level, n);
+    let fit = |p: Place| (p, if qrdecode::version_of(p.dim).is_some() { agreement(&dark, n, &p, &known(p.dim)) } else { 0.0 });
+    let better = |a: Option<(Place, f32)>, b: (Place, f32)| Some(a.filter(|a| a.1 >= b.1).unwrap_or(b));
+    let mut best = locate(level, n).or_else(|| locate(mended, n)).map(|p| fit(refine(level, n, p)));
+    if best.is_none_or(|b| b.1 <= SURE_FIT)
+        && let Some(last) = last
+    {
+        best = better(best, fit(follow(level, n, &dark, last)));
+    }
+    if best.is_none_or(|b| b.1 <= SURE_FIT)
+        && let Some(found) = search(level, n)
+    {
+        best = better(best, fit(found));
+    }
+    best
 }
 
 /// Nudges the four pins until the patterns every symbol carries read as they should.
@@ -341,11 +521,16 @@ pub fn sample(grey: &[u8], n: usize, place: &Place) -> Vec<f32> {
     const TILE: usize = 6;
     let dim = place.dim;
     let h = place.map();
+    let bend = Bend::of(grey, n, place);
     let mut level = vec![0f32; dim * dim];
     let mut spread = vec![0f32; dim * dim];
     for y in 0..dim {
         for x in 0..dim {
-            let at = |dx: f32, dy: f32| pixel(grey, n, project(&h, x as f32 + dx, y as f32 + dy));
+            let off = bend.shift(x as f32 + 0.5, y as f32 + 0.5);
+            let at = |dx: f32, dy: f32| {
+                let (u, v) = project(&h, x as f32 + dx, y as f32 + dy);
+                pixel(grey, n, (u + off.0, v + off.1))
+            };
             let points = [at(0.5, 0.5), at(0.3, 0.3), at(0.7, 0.3), at(0.3, 0.7), at(0.7, 0.7)];
             level[y * dim + x] = (2.0 * points[0] + points[1] + points[2] + points[3] + points[4]) / 6.0;
             let (lo, hi) = points.iter().fold((255f32, 0f32), |(lo, hi), &v| (lo.min(v), hi.max(v)));
@@ -390,6 +575,8 @@ pub fn sample(grey: &[u8], n: usize, place: &Place) -> Vec<f32> {
 /// What has been gathered about the symbol in view.
 #[derive(Default)]
 pub struct Stack {
+    /// Where the symbol was last made out.
+    pub last: Option<Place>,
     dim: usize,
     sum: Vec<f32>,
     weight: Vec<f32>,
@@ -416,6 +603,7 @@ impl Stack {
             self.weight = vec![0.0; soft.len()];
         }
         self.missed = 0;
+        self.last = Some(*place);
         for ((sum, weight), &v) in self.sum.iter_mut().zip(&mut self.weight).zip(soft) {
             // Old frames fade, so a bad one is not carried forever.
             *sum = *sum * 0.85 + v * v.abs();
