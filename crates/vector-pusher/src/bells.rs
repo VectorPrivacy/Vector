@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc::UnboundedSender, oneshot, OwnedSemaphorePermit, Semaphore};
@@ -26,8 +26,11 @@ const LIST_PART: usize = 29_000;
 /// Whole lists served from where the most phones are: a burst, then one per interval.
 const LISTS: f64 = 6.0;
 const LIST_EVERY: f64 = 30.0;
-/// Bytes of lists on their way out at once.
-const LISTS_OUT: usize = 256 << 20;
+/// Bytes of lists on their way out at once: of long ones, and of the rest.
+const LISTS_OUT: usize = 128 << 20;
+/// Parts in a long list, and how many of those one address's phones have on their way.
+const LONG: usize = 128;
+const LONG_EACH: usize = 2;
 /// Rings and whole lists in one request. An app sends one.
 const MAX_HEAVY: usize = 4;
 /// Requests waiting for the thread; past it, those of whoever used it most are dropped.
@@ -55,7 +58,13 @@ pub struct Stats {
 #[derive(Default)]
 pub struct Reply {
     pub answers: Vec<Answers>,
-    pub room: Option<OwnedSemaphorePermit>,
+    pub room: Vec<Room>,
+}
+
+/// Held while a list is on its way out.
+pub struct Room {
+    _bytes: OwnedSemaphorePermit,
+    _long: Option<Arc<()>>,
 }
 
 pub enum Job {
@@ -69,10 +78,7 @@ pub enum Job {
 /// `ready` takes pushes to encrypt and send.
 pub fn start(dir: PathBuf, rest: K, budget: Option<usize>, ready: UnboundedSender<Ready>, stats: Arc<Stats>) -> std::io::Result<Sender<Job>> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let mut bells = Bells::open(&dir, rest, ready, stats)?;
-    if let Some(bytes) = budget {
-        bells.state.set_budget(bytes);
-    }
+    let bells = Bells::open(&dir, rest, budget, ready, stats)?;
     std::thread::Builder::new().name("bells".into()).spawn(move || bells.run(rx))?;
     Ok(tx)
 }
@@ -85,6 +91,9 @@ pub struct Bells {
     stats: Arc<Stats>,
     lists: HashMap<K, (f64, Instant)>,
     lists_out: Arc<Semaphore>,
+    long_out: Arc<Semaphore>,
+    /// Long lists on their way, by whose phones they are.
+    long: HashMap<K, Vec<Weak<()>>>,
     /// Seconds of the thread each address used lately: whoever used least goes first.
     spent: HashMap<K, (f64, Instant)>,
 }
@@ -97,9 +106,9 @@ struct Waiting {
 }
 
 impl Bells {
-    pub fn open(dir: &Path, rest: K, ready: UnboundedSender<Ready>, stats: Arc<Stats>) -> std::io::Result<Self> {
-        let (store, state) = Store::open(dir, rest)?;
-        let b = Bells { state, courier: Courier::default(), store, ready, stats, lists: HashMap::new(), lists_out: Arc::new(Semaphore::new(LISTS_OUT)), spent: HashMap::new() };
+    pub fn open(dir: &Path, rest: K, budget: Option<usize>, ready: UnboundedSender<Ready>, stats: Arc<Stats>) -> std::io::Result<Self> {
+        let (store, state) = Store::open(dir, rest, budget)?;
+        let b = Bells { state, courier: Courier::default(), store, ready, stats, lists: HashMap::new(), lists_out: Arc::new(Semaphore::new(LISTS_OUT)), long_out: Arc::new(Semaphore::new(LISTS_OUT)), long: HashMap::new(), spent: HashMap::new() };
         b.count();
         Ok(b)
     }
@@ -239,7 +248,7 @@ impl Bells {
         let mut small = vec![];
         let mut lists = vec![];
         let mut used = vec![];
-        let mut room: Option<OwnedSemaphorePermit> = None;
+        let mut room = vec![];
         let mut heavy = 0;
         for (i, op) in ops.into_iter().take(MAX_OPS).enumerate() {
             let i = i as u16;
@@ -255,10 +264,7 @@ impl Bells {
                         Ok((parts, held)) => {
                             used.extend(named);
                             lists.extend(parts.into_iter().map(|p| Answers { now, answers: vec![(i, p)] }));
-                            match &mut room {
-                                Some(r) => r.merge(held),
-                                None => room = Some(held),
-                            }
+                            room.push(held);
                         }
                         Err(no) => small.push((i, Answer::Refused(no))),
                     }
@@ -316,9 +322,9 @@ impl Bells {
 
     /// A list is far bigger than what asks for it, so there are few of the same phones, by
     /// whichever address they are asked for.
-    fn list(&mut self, a: &Ask, now: u64) -> Result<(Vec<Answer>, OwnedSemaphorePermit), Refusal> {
+    fn list(&mut self, a: &Ask, now: u64) -> Result<(Vec<Answer>, Room), Refusal> {
         let asked = self.state.may_ask(a, now)?;
-        if self.lists_out.available_permits() < LIST_PART {
+        if self.lists_out.available_permits() < LIST_PART && self.long_out.available_permits() < LIST_PART {
             return Err(Refusal::Later);
         }
         let most = self.state.behind(&[asked]).into_iter().max_by_key(|a| self.state.phones(a)).unwrap_or(asked);
@@ -329,9 +335,24 @@ impl Bells {
             return Err(Refusal::Later);
         }
         let parts = parts(self.state.list(a, now)?);
-        let room = self.lists_out.clone().try_acquire_many_owned((parts.len() * LIST_PART).min(LISTS_OUT) as u32).map_err(|_| Refusal::Later)?;
+        let is_long = parts.len() > LONG;
+        let out = if is_long { &self.long_out } else { &self.lists_out };
+        if is_long {
+            self.long.retain(|_, l| {
+                l.retain(|w| w.strong_count() > 0);
+                !l.is_empty()
+            });
+            if self.long.get(&most).is_some_and(|l| l.len() >= LONG_EACH) {
+                return Err(Refusal::Later);
+            }
+        }
+        let bytes = out.clone().try_acquire_many_owned((parts.len() * LIST_PART).min(LISTS_OUT) as u32).map_err(|_| Refusal::Later)?;
         *left -= 1.0;
-        Ok((parts, room))
+        let long = is_long.then(|| Arc::new(()));
+        if let Some(l) = &long {
+            self.long.entry(most).or_default().push(Arc::downgrade(l));
+        }
+        Ok((parts, Room { _bytes: bytes, _long: long }))
     }
 }
 
@@ -383,7 +404,7 @@ mod tests {
     fn open(name: &str) -> (Bells, tokio::sync::mpsc::UnboundedReceiver<Ready>, PathBuf) {
         let dir = tempdir(name);
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        (Bells::open(&dir, [7; 32], tx, Arc::default()).unwrap(), rx, dir)
+        (Bells::open(&dir, [7; 32], None, tx, Arc::default()).unwrap(), rx, dir)
     }
 
     fn ask(b: &mut Bells, ops: Vec<Op>, now: u64) -> Vec<Answers> {
@@ -406,7 +427,7 @@ mod tests {
         drop(b);
 
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut b = Bells::open(&dir, [7; 32], tx, Arc::default()).unwrap();
+        let mut b = Bells::open(&dir, [7; 32], None, tx, Arc::default()).unwrap();
         assert_eq!(ask(&mut b, vec![Op::Ring(r)], T)[0].answers, [(0, Answer::Refused(Refusal::Repeat))]);
         assert_eq!(ask(&mut b, vec![Op::Ring(line.everyone(0, T))], T)[0].answers, [(0, on)]);
         assert_eq!(std::iter::from_fn(|| rx.try_recv().ok()).count(), 2);
@@ -448,7 +469,7 @@ mod tests {
         b.store.snapshot(&b.state).unwrap();
         assert!(matches!(ask(&mut b, vec![r], T)[0].answers[0].1, Answer::Board { .. }));
         drop(b);
-        assert_eq!(Store::open(&dir, [7; 32]).unwrap().1.counts().1, 1);
+        assert_eq!(Store::open(&dir, [7; 32], None).unwrap().1.counts().1, 1);
     }
 
     #[test]
@@ -516,5 +537,33 @@ mod tests {
         let got = ask(&mut b, (0..MAX_OPS).map(|_| Op::Ring(line.everyone(0, T))).collect(), T);
         let later = got[0].answers.iter().filter(|(_, a)| *a == Answer::Refused(Refusal::Later)).count();
         assert_eq!(later, MAX_OPS - MAX_HEAVY);
+    }
+    #[test]
+    fn a_few_long_lists_leave_room_for_everyone_elses() {
+        use vector_push::bell::keys::{cut, h, public, sign, x_only};
+        let (mut b, _rx, _) = open("long");
+        let (big, small) = (TestLine::new(), TestLine::new());
+        ask(&mut b, vec![Op::Register(small.register(1))], T);
+        for i in 0..7_000u32 {
+            let mut r = big.register(i % 50);
+            let own = vector_push::bell::keys::random_secret();
+            (r.owner, r.dev) = (x_only(&public(&own)), cut(&h("d", &[&i.to_be_bytes()])));
+            (r.prefs, r.card) = (vec![], vec![0; 512]);
+            let m = r.digest();
+            (r.reg_sig, r.own_sig) = (sign(&big.scope.reg, &m), sign(&own, &m));
+            b.state.apply(Entry::Register(r, T)).0.unwrap();
+        }
+        let mut list = |line: &TestLine, at: u64| {
+            let (tx, mut rx) = oneshot::channel();
+            let a = member::ask(&line.scope, &line.moderator, false, at);
+            b.batch(vec![Job::Handle(vec![Op::Ask(a)], tx)], &mut vec![], T);
+            rx.try_recv().unwrap()
+        };
+        let mut held: Vec<Reply> = (0..LONG_EACH as u64).map(|i| list(&big, T + i)).collect();
+        assert!(held.iter().all(|r| r.answers.len() > LONG));
+        assert_eq!(list(&big, T + 5).answers[0].answers[0].1, Answer::Refused(Refusal::Later));
+        assert!(!list(&small, T).room.is_empty());
+        held.pop();
+        assert!(list(&big, T + 6).answers.len() > LONG, "room again once one is out");
     }
 }

@@ -19,8 +19,11 @@ const QUEUE_PER_HOST: usize = 20_000;
 /// credit for.
 const PROVEN: u32 = 200;
 const MOST_PROVEN: u32 = 100_000;
-/// Hosts nobody has heard of, before the longest idle are forgotten.
+/// Push services remembered, and how many of those may be ones that work.
 const HOSTS: usize = 4_096;
+const WORKING: usize = 1_024;
+/// Bytes of pushes waiting. Past it, the address with the most waiting gives its own up.
+const WAITING: usize = 256 << 20;
 const HOST_REST: u64 = 600;
 const KNOWN: [&str; 3] = ["web.push.apple.com", "fcm.googleapis.com", "updates.push.services.mozilla.com"];
 
@@ -157,6 +160,12 @@ impl Queue {
         self.len = self.waits.values().map(VecDeque::len).sum();
     }
 
+    fn drop_homes(&mut self, homes: &HashSet<K>) {
+        self.waits.retain(|k, _| !homes.contains(k));
+        self.order.retain(|k| self.waits.contains_key(k));
+        self.len = self.waits.values().map(VecDeque::len).sum();
+    }
+
     fn pop(&mut self) -> Option<(String, Ready)> {
         let home = self.order.pop_front()?;
         let waits = self.waits.get_mut(&home)?;
@@ -176,8 +185,12 @@ impl Host {
         if self.doors.get(door).is_some_and(|d| d.good >= PROVEN) { Pool::Proven } else { Pool::Untried }
     }
 
+    fn good(&self) -> u32 {
+        self.doors.values().map(|d| d.good).max().unwrap_or(0)
+    }
+
     fn proven(&self) -> bool {
-        self.doors.values().any(|d| d.good >= PROVEN)
+        self.good() >= PROVEN
     }
 
     fn door(&mut self, name: &str) -> &mut Door {
@@ -239,6 +252,10 @@ impl Ready {
 type Phone = (K, Lane);
 
 pub struct Courier {
+    /// What waits took when last counted, and what was added since.
+    counted: usize,
+    added: usize,
+    most: usize,
     /// New each start, so nothing kept in memory names a push address.
     boot: K,
     buckets: HashMap<Phone, Bucket>,
@@ -252,7 +269,7 @@ pub struct Courier {
 
 impl Default for Courier {
     fn default() -> Self {
-        Courier { boot: crate::random(), buckets: HashMap::new(), lines: HashMap::new(), hosts: HashMap::new(), busy: HashMap::new(), busy_sweep: 0, dead: vec![] }
+        Courier { counted: 0, added: 0, most: WAITING, boot: crate::random(), buckets: HashMap::new(), lines: HashMap::new(), hosts: HashMap::new(), busy: HashMap::new(), busy_sweep: 0, dead: vec![] }
     }
 }
 
@@ -275,6 +292,10 @@ impl Courier {
         let mut best: HashMap<K, Hand> = HashMap::new();
         let mut order = vec![];
         for o in hands {
+            if !o.end.is_plausible() {
+                self.dead.push(o.dev);
+                continue;
+            }
             if Lane::of(&o) != Lane::Mention && self.busy.get(&o.end.busy).is_some_and(|t| *t > now) {
                 continue;
             }
@@ -298,9 +319,11 @@ impl Courier {
             if clear && bucket.take(burst, every, now) {
                 sent.extend(self.pace_host(o, 0, now));
             } else {
+                self.added += o.weight();
                 self.lines.entry((phone, lane)).or_default().merge(lane, o);
             }
         }
+        self.lighten();
         sent
     }
 
@@ -337,10 +360,58 @@ impl Courier {
         sent
     }
 
+    #[cfg(test)]
+    pub(super) fn set_most(&mut self, bytes: usize) {
+        self.most = bytes;
+    }
+
     /// Pushes waiting for their phone or its push service: while there are none, no push address
     /// is left in memory.
     pub fn waiting(&self) -> usize {
         self.lines.values().map(|l| l.waits.len()).sum::<usize>() + self.hosts.values().map(|h| h.queue.len).sum::<usize>()
+    }
+
+    /// Whoever has the most waiting gives it up, until the rest fits.
+    fn lighten(&mut self) {
+        if self.counted + self.added <= self.most {
+            return;
+        }
+        let mut by: HashMap<K, usize> = HashMap::new();
+        let lines = self.lines.values().flat_map(|l| l.waits.iter().map(|w| &w.hand));
+        let hosts = self.hosts.values().flat_map(|h| h.queue.waits.values().flatten().map(|(_, r)| &r.hand));
+        for h in lines.chain(hosts) {
+            *by.entry(h.home).or_default() += h.weight();
+        }
+        (self.counted, self.added) = (by.values().sum(), 0);
+        if self.counted <= self.most / 4 * 3 {
+            return;
+        }
+        let mut order: Vec<(usize, K)> = by.into_iter().map(|(k, n)| (n, k)).collect();
+        order.sort_unstable();
+        let mut out = HashSet::new();
+        while let Some((n, home)) = order.pop().filter(|_| self.counted > self.most / 4 * 3) {
+            self.counted -= n;
+            out.insert(home);
+        }
+        for l in self.lines.values_mut() {
+            l.waits.retain(|w| !out.contains(&w.hand.home));
+        }
+        for h in self.hosts.values_mut() {
+            h.queue.drop_homes(&out);
+        }
+    }
+
+    /// Room for another push service. The longest idle gives way, then whichever has the most
+    /// waiting; one that works only for having done less than a thousand others that do.
+    fn forget_host(&mut self) {
+        let full = self.hosts.values().filter(|h| h.proven()).count() >= WORKING;
+        let gone = if full {
+            self.hosts.iter().filter(|h| h.1.proven()).min_by_key(|h| (h.1.good(), h.1.bucket.at))
+        } else {
+            self.hosts.iter().filter(|h| !h.1.proven()).min_by_key(|h| (h.1.queue.len > 0, std::cmp::Reverse(h.1.queue.len), h.1.bucket.at))
+        };
+        let gone = gone.map(|h| h.0.clone());
+        gone.map(|h| self.hosts.remove(&h));
     }
 
     /// Phones to forget: nothing can be pushed to what they registered.
@@ -359,10 +430,7 @@ impl Courier {
         }
         let r = Ready { hand, more, pool: Pool::Untried, beside: h("beside", &[&self.boot, door.as_bytes()]) };
         if self.hosts.len() >= HOSTS && !self.hosts.contains_key(&name) {
-            // Made-up hosts can't keep a real one out: the longest idle gives way, one that
-            // works last of all.
-            let idle = self.hosts.iter().filter(|h| h.1.queue.len == 0).min_by_key(|h| (h.1.proven(), h.1.bucket.at)).map(|h| h.0.clone())?;
-            self.hosts.remove(&idle);
+            self.forget_host();
         }
         let fresh = || Host { bucket: Bucket { left: 5.0, at: now }, rate: 2.0, doors: HashMap::new(), queue: Queue::default() };
         let host = self.hosts.entry(name).or_insert_with(fresh);
@@ -372,6 +440,7 @@ impl Courier {
         if host.queue.len == 0 && host.bucket.take(host.rate.max(5.0), 1.0 / host.rate, now) {
             return Some(Ready { pool: host.pool(&door), ..r });
         }
+        self.added += r.hand.weight();
         host.queue.push(door, r);
         None
     }

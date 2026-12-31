@@ -9,7 +9,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use vector_push::bell::keys::{dec, enc, h, open, seal, K};
-use vector_push::bell::matcher::{Entry, Matcher};
+use vector_push::bell::matcher::{Entry, Matcher, BUDGET};
 
 /// A journal past this, and past the snapshot's own size, is folded into a new snapshot.
 const LOG_LIMIT: u64 = 64 << 20;
@@ -29,7 +29,7 @@ pub struct Store {
 
 impl Store {
     /// The state as it was, and where it goes on being written.
-    pub fn open(dir: &Path, rest: K) -> io::Result<(Store, Matcher)> {
+    pub fn open(dir: &Path, rest: K, budget: Option<usize>) -> io::Result<(Store, Matcher)> {
         std::fs::create_dir_all(dir)?;
         private(dir, 0o700);
         let snap = dir.join("snap");
@@ -46,6 +46,8 @@ impl Store {
                 }
             }
         }
+        // Before the journal: what gave way then gives way again.
+        state.set_budget(budget.unwrap_or(BUDGET));
         let path = log_path(dir, gen);
         let bytes = if snap_len > 0 { read(&path)?.unwrap_or_default() } else { vec![] };
         let k = key(&rest, "log", gen);
@@ -179,7 +181,7 @@ mod tests {
         let dir = tempdir("crash");
         let rest = [7; 32];
         let line = TestLine::new();
-        let (mut s, mut m) = Store::open(&dir, rest).unwrap();
+        let (mut s, mut m) = Store::open(&dir, rest, None).unwrap();
         for i in 0..5 {
             let e = Entry::Register(line.register(i), T);
             let bytes = enc(&e);
@@ -188,13 +190,13 @@ mod tests {
         }
         s.sync();
         drop(s);
-        let (s, back) = Store::open(&dir, rest).unwrap();
+        let (s, back) = Store::open(&dir, rest, None).unwrap();
         assert!(back == m);
         assert_eq!(back.counts(), (1, 5));
         drop(s);
 
         // A record cut short by the crash is dropped, and what came before it stands.
-        let (mut s, mut m) = Store::open(&dir, rest).unwrap();
+        let (mut s, mut m) = Store::open(&dir, rest, None).unwrap();
         for i in 5..7 {
             let e = Entry::Register(line.register(i), T);
             s.append(&enc(&e));
@@ -205,7 +207,7 @@ mod tests {
         drop(s);
         let bytes = std::fs::read(&log).unwrap();
         std::fs::write(&log, &bytes[..bytes.len() - 9]).unwrap();
-        let (s, back) = Store::open(&dir, rest).unwrap();
+        let (s, back) = Store::open(&dir, rest, None).unwrap();
         assert_eq!(back.counts(), (1, 6));
         assert!(!log.exists(), "and the old journal is gone");
         drop(s);
@@ -215,7 +217,7 @@ mod tests {
             let bytes = std::fs::read(f.unwrap().path()).unwrap();
             assert!(!bytes.windows(32).any(|w| w == line.scope.addr));
         }
-        let (_, fresh) = Store::open(&dir, [8; 32]).unwrap();
+        let (_, fresh) = Store::open(&dir, [8; 32], None).unwrap();
         assert_eq!(fresh.counts(), (0, 0));
         assert!(std::fs::read_dir(&dir).unwrap().any(|f| f.unwrap().file_name().to_string_lossy().starts_with("snap.unreadable")));
     }
@@ -224,7 +226,7 @@ mod tests {
     fn a_journal_cannot_be_cut_and_pasted() {
         let dir = tempdir("splice");
         let line = TestLine::new();
-        let (mut s, _) = Store::open(&dir, [7; 32]).unwrap();
+        let (mut s, _) = Store::open(&dir, [7; 32], None).unwrap();
         for i in 0..3 {
             s.append(&enc(&Entry::Register(line.register(i), T)));
         }
@@ -234,6 +236,6 @@ mod tests {
         let bytes = std::fs::read(&log).unwrap();
         let first = 4 + record(&bytes, 0).unwrap().len();
         std::fs::write(&log, &bytes[first..]).unwrap();
-        assert_eq!(Store::open(&dir, [7; 32]).unwrap().1.counts(), (0, 0));
+        assert_eq!(Store::open(&dir, [7; 32], None).unwrap().1.counts(), (0, 0));
     }
 }

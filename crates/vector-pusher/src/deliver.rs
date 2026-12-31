@@ -8,9 +8,9 @@ use tokio::sync::Notify;
 use vector_push::bell::courier::Ready;
 use vector_push::bell::keys::K;
 
-/// Pushes waiting at once, in one queue and in all.
+/// Pushes waiting in one queue, and bytes of them in all. Past that the longest queue is cut.
 const EACH: usize = 40_000;
-const ALL: usize = 400_000;
+const ALL: usize = 256 << 20;
 /// Silences in a row before what waits for the same service is given up.
 const SILENT: usize = 5;
 
@@ -26,7 +26,24 @@ struct Queue {
     /// Queues with something waiting and room in flight, in turn.
     order: VecDeque<K>,
     flying: HashMap<K, Flying>,
-    len: usize,
+    bytes: usize,
+}
+
+fn weigh(w: &VecDeque<Try>) -> usize {
+    w.iter().map(|t| t.ready.hand.weight()).sum()
+}
+
+impl Queue {
+    /// Give up half of the longest queue. `false` when that is `key`'s own.
+    fn cut_longest(&mut self, key: &K) -> bool {
+        let Some((longest, w)) = self.waits.iter_mut().max_by_key(|(_, w)| w.len()) else { return false };
+        if longest == key || w.len() < 2 {
+            return false;
+        }
+        let cut = w.split_off(w.len() / 2);
+        self.bytes -= weigh(&cut);
+        true
+    }
 }
 
 #[derive(Default)]
@@ -40,11 +57,12 @@ pub struct Turns {
     more: Notify,
     /// What one queue may have in flight.
     each: usize,
+    all: usize,
 }
 
 impl Turns {
     pub fn new(each: usize) -> Self {
-        Turns { queue: Mutex::default(), more: Notify::new(), each }
+        Turns { queue: Mutex::default(), more: Notify::new(), each, all: ALL }
     }
 
     /// `false` when there is no room for it.
@@ -53,15 +71,13 @@ impl Turns {
         {
             let mut q = self.queue.lock().unwrap();
             let q = &mut *q;
-            let waits = q.waits.entry(key).or_default();
-            if waits.len() >= EACH || q.len >= ALL {
-                if waits.is_empty() {
-                    q.waits.remove(&key);
-                }
+            let size = t.ready.hand.weight();
+            if q.waits.get(&key).is_some_and(|w| w.len() >= EACH) || (q.bytes + size > self.all && !q.cut_longest(&key)) {
                 return false;
             }
+            let waits = q.waits.entry(key).or_default();
             waits.push_back(t);
-            q.len += 1;
+            q.bytes += size;
             // Already in turn while it has more than this one waiting, unless it is at its limit.
             if waits.len() == 1 && q.flying.get(&key).is_none_or(|f| f.now < self.each) {
                 q.order.push_back(key);
@@ -77,7 +93,7 @@ impl Turns {
         let key = q.order.pop_front()?;
         let waits = q.waits.get_mut(&key)?;
         let t = waits.pop_front()?;
-        q.len -= 1;
+        q.bytes -= t.ready.hand.weight();
         let flying = q.flying.entry(key).or_default();
         flying.now += 1;
         if waits.is_empty() {
@@ -110,7 +126,7 @@ impl Turns {
         f.now -= 1;
         f.silent = if silent { f.silent + 1 } else { 0 };
         if f.silent >= SILENT {
-            q.len -= q.waits.remove(key).map_or(0, |w| w.len());
+            q.bytes -= q.waits.remove(key).map_or(0, |w| weigh(&w));
             q.order.retain(|k| k != key);
         }
         if f.now == 0 {
@@ -162,7 +178,21 @@ mod tests {
             left -= 1;
         }
         assert_eq!(left, 0);
-        assert_eq!(t.queue.lock().unwrap().len, 0);
+        assert_eq!(t.queue.lock().unwrap().bytes, 0);
+    }
+
+    #[test]
+    fn a_full_house_cuts_the_longest_queue() {
+        let mut t = Turns::new(8);
+        let (big, small) = (pushes(20), pushes(2));
+        t.all = 20 * big[0].ready.hand.weight();
+        let b = small[0].ready.beside;
+        assert!(big.into_iter().all(|x| t.push(x)));
+        assert!(small.into_iter().all(|x| t.push(x)));
+        assert!(pushes(3).into_iter().all(|x| t.push(x)));
+        let q = t.queue.lock().unwrap();
+        assert_eq!((q.waits[&b].len(), q.waits.values().map(|w| w.len()).max()), (2, Some(10)));
+        assert_eq!(q.bytes, q.waits.values().map(weigh).sum::<usize>());
     }
 
     #[test]
@@ -182,7 +212,7 @@ mod tests {
         assert!(t.take().is_some());
         t.done(&key, true);
         assert!(t.take().is_none());
-        assert_eq!(t.queue.lock().unwrap().len, 0);
+        assert_eq!(t.queue.lock().unwrap().bytes, 0);
         t.push(pushes(1).remove(0));
         assert!(t.take().is_some(), "nobody else's are");
     }

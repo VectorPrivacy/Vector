@@ -649,3 +649,36 @@ async fn a_browser_is_told_of_everyone_blocked_member_or_not() {
     let told = phone::worker_state().await;
     assert_eq!(told["communities"][w.id.to_hex()]["quiet"], serde_json::json!([stranger.to_hex()]));
 }
+
+/// However often a device had to put an entry right, a Role taken away counts at once.
+#[tokio::test]
+async fn a_demotion_waits_for_no_allowance() {
+    for by_owner in [true, false] {
+        let w = World::new().await;
+        let m = w.join().await;
+        w.promote(&m).await;
+        w.catch_up(&m).await;
+        w.settle(true).await;
+        w.catch_up(&w.owner).await;
+        w.settle(true).await;
+        let it = m.keys.public_key().to_bytes();
+        assert!(w.auth().authority.lists(&it));
+        while staff::may_say(&w.id, true) {}
+        while staff::may_say(&w.id, false) {}
+        set_member_roles(&w.bed.relay, &held(&w.id), &m.keys.public_key(), vec![]).await.unwrap();
+        let session = crate::db::current_session();
+        follow_control(&w.bed.relay, &held(&w.id)).await.unwrap();
+        follow_rekeys(&w.bed.relay, &held(&w.id), &session).await.unwrap();
+        w.settle(by_owner).await;
+        // Unasked, it waits its turn first.
+        assert_eq!(w.auth().authority.lists(&it), !by_owner);
+    }
+}
+
+#[tokio::test]
+async fn a_device_repeats_itself_only_so_often() {
+    let w = World::new().await;
+    w.bed.swap_to(&w.owner);
+    assert_eq!((0..50).filter(|_| staff::may_say(&w.id, true)).count(), 3);
+    assert_eq!((0..50).filter(|_| staff::may_say(&w.id, false)).count(), 9);
+}

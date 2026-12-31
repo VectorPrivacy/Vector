@@ -26,10 +26,12 @@ const WALK: usize = 512;
 const FIRED: usize = 128;
 const CUTS: usize = 32;
 /// The most the state may weigh, about what it takes in memory.
-const BUDGET: usize = 2 << 30;
+pub const BUDGET: usize = 2 << 30;
 /// A sealed key, and the most a body leaves room for in a push.
 const SEALED_KEY: usize = 64;
 const MAX_BODY: usize = 1_500;
+/// Bans and kicks one moderator restates at an address in a day, at most, unless it's a flood.
+const MANY_WORDS: usize = 1_024;
 /// Distinct blocked entries one ring is checked against. The phone checks again.
 const BLOCKED: usize = 50_000;
 
@@ -45,6 +47,12 @@ pub struct Reg {
     pub wants_all: bool,
     pub prefs: Bytes,
     pub card: Bytes,
+}
+
+impl Reg {
+    fn weight(&self) -> usize {
+        300 + self.prefs.len() + self.card.len()
+    }
 }
 
 /// Each phone's copy of a new key: the ephemeral key it was wrapped with, and the wrap.
@@ -102,9 +110,23 @@ impl Link {
 }
 
 impl Room {
-    /// About what it takes in memory, its phones aside.
+    /// About what it takes in memory, its phones' settings aside.
     fn weight(&self) -> usize {
-        400 + 40 * self.phones.len() + self.links.iter().map(Link::weight).sum::<usize>() + 90 * self.says.len() + 72 * self.cut.len() + 40 * (self.mods.len() + self.fired.len())
+        self.shell() + 40 * self.phones.len() + self.links.iter().map(Link::weight).sum::<usize>() + 90 * self.says.len()
+    }
+
+    /// What it takes however little is at it.
+    fn shell(&self) -> usize {
+        400 + 72 * self.cut.len() + 40 * (self.mods.len() + self.fired.len())
+    }
+
+    /// The shell, split over what keeps the address there.
+    fn share(&self) -> usize {
+        self.shell() / (self.phones.len() + self.links.len() + usize::from(!self.says.is_empty())).max(1)
+    }
+
+    fn is_bare(&self) -> bool {
+        self.phones.is_empty() && self.links.is_empty() && self.says.is_empty()
     }
 
     fn crew(&self) -> HashSet<K> {
@@ -179,6 +201,13 @@ pub struct Hand {
     pub home: K,
 }
 
+impl Hand {
+    /// About what it takes in memory.
+    pub fn weight(&self) -> usize {
+        700 + self.end.url.len() + self.end.vapid.len() + self.end.origin.len()
+    }
+}
+
 /// The state a pusher keeps, and everything that changes it.
 #[derive(Serialize, Deserialize, PartialEq)]
 pub struct Matcher {
@@ -236,6 +265,14 @@ fn is_mod(mods: &[K], mover: &K, hash: &K, by: &K, digest: &K, sig: &[u8]) -> bo
 
 fn fresh(at: u64, now: u64) -> Refused<()> {
     if at.abs_diff(now) > FRESH_SECS { Err(Refusal::Old) } else { Ok(()) }
+}
+
+/// Something a flood may have brought.
+enum Unit {
+    Phone(Id),
+    Link(K, K, bool),
+    /// What one moderator said of others at one address.
+    Words(K, K),
 }
 
 impl Matcher {
@@ -307,11 +344,12 @@ impl Matcher {
         }
         self.top.remove(&r.dev);
         self.make_room(&addr, &m, now);
-        self.gained += 640 + r.prefs.len() + r.card.len();
+        let was = self.takes(&addr);
         let x = self.rooms.entry(addr).or_default();
         x.phones.insert(r.dev);
         x.touched = now;
         let reg = Reg { owner: r.owner, seq: r.seq, first, home: addr, wants_all: r.wants_all, prefs: r.prefs, card: r.card };
+        self.gained += reg.weight() + self.takes(&addr) - was;
         self.regs.insert(r.dev, reg);
         Ok(())
     }
@@ -437,7 +475,12 @@ impl Matcher {
         if self.rooms.get(&a).ok_or(Refusal::Nowhere)?.fired.contains(&m.by) {
             return Err(Refusal::NotMod);
         }
-        let keep: Option<Wraps> = m.keep.map(|k| k.into_iter().map(|(t, w)| (t, (m.eph.clone(), w))).collect());
+        // Kept only for phones that are there, so a copy costs whoever made it up a phone.
+        let keep: Option<Wraps> = m.keep.map(|k| {
+            let there: HashSet<Tag> = self.at(&a, None).0.iter().map(|s| slot(&s.reg.owner)).collect();
+            k.into_iter().filter(|(t, _)| there.contains(t)).map(|(t, w)| (t, (m.eph.clone(), w))).collect()
+        });
+        let was = self.takes(&to);
         let target = self.rooms.entry(to).or_default();
         let old = target.links.iter().position(|l| l.from == a && l.keep.is_some() == keep.is_some());
         if old.is_none() && target.links.len() >= LINKS_PER_ADDRESS {
@@ -451,7 +494,6 @@ impl Matcher {
             let below: HashSet<&K> = m.to_mods.iter().skip_while(|k| **k != m.by).collect();
             target.fired.retain(|k| !below.contains(k));
         }
-        self.gained += 1_000 + 220 * keep.as_ref().map_or(0, HashMap::len) + 90 * m.out.len();
         for o in m.out.iter().take(BANS_PER_MOD) {
             target.says.insert((*o, m.by), Say { at: m.at, kind: BAN });
         }
@@ -502,6 +544,7 @@ impl Matcher {
             }
             None => target.links.push(Link { from: a, lock: m.lock, cards: m.cards, keep, at: now }),
         }
+        self.gained += self.takes(&to).saturating_sub(was);
         self.seen.insert(d, now);
         Ok(())
     }
@@ -515,13 +558,13 @@ impl Matcher {
         if !is_mod(&o.mods, &o.mover, &o.head.crew, &o.by, &d, &o.sig) {
             return Err(Refusal::NotMod);
         }
-        let most = 3 * self.room;
-        let Some(r) = self.rooms.get_mut(&o.head.addr()) else { return Err(Refusal::Nowhere) };
+        let (most, a) = (3 * self.room, o.head.addr());
+        let was = self.takes(&a);
+        let Some(r) = self.rooms.get_mut(&a) else { return Err(Refusal::Nowhere) };
         if r.fired.contains(&o.by) {
             return Err(Refusal::NotMod);
         }
         r.mods = o.mods;
-        self.gained += 90 * o.who.len();
         let kind = match o.bar {
             None => KICK,
             Some(true) => BAN,
@@ -529,15 +572,24 @@ impl Matcher {
         };
         let used = r.says.iter().filter(|(k, s)| k.1 == o.by && s.kind == kind).count();
         let mut left = (if kind == BAN { BANS_PER_MOD } else { most }).saturating_sub(used);
+        let mut full = false;
         for w in o.who {
             let old = r.says.get(&(w, o.by)).copied();
             if old.is_some_and(|s| (s.at, s.kind) >= (o.at, kind)) {
                 continue;
             }
             if old.is_none_or(|s| s.kind != kind) {
-                left = left.checked_sub(1).ok_or(Refusal::Full)?;
+                if left == 0 {
+                    full = true;
+                    break;
+                }
+                left -= 1;
             }
             r.says.insert((w, o.by), Say { at: o.at, kind });
+        }
+        self.gained += self.takes(&a).saturating_sub(was);
+        if full {
+            return Err(Refusal::Full);
         }
         self.seen.insert(d, now);
         Ok(())
@@ -688,13 +740,18 @@ impl Matcher {
         self.budget = bytes;
     }
 
-    fn weigh(&self) -> usize {
-        self.rooms.values().map(Room::weight).sum::<usize>() + self.regs.values().map(|r| 300 + r.prefs.len() + r.card.len()).sum::<usize>()
+    /// About what an address takes in memory.
+    fn takes(&self, a: &K) -> usize {
+        self.rooms.get(a).map_or(0, Room::weight)
     }
 
-    /// Keep within the budget. What a flood brought goes first: phones, links or moderators'
-    /// words of the last day, whichever weigh most, wherever they are. Only one that lasts
-    /// reaches further back, into the newer half.
+    fn weigh(&self) -> usize {
+        self.rooms.values().map(Room::weight).sum::<usize>() + self.regs.values().map(Reg::weight).sum::<usize>()
+    }
+
+    /// Keep within the budget. What a flood brought goes first: addresses with nothing at them,
+    /// then what came in the last day, wherever it was put. Only one that lasts reaches further
+    /// back, into the newer half of all there is.
     fn lighten(&mut self, now: u64) {
         if self.weighed + self.gained <= self.budget {
             return;
@@ -703,72 +760,97 @@ impl Matcher {
         if self.weighed <= self.budget / 20 * 19 {
             return;
         }
-        self.drop_since(now.saturating_sub(DAY), now);
-        if self.weighed > self.budget / 10 * 9 {
-            let mut ages: Vec<u64> = self.regs.values().map(|r| r.first).collect();
-            let mid = ages.len() / 2;
-            let half = if ages.is_empty() { 0 } else { *ages.select_nth_unstable(mid).1 };
-            self.drop_since(half.saturating_sub(1), now);
+        self.rooms.retain(|_, r| !r.is_bare());
+        self.weighed = self.weigh();
+        let most = self.budget / 10 * 9;
+        // Each pass has at least half of what's left to choose from.
+        for _ in 0..16 {
+            if self.weighed <= most {
+                return;
+            }
+            let day = now.saturating_sub(DAY);
+            let (today, half) = self.newest(day);
+            self.drop_since(if today >= self.weighed - most { day } else { half.min(day) }, most);
         }
     }
 
-    /// Drop some of what came after `since`, by lot, until the state is well within its budget.
-    fn drop_since(&mut self, since: u64, now: u64) {
-        enum Unit {
-            Phone(Id),
-            Link(K, K, bool),
-            Words(K, K),
+    /// What came after `day`, and since when half of everything came.
+    fn newest(&self, day: u64) -> (usize, u64) {
+        let (mut today, mut all) = (0, 0);
+        let mut hours: std::collections::BTreeMap<u64, usize> = Default::default();
+        let mut add = |at: u64, weight: usize| {
+            all += weight;
+            today += if at > day { weight } else { 0 };
+            *hours.entry(at / 3_600).or_default() += weight;
+        };
+        for r in self.rooms.values() {
+            let share = r.share();
+            r.phones.iter().filter_map(|d| self.regs.get(d)).for_each(|p| add(p.first, 40 + p.weight() + share));
+            r.links.iter().for_each(|l| add(l.at, l.weight() + share));
+            r.says.values().for_each(|s| add(s.at, 90));
         }
-        let mut words: HashMap<(K, K), usize> = HashMap::new();
-        let mut kinds: [Vec<(usize, K, Unit)>; 3] = Default::default();
-        let lot = h("light", &[&self.lot, &now.to_be_bytes(), &(self.weighed as u64).to_be_bytes()]);
-        for (d, r) in self.regs.iter().filter(|(_, r)| r.first > since) {
-            kinds[0].push((340 + r.prefs.len() + r.card.len(), h("lot", &[&lot, d]), Unit::Phone(*d)));
-        }
+        let mut newer = 0;
+        let half = hours.iter().rev().find(|(_, w)| {
+            newer += **w;
+            2 * newer >= all
+        });
+        (today, half.map_or(0, |(h, _)| (h * 3_600).saturating_sub(1)))
+    }
+
+    /// Drop some of what came after `since` until the state weighs `most`: phones, links or
+    /// moderators' words, whichever weigh most, so a flood of one kind spares the others. Which
+    /// of those goes by lot, with odds by weight, save where a big Community weighs honestly.
+    fn drop_since(&mut self, since: u64, most: usize) {
+        // One draw for each arrival, whenever it is looked at: drawing again each time would wear
+        // away whoever came first.
+        let draw = |odds: usize, at: u64, of: &[&[u8]]| u64::from_be_bytes(cut(&h("light", &[&[self.lot.as_slice(), &at.to_be_bytes()], of].concat()))) / odds as u64;
+        let mut kinds: [Vec<(u64, usize, Unit)>; 3] = Default::default();
         for (a, r) in &self.rooms {
+            let share = r.share();
+            for (d, p) in r.phones.iter().filter_map(|d| Some((d, self.regs.get(d)?))).filter(|(_, p)| p.first > since) {
+                let weight = 40 + p.weight() + share;
+                kinds[0].push((draw(weight, p.first, &[d]), weight, Unit::Phone(*d)));
+            }
             for l in r.links.iter().filter(|l| l.at > since) {
-                kinds[1].push((l.weight(), h("lot", &[&lot, a, &l.from]), Unit::Link(*a, l.from, l.keep.is_some())));
+                // Its copies are of phones that weigh for themselves.
+                kinds[1].push((draw(200 + share, l.at, &[a, &l.from]), l.weight() + share, Unit::Link(*a, l.from, l.keep.is_some())));
             }
+            let mut words: HashMap<K, usize> = HashMap::new();
             for ((_, m), _) in r.says.iter().filter(|(_, s)| s.at > since) {
-                *words.entry((*a, *m)).or_default() += 90;
+                *words.entry(*m).or_default() += 1;
+            }
+            for (m, n) in words {
+                // Every new address restates the whole ban list, so its length counts against
+                // nobody until no honest one is that long.
+                let first = if n > MANY_WORDS { 0 } else { u64::MAX / 2 };
+                kinds[2].push((first + draw(200 + share, 0, &[a, &m]) / 2, 90 * n + share, Unit::Words(*a, m)));
             }
         }
-        kinds[2].extend(words.into_iter().map(|((a, m), n)| (n, h("lot", &[&lot, &a, &m]), Unit::Words(a, m))));
-        for k in &mut kinds[..2] {
-            k.sort_unstable_by_key(|u| u.1);
-        }
-        // No honest moderator says thousands of things in a day.
-        kinds[2].sort_unstable_by_key(|u| (u.0.ilog2(), u.1));
-        let mut left: Vec<usize> = kinds.iter().map(|k| k.iter().map(|u| u.0).sum()).collect();
-        while self.weighed > self.budget / 10 * 9 {
-            let most = (0..3).max_by_key(|i| left[*i]).unwrap_or(0);
-            let Some((weight, _, unit)) = kinds[most].pop() else { break };
-            left[most] -= weight;
-            self.weighed = self.weighed.saturating_sub(weight);
-            let room = match unit {
-                Unit::Phone(d) => {
-                    let Some(r) = self.regs.remove(&d) else { continue };
-                    if let Some(x) = self.rooms.get_mut(&r.home) {
-                        x.phones.remove(&d);
-                    }
-                    r.home
-                }
-                Unit::Link(a, from, keep) => {
-                    if let Some(x) = self.rooms.get_mut(&a) {
-                        x.links.retain(|l| l.from != from || l.keep.is_some() != keep);
-                    }
-                    a
-                }
-                Unit::Words(a, m) => {
-                    if let Some(x) = self.rooms.get_mut(&a) {
-                        x.says.retain(|(_, by), s| *by != m || s.at <= since);
-                    }
-                    a
-                }
+        let mut left: Vec<usize> = kinds.iter().map(|k| k.iter().map(|u| u.1).sum()).collect();
+        kinds.iter_mut().for_each(|k| k.sort_unstable_by_key(|u| std::cmp::Reverse(u.0)));
+        while self.weighed > most {
+            let heaviest = (0..3).max_by_key(|i| left[*i]).unwrap_or(0);
+            let Some((_, weight, unit)) = kinds[heaviest].pop() else { return };
+            left[heaviest] -= weight;
+            let (a, phone) = match &unit {
+                Unit::Phone(d) => match self.regs.remove(d) {
+                    Some(r) => (r.home, r.weight()),
+                    None => continue,
+                },
+                Unit::Link(a, ..) | Unit::Words(a, _) => (*a, 0),
             };
-            if self.rooms.get(&room).is_some_and(|x| x.phones.is_empty() && x.links.is_empty() && x.says.is_empty()) {
-                self.weighed = self.weighed.saturating_sub(self.rooms.remove(&room).map_or(0, |x| x.weight()));
+            let Some(x) = self.rooms.get_mut(&a) else { continue };
+            let was = x.weight() + phone;
+            match unit {
+                Unit::Phone(d) => drop(x.phones.remove(&d)),
+                Unit::Link(_, from, keep) => x.links.retain(|l| l.from != from || l.keep.is_some() != keep),
+                Unit::Words(_, m) => x.says.retain(|(_, by), s| *by != m || s.at <= since),
             }
+            let left = if x.is_bare() { 0 } else { x.weight() };
+            if left == 0 {
+                self.rooms.remove(&a);
+            }
+            self.weighed = self.weighed.saturating_sub(was.saturating_sub(left));
         }
     }
 

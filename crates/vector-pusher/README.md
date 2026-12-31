@@ -22,7 +22,7 @@ One process, no open ports, outbound HTTPS and WebSocket only. Everything it nee
 | `PUSHER_HOLDS_FILE` | `holds.json` | Held DM tickets: random ids and times |
 | `PUSHER_BELLS_DIR` | `bells` | Communities' registrations, sealed |
 | `PUSHER_REST_KEY_FILE` | `bells.key` | What seals them. Made on first run, mode 0600 |
-| `PUSHER_BELLS_MB` | `2048` | Memory they may take. Past it, whatever arrived in the last day is dropped, starting with the kind there is most of, so set it below what the machine has |
+| `PUSHER_BELLS_MB` | `2048` | Memory they may take. Past it, whatever arrived in the last day is dropped, starting with the kind there is most of. Pushes and lists on their way out can take another 1.3 GB in a flood, so leave the machine room for that |
 
 ## Upgrading from a build without Communities
 

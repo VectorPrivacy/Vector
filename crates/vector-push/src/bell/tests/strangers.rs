@@ -2,6 +2,7 @@
 //! can make it keep, compute or push must stay small beside what they send.
 
 use super::world::*;
+use crate::bell::matcher::Entry;
 use crate::bell::keys::*;
 use crate::bell::matcher::Matcher;
 use crate::bell::member;
@@ -390,4 +391,180 @@ fn a_port_nobody_answers_on_silences_only_itself() {
     w.now += 5;
     let sent = w.go(&w.say(0, to(&[w.at(1)]), "again"));
     assert_eq!(sent[0].pool, crate::bell::courier::Pool::Proven);
+}
+
+/// Communities of five phones, each with some bans.
+fn busy_places(w: &mut World, n: usize, bans: usize, at: u64) -> Vec<(World, Scope)> {
+    (0..n)
+        .map(|_| {
+            let f = World::new(0);
+            let s = f.s.clone();
+            for _ in 0..5 {
+                apply(w, Entry::Register(Phone::new().register(&s, at), at));
+            }
+            apply(w, Entry::Out(member::out(&s, &f.a, (0..bans).map(|_| random()).collect(), Some(true), at), at));
+            (f, s)
+        })
+        .collect()
+}
+
+fn apply(w: &mut World, e: Entry) {
+    let _ = w.m.apply(e);
+}
+
+/// Phones and bans left.
+fn left(w: &World, of: &[(World, Scope)]) -> (usize, usize) {
+    (of.iter().map(|(_, s)| w.size(s)).sum(), of.iter().map(|(_, s)| w.m.words(&s.addr)).sum())
+}
+
+/// As many moderators as an address may name, which is all it weighs.
+fn crowd(by: &secp256k1::SecretKey, n: u32) -> Vec<K> {
+    std::iter::once(pk(by)).chain((0..63).map(|j| h("x", &[&(n * 64 + j).to_be_bytes()]))).collect()
+}
+
+#[test]
+fn addresses_with_nobody_at_them_push_nobody_out() {
+    let mut w = World::new(0);
+    w.m.set_budget(3_000_000);
+    let olds = busy_places(&mut w, 100, 1, T);
+    let now = T + 3 * 86_400;
+    for i in 0..3_000 {
+        let f = World::new(0);
+        let s = f.led(&f.read, crowd(&f.a, i), &f.a, [0; 32]);
+        let mut p = Phone::new();
+        apply(&mut w, Entry::Register(p.register(&s, now), now));
+        apply(&mut w, Entry::Out(member::out(&s, &f.a, vec![], None, now), now));
+        apply(&mut w, Entry::Register(p.leave(&s, now), now));
+    }
+    assert_eq!(left(&w, &olds), (500, 100));
+    let new = busy_places(&mut w, 1, 1, now);
+    assert_eq!(left(&w, &new), (5, 1));
+}
+
+#[test]
+fn heavy_addresses_go_before_todays_phones() {
+    let mut w = World::new(0);
+    w.m.set_budget(6_000_000);
+    let now = T + 3 * 86_400;
+    let (olds, news) = (busy_places(&mut w, 50, 1, T), busy_places(&mut w, 100, 1, now - 3_600));
+    let f = World::new(0);
+    apply(&mut w, Entry::Register(Phone::new().register(&f.s, now), now));
+    for i in 0..6_000 {
+        let s = f.led(&f.read, crowd(&f.a, i), &f.a, [0; 32]);
+        apply(&mut w, Entry::Move(member::relist(&f.s, &s, &f.a, false, vec![], now), now));
+    }
+    assert_eq!((left(&w, &olds), left(&w, &news)), ((250, 50), (500, 100)));
+}
+
+#[test]
+fn many_small_words_take_few_of_an_honest_list() {
+    let mut w = World::new(0);
+    w.m.set_budget(3_000_000);
+    let now = T + 3 * 86_400;
+    let olds = busy_places(&mut w, 100, 20, now);
+    for _ in 0..6_000 {
+        let f = World::new(0);
+        apply(&mut w, Entry::Register(Phone::new().register(&f.s, now), now));
+        apply(&mut w, Entry::Out(member::out(&f.s, &f.a, vec![random()], Some(true), now), now));
+    }
+    assert!(left(&w, &olds).1 > 1_000, "{:?}", left(&w, &olds));
+}
+
+#[test]
+fn a_flood_that_waited_a_day_still_goes_before_whoever_was_there_first() {
+    let mut w = World::new(0);
+    w.m.set_budget(3_000_000);
+    let olds = busy_places(&mut w, 100, 1, T);
+    let mut fakes = vec![];
+    for _ in 0..1_500 {
+        let f = World::new(0);
+        apply(&mut w, Entry::Register(Phone::new().register(&f.s, T + 86_400), T + 86_400));
+        fakes.push(f);
+    }
+    // Then every one of those addresses grows, with nothing new at it.
+    let now = T + 3 * 86_400;
+    for (i, f) in fakes.iter().enumerate() {
+        let own = f.led(&f.read, crowd(&f.a, i as u32), &f.a, [0; 32]);
+        apply(&mut w, Entry::Register(Phone::new().register(&own, now), now));
+        apply(&mut w, Entry::Out(member::out(&own, &f.a, vec![], None, now), now));
+    }
+    assert_eq!(left(&w, &olds), (500, 100));
+}
+
+#[test]
+fn a_key_is_kept_only_for_phones_that_are_there() {
+    let mut w = World::new(3);
+    let s = w.s.clone();
+    let (to, _) = w.next(&w.a);
+    let mut moves = w.moves(&s, &to, &w.a, true, |_| true);
+    let mut wraps = moves[0].keep.clone().unwrap();
+    wraps.extend((0..200).map(|_| (random(), vec![1; 60])));
+    moves[0].keep = Some(wraps);
+    moves[0].sig = sign(&w.a, &moves[0].digest());
+    let before = weight(&w.m);
+    w.run(moves);
+    assert_eq!(w.size(&to), 3);
+    assert!(weight(&w.m) - before < 3_000);
+}
+
+#[test]
+fn a_service_that_works_outlasts_any_number_kept_busy() {
+    let mut w = World::new(0);
+    w.join(Phone::at("https://ntfy.example/a"));
+    w.join(Phone::at("https://ntfy.example/b"));
+    let r = w.say(1, all(), "x");
+    w.go(&r);
+    for t in 0..300 {
+        w.c.outcome("https://ntfy.example/a", true, T + t);
+    }
+    w.now = T + 400;
+    let mut e = World::new(0);
+    e.now = w.now;
+    for i in 0..19_000 {
+        e.stranger(&format!("https://{}.evil.example/{i}", i % 4_500), e.now);
+    }
+    e.join(Phone::new());
+    for _ in 0..3 {
+        let r = e.say(0, all(), "z");
+        let hands = e.m.ring(&r, e.now).unwrap();
+        w.c.send(hands, w.now);
+    }
+    for _ in 0..3 {
+        w.now += 1;
+        let r = w.say(1, to(&[w.at(0)]), "still here");
+        assert_eq!(w.go(&r)[0].pool, crate::bell::courier::Pool::Proven);
+    }
+}
+
+#[test]
+fn whoever_has_most_waiting_gives_it_up() {
+    let (mut big, mut small) = (World::new(0), World::new(0));
+    for (w, n) in [(&mut big, 3_000), (&mut small, 20)] {
+        for i in 0..n {
+            w.stranger(&format!("https://slow.example/{i}/{}", "x".repeat(1_500)), T);
+        }
+        w.join(Phone::new());
+    }
+    let mut c = crate::bell::courier::Courier::default();
+    c.set_most(4 << 20);
+    let r = small.say(0, all(), "x");
+    c.send(small.m.ring(&r, T).unwrap(), T);
+    let mine = c.waiting();
+    for _ in 0..4 {
+        let r = big.say(0, all(), "x");
+        c.send(big.m.ring(&r, T).unwrap(), T);
+        assert!(c.waiting() < 2_000);
+    }
+    assert!(mine > 10);
+    let mut got = 0;
+    for t in 1..60 {
+        got += c.tick(T + t).iter().filter(|r| r.hand.home == small.s.addr).count();
+    }
+    assert_eq!(got, mine);
+
+    // Longer than any push service makes one: never kept at all.
+    small.stranger(&format!("https://slow.example/{}", "x".repeat(4_000)), T);
+    let r = small.say(0, all(), "y");
+    c.send(small.m.ring(&r, T).unwrap(), T);
+    assert_eq!(c.dead().len(), 1);
 }

@@ -133,6 +133,13 @@ pub struct Endpoint {
     pub busy: Id,
 }
 
+impl Endpoint {
+    /// Whether it is no longer than any push service or app of ours makes one.
+    pub fn is_plausible(&self) -> bool {
+        self.url.len() <= 2_048 && self.vapid.len() <= 64 && self.p256dh.len() <= 65 && self.origin.len() <= 256
+    }
+}
+
 /// A phone's settings and push address. Sealed under the line's lock, so what the pusher stores
 /// opens for nobody but a member.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
