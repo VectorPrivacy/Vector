@@ -322,6 +322,9 @@ mod host {
                 }
             }
             ToHost::OverlayInput { label, open } if program_host::layer(&label).is_some() => {
+                if open {
+                    program_host::rezoom();
+                }
                 if let Some(l) = program_host::layer(&label) {
                     l.input(open);
                 }
