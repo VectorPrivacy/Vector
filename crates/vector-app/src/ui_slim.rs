@@ -529,7 +529,8 @@ impl VectorApp {
                     }
                 }))
                 .child(self.chat_cached_as(id, t < 1., leaving && !toolbar, cx))
-                .child(
+                // It goes with the header, or it would sit over the message box.
+                .children((!crate::keyboard::tight(window)).then(|| {
                     // .nav-back-btn
                     div()
                         .id("chat-back-btn")
@@ -543,8 +544,8 @@ impl VectorApp {
                         .justify_center()
                         .cursor_pointer()
                         .on_click(back)
-                        .child(svg().path("icons/chevron-double-left.svg").size(px(30.)).text_color(c(ACCENT))),
-                )
+                        .child(svg().path("icons/chevron-double-left.svg").size(px(30.)).text_color(c(ACCENT)))
+                }))
                 .children(crate::kit::veil(0.4 + 0.6 * t));
             if let Some(sheet) = sheet {
                 // Slid in over the channel, which stays open beneath.
