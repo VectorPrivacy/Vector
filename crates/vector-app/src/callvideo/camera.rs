@@ -266,8 +266,8 @@ mod android {
             env.call_static_method(
                 &class,
                 "start",
-                "(Landroid/content/Context;JZII)Z",
-                &[JValue::Object(ctx), JValue::Long(id), JValue::Bool(front.into()), JValue::Int(1280), JValue::Int(720)],
+                "(Landroid/content/Context;JZIIZ)Z",
+                &[JValue::Object(ctx), JValue::Long(id), JValue::Bool(front.into()), JValue::Int(1280), JValue::Int(720), JValue::Bool((!front).into())],
             )
             .and_then(|v| v.z())
             .map_err(err)
