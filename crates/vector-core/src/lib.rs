@@ -4807,6 +4807,13 @@ impl VectorCore {
         crate::community::v2::service::move_relays(&transport, &v2, relays).await.map_err(VectorError::Other)
     }
 
+    /// Call off the relay move this community has running. `false` once it was announced, or if
+    /// none runs.
+    pub fn cancel_community_relay_move(&self, community_id: &str) -> Result<bool> {
+        let v2 = Self::load_held(community_id)?.ok_or_else(|| VectorError::Other("community not found".into()))?;
+        Ok(crate::community::v2::service::cancel_relay_move(v2.id()))
+    }
+
     /// A v2 community's Audit Log, newest first: who changed what, and when. Any member can read
     /// the chain it comes from; showing it is for the owner and View Audit Log holders.
     pub async fn community_audit_log(&self, community_id: &str) -> Result<crate::community::v2::service::AuditLog> {

@@ -158,6 +158,8 @@ community-settings-move-text = { $cautions }<br><br>Move anyway?
 community-settings-move-anyway = Move Anyway
 community-settings-moving = Moving to new relays
 community-settings-moved = Everyone will follow the community to its new relays
+# A button: the popup closes and old messages go on copying behind it.
+community-settings-move-leave = Continue in Background
 community-settings-moved-gaps = Moved, with a few gaps
 community-settings-unban-failed = Unban failed
 community-settings-report-copied = Copied Sync Report

@@ -1,15 +1,25 @@
-//! `.rekey-progress-overlay`: a long community operation's ring, title and step. It can't be
-//! closed; the operation closes it.
+//! `.rekey-progress-overlay`: a long community operation's ring, title and step. The operation
+//! closes it; a relay move also offers what its manager may do meanwhile.
 
 use web_time::Instant;
 
-use gpui::{AnyElement, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div, px, svg};
+use gpui::{AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg};
 
 use crate::theme::{ACCENT, c};
 
 const SWEEP: f32 = 0.55;
 
+/// What may be done about the operation while it runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum May {
+    /// Call it off: nothing has changed yet.
+    Cancel,
+    /// Leave it to finish by itself.
+    Leave,
+}
+
 pub struct Rekey {
+    pub may: Option<May>,
     pub title: SharedString,
     pub step: SharedString,
     from: f32,
@@ -19,7 +29,7 @@ pub struct Rekey {
 
 impl Rekey {
     pub fn new(title: impl Into<SharedString>) -> Self {
-        Self { title: title.into(), step: crate::t::security_rekey_starting().into(), from: 0., to: 0., since: Instant::now() }
+        Self { may: None, title: title.into(), step: crate::t::security_rekey_starting().into(), from: 0., to: 0., since: Instant::now() }
     }
 
     /// Sweep to `pct` from wherever the ring is now.
@@ -42,7 +52,7 @@ impl Rekey {
     }
 }
 
-pub fn view(r: &Rekey) -> AnyElement {
+pub fn view(r: &Rekey, act: impl Fn(May, &mut Window, &mut App) + 'static) -> AnyElement {
     let shown = r.value();
     let amber = gpui::rgba(0xffc857d9);
     div()
@@ -111,7 +121,7 @@ pub fn view(r: &Rekey) -> AnyElement {
                         .text_color(gpui::white().opacity(0.62))
                         .child(r.step.clone()),
                 )
-                .child(
+                .when(r.may != Some(May::Leave), |d| d.child(
                     div()
                         .mt(px(14.))
                         .flex()
@@ -122,7 +132,14 @@ pub fn view(r: &Rekey) -> AnyElement {
                         .text_color(amber)
                         .child(svg().path("icons/info.svg").size(px(14.)).flex_none().text_color(amber))
                         .child(crate::t::security_rekey_keep_open()),
-                ),
+                ))
+                .children(r.may.map(|may| {
+                    let label = match may {
+                        May::Cancel => crate::t::dialog_cancel(),
+                        May::Leave => crate::t::community_settings_move_leave(),
+                    };
+                    div().mt(px(18.)).child(crate::kit::dialog_button("rekey-act", label.into(), false).on_click(move |_, w, cx| act(may, w, cx)))
+                })),
         )
         .into_any_element()
 }

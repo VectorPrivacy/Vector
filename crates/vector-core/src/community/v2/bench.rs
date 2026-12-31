@@ -697,56 +697,138 @@ pub fn guestbook_ingest() {
     });
 }
 
-/// What a manager's everyday edits cost in a large Community: `CONCORD_HUGE` is
-/// `roles x members x public x private` (default 20x2000x40x40).
-pub fn huge_manage() {
-    let v: Vec<usize> = std::env::var("CONCORD_HUGE").unwrap_or_else(|_| "20x2000x40x40".into()).split('x').filter_map(|n| n.parse().ok()).collect();
-    let [roles, members, public, private] = <[usize; 4]>::try_from(v).expect("CONCORD_HUGE is roles x members x public x private");
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    rt.block_on(async {
-        let me = Keys::generate();
-        as_identity(&me);
-        crate::state::ENCRYPTION_KEY.set([0x55u8; 32], &[]);
-        crate::state::set_encryption_enabled(true);
-        let relay = MemoryRelay::new();
-        let t = Instant::now();
-        let c = hold(&relay, 1, public.max(1)).await.remove(0);
-        let held = || crate::db::community::load_community_v2(c.id()).unwrap().unwrap();
-        service::activate_roles_v2(&relay, &held(), crate::community::v2::roles::EVERYONE_DEFAULT).await.unwrap();
-        let mut ids = Vec::new();
-        for r in 0..roles {
-            ids.push(service::create_role_v2(&relay, &held(), &format!("role {r}"), 0x55aa00, 0).await.unwrap());
-        }
-        let mut hidden = Vec::new();
-        for i in 0..private {
-            let id = service::create_private_channel(&relay, &held(), &format!("p{i}")).await.unwrap();
-            service::set_overwrite(&relay, &held(), id.0, crate::community::roles::OverwriteTarget::Role(ids[i % ids.len()].clone()), crate::community::roles::Permissions::VIEW_CHANNEL, 0).await.unwrap();
-            hidden.push(id);
-        }
-        for m in 0..members {
-            let member = Keys::generate().public_key();
-            service::grant_roles(&relay, &held(), &member, vec![ids[m % ids.len()].clone()]).await.unwrap();
-        }
-        service::follow_control(&relay, &held()).await.unwrap();
-        println!("setup: {roles} roles, {members} grants, {public}+{private} channels in {:.1}s", t.elapsed().as_secs_f64());
+/// A relay `LAG_MS` away. Under tokio's virtual clock what passes is waiting on the wire alone,
+/// so it reads as round trips one after another.
+struct Lagged<'a>(Metered<'a>);
+const LAG_MS: u64 = 100;
 
-        macro_rules! once {
-            ($name:expr, $op:expr) => {{
-                let t = Instant::now();
-                $op.await.unwrap();
-                report($name, t.elapsed());
-            }};
-        }
-        once!("follow_control", service::follow_control(&relay, &held()));
-        once!("rename a role", service::edit_role_v2(&relay, &held(), &ids[roles - 1], "renamed", 0x123456, 0, false, false));
-        once!("create a role", async { service::create_role_v2(&relay, &held(), "fresh", 1, 0).await.map(|_| ()) });
-        once!("give one member a role", async { service::set_member_roles(&relay, &held(), &Keys::generate().public_key(), vec![ids[0].clone()]).await });
-        once!("open a public channel to a role", service::set_overwrite(&relay, &held(), held().channels[0].id.0, crate::community::roles::OverwriteTarget::Role(ids[0].clone()), crate::community::roles::Permissions::SEND_MESSAGES, 0));
-        once!("open a private channel to another role", service::set_overwrite(&relay, &held(), hidden[0].0, crate::community::roles::OverwriteTarget::Role(ids[1].clone()), crate::community::roles::Permissions::VIEW_CHANNEL, 0));
-        once!("close it to that role (rekey)", service::set_overwrite(&relay, &held(), hidden[0].0, crate::community::roles::OverwriteTarget::Role(ids[1].clone()), 0, 0));
-        once!("move a role", service::move_role_v2(&relay, &held(), &ids[roles - 1], 0));
-        once!("create a public channel", async { service::create_public_channel(&relay, &held(), "new").await.map(|_| ()) });
-        once!("create a private channel", async { service::create_private_channel(&relay, &held(), "newp").await.map(|_| ()) });
-        once!("delete a role", service::delete_role_v2(&relay, &held(), &ids[2]));
-    });
+async fn lag() {
+    crate::rt::time::sleep(std::time::Duration::from_millis(LAG_MS)).await;
+}
+
+#[async_trait::async_trait]
+impl crate::community::transport::Reconcile for Lagged<'_> {
+    async fn reconcile(&self, query: &crate::community::transport::Query, held: &[(nostr_sdk::prelude::EventId, u64)], relay: &str, budget: usize) -> Result<crate::community::transport::Diff, crate::community::transport::ReconcileFail> {
+        lag().await;
+        self.0.reconcile(query, held, relay, budget).await
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::community::transport::Transport for Lagged<'_> {
+    async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+        lag().await;
+        self.0.publish(e, r).await
+    }
+    async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+        lag().await;
+        self.0.publish_durable(e, r).await
+    }
+    async fn fetch(&self, q: &crate::community::transport::Query, relays: &[String]) -> Result<Vec<Event>, String> {
+        lag().await;
+        self.0.fetch(q, relays).await
+    }
+    async fn fetch_plane(&self, p: &Keys, q: &crate::community::transport::Query, r: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+        lag().await;
+        self.0.fetch_plane(p, q, r).await
+    }
+    fn reconciler(&self) -> Option<&dyn crate::community::transport::Reconcile> {
+        Some(self)
+    }
+}
+
+/// Run `$op` and print its CPU time beside the round trips it waited out, one after another.
+macro_rules! step {
+    ($name:expr, $op:expr) => {{
+        let (cpu, net) = (Instant::now(), crate::rt::time::Instant::now());
+        let out = $op.await;
+        println!("{:<44} {:>9.1} ms CPU {:>6} round trips{}", $name, cpu.elapsed().as_secs_f64() * 1e3, net.elapsed().as_millis() as u64 / LAG_MS, if out.is_err() { "   FAILED" } else { "" });
+        out
+    }};
+}
+
+/// `CONCORD_HUGE`: `roles x members x public x private` (default 20x2000x40x40).
+fn huge_shape() -> [usize; 4] {
+    let v: Vec<usize> = std::env::var("CONCORD_HUGE").unwrap_or_else(|_| "20x2000x40x40".into()).split('x').filter_map(|n| n.parse().ok()).collect();
+    <[usize; 4]>::try_from(v).expect("CONCORD_HUGE is roles x members x public x private")
+}
+
+struct Huge {
+    c: CommunityV2,
+    roles: Vec<String>,
+    hidden: Vec<ChannelId>,
+}
+
+/// A Community of that shape, each private channel open to one Role and each member holding one.
+async fn huge(relay: &MemoryRelay) -> Huge {
+    use crate::community::roles::{OverwriteTarget, Permissions};
+    let [roles, members, public, private] = huge_shape();
+    let t = Instant::now();
+    let c = hold(relay, 1, public.max(1)).await.remove(0);
+    let held = || crate::db::community::load_community_v2(c.id()).unwrap().unwrap();
+    service::activate_roles_v2(relay, &held(), super::roles::EVERYONE_DEFAULT).await.unwrap();
+    let mut ids = Vec::new();
+    for r in 0..roles {
+        ids.push(service::create_role_v2(relay, &held(), &format!("role {r}"), 0x55aa00, 0).await.unwrap());
+    }
+    let mut hidden = Vec::new();
+    for i in 0..private {
+        let id = service::create_private_channel(relay, &held(), &format!("p{i}")).await.unwrap();
+        service::set_overwrite(relay, &held(), id.0, OverwriteTarget::Role(ids[i % ids.len()].clone()), Permissions::VIEW_CHANNEL, 0).await.unwrap();
+        hidden.push(id);
+    }
+    for m in 0..members {
+        let member = Keys::generate().public_key();
+        service::grant_roles(relay, &held(), &member, vec![ids[m % ids.len()].clone()]).await.unwrap();
+    }
+    let _ = service::follow_control(relay, &held()).await;
+    println!("setup: {roles} roles, {members} grants, {public}+{private} channels in {:.1}s", t.elapsed().as_secs_f64());
+    Huge { c: held(), roles: ids, hidden }
+}
+
+/// What a manager's everyday edits cost in a large Community. Run under a paused clock.
+pub async fn huge_manage() {
+    use crate::community::roles::{OverwriteTarget, Permissions};
+    as_identity(&Keys::generate());
+    let relay = MemoryRelay::new();
+    let Huge { c, roles: ids, hidden } = huge(&relay).await;
+    let relay = Lagged(Metered::new(&relay));
+    let held = || crate::db::community::load_community_v2(c.id()).unwrap().unwrap();
+    let role = |i: usize| OverwriteTarget::Role(ids[i].clone());
+    let last = ids.len() - 1;
+    let _ = step!("follow_control", service::follow_control(&relay, &held()));
+    let _ = step!("rename a role", service::edit_role_v2(&relay, &held(), &ids[last], "renamed", 0x123456, 0, false, false));
+    let _ = step!("create a role", service::create_role_v2(&relay, &held(), "fresh", 1, 0));
+    let _ = step!("give one member a role", service::set_member_roles(&relay, &held(), &Keys::generate().public_key(), vec![ids[0].clone()]));
+    let _ = step!("change a public channel's role permissions", service::set_overwrite(&relay, &held(), held().channels[0].id.0, role(0), Permissions::SEND_MESSAGES, 0));
+    let _ = step!("open a private channel to another role", service::set_overwrite(&relay, &held(), hidden[0].0, role(1), Permissions::VIEW_CHANNEL, 0));
+    let _ = step!("close it to that role (rekey)", service::set_overwrite(&relay, &held(), hidden[0].0, role(1), 0, 0));
+    let _ = step!("move a role", service::move_role_v2(&relay, &held(), &ids[last], 0));
+    let _ = step!("create a public channel", service::create_public_channel(&relay, &held(), "new"));
+    let _ = step!("create a private channel", service::create_private_channel(&relay, &held(), "newp"));
+    let _ = step!("delete a role", service::delete_role_v2(&relay, &held(), &ids[2]));
+    let _ = step!("move to another relay", service::move_relays(&relay, &held(), &["wss://new.example".to_string()]));
+}
+
+/// A new member's way in: the invite, the Channel they land on, then the Roster and members.
+/// `fresh` opens an empty account. Run under a paused clock.
+pub async fn huge_join(fresh: fn()) {
+    as_identity(&Keys::generate());
+    let relay = MemoryRelay::new();
+    let Huge { c, .. } = huge(&relay).await;
+    let general = c.channels[0].id;
+    for w in wraps(&c, &general, &Keys::generate(), 200, false) {
+        relay.inject(&w, &c.relays);
+    }
+    let joiner = Keys::generate();
+    let invite = service::send_direct_invite(&relay, &c, &joiner.public_key(), None, None).await.unwrap();
+    fresh();
+    as_identity(&joiner);
+    let relay = Lagged(Metered::new(&relay));
+    let Ok(joined) = step!("accept the invite", service::accept_direct_invite(&relay, &invite)) else { return };
+    let held = || crate::db::community::load_community_v2(joined.id()).unwrap().unwrap();
+    let _ = step!("first page of the landing channel", service::fetch_channel(&relay, &held(), &general, 50));
+    let _ = step!("follow_control", service::follow_control(&relay, &held()));
+    let _ = step!("sync_guestbook", service::sync_guestbook(&relay, &held()));
+    let _ = step!("follow_control again", service::follow_control(&relay, &held()));
 }

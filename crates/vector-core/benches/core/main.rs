@@ -61,6 +61,7 @@ const ALL: &[(&str, fn())] = &[
     ("concord::guestbook_sync", concord_guestbook_sync),
     ("concord::control_sync", concord_control_sync),
     ("concord::huge_manage", concord_huge_manage),
+    ("concord::huge_join", concord_huge_join),
     ("concord::ledger_chain", vector_core::community::v2::bench::ledger_chain),
     ("db::pool_uncontended", pool::uncontended),
     ("db::pool_contended", pool::contended),
@@ -131,7 +132,16 @@ fn concord_guestbook_sync() {
 
 fn concord_huge_manage() {
     fresh_account();
-    vector_core::community::v2::bench::huge_manage();
+    virtual_clock().block_on(vector_core::community::v2::bench::huge_manage());
+}
+
+fn concord_huge_join() {
+    fresh_account();
+    virtual_clock().block_on(vector_core::community::v2::bench::huge_join(fresh_account));
+}
+
+fn virtual_clock() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap()
 }
 
 fn concord_control_sync() {
