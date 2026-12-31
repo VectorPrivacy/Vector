@@ -460,9 +460,7 @@ pub async fn known_as(npub: &str) -> (String, Option<String>) {
     (sender.name, sender.avatar)
 }
 
-/// A Community message rings by its channel's level: everything, or only a ping (an
-/// @mention, a reply to us, a standing Role mention, or an allowed @everyone or live @here). A blocked or
-/// DM-muted sender, or a post its readers collapse, never rings.
+/// A Community message rings by [`notify::community_rings`].
 pub async fn community(chat_id: &str, msg: &Message) {
     if msg.xdc_invite.is_some() {
         return game_invite(chat_id, msg).await;
@@ -477,43 +475,7 @@ pub async fn community(chat_id: &str, msg: &Message) {
     let Some(community_id) = db::community::community_id_for_channel(chat_id).ok().flatten() else {
         return;
     };
-    let silenced = if msg.thread.is_some() {
-        VectorCore.channel_comment_denied(&community_id, chat_id, &[sender_npub.to_string()]).is_ok_and(|d| !d.is_empty())
-    } else {
-        VectorCore.post_silenced(&community_id, chat_id, sender_npub)
-    };
-    if silenced || VectorCore.channel_hidden(&community_id, chat_id) {
-        return;
-    }
-    let everyone = msg.calls_everyone()
-        && notify::everyone_allowed(Some(&community_id))
-        && VectorCore
-            .member_has_permission(&community_id, sender_npub, vector_core::community::roles::Permissions::MENTION_EVERYONE)
-            .unwrap_or(false);
-    let role = VectorCore.role_mentions_ping_me(&community_id, sender_npub, &msg.content, &msg.role_mentions);
-    let notice = vector_core::community::forum::comment_notice(chat_id, msg);
-    if notice == Some(vector_core::community::forum::CommentNotice::Silent) {
-        return;
-    }
-    let thread_ping = notice == Some(vector_core::community::forum::CommentNotice::Ping);
-    let reply = !msg.replied_to.is_empty() && db::events::is_own_event(&msg.replied_to);
-    let class = if everyone {
-        MessageClass::Everyone
-    } else if msg.mentions_me() || reply || role || thread_ping {
-        MessageClass::Mention
-    } else {
-        MessageClass::Normal
-    };
-    let rings = {
-        let state = STATE.lock().await;
-        let Some(chat) = state.get_chat(chat_id) else { return };
-        let quiet = state.get_profile(sender_npub).is_some_and(|p| p.flags.is_blocked())
-            || state.get_chat(sender_npub).is_some_and(notify::muted_for_chat);
-        !quiet && notify::passes(notify::ring_for_chat(chat), class)
-    };
-    if !rings {
-        return;
-    }
+    let Some(class) = notify::community_rings(&community_id, chat_id, msg).await else { return };
     let gate = notify::StreamGate::load();
     let nickname = VectorCore.member_nickname(&community_id, sender_npub);
     let (sender, community_name, avatar, content) = {

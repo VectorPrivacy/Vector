@@ -253,6 +253,39 @@ pub fn resolve_chat(chat: &crate::chat::Chat) -> Resolved {
     resolved
 }
 
+/// Whether a Community message rings this account, and as what: its Channel's level, mutes,
+/// blocked senders, and what its author may call for. The pusher answers the same for a closed
+/// phone from what `community::bells::phone` told it.
+pub async fn community_rings(community_id: &str, channel_id: &str, msg: &crate::types::Message) -> Option<MessageClass> {
+    use crate::community::forum::CommentNotice;
+    let core = crate::VectorCore;
+    let sender = msg.npub.as_deref().filter(|n| !n.is_empty())?;
+    let silenced = match msg.thread {
+        Some(_) => core.channel_comment_denied(community_id, channel_id, &[sender.to_string()]).is_ok_and(|d| !d.is_empty()),
+        None => core.post_silenced(community_id, channel_id, sender),
+    };
+    if silenced || core.channel_hidden(community_id, channel_id) {
+        return None;
+    }
+    let may_everyone = || core.member_has_permission(community_id, sender, crate::community::roles::Permissions::MENTION_EVERYONE).unwrap_or(false);
+    let notice = crate::community::forum::comment_notice(channel_id, msg);
+    let class = Calls {
+        everyone: msg.calls_everyone() && everyone_allowed(Some(community_id)) && may_everyone(),
+        me: msg.mentions_me() || (!msg.replied_to.is_empty() && crate::db::events::is_own_event(&msg.replied_to)),
+        role: roles_allowed(community_id) && core.role_mentions_ping_me(community_id, sender, &msg.content, &msg.role_mentions),
+        follow: match notice {
+            Some(CommentNotice::Silent) => Some(false),
+            Some(CommentNotice::Ping) => Some(true),
+            Some(CommentNotice::Normal) | None => None,
+        },
+    }
+    .class()?;
+    let state = crate::state::STATE.lock().await;
+    let chat = state.get_chat(channel_id)?;
+    let quiet = state.get_profile(sender).is_some_and(|p| p.flags.is_blocked()) || state.get_chat(sender).is_some_and(muted_for_chat);
+    (!quiet && passes(ring_for_chat(chat), class)).then_some(class)
+}
+
 /// What a chat's row should badge with: full unread at `All`, pings at
 /// `Mentions`, nothing at `Nothing`.
 pub fn ring_for_chat(chat: &crate::chat::Chat) -> NotifyLevel {

@@ -1,5 +1,7 @@
 //! Community push end to end: accounts sharing one relay, and the pusher's own matcher.
 
+use std::collections::HashMap;
+
 use super::*;
 use crate::community::bells::{authority, link::pusher, phone, ring, staff};
 use crate::community::CommunityId;
@@ -289,4 +291,241 @@ async fn an_unban_brings_a_closed_phone_back_once_it_opens() {
     assert_eq!(held(&w.id).root_epoch, Epoch(1));
     w.open(&a).await;
     assert_eq!(w.say(&w.owner, "@everyone").await, names(&[&a, &b]));
+}
+
+/// Read `ch` as a device's sync does.
+async fn ingest(w: &World, ch: &ChannelId) {
+    use crate::community::v2::inbound as inb;
+    let page = fetch_channel(&w.bed.relay, &held(&w.id), ch, 200).await.unwrap();
+    let chat = hex(ch);
+    let me = crate::state::my_public_key().unwrap();
+    let stored = crate::db::events::existing_event_ids(&inb::page_event_ids(page.iter().map(|f| &f.event))).unwrap_or_default();
+    let mut outcomes = Vec::new();
+    for f in &page {
+        inb::hydrate_target(&f.event, &chat).await;
+        let mut st = crate::state::STATE.lock().await;
+        outcomes.extend(inb::apply_page_event_to_state(&mut st, &f.event, &chat, &me, &stored));
+    }
+    inb::persist_chat_page(&chat, &outcomes, &crate::db::current_session()).await;
+    let mut st = crate::state::STATE.lock().await;
+    st.ensure_community_chat(&chat);
+    st.chats.iter_mut().find(|c| c.id == chat).unwrap().metadata.insert("community_id", w.id.to_hex());
+}
+
+fn hex(ch: &ChannelId) -> String {
+    crate::simd::hex::bytes_to_hex_32(&ch.0)
+}
+
+fn npub(a: &Actor) -> String {
+    at(a)[1..].to_string()
+}
+
+/// A Role, mentionable or not, given to `who`.
+async fn role(w: &World, name: &str, mentionable: bool, who: &[&Actor]) -> String {
+    w.catch_up(&w.owner).await;
+    let id = create_role_v2(&w.bed.relay, &held(&w.id), name, 0, 0).await.unwrap();
+    w.catch_up(&w.owner).await;
+    edit_role_v2(&w.bed.relay, &held(&w.id), &id, name, 0, 0, false, mentionable).await.unwrap();
+    for a in who {
+        w.catch_up(&w.owner).await;
+        let roster = crate::db::community::get_community_roles(&w.id.to_hex()).unwrap();
+        let mut held_now: Vec<String> = roster.roles_of(&a.keys.public_key().to_hex()).map(|r| r.role_id.clone()).collect();
+        held_now.push(id.clone());
+        set_member_roles(&w.bed.relay, &held(&w.id), &a.keys.public_key(), held_now).await.unwrap();
+    }
+    w.catch_up(&w.owner).await;
+    id
+}
+
+/// A Channel only `who` and those who manage it read.
+async fn private(w: &World, name: &str, who: &[&Actor]) -> ChannelId {
+    w.catch_up(&w.owner).await;
+    let ch = create_private_channel(&w.bed.relay, &held(&w.id), name).await.unwrap();
+    for a in who {
+        w.catch_up(&w.owner).await;
+        grant_channel_access(&w.bed.relay, &held(&w.id), &ch, &a.keys.public_key()).await.unwrap();
+    }
+    w.catch_up(&w.owner).await;
+    w.settle(true).await;
+    let c = held(&w.id);
+    let (cid, ours) = (w.id.to_hex(), c.channel(&ch).unwrap());
+    for a in who {
+        w.catch_up(a).await;
+        // As if the owner's direct message with the key had come.
+        crate::db::community::park_channel_key(&cid, &hex(&ch), ours.epoch.0, &ours.key.unwrap(), &w.owner.keys.public_key().to_hex()).unwrap();
+        assert_eq!(absorb_parked_channel_keys(&held(&w.id), &crate::db::current_session()), [ch]);
+    }
+    ch
+}
+
+#[tokio::test]
+async fn a_private_channel_rings_its_readers_and_a_new_key_brings_them_along() {
+    let w = World::new().await;
+    let (a, b, c) = (w.join().await, w.join().await, w.join().await);
+    let ch = private(&w, "staff", &[&a, &b]).await;
+    w.open(&a).await;
+    w.open(&b).await;
+    w.open(&c).await;
+    assert!(held(&w.id).channel(&ch).is_none_or(|x| x.key.is_none()), "c can't read it");
+    assert_eq!(w.say_in(&w.owner, &ch, "@everyone", None).await, names(&[&a, &b]));
+    let heard = w.hears(&a).await.expect("readable");
+    assert_eq!((heard.channel, heard.text.as_str()), (hex(&ch), "@everyone"));
+
+    // Taking one reader out gives the Channel a new key; the other's phone stays closed.
+    w.catch_up(&w.owner).await;
+    revoke_channel_access(&w.bed.relay, &held(&w.id), &ch, &b.keys.public_key()).await.unwrap();
+    w.catch_up(&w.owner).await;
+    w.settle(true).await;
+    assert_eq!(w.say_in(&w.owner, &ch, "@everyone", None).await, names(&[&a]));
+    assert!(w.hears(&a).await.is_some(), "with the key it holds");
+    assert_eq!(w.say(&w.owner, "@everyone").await, names(&[&a, &b, &c]), "elsewhere nothing changed");
+}
+
+#[tokio::test]
+async fn another_moderator_finishes_what_one_left() {
+    let w = World::new().await;
+    let (m, a, b) = (w.join().await, w.join().await, w.join().await);
+    w.promote(&m).await;
+    w.catch_up(&m).await;
+    w.settle(true).await;
+    w.catch_up(&w.owner).await;
+    w.settle(true).await;
+    // The owner bans a and goes away before bringing anyone along.
+    set_members_banned(&w.bed.relay, &w.id, &[a.keys.public_key()], true).await.unwrap();
+    assert_eq!(w.say(&w.owner, "@everyone").await, names(&[]), "the new key rings nobody yet");
+    w.catch_up(&m).await;
+    w.settle(true).await;
+    w.catch_up(&w.owner).await;
+    assert_eq!(w.say(&w.owner, "@everyone").await, names(&[&m, &b]));
+    assert!(w.hears(&b).await.is_some());
+}
+
+/// Every phone, for every message, rings exactly when the open app would have.
+#[tokio::test]
+async fn random_settings_ring_a_closed_phone_exactly_when_the_open_app_would() {
+    use rand::{rngs::StdRng, seq::SliceRandom, Rng, SeedableRng};
+    // For a longer look: BELLS_ROUNDS=600 BELLS_SEED=7.
+    let set = |k: &str, or: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let mut r = StdRng::seed_from_u64(set("BELLS_SEED", 41));
+    let w = World::new().await;
+    let m = w.join().await;
+    let people = [w.join().await, w.join().await, w.join().await];
+    w.promote(&m).await;
+    let everyone = crate::db::community::get_community_roles(&w.id.to_hex()).unwrap().everyone.unwrap();
+    set_everyone(&w.bed.relay, &held(&w.id), everyone.0 & !Permissions::MENTION_EVERYONE).await.unwrap();
+    let open = role(&w, "Open", true, &[&people[0], &people[1]]).await;
+    let shy = role(&w, "Shy", false, &[&people[1], &people[2]]).await;
+    let secret = private(&w, "secret", &[&people[0], &people[1], &m]).await;
+    w.settle(true).await;
+    let second = held(&w.id).channels.iter().find(|c| c.name == "second").unwrap().id;
+    let rooms = [w.general, second, secret];
+    let everybody: Vec<&Actor> = [&w.owner, &m].into_iter().chain(&people).collect();
+    for a in &everybody {
+        w.catch_up(a).await;
+        w.settle(true).await;
+    }
+    for a in &everybody {
+        w.open(a).await;
+    }
+    let mut blocks: HashMap<String, Vec<String>> = HashMap::new();
+    let mut posted: Vec<(ChannelId, String, String)> = vec![];
+    let (mut rang, mut quiet) = (0, 0);
+    for round in 0..set("BELLS_ROUNDS", 40) {
+        // One of them changes something and puts the phone away.
+        let a = *everybody.choose(&mut r).unwrap();
+        w.bed.swap_to(a);
+        mark_hydrated(Pref::Presence);
+        let scope = [w.id.to_hex(), hex(&rooms[0]), hex(&rooms[1]), hex(&rooms[2])].choose(&mut r).unwrap().clone();
+        let level = [None, Some(NotifyLevel::All), Some(NotifyLevel::Mentions), Some(NotifyLevel::Nothing)];
+        match r.gen_range(0..7) {
+            0..=2 => notify::set_level(&scope, *level.choose(&mut r).unwrap()).unwrap(),
+            3 => notify::set_mute(&scope, *[notify::MUTE_OFF, notify::MUTE_FOREVER, notify::now_ms() + 86_400_000, notify::now_ms() - 5_000].choose(&mut r).unwrap()).unwrap(),
+            4 => notify::set_suppress_everyone(&w.id.to_hex(), *[None, Some(true), Some(false)].choose(&mut r).unwrap()).unwrap(),
+            5 => notify::set_suppress_roles(&w.id.to_hex(), *[None, Some(true), Some(false)].choose(&mut r).unwrap()).unwrap(),
+            _ => {
+                let mine = blocks.entry(npub(a)).or_default();
+                match mine.pop() {
+                    Some(_) => {}
+                    None => mine.extend(everybody.choose(&mut r).map(|b| npub(b)).filter(|b| *b != npub(a))),
+                }
+            }
+        }
+        if let Some((_, id, _)) = posted.choose(&mut r).filter(|_| r.gen_bool(0.2)) {
+            crate::community::forum::set_post_follow(id, *[None, Some(true), Some(false)].choose(&mut r).unwrap()).unwrap();
+        }
+        be(&w, &blocks, a).await;
+        w.settle(false).await;
+
+        let from = *everybody.choose(&mut r).unwrap();
+        let ch = *rooms.choose(&mut r).unwrap();
+        be(&w, &blocks, from).await;
+        if held(&w.id).channel(&ch).is_none_or(|c| c.private && c.key.is_none()) {
+            continue;
+        }
+        ingest(&w, &ch).await;
+        let mut text = format!("round {round}");
+        let mut tags = vec![];
+        if r.gen_bool(0.3) {
+            text += &format!(" {}", at(everybody.choose(&mut r).unwrap()));
+        }
+        if r.gen_bool(0.2) {
+            text += " @everyone";
+        }
+        for (id, name) in [(&open, "Open"), (&shy, "Shy")] {
+            if r.gen_bool(0.2) {
+                text += &format!(" @{name}");
+                tags.extend(crate::community::mentions::to_tags(&[id.clone()]));
+            }
+        }
+        let here: Vec<&(ChannelId, String, String)> = posted.iter().filter(|p| p.0 == ch).collect();
+        let earlier = here.choose(&mut r).map(|p| (p.1.clone(), p.2.clone()));
+        pusher::with(|p| p.rung.clear());
+        tick(1);
+        let relay = &w.bed.relay;
+        let id = match (r.gen_range(0..4), earlier) {
+            (0, Some((root, _))) => try_send_comment_at(relay, &held(&w.id), &ch, &root, None, &text, &[], tags, next_send_ms()).await.map_err(|e| e.error).unwrap(),
+            (1, Some((id, by))) => send_chat_message(relay, &held(&w.id), &ch, &text, Some((&id, &by)), &[], tags).await.unwrap(),
+            _ => {
+                let id = send_chat_message(relay, &held(&w.id), &ch, &text, None, &[], tags).await.unwrap();
+                posted.push((ch, id.clone(), from.keys.public_key().to_hex()));
+                id
+            }
+        };
+        ring::ring_waiting().await.unwrap();
+        w.settle(false).await;
+        let got = w.rung();
+        let mut want = vec![];
+        let mut log = vec![];
+        for reader in everybody.iter().filter(|a| a.keys != from.keys) {
+            be(&w, &blocks, reader).await;
+            if held(&w.id).channel(&ch).is_none_or(|c| c.private && c.key.is_none()) {
+                continue;
+            }
+            ingest(&w, &ch).await;
+            let (_, msg) = crate::db::events::get_message_by_id(&id).await.unwrap().expect("it arrived");
+            let rung = notify::community_rings(&w.id.to_hex(), &hex(&ch), &msg).await;
+            log.push(format!("{} {rung:?} thread {:?} follow {:?} reply {:?} blocks {:?} comm {:?} ch {:?}", names(&[reader])[0], msg.thread, msg.thread.as_deref().and_then(crate::community::forum::post_follow), msg.replied_to, blocks.get(&npub(reader)), notify::prefs(&w.id.to_hex()), notify::prefs(&hex(&ch))));
+            if rung.is_some() {
+                want.extend(names(&[reader]));
+            }
+        }
+        want.sort();
+        assert_eq!(got, want, "round {round}: {text:?} from {}\n{}", npub(from), log.join("\n"));
+        rang += want.len();
+        quiet += everybody.len() - 1 - want.len();
+    }
+    println!("{rang} rang, {quiet} didn't");
+    assert!(rang > 20 && quiet > 20, "{rang} rang, {quiet} didn't");
+}
+
+/// Become `a`, with whom they blocked.
+async fn be(w: &World, blocks: &HashMap<String, Vec<String>>, a: &Actor) {
+    w.bed.swap_to(a);
+    mark_hydrated(Pref::Presence);
+    let mut st = crate::state::STATE.lock().await;
+    for b in blocks.get(&npub(a)).into_iter().flatten() {
+        let mut p = crate::profile::Profile::new();
+        p.flags.set_blocked(true);
+        st.insert_or_replace_profile(b, p);
+    }
 }
