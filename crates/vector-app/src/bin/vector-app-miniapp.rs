@@ -28,6 +28,10 @@ mod headers;
 mod replay;
 
 #[cfg(target_os = "linux")]
+#[path = "../miniapp/input_layer.rs"]
+mod input_layer;
+
+#[cfg(target_os = "linux")]
 #[path = "../miniapp/overlay_layer.rs"]
 mod overlay_layer;
 
