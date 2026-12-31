@@ -112,13 +112,13 @@ fn a_chain_of_addresses_costs_a_move_or_a_ring_little() {
 
 #[test]
 fn a_push_address_is_one_host_however_it_is_spelled() {
-    use crate::bell::courier::host;
+    use crate::bell::courier::place;
     for same in ["https://victim.example/x", "https://VICTIM.example/y", "https://victim.example:443/z", "https://victim.example:1000/x", "https://victim.example./x"] {
-        assert_eq!(host(same), Some(("victim.example".into(), false)), "{same}");
+        assert_eq!(place(same).map(|p| (p.host, p.known)), Some(("victim.example".into(), false)), "{same}");
     }
-    assert!(host("https://web.push.apple.com/x").unwrap().1 && !host("https://web.push.apple.com:1000/x").unwrap().1);
+    assert!(place("https://web.push.apple.com/x").unwrap().known && !place("https://web.push.apple.com:1000/x").unwrap().known);
     for bad in ["https://victim.example?1/x", "https://victim.example#1/x", "https://me@victim.example/x", "http://victim.example/x", "https://a\\b/x", "https:///x", "https://./x"] {
-        assert_eq!(host(bad), None, "{bad}");
+        assert_eq!(place(bad), None, "{bad}");
     }
     let mut w = World::new(1);
     for i in 0..300 {
@@ -307,4 +307,87 @@ fn a_service_is_shared_by_everyone_who_uses_it() {
         sent.extend(w.c.tick(T + t));
     }
     assert!(sent.iter().any(|r| r.end().url.ends_with("/small")), "four seconds in, not two hundred");
+}
+
+#[test]
+fn old_addresses_shelter_no_flood() {
+    let budget = 1_500_000;
+    let mut w = World::new(0);
+    w.m.set_budget(budget);
+    let (olds, fakes) = (long_standing(&mut w, 30), long_standing(&mut w, 10));
+    let later = T + 3 * 86_400;
+    for i in 0..4_000 {
+        let r = Phone::new().register(&fakes[i % 10].1, later);
+        let _ = w.m.apply(crate::bell::matcher::Entry::Register(r, later));
+    }
+    assert!(weight(&w.m) < budget);
+    assert!(olds.iter().all(|(_, s)| w.size(s) == 1));
+
+    // The same with moves, each new address behind an old one's name.
+    w.now = later;
+    let (f, s) = &fakes[0];
+    let mut at = s.clone();
+    for i in 0..6_000 {
+        let to = Scope::new(&f.line, &f.read, None, &Auth { mods: vec![pk(&f.b), pk(&f.a), h("x", &[&u32::to_be_bytes(i)])], mover: pk(&f.a), everyone: pk(&f.every) });
+        let m = member::relist(&at, &to, &f.a, false, vec![], later);
+        let _ = w.m.apply(crate::bell::matcher::Entry::Move(m, later));
+        if i % 16 == 15 {
+            at = to;
+        }
+    }
+    assert!(weight(&w.m) < budget);
+    assert!(olds.iter().all(|(_, s)| w.size(s) == 1));
+}
+
+#[test]
+fn a_moderators_flood_of_words_goes_before_anyones_bans() {
+    let mut w = World::new(0);
+    w.m.set_budget(1_500_000);
+    let olds = long_standing(&mut w, 30);
+    let later = T + 86_400 * 2;
+    for (o, s) in &olds {
+        w.m.out(member::out(s, &o.a, vec![random()], Some(true), later), later).unwrap();
+    }
+    let words = |w: &World| olds.iter().map(|(o, s)| fetch(&w.m, s, &o.a, later)).count();
+    let had = words(&w);
+    for (o, s) in long_standing(&mut w, 10) {
+        for _ in 0..8 {
+            let m = member::out(&s, &o.a, (0..500).map(|_| random()).collect(), None, later);
+            let _ = w.m.apply(crate::bell::matcher::Entry::Out(m, later));
+        }
+    }
+    assert_eq!(words(&w), had);
+    assert!(olds.iter().all(|(_, s)| w.m.words(&s.addr) == 1 && w.size(s) == 1));
+}
+
+#[test]
+fn a_port_nobody_answers_on_silences_only_itself() {
+    let mut w = World::new(0);
+    w.join(Phone::at("https://ntfy.example/a"));
+    w.join(Phone::at("https://ntfy.example/b"));
+    for t in 0..300 {
+        w.c.outcome("https://ntfy.example/a", true, T + t);
+    }
+    let r = w.say(0, all(), "x");
+    w.go(&r);
+    for t in 0..300 {
+        w.c.outcome("https://ntfy.example/b", true, T + t);
+    }
+    for _ in 0..50 {
+        w.c.outcome("https://ntfy.example:81/x", false, T + 300);
+        w.c.outcome("https://ntfy.example./x", false, T + 300);
+    }
+    w.now = T + 301;
+    let sent = w.go(&w.say(0, all(), "y"));
+    assert!(w.rang(1, &sent) && sent[0].pool == crate::bell::courier::Pool::Proven);
+
+    // Nor is it forgotten for thousands of made-up ones.
+    for i in 0..5_000 {
+        w.stranger(&format!("https://{i}.evil.example/x"), w.now);
+    }
+    w.now += 5;
+    w.go(&w.say(0, all(), "z"));
+    w.now += 5;
+    let sent = w.go(&w.say(0, to(&[w.at(1)]), "again"));
+    assert_eq!(sent[0].pool, crate::bell::courier::Pool::Proven);
 }

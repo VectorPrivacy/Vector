@@ -24,17 +24,29 @@ const HOSTS: usize = 4_096;
 const HOST_REST: u64 = 600;
 const KNOWN: [&str; 3] = ["web.push.apple.com", "fcm.googleapis.com", "updates.push.services.mozilla.com"];
 
-/// The machine a push address names, one spelling for each and whatever the port, and whether
-/// it is a service nearly every phone uses. `None` for one no push service hands out.
-pub fn host(url: &str) -> Option<(String, bool)> {
+/// Where a push address leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The machine, one spelling for each and whatever the port: pushes are paced by it.
+    pub host: String,
+    /// Host and port as given: what works or stays silent is judged by it, as anyone can name
+    /// a port nobody answers on.
+    pub door: String,
+    /// A service nearly every phone uses.
+    pub known: bool,
+}
+
+/// `None` for an address no push service hands out.
+pub fn place(url: &str) -> Option<Place> {
     let plain = |b: u8| b.is_ascii_alphanumeric() || b".-:[]".contains(&b);
     if !crate::vapid::origin(url)?.bytes().skip(8).all(plain) {
         return None;
     }
     let u = url::Url::parse(url).ok()?;
-    let name = u.host_str()?.trim_end_matches('.');
-    let known = u.port_or_known_default()? == 443 && (KNOWN.contains(&name) || name.ends_with(".notify.windows.com"));
-    (!name.is_empty()).then(|| (name.to_string(), known))
+    let (given, port) = (u.host_str()?, u.port_or_known_default()?);
+    let host = given.trim_end_matches('.');
+    let known = port == 443 && (KNOWN.contains(&given) || given.ends_with(".notify.windows.com"));
+    (!host.is_empty()).then(|| Place { host: host.into(), door: format!("{given}:{port}"), known })
 }
 
 /// Who a push waits beside on its way out, so a service that never answers takes up the room of
@@ -96,22 +108,31 @@ impl Lane {
 struct Host {
     bucket: Bucket,
     rate: f64,
+    doors: HashMap<String, Door>,
+    queue: Queue,
+}
+
+/// How one of a host's ports has been doing.
+#[derive(Default)]
+struct Door {
     good: u32,
     bad: u32,
     until: u64,
-    queue: Queue,
 }
+
+/// Doors of a host worth remembering.
+const DOORS: usize = 16;
 
 /// What waits for one push service, everyone's address in turn.
 #[derive(Default)]
 struct Queue {
-    waits: HashMap<K, VecDeque<Ready>>,
+    waits: HashMap<K, VecDeque<(String, Ready)>>,
     order: VecDeque<K>,
     len: usize,
 }
 
 impl Queue {
-    fn push(&mut self, r: Ready) {
+    fn push(&mut self, door: String, r: Ready) {
         let home = r.hand.home;
         let mine = self.waits.get(&home).map_or(0, VecDeque::len);
         // Somebody with nothing waiting finds room beside those who filled it.
@@ -119,14 +140,24 @@ impl Queue {
         if mine >= EACH_PER_HOST || self.len >= most {
             return;
         }
-        self.waits.entry(home).or_default().push_back(r);
+        self.waits.entry(home).or_default().push_back((door, r));
         self.len += 1;
         if mine == 0 {
             self.order.push_back(home);
         }
     }
 
-    fn pop(&mut self) -> Option<Ready> {
+    /// Give up what waits at one door.
+    fn shut(&mut self, door: &str) {
+        for w in self.waits.values_mut() {
+            w.retain(|(d, _)| d != door);
+        }
+        self.waits.retain(|_, w| !w.is_empty());
+        self.order.retain(|k| self.waits.contains_key(k));
+        self.len = self.waits.values().map(VecDeque::len).sum();
+    }
+
+    fn pop(&mut self) -> Option<(String, Ready)> {
         let home = self.order.pop_front()?;
         let waits = self.waits.get_mut(&home)?;
         let r = waits.pop_front()?;
@@ -141,8 +172,20 @@ impl Queue {
 }
 
 impl Host {
-    fn pool(&self) -> Pool {
-        if self.good >= PROVEN { Pool::Proven } else { Pool::Untried }
+    fn pool(&self, door: &str) -> Pool {
+        if self.doors.get(door).is_some_and(|d| d.good >= PROVEN) { Pool::Proven } else { Pool::Untried }
+    }
+
+    fn proven(&self) -> bool {
+        self.doors.values().any(|d| d.good >= PROVEN)
+    }
+
+    fn door(&mut self, name: &str) -> &mut Door {
+        if self.doors.len() >= DOORS && !self.doors.contains_key(name) {
+            let least = self.doors.iter().min_by_key(|(_, d)| d.good).map(|(n, _)| n.clone());
+            least.map(|n| self.doors.remove(&n));
+        }
+        self.doors.entry(name.into()).or_default()
     }
 }
 
@@ -282,9 +325,9 @@ impl Courier {
         let hosts: Vec<String> = self.hosts.iter().filter(|h| h.1.queue.len > 0).map(|h| h.0.clone()).collect();
         for name in hosts {
             let Some(host) = self.hosts.get_mut(&name) else { continue };
-            while host.queue.len > 0 && host.until <= now && host.bucket.take(host.rate.max(5.0), 1.0 / host.rate, now) {
-                let pool = host.pool();
-                sent.extend(host.queue.pop().map(|r| Ready { pool, ..r }));
+            while host.queue.len > 0 && host.bucket.take(host.rate.max(5.0), 1.0 / host.rate, now) {
+                let Some((door, r)) = host.queue.pop() else { break };
+                sent.push(Ready { pool: host.pool(&door), ..r });
             }
         }
         self.lines.retain(|_, l| !l.waits.is_empty());
@@ -307,47 +350,55 @@ impl Courier {
 
     /// Whether any push may go now, or waits.
     fn pace_host(&mut self, hand: Hand, more: u32, now: u64) -> Option<Ready> {
-        let Some((name, known)) = host(&hand.end.url) else {
+        let Some(Place { host: name, door, known }) = place(&hand.end.url) else {
             self.dead.push(hand.dev);
             return None;
         };
         if known {
             return Some(Ready { beside: hand.home, hand, more, pool: Pool::Known });
         }
-        let r = Ready { hand, more, pool: Pool::Untried, beside: h("beside", &[&self.boot, name.as_bytes()]) };
+        let r = Ready { hand, more, pool: Pool::Untried, beside: h("beside", &[&self.boot, door.as_bytes()]) };
         if self.hosts.len() >= HOSTS && !self.hosts.contains_key(&name) {
-            // Made-up hosts can't keep a real one out: the longest idle gives way.
-            let idle = self.hosts.iter().filter(|h| h.1.queue.len == 0).min_by_key(|h| h.1.bucket.at).map(|h| h.0.clone())?;
+            // Made-up hosts can't keep a real one out: the longest idle gives way, one that
+            // works last of all.
+            let idle = self.hosts.iter().filter(|h| h.1.queue.len == 0).min_by_key(|h| (h.1.proven(), h.1.bucket.at)).map(|h| h.0.clone())?;
             self.hosts.remove(&idle);
         }
-        let fresh = || Host { bucket: Bucket { left: 5.0, at: now }, rate: 2.0, good: 0, bad: 0, until: 0, queue: Queue::default() };
+        let fresh = || Host { bucket: Bucket { left: 5.0, at: now }, rate: 2.0, doors: HashMap::new(), queue: Queue::default() };
         let host = self.hosts.entry(name).or_insert_with(fresh);
-        if host.until > now {
+        if host.doors.get(&door).is_some_and(|d| d.until > now) {
             return None;
         }
         if host.queue.len == 0 && host.bucket.take(host.rate.max(5.0), 1.0 / host.rate, now) {
-            return Some(Ready { pool: host.pool(), ..r });
+            return Some(Ready { pool: host.pool(&door), ..r });
         }
-        host.queue.push(r);
+        host.queue.push(door, r);
         None
     }
 
     /// How a push service took a push: `false` only when it never answered, as an answer can be
     /// the doing of whoever made up the phone. One that stays silent is left alone for ten minutes.
     pub fn outcome(&mut self, url: &str, ok: bool, now: u64) {
-        let Some(h) = host(url).and_then(|(n, _)| self.hosts.get_mut(&n)) else { return };
+        let Some(p) = place(url) else { return };
+        let Some(host) = self.hosts.get_mut(&p.host) else { return };
+        let d = host.door(&p.door);
         if ok {
-            h.good = (h.good + 1).min(MOST_PROVEN);
-            h.bad = 0;
-            if h.good % 10 == 0 {
-                h.rate = (h.rate * 2.0).min(200.0);
+            d.good = (d.good + 1).min(MOST_PROVEN);
+            d.bad = 0;
+            if d.good % 10 == 0 {
+                host.rate = (host.rate * 2.0).min(200.0);
             }
         } else {
-            h.bad += 1;
-            h.good /= 2;
-            if h.bad >= 5 {
-                (h.until, h.bad, h.rate) = (now + HOST_REST, 0, 2.0);
-                h.queue = Queue::default();
+            d.bad += 1;
+            d.good /= 2;
+            if d.bad >= 5 {
+                (d.until, d.bad) = (now + HOST_REST, 0);
+                let good = d.good;
+                host.queue.shut(&p.door);
+                // Another door may be doing well.
+                if host.doors.values().all(|o| o.good <= good) {
+                    host.rate = 2.0;
+                }
             }
         }
     }

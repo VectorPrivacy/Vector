@@ -57,8 +57,10 @@ const PROVEN_EACH: usize = 32;
 const UNTRIED_EACH: usize = 8;
 /// A push service nobody has seen working is waited for this long.
 const UNTRIED_WAIT: Duration = Duration::from_secs(5);
-/// Long lists being published at once.
+/// Parts of long lists being published at once, everyone's in turn, and the length up to which
+/// one needn't wait: a moderator's app gives up after 12 seconds.
 const LISTS_AT_ONCE: usize = 4;
+const SHORT: usize = 8;
 /// Bells waiting out a push service's "slow down".
 const RESTING: usize = 20_000;
 /// How long a push service keeps a bell for a phone that is off.
@@ -329,11 +331,9 @@ impl Pusher {
         }
         let done = rx.await.unwrap_or_default();
         self.bell_pending.fetch_sub(1, Ordering::Relaxed);
-        let _one = match &done.room {
-            Some(_) => self.lists.acquire().await.ok(),
-            None => None,
-        };
+        let long = done.answers.len() > SHORT;
         for a in done.answers {
+            let _turn = if long { self.lists.acquire().await.ok() } else { None };
             if let Ok(event) = wire::answer(&self.keys, &from, &a) {
                 let _ = self.client.send_event(&event).await;
             }

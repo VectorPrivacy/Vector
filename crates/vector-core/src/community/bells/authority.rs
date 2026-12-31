@@ -641,7 +641,8 @@ pub struct Held {
     pub refused: bool,
     /// What that is, when it can be read.
     pub other: Option<Arc<Authority>>,
-    /// When the newest @everyone key this device took was made.
+    /// When the newest @everyone key this device took was made, and never a time to come: that
+    /// would turn away the one that replaces it.
     pub floor: u64,
 }
 
@@ -722,7 +723,7 @@ pub fn folded(community: &CommunityV2, content: &str, version: u64, author: &Pub
         // Judged again with each fold: the Roster it stands on may come after it.
         return refuse("isn't its author's to say", content);
     }
-    let floor = row.floor.max(new.0.everyone.made_at(id, &staff, now));
+    let floor = row.floor.max(new.0.everyone.made_at(id, &staff, now).min(now));
     write_row(id, &Row { content: content.into(), version, epoch, author: author.to_hex(), refused: (0, 0), other: String::new(), floor })?;
     Ok(true)
 }

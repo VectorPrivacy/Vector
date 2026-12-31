@@ -318,6 +318,9 @@ impl Bells {
     /// whichever address they are asked for.
     fn list(&mut self, a: &Ask, now: u64) -> Result<(Vec<Answer>, OwnedSemaphorePermit), Refusal> {
         let asked = self.state.may_ask(a, now)?;
+        if self.lists_out.available_permits() < LIST_PART {
+            return Err(Refusal::Later);
+        }
         let most = self.state.behind(&[asked]).into_iter().max_by_key(|a| self.state.phones(a)).unwrap_or(asked);
         let (left, at) = self.lists.entry(most).or_insert((LISTS, Instant::now()));
         *left = (*left + at.elapsed().as_secs_f64() / LIST_EVERY).min(LISTS);

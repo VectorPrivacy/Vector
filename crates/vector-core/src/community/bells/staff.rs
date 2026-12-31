@@ -31,6 +31,8 @@ const ABSENT_SECS: u64 = 120;
 const RANK_SECS: u64 = 60;
 /// How long until a line this account can't see all of is looked at again.
 const UNSURE: Duration = Duration::from_secs(6 * 3600);
+/// Entries put right in that long.
+const MENDS: usize = 3;
 /// Slots in one request to put people out.
 const OUT_CHUNK: usize = 2_500;
 
@@ -64,6 +66,8 @@ struct Turns;
 struct Turn {
     /// When this device first saw each job waiting.
     since: HashMap<([u8; 32], String), web_time::Instant>,
+    /// When this device last put right an entry it refused, newest last.
+    mended: HashMap<[u8; 32], Vec<web_time::Instant>>,
     /// When each Community is next looked at.
     waking: HashMap<[u8; 32], web_time::Instant>,
     kicked: HashMap<[u8; 32], HashSet<K>>,
@@ -179,7 +183,8 @@ pub(crate) async fn run_over<T: Transport + ?Sized>(transport: &T, id: &Communit
     if let Some(next) = p.should_say(&held, &staff, &fill).await? {
         // The highest moderator goes first; the rest find it done.
         let turn = 5 + RANK_SECS * rank as u64 + rand::Rng::gen_range(&mut rand::thread_rng(), 0..20);
-        if mine || !fill.is_empty() || waited(id, "authority", turn) {
+        let goes = mine || !fill.is_empty() || waited(id, "authority", turn);
+        if goes && (held.other.is_none() || may_mend(id)) {
             settled_turn(id, "authority");
             service::publish_bells(transport, &c, &next.to_content()?).await?;
             held = authority::held(id);
@@ -242,6 +247,20 @@ fn earlier(c: &CommunityV2, which: &Which) -> Vec<Reading> {
         }
     }
     out
+}
+
+/// Whether this device may put right another entry it refused. Only so often: one whose Roster
+/// is stuck behind would answer another moderator's for ever.
+fn may_mend(id: &CommunityId) -> bool {
+    let t = turns();
+    let mut t = t.lock().unwrap_or_else(|e| e.into_inner());
+    let past = t.mended.entry(id.0).or_default();
+    past.retain(|at| at.elapsed() < UNSURE);
+    if past.len() >= MENDS {
+        return false;
+    }
+    past.push(web_time::Instant::now());
+    true
 }
 
 fn banned(c: &CommunityV2) -> Result<Vec<K>, String> {
