@@ -39,7 +39,7 @@ use std::sync::Arc;
 pub use vector_core::components::interaction::{Choice, FailReason, Field, FieldValue, FileRef, InteractionKind};
 pub use vector_core::components::{
     Button, ButtonStyle, ChoiceOption, Component, Components, DefaultKind, DefaultValue, Embed, EmbedAuthor, EmbedField,
-    EmbedFooter, Emoji, EntityKind, EntitySelect, GalleryItem, Modal, SelectOption, Spacing, StringSelect, TextInput,
+    EmbedFooter, Emoji, EntityKind, EntitySelect, GalleryItem, MenuGroup, MenuItem, MenuItemStyle, Modal, CollapsibleItem, SelectOption, Spacing, StringSelect, TextInput, ThumbnailSize,
     TextInputStyle, Wire, FLAG_COMPONENTS_V2,
 };
 
@@ -184,6 +184,14 @@ impl Interaction {
         self.fields().iter().any(|f| &*f.custom_id == custom_id && f.value == FieldValue::Checked(true))
     }
 
+    /// The colour a form's picker sent, `0xRRGGBB`; `None` when an optional one was left unset.
+    pub fn color(&self, custom_id: &str) -> Option<u32> {
+        self.fields().iter().find(|f| &*f.custom_id == custom_id).and_then(|f| match f.value {
+            FieldValue::Color(c) => Some(c),
+            _ => None,
+        })
+    }
+
     /// The files attached to a form's file upload, already checked against it. Fetch one with
     /// [`VectorBot::download_file`](crate::VectorBot::download_file).
     pub fn files(&self, custom_id: &str) -> &[FileRef] {
@@ -293,6 +301,21 @@ impl Interaction {
             None => None,
         };
         self.send(Response::Ephemeral { content: text.into(), components, replace: false }).await
+    }
+
+    /// Send the member another private message after answering, like Discord's follow-ups. Before
+    /// an answer it is the answer. Vector hears them for 15 minutes; with many interactions open
+    /// at once, the oldest stop listening.
+    pub async fn follow_up(&self, text: &str, ui: Option<Components>) -> Result<()> {
+        if self.kind() == InteractionKind::Autocomplete {
+            return Err(Error::Other("suggestions take no follow-up".into()));
+        }
+        let components = match ui.filter(|u| !u.is_empty()) {
+            Some(u) => Some(Wire::encode(&u).map_err(Error::Other)?),
+            None => None,
+        };
+        self.answered();
+        bot::respond(self.rx(), Response::Ephemeral { content: text.into(), components, replace: false }).await.map(|_| ()).map_err(Error::Other)
     }
 
     /// Open your [activity](crate::VectorBot::activity): Vector offers the member to play it

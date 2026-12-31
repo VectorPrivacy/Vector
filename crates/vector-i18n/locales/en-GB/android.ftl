@@ -72,3 +72,15 @@ android-miniapp-resume = Back to the Mini App
 android-miniapp-crashed = The Mini App stopped unexpectedly
 # A toast when the video or music player over the chat crashed and was closed.
 android-player-crashed = The player stopped unexpectedly
+
+## Shown while a community is moving to new relays, which goes on with the app in the background.
+
+android-work-channel = Moving communities
+android-work-channel-about = Shown while a community moves to new relays
+android-work-urgent-channel = Unfinished moves
+android-work-urgent-channel-about = Asks you back when Vector is closed before a move has finished
+android-work-moving = Moving a community to new relays
+android-work-keep = Keep Vector open until it's done
+# Shown at once when the app is swiped away with the move still running.
+android-work-urgent = Come back to Vector
+android-work-urgent-text = A community is still moving to its new relays. Open Vector until it's done.

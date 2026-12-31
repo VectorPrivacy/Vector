@@ -385,6 +385,20 @@ impl Application {
         self
     }
 
+    /// Invokes a handler when the OS asked the app to quit while [`App::set_quit_hold`] held it.
+    pub fn on_quit_held<F>(&self, mut callback: F) -> &Self
+    where
+        F: 'static + FnMut(&mut App),
+    {
+        let this = Rc::downgrade(&self.0);
+        self.0.borrow_mut().platform.on_quit_held(Box::new(move || {
+            if let Some(app) = this.upgrade() {
+                callback(&mut app.borrow_mut());
+            }
+        }));
+        self
+    }
+
     /// Returns a handle to the [`BackgroundExecutor`] associated with this app, which can be used to spawn futures in the background.
     pub fn background_executor(&self) -> BackgroundExecutor {
         self.0.borrow().background_executor.clone()
@@ -1730,6 +1744,12 @@ impl App {
     /// Returns the current thermal state of the system.
     pub fn thermal_state(&self) -> ThermalState {
         self.platform.thermal_state()
+    }
+
+    /// Holds back a quit, logout or shutdown the OS starts, where it allows that; `None` lets them
+    /// through.
+    pub fn set_quit_hold(&self, reason: Option<&str>) {
+        self.platform.set_quit_hold(reason)
     }
 
     /// Prevents idle sleep while the returned guard is held.

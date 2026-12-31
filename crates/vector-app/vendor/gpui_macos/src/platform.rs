@@ -89,6 +89,10 @@ unsafe fn build_classes() {
                 should_handle_reopen as extern "C-unwind" fn(_, Sel, *mut AnyObject, Bool) -> Bool,
             );
             decl.add_method(
+                sel!(applicationShouldTerminate:),
+                should_terminate as extern "C-unwind" fn(_, Sel, *mut AnyObject) -> usize,
+            );
+            decl.add_method(
                 sel!(applicationWillTerminate:),
                 will_terminate as extern "C-unwind" fn(_, Sel, *mut AnyObject),
             );
@@ -175,6 +179,8 @@ pub(crate) struct MacPlatformState {
     general_pasteboard: Option<Pasteboard>,
     find_pasteboard: Option<Pasteboard>,
     reopen: Option<Box<dyn FnMut()>>,
+    quit_hold: bool,
+    quit_held: Option<Box<dyn FnMut()>>,
     on_keyboard_layout_change: Option<Box<dyn FnMut()>>,
     thermal_observer: Option<ProcessInfoObserver>,
     power_mode_observer: Option<ProcessInfoObserver>,
@@ -245,6 +251,8 @@ impl MacPlatform {
             general_pasteboard: Pasteboard::general(),
             find_pasteboard: Pasteboard::find(),
             reopen: None,
+            quit_hold: false,
+            quit_held: None,
             quit: None,
             menu_command: None,
             validate_menu_command: None,
@@ -1065,6 +1073,14 @@ impl Platform for MacPlatform {
         self.0.lock().reopen = Some(callback);
     }
 
+    fn set_quit_hold(&self, reason: Option<&str>) {
+        self.0.lock().quit_hold = reason.is_some();
+    }
+
+    fn on_quit_held(&self, callback: Box<dyn FnMut()>) {
+        self.0.lock().quit_held = Some(callback);
+    }
+
     fn on_keyboard_layout_change(&self, callback: Box<dyn FnMut()>) {
         self.0.lock().on_keyboard_layout_change = Some(callback);
     }
@@ -1414,6 +1430,23 @@ extern "C-unwind" fn should_handle_reopen(
         }
     }
     Bool::YES
+}
+
+/// `NSTerminateCancel` while quitting is held, which also stops a logout or shutdown.
+extern "C-unwind" fn should_terminate(this: &AnyObject, _: Sel, _: *mut AnyObject) -> usize {
+    const CANCEL: usize = 0;
+    const NOW: usize = 1;
+    let platform = unsafe { get_mac_platform(this) };
+    let mut lock = platform.0.lock();
+    if !lock.quit_hold {
+        return NOW;
+    }
+    if let Some(mut callback) = lock.quit_held.take() {
+        drop(lock);
+        callback();
+        platform.0.lock().quit_held.get_or_insert(callback);
+    }
+    CANCEL
 }
 
 extern "C-unwind" fn will_terminate(this: &AnyObject, _: Sel, _: *mut AnyObject) {

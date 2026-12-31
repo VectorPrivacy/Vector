@@ -20,7 +20,7 @@ mod window;
 
 use std::cell::{Cell, RefCell};
 
-pub use bridge::{app_context, hardware_keyboard, java_vm, with_env};
+pub use bridge::{app_context, hardware_keyboard, java_vm, power_state, with_env};
 pub use platform::AndroidPlatform;
 pub use pace::RateFit;
 pub use window::{rate_fit, set_steady_pace};

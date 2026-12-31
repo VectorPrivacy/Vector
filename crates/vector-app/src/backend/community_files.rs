@@ -88,6 +88,11 @@ pub(super) async fn prepare(
     if !crate::formats::recompressible(&extension) {
         return prepare_path(path.to_path_buf(), name).await;
     }
+    // The preview's encode is what goes out; the original stays unread.
+    if let Some(ready) = precompressed.as_ref().filter(|p| compress && !keep_metadata && !p.bytes.is_empty()) {
+        let bytes = (*ready.bytes).clone();
+        return prepare_bytes(bytes, &name, compress, keep_metadata, precompressed).await;
+    }
     let source = path.to_path_buf();
     let bytes = vector_core::rt::spawn_blocking(move || {
         vector_core::vcache::read(&source).map(|b| b.to_vec())

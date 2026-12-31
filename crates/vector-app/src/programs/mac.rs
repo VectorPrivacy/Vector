@@ -869,7 +869,7 @@ mod tests {
 
     #[test]
     fn a_bundle_owns_the_executables_inside_it() {
-        let p = vec![super::super::Program { path: "/Applications/Some Game.app".into(), name: "Some Game".into() }];
+        let p = vec![super::super::Program { path: "/Applications/Some Game.app".into(), name: "Some Game".into(), original: None }];
         assert!(matching(&p, "/Applications/Some Game.app/Contents/MacOS/Some Game").is_some());
         assert!(matching(&p, "/applications/some game.app/Contents/MacOS/x").is_some());
         assert!(matching(&p, "/Applications/Some Game.app2/Contents/MacOS/x").is_none());

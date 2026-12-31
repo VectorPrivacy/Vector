@@ -1,12 +1,12 @@
 //! The Nexus's side of the app (`js/marketplace.js`): opening it, its actions, and the
 //! catalogue and download events.
 
-use gpui::{AnyElement, Context, Focusable, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Focusable, FontWeight, SharedString, Window, div, prelude::*, px, uniform_list};
 use serde_json::Value;
 
 use super::{VectorApp, backend};
-use crate::composer::{InputChanged, TextInput};
-use crate::nexus::{Act, Action, Kind, Nexus, View};
+use crate::composer::{CancelInput, InputChanged, SendText, TextInput};
+use crate::nexus::{Act, Action, ChatPicker, Kind, Nexus, PickChat, View};
 use crate::t;
 use crate::theme::*;
 
@@ -94,7 +94,7 @@ impl VectorApp {
     }
 
     /// Add Program, in the Library and Game Overlay settings: an executable picked here joins the programs the overlay goes over.
-    pub(super) fn nexus_add_program(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn nexus_add_program(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let rx = crate::pick::paths(cx, gpui::PathPromptOptions {
             files: true,
             directories: false,
@@ -102,29 +102,68 @@ impl VectorApp {
             filters: crate::pickers::program(),
             prompt: Some(t::store_add_program()),
         });
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let Some(path) = rx.await.ok().and_then(Result::ok).flatten().and_then(|p| p.into_iter().next()) else { return };
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let had = crate::programs::list().len();
             let added = cx.background_executor().spawn(async move { crate::programs::add(&path) }).await;
-            this.update(cx, |this, cx| {
-                if let Err(why) = added {
-                    this.show_toast(&program_refusal(why, name), cx);
+            this.update_in(cx, |this, window, cx| {
+                this.programs_changed(cx);
+                match added {
+                    // An executable's own name is often no name at all: offered for change as it arrives.
+                    Ok(p) if crate::programs::list().len() > had => this.ask_program_name(&p.path, true, window, cx),
+                    Ok(_) => {}
+                    Err(why) => this.show_toast(&program_refusal(why, name), cx),
                 }
-                if let Some(n) = this.nexus.as_mut() {
-                    n.programs = crate::programs::list();
-                }
-                crate::pane::notify(&this.panes.settings, cx);
-                cx.notify();
             })
             .ok();
         })
         .detach();
     }
 
+    /// The program list or a name in it changed: the Library and Settings read it again.
+    pub(super) fn programs_changed(&mut self, cx: &mut Context<Self>) {
+        if let Some(n) = self.nexus.as_mut() {
+            n.programs = crate::programs::list();
+        }
+        crate::pane::notify(&self.panes.settings, cx);
+        cx.notify();
+    }
+
+    /// Asks what to call the program at `path`, `added` when it was only just picked.
+    pub(super) fn ask_program_name(&mut self, path: &str, added: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = crate::programs::list().into_iter().find(|p| p.path == path) else { return };
+        let input = cx.new(|cx| {
+            let mut t = TextInput::new(p.own_name().to_string(), cx).assisted().with_look(crate::kit::field_look()).submit_empty().max_chars(crate::programs::NAME_MAX);
+            t.set_text(&p.name, cx);
+            t.select_everything(cx);
+            t
+        });
+        cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.answer_popup(true, window, cx)).detach();
+        cx.subscribe_in(&input, window, |app, _, _: &CancelInput, window, cx| app.answer_popup(false, window, cx)).detach();
+        window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
+        let mut popup = crate::kit::Popup::notice(if added { t::store_program_name_title() } else { t::store_program_rename_title() });
+        popup.icon = None;
+        popup.text = Some(t::store_program_name_text());
+        // Which file this is, once its name no longer says.
+        popup.fine = std::path::Path::new(&p.path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| *n != p.name).map(Into::into);
+        popup.confirm = t::dialog_save();
+        popup.cancel = Some(if added { t::store_program_name_skip() } else { t::dialog_cancel() });
+        popup.input = Some(input);
+        self.popup = Some((popup, super::PopupAct::RenameProgram(p.path)));
+        cx.notify();
+    }
+
+    pub(super) fn rename_program(&mut self, path: &str, name: &str, cx: &mut Context<Self>) {
+        crate::programs::rename(path, name);
+        self.programs_changed(cx);
+    }
+
     /// Starts a program from the Library, saying why when it doesn't.
     fn nexus_play_program(&mut self, path: String, cx: &mut Context<Self>) {
+        let name = crate::programs::list().into_iter().find(|p| p.path == path).map(|p| p.name).unwrap_or_default();
         let path = std::path::PathBuf::from(path);
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let failed = match crate::programs::launch(&path) {
             Ok(failed) => failed,
             Err(why) => return self.show_toast(&program_refusal(why, name), cx),
@@ -350,6 +389,7 @@ impl VectorApp {
                             }
                             a
                         })
+                        .filter(|a| a.listed())
                         .collect();
                 }
                 self.nexus_apps_changed(cx);
@@ -501,6 +541,7 @@ impl VectorApp {
                 n.returning = false;
             }
             Act::EditListing(id) => return self.open_edit_listing(id, window, cx),
+            Act::Delist(id) => return self.nexus_delist(id, cx),
             Act::LibFilter(f) => n.set_lib_filter(f),
             Act::SteamPlay(app) => cx.open_url(&vector_core::presence::steam::run_uri(app)),
             Act::SteamShare(app, share) => {
@@ -521,7 +562,8 @@ impl VectorApp {
                 });
             }
             Act::Overlay { key, hash, name, on } => crate::overlay::switch_game(&key, hash.as_deref(), &name, on),
-            Act::AddProgram => return self.nexus_add_program(cx),
+            Act::AddProgram => return self.nexus_add_program(window, cx),
+            Act::RenameProgram(path) => return self.ask_program_name(&path, false, window, cx),
             Act::RemoveProgram(path) => {
                 crate::programs::remove(&path);
                 n.programs = crate::programs::list();
@@ -706,6 +748,44 @@ impl VectorApp {
         .detach();
     }
 
+    fn nexus_delist(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(app) = self.nexus.as_ref().and_then(|n| n.app(&id)).cloned() else { return };
+        let mut p = crate::kit::Popup::notice(t::store_delist_title(app.name.as_str()));
+        p.text = Some(t::store_delist_text());
+        p.confirm = t::store_delist_confirm();
+        p.cancel = Some(t::dialog_cancel());
+        self.popup = Some((p, super::PopupAct::NexusDelist(id)));
+        cx.notify();
+    }
+
+    pub(super) fn nexus_delist_confirmed(&mut self, id: String, cx: &mut Context<Self>) {
+        let (run_id, done_id) = (id.clone(), id.clone());
+        let out = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let filled = out.clone();
+        self.nexus_run(
+            id,
+            Kind::Delisting,
+            &t::store_delisting(),
+            t::store_failed_action(),
+            async move {
+                let list = backend::market::delist(run_id).await?;
+                *filled.lock().unwrap_or_else(|e| e.into_inner()) = list;
+                Ok(None)
+            },
+            move |this, _, cx| {
+                if let Some(n) = this.nexus.as_mut() {
+                    n.apps = std::mem::take(&mut *out.lock().unwrap_or_else(|e| e.into_inner()));
+                    if n.details.as_deref() == Some(done_id.as_str()) && n.app(&done_id).is_none() {
+                        n.close_details(cx);
+                    }
+                }
+                this.nexus_apps_changed(cx);
+                this.show_toast(&t::store_delisted(), cx);
+            },
+            cx,
+        );
+    }
+
     fn nexus_uninstall(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(app) = self.nexus.as_ref().and_then(|n| n.app(&id)).cloned() else { return };
         let mut p = crate::kit::Popup::notice(t::store_uninstall_title(app.name.as_str()));
@@ -734,6 +814,11 @@ impl VectorApp {
                         a.update_available = false;
                     });
                     n.played = backend::market::plays();
+                    // A delisted app is here only while installed.
+                    n.apps.retain(|a| a.listed());
+                    if n.details.as_deref() == Some(patch_id.as_str()) && n.app(&patch_id).is_none() {
+                        n.close_details(cx);
+                    }
                 }
                 this.show_toast(&t::store_uninstalled(), cx);
             },
@@ -835,7 +920,14 @@ impl VectorApp {
                 ..Default::default()
             })
         });
-        cx.subscribe(&search, |_, _, _: &InputChanged, cx| cx.notify()).detach();
+        cx.subscribe(&search, |app, search, _: &InputChanged, cx| {
+            if let Some(p) = app.nexus.as_mut().and_then(|n| n.picker.as_mut()) {
+                p.filter(search.read(cx).text());
+                p.scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+                crate::pane::notify(&app.panes.picker, cx);
+            }
+        })
+        .detach();
         cx.subscribe(&search, |app, _, _: &crate::composer::CancelInput, cx| {
             if let Some(n) = app.nexus.as_mut() {
                 n.picker = None;
@@ -844,50 +936,48 @@ impl VectorApp {
         })
         .detach();
         window.focus(&search.read(cx).focus_handle(cx), cx);
+        let chats = self.pick_chats();
+        let shown = (0..chats.len()).collect();
         if let Some(n) = self.nexus.as_mut() {
-            n.picker = Some((id, search));
+            n.picker = Some(ChatPicker { app: id, search, chats, shown, scroll: Default::default() });
         }
         cx.notify();
     }
 
     /// `nexusChatChoices`: the DMs you're talking in and the channels you can post in, newest first.
-    fn pick_chats(&self) -> Vec<(String, String, String, Option<std::path::PathBuf>, bool)> {
+    fn pick_chats(&self) -> Vec<PickChat> {
         let store = self.store.borrow();
-        let mut out: Vec<(u64, (String, String, String, Option<std::path::PathBuf>, bool))> = Vec::new();
+        let mut out: Vec<(u64, PickChat)> = Vec::new();
         for ch in &store.chats {
             if ch.id == store.my_npub {
                 continue;
             }
-            if let Some(com) = store.community_of(&ch.id) {
+            let (community, name, sub) = if let Some(com) = store.community_of(&ch.id) {
                 let Some(channel) = com.channel(&ch.id) else { continue };
                 if channel.is_voice() || store.send_lock(&ch.id).is_some() {
                     continue;
                 }
-                let name = if com.name.is_empty() { t::store_friends_community().to_string() } else { com.name.clone() };
-                let room = if channel.name.is_empty() { "general" } else { channel.name.as_str() };
-                out.push((
-                    crate::data::last_activity(ch),
-                    (ch.id.clone(), name, format!("#{room}"), store.icon(&com.community_id), true),
-                ));
+                (Some(com.community_id.clone()), community_name(com), channel_line(channel))
             } else if ch.id.starts_with("npub1")
                 && !ch.messages.is_empty()
                 && !store.is_request(ch)
                 && !store.profiles.get(&ch.id).is_some_and(|p| p.is_blocked)
             {
-                out.push((
-                    crate::data::last_activity(ch),
-                    (ch.id.clone(), store.name(&ch.id), t::store_friends_dm().into(), store.avatar_path(&ch.id), false),
-                ));
-            }
+                (None, store.name(&ch.id), t::store_friends_dm().to_string())
+            } else {
+                continue;
+            };
+            let find = format!("{name}\n{sub}").to_lowercase();
+            out.push((crate::data::last_activity(ch), PickChat { id: ch.id.clone(), community, find }));
         }
-        out.sort_by(|a, b| b.0.cmp(&a.0));
+        out.sort_by_key(|c| std::cmp::Reverse(c.0));
         out.into_iter().map(|(_, c)| c).collect()
     }
 
     /// `sendAppToChat`: the invite goes out, the chat opens, and the game opens from it.
     fn send_app_to(&mut self, chat: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(n) = self.nexus.as_mut() else { return };
-        let Some((id, _)) = n.picker.take() else { return };
+        let Some(ChatPicker { app: id, .. }) = n.picker.take() else { return };
         let Some(app) = n.app(&id).cloned() else { return };
         let icon = n.icon_path(&app);
         let Some(path) = app.local_path.clone() else {
@@ -906,16 +996,23 @@ impl VectorApp {
         self.gated_invite(grid, chat, cx);
     }
 
-    pub(super) fn nexus_picker_view(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The chat picker, a pane of its own: its scroll and hovers redraw nothing behind it.
+    pub(super) fn nexus_picker_view(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.nexus.as_ref()?.picker.as_ref()?;
+        let pane = crate::pane::cached(
+            &self.panes.picker,
+            gpui::StyleRefinement::default().absolute().inset_0(),
+            |app, window, cx| app.nexus_picker(window, cx).unwrap_or_else(|| div().into_any_element()),
+            cx,
+        );
+        Some(gpui::deferred(pane).with_priority(9).into_any_element())
+    }
+
+    fn nexus_picker(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let n = self.nexus.as_ref()?;
-        let (id, search) = n.picker.as_ref()?;
-        let app = n.app(id)?;
-        let q = search.read(cx).text().trim().to_lowercase();
-        let chats: Vec<_> = self
-            .pick_chats()
-            .into_iter()
-            .filter(|c| q.is_empty() || c.1.to_lowercase().contains(&q) || c.2.to_lowercase().contains(&q))
-            .collect();
+        let picker = n.picker.as_ref()?;
+        let app = n.app(&picker.app)?;
+        let search = &picker.search;
         let me = cx.entity().downgrade();
         let close = {
             let me = me.clone();
@@ -988,22 +1085,92 @@ impl VectorApp {
             .items_center()
             .child(div().flex_1().min_w_0().child(search.clone()))
             .child(gpui::svg().path("icons/search.svg").absolute().left(px(12.)).top(px(11.5)).size(px(17.)).text_color(c(0x8a8a8a)));
-        let mut list = div().id("nx-pick-list").flex_1().min_h_0().mx(px(-8.)).overflow_y_scroll().flex().flex_col();
-        if chats.is_empty() {
-            list = list.child(
-                div()
-                    .py(px(28.))
-                    .text_center()
-                    .text_size(px(14.))
-                    .text_color(c(0x6f6f6f))
-                    .child(if q.is_empty() { t::store_friends_no_chats() } else { t::store_friends_no_match() }),
-            );
+        let list = if picker.shown.is_empty() {
+            div()
+                .py(px(28.))
+                .text_center()
+                .text_size(px(14.))
+                .text_color(c(0x6f6f6f))
+                .child(if search.read(cx).text().trim().is_empty() {
+                    t::store_friends_no_chats()
+                } else {
+                    t::store_friends_no_match()
+                })
+                .into_any_element()
+        } else {
+            uniform_list(
+                "nx-pick-list",
+                picker.shown.len(),
+                cx.processor(|app, range: std::ops::Range<usize>, _, cx| app.pick_rows(range, cx)),
+            )
+            .with_sizing_behavior(gpui::ListSizingBehavior::Infer)
+            .track_scroll(&picker.scroll)
+            .min_h_0()
+            .mx(px(-8.))
+            .into_any_element()
+        };
+        let card = crate::security::card("nx-pick")
+            .w(px(420.))
+            .max_h(px(620f32.min(f32::from(window.viewport_size().height) - 32.)))
+            .gap(px(12.))
+            .pb(px(10.))
+            .overflow_hidden()
+            .font_family(RUBIK)
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(head)
+            .child(field)
+            .child(list);
+        let backdrop = cx.listener(|a, _: &gpui::MouseDownEvent, _, cx| {
+            if let Some(n) = a.nexus.as_mut() {
+                n.picker = None;
+            }
+            cx.notify();
+        });
+        Some(
+            div()
+                .id("nx-pick-overlay")
+                .size_full()
+                .p(px(16.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(ca(0, 0, 0, 0.88))
+                .occlude()
+                .on_mouse_down(gpui::MouseButton::Left, backdrop)
+                .child(card)
+                .into_any_element(),
+        )
+    }
+
+    /// When the spotlight next turns, so the frame loop can rest until then.
+    pub(super) fn nexus_wake(&self) -> Option<std::time::Duration> {
+        let n = self.nexus.as_ref()?;
+        if n.details.is_some() || n.spot_held || n.spotlight().len() < 2 {
+            return None;
         }
-        for (chat, name, sub, avatar, is_group) in chats {
-            let group = SharedString::from(format!("nx-pick-{chat}"));
-            let me = me.clone();
-            let target = chat.clone();
-            list = list.child(
+        Some(std::time::Duration::from_secs(7).saturating_sub(n.spot_since.elapsed()))
+    }
+
+    fn pick_rows(&self, range: std::ops::Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(picker) = self.nexus.as_ref().and_then(|n| n.picker.as_ref()) else { return Vec::new() };
+        let store = self.store.borrow();
+        let me = cx.entity().downgrade();
+        range
+            .filter_map(|i| picker.chats.get(*picker.shown.get(i)?))
+            .map(|chat| {
+                let com = chat.community.as_deref().and_then(|id| store.community(id));
+                let is_group = chat.community.is_some();
+                let (name, sub, avatar) = match com {
+                    Some(com) => (
+                        community_name(com),
+                        com.channel(&chat.id).map(channel_line).unwrap_or_default(),
+                        store.icon(&com.community_id),
+                    ),
+                    None => (store.name(&chat.id), t::store_friends_dm().to_string(), store.avatar_path(&chat.id)),
+                };
+                let group = SharedString::from(format!("nx-pick-{}", chat.id));
+                let me = me.clone();
+                let target = chat.id.clone();
                 div()
                     .id(group.clone())
                     .group(group.clone())
@@ -1058,54 +1225,20 @@ impl VectorApp {
                             .opacity(0.)
                             .group_hover(group, |s| s.opacity(1.))
                             .child(t::store_friends_send()),
-                    ),
-            );
-        }
-        let card = crate::security::card("nx-pick")
-            .w(px(420.))
-            .max_h(px(620f32.min(f32::from(window.viewport_size().height) - 32.)))
-            .gap(px(12.))
-            .pb(px(10.))
-            .overflow_hidden()
-            .font_family(RUBIK)
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(head)
-            .child(field)
-            .child(list);
-        let backdrop = cx.listener(|a, _: &gpui::MouseDownEvent, _, cx| {
-            if let Some(n) = a.nexus.as_mut() {
-                n.picker = None;
-            }
-            cx.notify();
-        });
-        Some(
-            gpui::deferred(
-                div()
-                    .id("nx-pick-overlay")
-                    .absolute()
-                    .inset_0()
-                    .p(px(16.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(ca(0, 0, 0, 0.88))
-                    .occlude()
-                    .on_mouse_down(gpui::MouseButton::Left, backdrop)
-                    .child(card),
-            )
-            .with_priority(9)
-            .into_any_element(),
-        )
+                    )
+                    .into_any_element()
+            })
+            .collect()
     }
+}
 
-    /// When the spotlight next turns, so the frame loop can rest until then.
-    pub(super) fn nexus_wake(&self) -> Option<std::time::Duration> {
-        let n = self.nexus.as_ref()?;
-        if n.details.is_some() || n.spot_held || n.spotlight().len() < 2 {
-            return None;
-        }
-        Some(std::time::Duration::from_secs(7).saturating_sub(n.spot_since.elapsed()))
-    }
+fn community_name(com: &crate::data::Community) -> String {
+    if com.name.is_empty() { t::store_friends_community().to_string() } else { com.name.clone() }
+}
+
+fn channel_line(channel: &crate::data::Channel) -> String {
+    let room = if channel.name.is_empty() { "general" } else { channel.name.as_str() };
+    format!("#{room}")
 }
 
 thread_local! {

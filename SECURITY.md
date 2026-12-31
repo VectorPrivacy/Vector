@@ -6,10 +6,11 @@ We currently provide security updates for:
 
 | Version | Supported |
 |---------|----------|
-| 0.4.x   | ✅ Yes   |
-| < 0.4   | ❌ No    |
+| Latest stable release | ✅ Yes |
+| Latest preview (Beta Updates) | ✅ Yes |
+| Anything older | ❌ No |
 
-Please make sure you're running the latest stable version.
+Please make sure you're running the latest version before reporting.
 
 ---
 
@@ -22,7 +23,7 @@ Instead, report it responsibly using one of the methods below:
 
 ### Preferred Method
 📧 Emails: **security@vectorapp.io** **mail@jskitty.cat**<br>
-🔓 GitHub's Private Vulnerability Disclosure: [here](https://github.com/VectorPrivacy/Vector/security/advisories/new) (To confirm)
+🔓 GitHub's Private Vulnerability Disclosure: [here](https://github.com/VectorPrivacy/Vector/security/advisories/new)
 
 ### What to Include
 Please provide as much information as possible:

@@ -108,6 +108,9 @@ pub(crate) struct LinuxCommon {
     power_mode: PowerMode,
     #[cfg(any(feature = "wayland", feature = "x11"))]
     power_mode_listener: Option<Task<()>>,
+    /// Keeps the session from ending for as long as it's held; see `hold_session`.
+    #[cfg(any(feature = "wayland", feature = "x11"))]
+    quit_hold: Option<oneshot::Sender<()>>,
     /// Runs after each foreground runnable registered by [`LinuxCommon::register_sources`].
     ///
     /// X11 uses this to handle events that a runnable's requests read into xcb's queue, where
@@ -155,6 +158,8 @@ impl LinuxCommon {
             power_mode: PowerMode::Unknown,
             #[cfg(any(feature = "wayland", feature = "x11"))]
             power_mode_listener: None,
+            #[cfg(any(feature = "wayland", feature = "x11"))]
+            quit_hold: None,
             after_runnable: None,
         };
 
@@ -986,6 +991,18 @@ impl Platform for LinuxPlatform {
         });
     }
 
+    #[cfg(any(feature = "wayland", feature = "x11"))]
+    fn set_quit_hold(&self, reason: Option<&str>) {
+        // Dropping the sender lets go of both locks, also while they are still being asked for.
+        let release = reason.map(|reason| {
+            let (tx, rx) = oneshot::channel::<()>();
+            let (reason, executor) = (reason.to_owned(), self.background_executor());
+            executor.clone().spawn(hold_session(reason, rx)).detach();
+            tx
+        });
+        self.with_common(|common| common.quit_hold = release);
+    }
+
     fn on_reopen(&self, callback: Box<dyn FnMut()>) {
         self.with_common(|common| {
             common.callbacks.reopen = Some(callback);
@@ -1713,6 +1730,49 @@ pub(super) fn compositor_gpu_hint_from_dev_t(dev: u64) -> Option<gpui_wgpu::Comp
         vendor_id,
         device_id,
     })
+}
+
+/// Hold back a logout, shutdown or suspend until `release` is dropped: through the desktop's
+/// portal for its own session, and logind for the rest of the system. Either may be missing.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+async fn hold_session(reason: String, release: oneshot::Receiver<()>) {
+    let portal = async {
+        let proxy = InhibitProxy::new().await?;
+        proxy
+            .inhibit(None, InhibitFlags::Logout | InhibitFlags::Suspend, InhibitOptions::default().set_reason(reason.as_str()))
+            .await
+    };
+    // The lock lasts as long as the descriptor logind hands back.
+    let logind = async {
+        let bus = ashpd::zbus::Connection::system().await?;
+        let reply = bus
+            .call_method(
+                Some("org.freedesktop.login1"),
+                "/org/freedesktop/login1",
+                Some("org.freedesktop.login1.Manager"),
+                "Inhibit",
+                &("shutdown:sleep", "Vector", reason.as_str(), "block"),
+            )
+            .await?;
+        ashpd::zbus::Result::Ok(reply.body().deserialize::<ashpd::zbus::zvariant::OwnedFd>()?)
+    };
+    let asked = futures::future::join(portal, logind);
+    let (asked, release) = match futures::future::select(Box::pin(asked), release).await {
+        futures::future::Either::Left(done) => done,
+        futures::future::Either::Right(_) => return,
+    };
+    let (portal, logind) = asked;
+    if let Err(e) = &portal {
+        log::info!("the desktop won't hold a logout back: {e}");
+    }
+    if let Err(e) = &logind {
+        log::info!("logind won't hold a shutdown back: {e}");
+    }
+    release.await.ok();
+    if let Ok(request) = portal {
+        request.close().await.log_err();
+    }
+    drop(logind);
 }
 
 #[cfg(any(feature = "wayland", feature = "x11"))]

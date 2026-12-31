@@ -21,8 +21,9 @@ pub const MAX_FIELD_NAME: usize = 256;
 pub const MAX_FIELD_VALUE: usize = 1024;
 pub const MAX_FOOTER: usize = 2048;
 pub const MAX_AUTHOR: usize = 256;
-pub const MAX_V2_TOP: usize = 10;
 pub const MAX_V2_TOTAL: usize = 40;
+/// Discord bounds a layout by its total alone.
+pub const MAX_V2_TOP: usize = MAX_V2_TOTAL;
 pub const MAX_TEXT_DISPLAY_TOTAL: usize = 4000;
 pub const MAX_GALLERY: usize = 10;
 pub const MAX_MEDIA_DESCRIPTION: usize = 1024;
@@ -36,6 +37,10 @@ pub const MAX_UPLOAD_FILES: u8 = 10;
 /// The largest file a form takes.
 pub const MAX_FORM_FILE_BYTES: u64 = 25 * 1024 * 1024;
 pub const MAX_CHOICES: usize = 10;
+pub const MAX_COLLAPSIBLE_ITEMS: usize = 10;
+pub const MAX_COLLAPSIBLE_TEXT: usize = 100;
+/// Groups in an overflow menu, and items across all of them.
+pub const MAX_MENU_ITEMS: usize = 8;
 
 fn chars(s: &str) -> usize {
     s.chars().count()
@@ -129,14 +134,14 @@ impl Check {
         }
         let modal_only = matches!(
             c,
-            Component::TextInput(_) | Component::Label { .. } | Component::FileUpload { .. } | Component::RadioGroup { .. } | Component::CheckboxGroup { .. } | Component::Checkbox { .. }
+            Component::TextInput(_) | Component::Label { .. } | Component::FileUpload { .. } | Component::RadioGroup { .. } | Component::CheckboxGroup { .. } | Component::Checkbox { .. } | Component::ColorPicker { .. }
         );
         if modal_only && !self.modal {
             return Err(format!("component type {} only goes in a modal", c.kind()));
         }
         match c {
             Component::ActionRow { components, .. } => {
-                let buttons = components.iter().filter(|c| matches!(c, Component::Button(_))).count();
+                let buttons = components.iter().filter(|c| matches!(c, Component::Button(_) | Component::OverflowMenu { .. })).count();
                 let selects = components.iter().filter(|c| matches!(c, Component::StringSelect(_) | Component::EntitySelect(_))).count();
                 let inputs = components.iter().filter(|c| matches!(c, Component::TextInput(_))).count();
                 let ok = if self.modal {
@@ -214,8 +219,8 @@ impl Check {
                 if components.is_empty() || components.len() > 3 || !components.iter().all(|c| matches!(c, Component::TextDisplay { .. })) {
                     return Err("a section holds 1 to 3 text displays".into());
                 }
-                if !matches!(**accessory, Component::Button(_) | Component::Thumbnail { .. }) {
-                    return Err("a section's accessory is a button or a thumbnail".into());
+                if !matches!(**accessory, Component::Button(_) | Component::Thumbnail { .. } | Component::OverflowMenu { .. }) {
+                    return Err("a section's accessory is a button, a thumbnail or an overflow menu".into());
                 }
                 for k in components {
                     self.node(k)?;
@@ -248,7 +253,7 @@ impl Check {
                 for k in components {
                     if !matches!(
                         k,
-                        Component::ActionRow { .. } | Component::TextDisplay { .. } | Component::Section { .. } | Component::MediaGallery { .. } | Component::Separator { .. } | Component::File { .. }
+                        Component::ActionRow { .. } | Component::TextDisplay { .. } | Component::Section { .. } | Component::MediaGallery { .. } | Component::Separator { .. } | Component::File { .. } | Component::Collapsible { .. }
                     ) {
                         return Err(format!("component type {} can't go in a container", k.kind()));
                     }
@@ -267,6 +272,7 @@ impl Check {
                         | Component::RadioGroup { .. }
                         | Component::CheckboxGroup { .. }
                         | Component::Checkbox { .. }
+                        | Component::ColorPicker { .. }
                 ) {
                     return Err("a label wraps one input".into());
                 }
@@ -292,6 +298,72 @@ impl Check {
                 self.values("checkbox group", *min_values, *max_values, options.len() as u8)?;
             }
             Component::Checkbox { custom_id, .. } => self.custom_id(custom_id)?,
+            Component::Collapsible { items, .. } => {
+                if items.is_empty() || items.len() > MAX_COLLAPSIBLE_ITEMS {
+                    return Err(format!("a collapsible holds 1 to {MAX_COLLAPSIBLE_ITEMS} items"));
+                }
+                for it in items {
+                    if it.label.is_empty() || it.description.as_deref().is_some_and(str::is_empty) || it.components.is_empty() {
+                        return Err("a collapsible item needs a label and a component, and no empty description".into());
+                    }
+                    max_len("collapsible label", &it.label, MAX_COLLAPSIBLE_TEXT)?;
+                    opt_len("collapsible description", it.description.as_deref(), MAX_COLLAPSIBLE_TEXT)?;
+                    for k in &it.components {
+                        if !matches!(
+                            k,
+                            Component::ActionRow { .. } | Component::TextDisplay { .. } | Component::Section { .. } | Component::MediaGallery { .. } | Component::Separator { .. } | Component::File { .. }
+                        ) {
+                            return Err(format!("component type {} can't go in a collapsible", k.kind()));
+                        }
+                        self.node(k)?;
+                    }
+                }
+            }
+            Component::OverflowMenu { groups, .. } => {
+                let count: usize = groups.iter().map(|g| g.items.len()).sum();
+                if groups.is_empty() || groups.iter().any(|g| g.items.is_empty()) || count > MAX_MENU_ITEMS {
+                    return Err(format!("an overflow menu holds 1 to {MAX_MENU_ITEMS} items, and no empty group"));
+                }
+                for g in groups {
+                    if g.label.as_deref().is_some_and(str::is_empty) {
+                        return Err("a menu group's label can't be empty".into());
+                    }
+                    opt_len("menu group label", g.label.as_deref(), MAX_BUTTON_LABEL)?;
+                    for k in &g.items {
+                        if !matches!(k, Component::MenuItem(_)) {
+                            return Err("an overflow menu holds menu action items".into());
+                        }
+                        self.node(k)?;
+                    }
+                }
+            }
+            Component::MenuItem(i) => {
+                if i.label.is_empty() {
+                    return Err("a menu item needs a label".into());
+                }
+                max_len("menu item label", &i.label, MAX_BUTTON_LABEL)?;
+                opt_len("menu item description", i.description.as_deref(), MAX_OPTION_TEXT)?;
+                if i.style == MenuItemStyle::Link {
+                    let url = i.url.as_deref().ok_or("a link item needs a url")?;
+                    if i.custom_id.is_some() {
+                        return Err("a link item has no custom_id".into());
+                    }
+                    if !link_ok(url) || chars(url) > MAX_URL {
+                        return Err("a link item's url must be http(s), vector: or nostr:".into());
+                    }
+                } else {
+                    if i.url.is_some() {
+                        return Err("only link items have a url".into());
+                    }
+                    self.custom_id(i.custom_id.as_deref().ok_or("a menu item needs a custom_id")?)?;
+                }
+            }
+            Component::ColorPicker { custom_id, default, .. } => {
+                self.custom_id(custom_id)?;
+                if default.is_some_and(|c| c > 0xFF_FFFF) {
+                    return Err("a colour is 0x000000 to 0xFFFFFF".into());
+                }
+            }
             Component::Unknown { .. } => {}
         }
         Ok(())
@@ -356,6 +428,7 @@ pub fn validate(c: &Components) -> Result<(), String> {
                     | Component::File { .. }
                     | Component::Separator { .. }
                     | Component::Container { .. }
+                    | Component::Collapsible { .. }
             ) {
                 return Err(format!("component type {} can't be top-level", k.kind()));
             }
@@ -387,6 +460,11 @@ pub fn validate(c: &Components) -> Result<(), String> {
             return Err("without the Components V2 flag, only action rows go at the top".into());
         }
         check.node(k)?;
+        let mut menus = false;
+        k.walk(&mut |c| menus |= matches!(c, Component::OverflowMenu { .. }));
+        if menus {
+            return Err("an overflow menu needs the Components V2 flag".into());
+        }
     }
     Ok(())
 }

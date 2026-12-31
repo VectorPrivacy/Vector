@@ -19,6 +19,7 @@ use super::community::{ChannelV2, CommunityV2};
 use super::control;
 use super::derive::{base_rekey_group_key, channel_group_key, channel_rekey_group_key, GroupKey};
 use super::invite::{self, CommunityInvite};
+use crate::community::roles::RoleIndex;
 use super::rekey::{self, Continuity, RekeyScope};
 use super::{guestbook, stream, vsk};
 use crate::community::edition::ParsedEdition;
@@ -28,8 +29,10 @@ pub use audit::{audit_log, AuditEntry, AuditLog};
 mod inspect;
 pub use inspect::{inspect_bundle, inspect_public_link, InspectedChannel, InspectedMessage, InspectedPlane, Inspection, MessageRead};
 mod relocate;
-pub use relocate::{check_relays, move_relays, RelayCheck, RelayMove, RETIRED_RELAY_GRACE_MS};
+pub use relocate::{cancel_relay_move, check_relays, move_relays, RelayCheck, RelayMove, MOVE_CANCELLED, RETIRED_RELAY_GRACE_MS};
 pub(crate) use relocate::{clean_relays, relays_moved, resume_relay_copy, retired_relays};
+#[cfg(test)]
+use relocate::see_copy_through;
 pub(crate) use audit::{note_moderation_delete, note_voice_directive};
 mod outbox;
 pub use outbox::{confirm_in, discard_unconfirmed, is_unconfirmed, mark_unsent, retry_unconfirmed};
@@ -39,6 +42,7 @@ mod sealing;
 mod control_store;
 mod key_repair;
 mod control_sync;
+mod gather;
 mod guestbook_reads;
 mod guestbook_store;
 mod plane_store;
@@ -2866,17 +2870,17 @@ async fn accept_bundle<T: Transport + ?Sized>(
                 && v.community_id == community.id().0
                 && v.community_root == community.community_root
         });
-        let (community, join_heads, join_banlist, (join_pins, join_writers), join_banlist_content, join_roles, join_authority_heads, dissolved) =
+        let (community, join_wraps, join_heads, join_banlist, (join_pins, join_writers), join_banlist_content, join_roles, join_authority_heads, dissolved) =
             match handoff {
                 Some(v) => {
                     let mut c = v.folded;
                     // The preview holds no acquisition time — stamp the JOIN's.
                     c.created_at_ms = held_since;
-                    (c, v.heads, v.banned, (v.pins, v.writers), v.banlist_persist, v.roles, v.authority_heads, v.dissolved)
+                    (c, v.wraps, v.heads, v.banned, (v.pins, v.writers), v.banlist_persist, v.roles, v.authority_heads, v.dissolved)
                 }
                 None => {
                     let (vj, dissolved) = verify_and_check_dissolved(transport, community).await?;
-                    (vj.community, vj.heads, vj.banned, (vj.pins, vj.writers), vj.banlist_persist, vj.roles, vj.authority_heads, dissolved)
+                    (vj.community, vj.wraps, vj.heads, vj.banned, (vj.pins, vj.writers), vj.banlist_persist, vj.roles, vj.authority_heads, dissolved)
                 }
             };
 
@@ -2906,6 +2910,7 @@ async fn accept_bundle<T: Transport + ?Sized>(
             crate::db::community::set_family_head_at_epoch(&cid_hex, &h.entity_hex, h.version, &h.self_hash, &h.inner_id, &h.author, community.root_epoch.0, family)?;
         }
         crate::db::community::save_community_v2(&community)?;
+        hold_wraps(&community, &join_wraps);
         // Archive the joined root at its epoch, so this member reads Public-channel
         // history from their join epoch onward across later Refoundings (CORD-03 §3).
         let _ = crate::db::community::store_epoch_key(&cid_hex, crate::community::SERVER_ROOT_SCOPE_HEX, community.root_epoch.0, &community.community_root);
@@ -3016,6 +3021,55 @@ async fn verify_and_check_dissolved<T: Transport + ?Sized>(transport: &T, commun
     Ok((verified, dissolved))
 }
 
+/// A Control Plane as a joiner reads it, before anything of the Community is held.
+#[derive(Default)]
+struct JoinWalk {
+    seen: std::collections::HashSet<nostr_sdk::prelude::EventId>,
+    /// Every wrap that opened.
+    wraps: Vec<Event>,
+    /// The owner's editions, and everyone's: the banlist head may be admin-signed, its authority
+    /// chaining to the owner regardless.
+    editions: Vec<ParsedEdition>,
+    all_editions: Vec<ParsedEdition>,
+    found_genesis: bool,
+    /// Rotated planes (CORD-06): compaction re-wraps each entity's CURRENT head with its ORIGINAL
+    /// signature, so if an admin last edited the metadata the plane holds no owner-signed vsk-0 at
+    /// all and the strict genesis anchor is unsatisfiable there. Fallback pair for epoch > 0: the
+    /// community-bound metadata head (any signer) PLUS at least one owner-signed edition opened
+    /// under this root. A non-member forger can produce neither; the sibling-community rewrap
+    /// residual this reopens is the same class the spec defers to root-in-id binding.
+    compacted_metadata: bool,
+}
+
+impl JoinWalk {
+    /// Read `wraps`: how many were new, and the oldest second among those.
+    fn take(&mut self, community: &CommunityV2, control: &control::ControlPlane, owner: &PublicKey, wraps: Vec<Event>) -> (usize, u64) {
+        let fresh: Vec<Event> = wraps.into_iter().filter(|w| self.seen.insert(w.id)).collect();
+        let (n, mut oldest) = (fresh.len(), u64::MAX);
+        for page in fresh.chunks(FOLLOW_PAGE) {
+            let _batch = control.check_page(&page.iter().collect::<Vec<_>>());
+            for w in page {
+                oldest = oldest.min(w.created_at.as_secs());
+                let Ok(ed) = control.open_edition(w) else { continue };
+                if ed.vsk == vsk::COMMUNITY_METADATA && ed.entity_id == community.id().0 {
+                    self.found_genesis |= ed.author == *owner;
+                    self.compacted_metadata |= ed.author != *owner;
+                }
+                if ed.author == *owner {
+                    self.editions.push(ed.clone());
+                }
+                self.all_editions.push(ed);
+                self.wraps.push(w.clone());
+            }
+        }
+        (n, oldest)
+    }
+
+    fn anchored(&self, epoch: Epoch) -> bool {
+        self.found_genesis || (epoch.0 > 0 && self.compacted_metadata && !self.editions.is_empty())
+    }
+}
+
 /// Prove the delivered `community_root` is genuinely the owner's, and reconcile
 /// channel classification from the owner's editions. `community_id` commits only
 /// to `(owner_xonly, owner_salt)` — both semi-public (they ride every bundle and
@@ -3039,6 +3093,8 @@ async fn verify_and_check_dissolved<T: Transport + ?Sized>(transport: &T, commun
 /// the whole follow-queue delay.
 struct VerifiedJoin {
     community: CommunityV2,
+    /// What the walk read, for the store the first follow reads from.
+    wraps: Vec<Event>,
     heads: Vec<FoldedHead>,
     /// The join-gate banlist (authorized fold over the any-author edition set).
     banned: std::collections::BTreeSet<String>,
@@ -3100,82 +3156,46 @@ async fn verify_owner_root_and_reconcile<T: Transport + ?Sized>(
     // relay cap). A forged root walks to exhaustion and rejects; a flood/deep plane
     // that buries the genesis past the walk is the deferred protocol residual.
     const PAGE: usize = 500;
-    const MAX_PAGES: usize = 4;
     const FAR_FUTURE_SECS: u64 = 4_102_444_800; // ~year 2100 — above any real edition, safe as a relay `until`.
-    let mut editions: Vec<ParsedEdition> = Vec::new();
-    let mut all_editions: Vec<ParsedEdition> = Vec::new();
-    let mut found_genesis = false;
-    // Rotated planes (CORD-06): compaction re-wraps each entity's CURRENT head with
-    // its ORIGINAL signature, so if an admin last edited the metadata the plane holds
-    // no owner-signed vsk-0 at all — the strict genesis anchor is unsatisfiable there.
-    // Fallback pair for epoch > 0: the community-bound metadata head (any signer) PLUS
-    // at least one owner-signed edition opened under this root. A non-member forger
-    // can produce neither; the sibling-community rewrap residual this reopens is the
-    // same class the spec defers to root-in-id binding.
-    let mut compacted_metadata = false;
+    let mut walk = JoinWalk::default();
     crate::log_debug!(
         "[JoinVerify] control_pk={} root_epoch={:?} relays={:?}",
         &control_pk[..12], community.root_epoch, community.relays
     );
-    let anchored = |found_genesis: bool, compacted_metadata: bool, owner_editions: usize, epoch: Epoch| {
-        found_genesis || (epoch.0 > 0 && compacted_metadata && owner_editions > 0)
-    };
+    let anchored = |walk: &JoinWalk| walk.anchored(community.root_epoch);
     for attempt in 0..2 {
-        editions.clear();
-        all_editions.clear();
-        compacted_metadata = false;
+        walk = JoinWalk::default();
         let mut until: Option<u64> = Some(FAR_FUTURE_SECS);
-        let mut seen_wraps: std::collections::HashSet<nostr_sdk::prelude::EventId> = std::collections::HashSet::new();
-        for page_no in 0..MAX_PAGES {
+        for page_no in 0..FOLLOW_MAX_PAGES {
             let query = Query { evidence: crate::community::transport::Evidence::Full, ..plane_page(control_pk.clone(), PAGE, until) };
             let wraps = transport.fetch(&query, &community.relays).await?;
-            crate::log_trace!(
-                "[JoinVerify] attempt {} page {}: fetched {} wraps",
-                attempt, page_no, wraps.len()
-            );
             // INCLUSIVE `until` + wrap-id dedup: a `-1` step can skip same-second
             // siblings at a page boundary (and the genesis with them); re-served
             // boundary events are free, and no-new-events means exhausted.
-            let mut oldest = u64::MAX;
-            let mut fresh = 0usize;
-            let _batch = control.check_page(&wraps.iter().filter(|w| !seen_wraps.contains(&w.id)).collect::<Vec<_>>());
-            for w in &wraps {
-                if !seen_wraps.insert(w.id) {
-                    continue;
-                }
-                fresh += 1;
-                oldest = oldest.min(w.created_at.as_secs());
-                if let Ok(ed) = control.open_edition(w) {
-                    crate::log_trace!(
-                        "[JoinVerify] edition vsk={} eid={} owner={} at={}",
-                        ed.vsk, crate::simd::hex::bytes_to_hex_32(&ed.entity_id)[..12].to_string(),
-                        ed.author == owner, w.created_at.as_secs()
-                    );
-                    if ed.vsk == vsk::COMMUNITY_METADATA && ed.entity_id == community.id().0 {
-                        if ed.author == owner {
-                            found_genesis = true;
-                        } else {
-                            compacted_metadata = true;
-                        }
-                    }
-                    if ed.author == owner {
-                        editions.push(ed.clone());
-                    }
-                    // Any-author set for the join-time authority fold below: the banlist head
-                    // may be admin-signed, and its authority chains to the owner regardless.
-                    all_editions.push(ed);
-                }
-            }
+            let (fresh, oldest) = walk.take(&community, &control, &owner, wraps);
             crate::log_debug!(
                 "[JoinVerify] attempt {} page {}: fresh={} opened_owner={} opened_any={} genesis={} compacted={}",
-                attempt, page_no, fresh, editions.len(), all_editions.len(), found_genesis, compacted_metadata
+                attempt, page_no, fresh, walk.editions.len(), walk.all_editions.len(), walk.found_genesis, walk.compacted_metadata
             );
-            if anchored(found_genesis, compacted_metadata, editions.len(), community.root_epoch) || fresh == 0 {
+            if anchored(&walk) || fresh == 0 {
                 break; // authenticated, or the relay is exhausted.
             }
             until = Some(oldest);
+            // The genesis is the oldest wrap, so a long plane has to be read whole: named and
+            // downloaded side by side rather than page after page. Short of the whole of it, the
+            // pages carry on from here.
+            if page_no == 0 {
+                let held: Vec<_> = walk.wraps.iter().map(|w| (w.id, w.created_at.as_secs())).collect();
+                if let Some(rest) = gather::gather(transport, &control_pk, &community.relays, &held).await {
+                    crate::log_debug!("[JoinVerify] {} wrap(s) more, named by the relays", rest.len());
+                    walk.take(&community, &control, &owner, rest);
+                    if anchored(&walk) {
+                        break;
+                    }
+                }
+            }
         }
-        if anchored(found_genesis, compacted_metadata, editions.len(), community.root_epoch) {
+        if anchored(&walk) {
             break;
         }
         if attempt == 0 {
@@ -3190,12 +3210,13 @@ async fn verify_owner_root_and_reconcile<T: Transport + ?Sized>(
             }
         }
     }
-    if !anchored(found_genesis, compacted_metadata, editions.len(), community.root_epoch) {
+    if !anchored(&walk) {
         return Err(
             "could not verify this community from its relays (the invite may be forged, the relays are unreachable, or the control plane is being flooded); not joining"
                 .to_string(),
         );
     }
+    let JoinWalk { editions, all_editions, wraps, .. } = walk;
     // Join-time reconcile: the joiner holds no floors yet (empty map → bootstrap per
     // entity). The heads this fold verified are returned for the caller to SEED as
     // the initial floor once the community row is saved — without that, the first
@@ -3230,6 +3251,7 @@ async fn verify_owner_root_and_reconcile<T: Transport + ?Sized>(
     let roles = (!authority_full.gapped && settled).then(|| (authority_full.roles.clone(), newest_roster_at));
     Ok(VerifiedJoin {
         community: fold.updated.unwrap_or(community),
+        wraps,
         heads: fold.heads,
         banned: authority_full.banned,
         pins: if settled { pins } else { Vec::new() },
@@ -3356,6 +3378,7 @@ struct VerifiedPreview {
     community_id: [u8; 32],
     community_root: [u8; 32],
     folded: CommunityV2,
+    wraps: Vec<Event>,
     heads: Vec<FoldedHead>,
     /// The join-time authorized banlist from the SAME verified walk — carried so the
     /// handoff path keeps the ban gate (a preview-then-join must not skip it).
@@ -3456,6 +3479,7 @@ pub async fn preview_bundle_checked<T: Transport + ?Sized>(transport: &T, bundle
                 community_id: folded.id().0,
                 community_root: folded.community_root,
                 folded: folded.clone(),
+                wraps: vj.wraps,
                 heads: vj.heads,
                 banned: vj.banned,
                 pins: vj.pins,
@@ -7583,10 +7607,11 @@ async fn publish_control_edition_at<T: Transport + ?Sized>(
     content: &str,
     at: u64,
 ) -> Result<(), String> {
-    publish_control_edition_wrap_at(transport, community, vsk, entity_id, content, at).await.map(|_| ())
+    publish_control_edition_wrap_at(transport, community, vsk, entity_id, content, at, |_| Ok(())).await.map(|_| ())
 }
 
-/// [`publish_control_edition_at`], handing back the wrap it published.
+/// [`publish_control_edition_at`], handing back the wrap it published. `sealed` sees the wrap before
+/// any relay does, and an error from it stops the publish.
 async fn publish_control_edition_wrap_at<T: Transport + ?Sized>(
     transport: &T,
     community: &CommunityV2,
@@ -7594,6 +7619,7 @@ async fn publish_control_edition_wrap_at<T: Transport + ?Sized>(
     entity_id: &[u8; 32],
     content: &str,
     at: u64,
+    sealed: impl FnOnce(&Event) -> Result<(), String> + Send,
 ) -> Result<Event, String> {
     crate::db::scoped(async move {
         assert_current_root(community)?;
@@ -7625,6 +7651,7 @@ async fn publish_control_edition_wrap_at<T: Transport + ?Sized>(
         let rumor = control::build_edition_rumor_bound(my_pk, vsk, entity_id, version, prev.as_ref(), content, at, citation.as_ref(), binding);
         // Readers judge the edition's own time; relays refuse a wrap dated ahead.
         let (wrap, _) = control::seal_control_edition_signed(&signer, my_pk, &rumor, &control, Timestamp::from_secs(at.min(now_ms() / 1000))).await.map_err(|e| e.to_string())?;
+        sealed(&wrap)?;
         // A Tenure is what keeps a removed member's decisions standing, so it goes to every relay.
         if vsk == super::vsk::TENURE {
             transport.publish_durable(&wrap, &community.relays).await?;
@@ -8670,11 +8697,12 @@ async fn settle_keys<T: Transport + ?Sized>(
                 None => stored.roles.push(r.clone()),
             }
         }
-        for g in &after.grants {
-            if !stored.grants.contains(g) {
-                stored.grants.retain(|x| x.member != g.member);
-                stored.grants.push(g.clone());
-            }
+        {
+            let had: crate::fasthash::FastMap<&str, &[String]> = stored.grants.iter().map(|g| (g.member.as_str(), g.role_ids.as_slice())).collect();
+            let moved: Vec<crate::community::roles::MemberGrant> = after.grants.iter().filter(|g| had.get(g.member.as_str()) != Some(&g.role_ids.as_slice())).cloned().collect();
+            let replaced: crate::fasthash::FastSet<&str> = moved.iter().map(|g| g.member.as_str()).collect();
+            stored.grants.retain(|x| !replaced.contains(x.member.as_str()));
+            stored.grants.extend(moved);
         }
         let at = crate::db::community::get_community_roles_at(&cid_hex).unwrap_or(0);
         if let Err(e) = crate::db::community::set_community_roles(&cid_hex, &stored, at) {
@@ -8683,11 +8711,10 @@ async fn settle_keys<T: Transport + ?Sized>(
     }
     // Before's too: someone only a removed overwrite named still holds what it let them read.
     let mut candidates = access_candidates(community, after)?;
-    for pk in access_candidates(community, before)? {
-        if !candidates.contains(&pk) {
-            candidates.push(pk);
-        }
-    }
+    let seen: std::collections::HashSet<PublicKey> = candidates.iter().copied().collect();
+    candidates.extend(access_candidates(community, before)?.into_iter().filter(|pk| !seen.contains(pk)));
+    let candidates: Vec<(PublicKey, String)> = candidates.into_iter().map(|pk| (pk, pk.to_hex())).collect();
+    let (held_before, held_after) = (RoleIndex::of(before), RoleIndex::of(after));
     let mut gained: std::collections::BTreeMap<PublicKey, ()> = Default::default();
     // Readers take a Channel rotation only from its managers (CORD-06): without the
     // standing, the cut waits for one of them rather than forking this device.
@@ -8698,15 +8725,14 @@ async fn settle_keys<T: Transport + ?Sized>(
     for ch in community.channels.iter().filter(|c| c.private && c.key.is_some()) {
         let chan = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
         let (mut lost, mut fresh, mut readers) = (Vec::new(), 0usize, Vec::new());
-        for pk in &candidates {
-            let hex = pk.to_hex();
-            if *pk == me || hex == owner_hex {
+        for (pk, hex) in &candidates {
+            if *pk == me || *hex == owner_hex {
                 continue;
             }
-            let (was, now) = (before.is_entitled(Some(&owner_hex), &hex, &chan, &[], &[]), after.is_entitled(Some(&owner_hex), &hex, &chan, &[], &[]));
+            let (was, now) = (held_before.is_entitled(Some(&owner_hex), hex, &chan, &[], &[]), held_after.is_entitled(Some(&owner_hex), hex, &chan, &[], &[]));
             if now && !was {
                 // Without history they come in at a fresh epoch, which the rotation below mints.
-                if after.reads_history(Some(&owner_hex), &hex, &chan, &[], &[]) {
+                if held_after.reads_history(Some(&owner_hex), hex, &chan, &[], &[]) {
                     gained.insert(*pk, ());
                     readers.push(*pk);
                 } else {
@@ -8717,7 +8743,7 @@ async fn settle_keys<T: Transport + ?Sized>(
             }
         }
         // Readers adopt a delivery only from a deliverer their fold entitles.
-        if !(me.to_hex() == owner_hex || after.is_entitled(Some(&owner_hex), &me.to_hex(), &chan, &[], &[])) {
+        if !(me.to_hex() == owner_hex || held_after.is_entitled(Some(&owner_hex), &me.to_hex(), &chan, &[], &[])) {
             readers.clear();
         }
         if (!lost.is_empty() || fresh > 0) && !may_rotate {
@@ -8745,18 +8771,39 @@ async fn settle_keys<T: Transport + ?Sized>(
     deliver_gained(transport, community, &moved).await?;
     if !gained.is_empty() {
         let held = crate::db::community::load_community_v2(community.id())?.ok_or("v2 community not found")?;
-        let signer = crate::signer::active_signer()?;
-        for pk in gained.keys() {
-            let bundle = bundle_of_with_overlay(&held, BundleAudience::Member(*pk), Some(me), None, None, &[], &[]);
-            let wrap = invite::build_direct_invite_signed(&signer, me, pk, &bundle).await.map_err(|e| e.to_string())?;
-            transport.publish(&wrap, &held.relays).await?;
-            // The planes above already carry the key: the inbox copy only gets it there sooner,
-            // and resolving a stranger's inbox relays must not hold up the grant.
-            let pk = *pk;
-            crate::db::spawn_bound(async move { send_to_inbox(&wrap, &pk).await });
+        let to: Vec<PublicKey> = gained.into_keys().collect();
+        // The planes above already carry the key, so these only get it there sooner: a Role that
+        // opens to thousands must not keep its editor waiting on one invite each.
+        match transport.detached() {
+            Some(owned) => drop(crate::db::spawn_bound(async move {
+                if let Err(e) = invite_gained(&*owned, &held, &to).await {
+                    crate::log_warn!("[v2:access] some Direct Invites weren't sent (the access plane carries their keys): {e}");
+                }
+            })),
+            None => invite_gained(transport, &held, &to).await?,
         }
     }
     writing::settle_writers(transport, community, before, after).await
+}
+
+/// Send each of `to` a Direct Invite carrying every key `held` now entitles them to, a few at a
+/// time: on the community's relays, and to their inbox beside it.
+async fn invite_gained<T: Transport + ?Sized>(transport: &T, held: &CommunityV2, to: &[PublicKey]) -> Result<(), String> {
+    use futures_util::stream::StreamExt;
+    let (signer, me) = (crate::signer::active_signer()?, me_pk()?);
+    let mut sends = Vec::with_capacity(to.len());
+    for pk in to {
+        let signer = &signer;
+        sends.push(async move {
+            let bundle = bundle_of_with_overlay(held, BundleAudience::Member(*pk), Some(me), None, None, &[], &[]);
+            let wrap = invite::build_direct_invite_signed(signer, me, pk, &bundle).await.map_err(|e| e.to_string())?;
+            let sent = transport.publish(&wrap, &held.relays).await;
+            send_to_inbox(&wrap, pk).await;
+            sent
+        });
+    }
+    let sent: Vec<Result<(), String>> = futures_util::stream::iter(sends).buffer_unordered(CHANNEL_FAN_CONCURRENCY).collect().await;
+    sent.into_iter().collect()
 }
 
 /// Deliver each Channel's key, and every past epoch this device reads, to the members who just
@@ -9265,6 +9312,7 @@ async fn access_duty_once<T: Transport + ?Sized>(transport: &T, community: &Comm
     let owner_hex = community.owner()?.to_hex();
     let me = me_pk()?;
     let candidates = access_candidates(community, &roster)?;
+    let index = RoleIndex::of(&roster);
     let rotator_ok = |r: &PublicKey| rotates_channels(&roster, &owner_hex, banned.iter(), &r.to_hex());
     let ledger = crate::db::current_session().scoped::<AccessLedger, std::sync::Mutex<std::collections::HashSet<([u8; 32], u64, [u8; 32])>>>();
     let me_hex = me.to_hex();
@@ -9275,7 +9323,7 @@ async fn access_duty_once<T: Transport + ?Sized>(transport: &T, community: &Comm
     let keys: Result<(), String> = async {
         for ch in community.channels.iter().filter(|c| c.private && c.key.is_some()) {
             let chan = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
-            let entitled_here = |pk: &PublicKey| pk.to_hex() == owner_hex || (!banned.contains(&pk.to_hex()) && roster.is_entitled(Some(&owner_hex), &pk.to_hex(), &chan, &[], &[]));
+            let entitled_here = |pk: &PublicKey| pk.to_hex() == owner_hex || (!banned.contains(&pk.to_hex()) && index.is_entitled(Some(&owner_hex), &pk.to_hex(), &chan, &[], &[]));
             // Readers adopt only from a deliverer their fold entitles.
             if !entitled_here(&me) {
                 continue;
@@ -9303,7 +9351,7 @@ async fn access_duty_once<T: Transport + ?Sized>(transport: &T, community: &Comm
                     .chain(banned_pks.iter())
                     .filter(|pk| **pk != me && !entitled_here(pk))
                     .filter(|pk| rotation_carries(&minted, &rotator_ok, pk, &ch.id, epoch) || served_on_plane(&deliveries, pk, &ch.id, epoch, &entitled_here))
-                    .filter(|pk| me_hex == owner_hex || roster.can_act_on_member(&me_hex, Some(&owner_hex), &pk.to_hex(), crate::community::roles::Permissions::MANAGE_CHANNELS))
+                    .filter(|pk| me_hex == owner_hex || index.can_act_on_member(&me_hex, Some(&owner_hex), &pk.to_hex(), crate::community::roles::Permissions::MANAGE_CHANNELS))
                     .copied()
                     .collect::<std::collections::BTreeSet<_>>()
                     .into_iter()
@@ -9338,7 +9386,7 @@ async fn access_duty_once<T: Transport + ?Sized>(transport: &T, community: &Comm
             let (stranded, unserved): (Vec<PublicKey>, Vec<PublicKey>) = unserved.into_iter().partition(|pk| carried(pk));
             // With Read Message History they take this epoch and every past one this device can
             // read; without it, only a fresh epoch, so history starts where access did.
-            let (readers, fresh): (Vec<PublicKey>, Vec<PublicKey>) = unserved.into_iter().partition(|pk| roster.reads_history(Some(&owner_hex), &pk.to_hex(), &chan, &[], &[]));
+            let (readers, fresh): (Vec<PublicKey>, Vec<PublicKey>) = unserved.into_iter().partition(|pk| index.reads_history(Some(&owner_hex), &pk.to_hex(), &chan, &[], &[]));
             if !readers.is_empty() || !stranded.is_empty() {
                 let to: Vec<PublicKey> = readers.iter().chain(&stranded).copied().collect();
                 deliver_access(transport, community, &ch.id, &to).await?;
@@ -12291,11 +12339,12 @@ pub async fn sever_banned_private_reads<T: Transport + ?Sized>(
         // first, so a rotation the network refuses now is retried until it lands.
         if let Some(before) = before_ban.filter(|b| b.everyone.is_some()) {
             let mut cuts: ReadCuts = Default::default();
+            let held_before = RoleIndex::of(before);
             for ch in community.channels.iter().filter(|c| c.private && c.key.is_some()) {
                 let chan_hex = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
                 let out: std::collections::BTreeSet<String> = targets
                     .iter()
-                    .filter(|(pk, stripped)| before.is_entitled(owner_hex.as_deref(), &pk.to_hex(), &chan_hex, stripped, &[]))
+                    .filter(|(pk, stripped)| held_before.is_entitled(owner_hex.as_deref(), &pk.to_hex(), &chan_hex, stripped, &[]))
                     .map(|(pk, _)| pk.to_hex())
                     .collect();
                 if !out.is_empty() {
@@ -12325,6 +12374,7 @@ pub async fn sever_banned_private_reads<T: Transport + ?Sized>(
             let chan_hex = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
             // Everyone in the wave who could read this channel, cut in ONE rotation.
             let judge = before_ban.filter(|_| v2).unwrap_or(&roster);
+            let judge = RoleIndex::of(judge);
             let excluded: Vec<PublicKey> = targets
                 .iter()
                 .filter(|(pk, stripped)| judge.is_entitled(owner_hex.as_deref(), &pk.to_hex(), &chan_hex, stripped, &[]))
@@ -12807,10 +12857,15 @@ pub(crate) async fn follow_control_live(community: &CommunityV2, wrap: &Event) -
 /// Keep a Control wrap that reached this device outside a read (live, or one it just published),
 /// so no relay is asked for it again.
 fn hold_wrap(community: &CommunityV2, wrap: &Event) {
+    hold_wraps(community, std::slice::from_ref(wrap));
+}
+
+/// [`hold_wrap`] for several read at once, so the next follow asks only for what came after.
+fn hold_wraps(community: &CommunityV2, wraps: &[Event]) {
     if control_store::mode() == control_store::Mode::Off {
         return;
     }
-    if let Err(e) = control_store::View::of(community).absorb(std::slice::from_ref(wrap)) {
+    if let Err(e) = control_store::View::of(community).absorb(wraps) {
         crate::log_warn!("[v2:control {}] a wrap was not kept: {e}", &community.id().to_hex()[..8]);
     }
 }
@@ -41563,10 +41618,25 @@ mod tests {
         let nothing = Permissions::SEND_MESSAGES | Permissions::ADD_REACTIONS | Permissions::CONNECT;
         set_overwrite(&bed.relay, &held(), general.0, OverwriteTarget::Everyone, 0, nothing).await.unwrap();
         assert_eq!(sealing::seal_history(&bed.relay, &held(), held().channel(&general).unwrap()).await.unwrap(), Some(4));
+        // A writer key waiting for someone who hasn't fetched it, and a Mini App's log.
+        let topic = [7u8; 32];
+        let hex = crate::simd::hex::bytes_to_hex_32;
+        crate::db::xdc_state::upsert_instance(&crate::webxdc::base32_nopad_encode(&topic), &hex(&general.0), &hex(&topic), "game", None).unwrap();
+        let roots = crate::xdc_state::keys::channel_roots(&held(), &general).unwrap();
+        let log = crate::community::v2::derive::xdc_state_group_key(&roots.current.root, &topic);
+        for plane in [&access_group(&held(), &general), &log] {
+            use crate::event_ext::FinalizeOnClock;
+            let wrap = nostr_sdk::prelude::EventBuilder::new(nostr_sdk::prelude::Kind::Custom(stream::KIND_WRAP), "sealed").finalize_on_clock(plane.keys()).unwrap();
+            bed.relay.publish(&wrap, &bed.relays).await.unwrap();
+        }
         let new = vec!["wss://new".to_string()];
         let moved = move_relays(&bed.relay, &held(), &new).await.unwrap();
         assert_eq!(moved.relays, new);
         let after = held();
+        for plane in [access_group(&after, &general), log] {
+            assert_eq!(wraps_by(&bed.relay, &plane.pk_hex(), "wss://new").await, wraps_by(&bed.relay, &plane.pk_hex(), "wss://r").await);
+            assert!(!wraps_by(&bed.relay, &plane.pk_hex(), "wss://new").await.is_empty());
+        }
         assert_eq!(after.relays, new);
         // Read from the new relay alone: the seal's pages and the ids they name came with it.
         let got = fetch_channel_history(&bed.relay, &after, &general, 50, 6, None, Some(now_ms() / 1000 + 3600), crate::community::transport::Evidence::Quorum, |_, _| true, |_| Default::default()).await.unwrap();
@@ -41651,6 +41721,334 @@ mod tests {
             wraps_by(&bed.relay, &control, "wss://r").await,
             "and the new relay holds no announcement the old one doesn't"
         );
+    }
+
+    /// Notes what each relay is sent of one plane; `cancels` calls the move off at the first of it.
+    struct Watched<'a> {
+        inner: &'a MemoryRelay,
+        plane: String,
+        cancels: Option<crate::community::CommunityId>,
+        sent: std::sync::Mutex<Vec<String>>,
+    }
+    #[async_trait::async_trait]
+    impl Transport for Watched<'_> {
+        async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            if e.pubkey.to_hex() == self.plane {
+                self.sent.lock().unwrap().extend(r.iter().cloned());
+                if self.cancels.as_ref().is_some_and(cancel_relay_move) {
+                    tokio::task::yield_now().await;
+                }
+            }
+            self.inner.publish(e, r).await
+        }
+        async fn fetch(&self, query: &Query, relays: &[String]) -> Result<Vec<Event>, String> {
+            self.inner.fetch(query, relays).await
+        }
+        async fn fetch_plane(&self, plane: &Keys, query: &Query, relays: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+            self.inner.fetch_plane(plane, query, relays).await
+        }
+        async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.inner.publish_durable(e, r).await
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_move_moves_nobody_and_can_be_made_again() {
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Guild", bed.relays.clone(), None).await.unwrap();
+        let held = || crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+        assert!(!cancel_relay_move(community.id()), "nothing runs yet");
+        let control = control::ControlPlane::of(&community).pk_hex();
+        let before = wraps_by(&bed.relay, &control, "wss://r").await;
+        let new = vec!["wss://new".to_string()];
+        let cancels = Watched { inner: &bed.relay, plane: control.clone(), cancels: Some(*community.id()), sent: Default::default() };
+        assert_eq!(move_relays(&cancels, &held(), &new).await.unwrap_err(), MOVE_CANCELLED);
+        assert!(!cancels.sent.lock().unwrap().is_empty(), "it was under way");
+        assert_eq!(held().relays, bed.relays);
+        assert_eq!(wraps_by(&bed.relay, &control, "wss://r").await, before, "no move was announced");
+
+        assert_eq!(move_relays(&bed.relay, &held(), &new).await.unwrap().relays, new, "a cancel leaves nothing in the way of the next try");
+        assert!(!cancel_relay_move(community.id()), "a finished move can't be called off");
+    }
+
+    /// Doesn't answer the first `misses` reads of `plane` from `relay`.
+    struct Drowsy<'a> {
+        inner: &'a MemoryRelay,
+        plane: String,
+        relay: &'static str,
+        misses: std::sync::atomic::AtomicUsize,
+    }
+    impl Drowsy<'_> {
+        fn asleep(&self, query: &Query, relays: &[String]) -> bool {
+            use std::sync::atomic::Ordering::SeqCst;
+            relays == [self.relay] && query.authors.iter().eq([&self.plane]) && self.misses.fetch_update(SeqCst, SeqCst, |n| n.checked_sub(1)).is_ok()
+        }
+    }
+    #[async_trait::async_trait]
+    impl Transport for Drowsy<'_> {
+        async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.inner.publish(e, r).await
+        }
+        async fn fetch(&self, query: &Query, relays: &[String]) -> Result<Vec<Event>, String> {
+            if self.asleep(query, relays) {
+                return Err("relay not connected".into());
+            }
+            self.inner.fetch(query, relays).await
+        }
+        async fn fetch_plane(&self, plane: &Keys, query: &Query, relays: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+            if self.asleep(query, relays) {
+                return Err("relay not connected".into());
+            }
+            self.inner.fetch_plane(plane, query, relays).await
+        }
+        async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.inner.publish_durable(e, r).await
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn history_an_old_relay_didnt_answer_for_stays_owed_until_it_is_copied() {
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Guild", bed.relays.clone(), None).await.unwrap();
+        let general = community.channels[0].id;
+        send_message(&bed.relay, &community, &general, "before the move").await.unwrap();
+        let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+        let key = format!("v2_relay_copy:{cid_hex}");
+        let owed = || crate::db::settings::get_sql_setting(key.clone()).unwrap();
+        let plane = channel_group_key(&community.community_root, &general, community.root_epoch).pk_hex();
+        let drowsy = Drowsy { inner: &bed.relay, plane, relay: "wss://r", misses: 4.into() };
+        let new = vec!["wss://new".to_string()];
+        let moved = move_relays(&drowsy, &community, &new).await.unwrap();
+        assert_eq!(moved.warnings.len(), 1, "{:?}", moved.warnings);
+        assert!(owed().is_some(), "what wasn't read is still owed");
+        let there = || async { texts_in(&bed.relay, &crate::db::community::load_community_v2(community.id()).unwrap().unwrap(), &general).await };
+        assert!(there().await.is_empty());
+
+        see_copy_through(&drowsy, community.id(), &cid_hex).await;
+        assert_eq!(there().await, vec!["before the move"]);
+        assert!(owed().is_none());
+    }
+
+    /// Hangs as a Community's announcement goes to its old relay, as a process killed there would
+    /// leave it: `stored` there or not.
+    struct DiesAnnouncing<'a> {
+        inner: &'a MemoryRelay,
+        control: String,
+        stored: bool,
+    }
+    #[async_trait::async_trait]
+    impl Transport for DiesAnnouncing<'_> {
+        async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            if e.pubkey.to_hex() == self.control && r == ["wss://r"] {
+                if self.stored {
+                    self.inner.publish(e, r).await?;
+                }
+                std::future::pending::<()>().await;
+            }
+            self.inner.publish(e, r).await
+        }
+        async fn fetch(&self, query: &Query, relays: &[String]) -> Result<Vec<Event>, String> {
+            self.inner.fetch(query, relays).await
+        }
+        async fn fetch_plane(&self, plane: &Keys, query: &Query, relays: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+            self.inner.fetch_plane(plane, query, relays).await
+        }
+        async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.publish(e, r).await
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_move_that_dies_while_it_is_announced_finishes_or_never_happened() {
+        for stored in [true, false] {
+            let (bed, owner, _member) = TestBed::new();
+            bed.swap_to(&owner);
+            let community = create_community(&bed.relay, "Guild", bed.relays.clone(), None).await.unwrap();
+            let general = community.channels[0].id;
+            send_message(&bed.relay, &community, &general, "before the move").await.unwrap();
+            let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+            let journal = || crate::db::settings::get_sql_setting(format!("v2_relay_move:{cid_hex}")).unwrap();
+            let held = || crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+            let control = control::ControlPlane::of(&community).pk_hex();
+            let dies = DiesAnnouncing { inner: &bed.relay, control: control.clone(), stored };
+            let new = vec!["wss://new".to_string()];
+            assert!(tokio::time::timeout(std::time::Duration::from_secs(600), move_relays(&dies, &community, &new)).await.is_err());
+            assert!(journal().is_some(), "what was about to happen is on disk");
+            assert!(move_relays(&bed.relay, &held(), &new).await.is_err(), "nothing else moves until it is settled");
+
+            see_copy_through(&bed.relay, community.id(), &cid_hex).await;
+            assert!(journal().is_none());
+            if let Some(u) = follow_control(&bed.relay, &held()).await.unwrap().updated {
+                crate::db::community::save_community_v2(&u).unwrap();
+            }
+            if stored {
+                assert_eq!(held().relays, new);
+                assert_eq!(texts_in(&bed.relay, &held(), &general).await, vec!["before the move"]);
+                assert!(wraps_by(&bed.relay, &control, "wss://r").await.is_subset(&wraps_by(&bed.relay, &control, "wss://new").await), "the new relay was told too");
+            } else {
+                assert_eq!(held().relays, bed.relays);
+                assert_eq!(move_relays(&bed.relay, &held(), &new).await.unwrap().relays, new, "and it can be made again");
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_announcement_stored_but_never_acknowledged_still_counts() {
+        struct Mute<'a>(&'a MemoryRelay, String);
+        #[async_trait::async_trait]
+        impl Transport for Mute<'_> {
+            async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+                self.0.publish(e, r).await?;
+                if e.pubkey.to_hex() == self.1 && r == ["wss://r"] { Err("timed out".into()) } else { Ok(()) }
+            }
+            async fn fetch(&self, query: &Query, relays: &[String]) -> Result<Vec<Event>, String> {
+                self.0.fetch(query, relays).await
+            }
+            async fn fetch_plane(&self, plane: &Keys, query: &Query, relays: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+                self.0.fetch_plane(plane, query, relays).await
+            }
+            async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+                self.0.publish_durable(e, r).await
+            }
+        }
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Guild", bed.relays.clone(), None).await.unwrap();
+        let mute = Mute(&bed.relay, control::ControlPlane::of(&community).pk_hex());
+        let new = vec!["wss://new".to_string()];
+        assert_eq!(move_relays(&mute, &community, &new).await.unwrap().relays, new);
+        assert_eq!(crate::db::community::load_community_v2(community.id()).unwrap().unwrap().relays, new);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_copy_stops_waiting_for_old_relays_that_are_gone() {
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let old = vec!["wss://r".to_string(), "wss://gone".to_string()];
+        let community = create_community(&bed.relay, "Guild", old, None).await.unwrap();
+        let general = community.channels[0].id;
+        let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+        let key = format!("v2_relay_copy:{cid_hex}");
+        let owed = || crate::db::settings::get_sql_setting(key.clone()).unwrap();
+        let plane = channel_group_key(&community.community_root, &general, community.root_epoch).pk_hex();
+        let gone = Drowsy { inner: &bed.relay, plane, relay: "wss://gone", misses: usize::MAX.into() };
+        move_relays(&gone, &community, &["wss://new".to_string()]).await.unwrap();
+        assert!(owed().is_some(), "the relay may only be away for a moment");
+        see_copy_through(&gone, community.id(), &cid_hex).await;
+        assert!(owed().is_none(), "the other old relay's word is taken after a few tries");
+
+        // With no old relay left at all, only the deadline ends it.
+        let gone = Drowsy { relay: "wss://new", ..gone };
+        let held = crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+        move_relays(&gone, &held, &["wss://next".to_string()]).await.unwrap();
+        let mut late: serde_json::Value = serde_json::from_str(&owed().unwrap()).unwrap();
+        late["expires"] = 1.into();
+        crate::db::settings::set_sql_setting(key.clone(), late.to_string()).unwrap();
+        see_copy_through(&gone, community.id(), &cid_hex).await;
+        assert!(owed().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_relay_is_not_sent_what_it_already_served() {
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Guild", bed.relays.clone(), None).await.unwrap();
+        let general = community.channels[0].id;
+        send_message(&bed.relay, &community, &general, "kept").await.unwrap();
+        let control = control::ControlPlane::of(&community).pk_hex();
+        let watched = Watched { inner: &bed.relay, plane: control, cancels: None, sent: Default::default() };
+        let moved = move_relays(&watched, &community, &["wss://r".to_string(), "wss://new".to_string()]).await.unwrap();
+        assert!(moved.warnings.is_empty(), "{:?}", moved.warnings);
+        let to = |relay: &str| watched.sent.lock().unwrap().iter().filter(|r| *r == relay).count();
+        assert_eq!(to("wss://r"), 1, "the relay kept is sent the announcement alone");
+        assert!(to("wss://new") > 1);
+        let followed = crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+        let mut only_new = followed.clone();
+        only_new.relays = vec!["wss://new".to_string()];
+        assert_eq!(texts_in(&bed.relay, &only_new, &general).await, vec!["kept"]);
+    }
+
+    /// Serves everything but `withheld` to a read by id, as a relay that names a wrap and won't
+    /// hand it over does.
+    struct Withholds<'a> {
+        inner: &'a MemoryRelay,
+        withheld: nostr_sdk::prelude::EventId,
+    }
+    #[async_trait::async_trait]
+    impl Transport for Withholds<'_> {
+        async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.inner.publish(e, r).await
+        }
+        async fn fetch(&self, query: &Query, relays: &[String]) -> Result<Vec<Event>, String> {
+            let mut out = self.inner.fetch(query, relays).await?;
+            out.retain(|e| query.ids.is_empty() || e.id != self.withheld);
+            Ok(out)
+        }
+        async fn fetch_plane(&self, plane: &Keys, query: &Query, relays: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+            self.inner.fetch_plane(plane, query, relays).await
+        }
+        async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.inner.publish_durable(e, r).await
+        }
+        fn reconciler(&self) -> Option<&dyn crate::community::transport::Reconcile> {
+            self.inner.reconciler()
+        }
+    }
+
+    /// `community`'s Control Plane, grown by `n` wraps: more than any few pages hold. A ban of
+    /// `banned` lies among the oldest of them.
+    async fn grown(bed: &TestBed, owner: &Actor, community: &CommunityV2, n: u64, banned: Option<PublicKey>) -> Option<Event> {
+        let ban = match banned {
+            Some(pk) => {
+                let before = wraps_by(&bed.relay, &control::ControlPlane::of(community).pk_hex(), "wss://r").await;
+                set_banlist(&bed.relay, community, &[pk.to_hex()]).await.unwrap();
+                let q = Query { kinds: vec![stream::KIND_WRAP], authors: vec![control::ControlPlane::of(community).pk_hex()], ..Default::default() };
+                bed.relay.fetch(&q, &bed.relays).await.unwrap().into_iter().find(|e| !before.contains(&e.id))
+            }
+            None => None,
+        };
+        let (cp, base) = (control::ControlPlane::of(community).write_group().unwrap(), now_ms() / 1000);
+        let rumor = control::build_edition_rumor(owner.keys.public_key(), vsk::ROLE, &[0x11; 32], 1, None, "{}", base, None);
+        for i in 1..=n {
+            let (wrap, _) = control::seal_control_edition(&rumor, &cp, &owner.keys, Timestamp::from_secs(base + i)).unwrap();
+            bed.relay.inject(&wrap, &bed.relays);
+        }
+        ban
+    }
+
+    #[tokio::test]
+    async fn a_community_with_a_long_control_plane_can_be_joined() {
+        for pages_only in [false, true] {
+            let (bed, owner, member) = TestBed::new();
+            bed.swap_to(&owner);
+            let community = create_community(&bed.relay, "Long", bed.relays.clone(), None).await.unwrap();
+            grown(&bed, &owner, &community, 2_300, None).await;
+            if pages_only {
+                bed.relay.without_reconcile(&bed.relays);
+            }
+            send_direct_invite(&bed.relay, &community, &member.keys.public_key(), None, None).await.unwrap();
+            bed.swap_to(&member);
+            let invite = fetch_direct_invite(&bed.relay, &bed.relays, &member.keys.public_key()).await;
+            let joined = accept_direct_invite(&bed.relay, &invite).await.expect("the founding is found however deep it lies");
+            let held = control_store::View::of(&joined).held().unwrap().len();
+            assert!(held >= 2_300, "and what was read is kept, so the first follow needn't read it again ({held})");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_ban_a_relay_names_but_withholds_still_stops_a_join() {
+        let (bed, owner, member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Long", bed.relays.clone(), None).await.unwrap();
+        send_direct_invite(&bed.relay, &community, &member.keys.public_key(), None, None).await.unwrap();
+        let ban = grown(&bed, &owner, &community, 700, Some(member.keys.public_key())).await.expect("the ban's wrap");
+        bed.swap_to(&member);
+        let invite = fetch_direct_invite(&bed.relay, &bed.relays, &member.keys.public_key()).await;
+        let relay = Withholds { inner: &bed.relay, withheld: ban.id };
+        let err = accept_direct_invite(&relay, &invite).await.expect_err("a gap in what was downloaded is read by pages, which hold the ban");
+        assert!(err.contains("banned"), "{err}");
     }
 
     #[tokio::test]

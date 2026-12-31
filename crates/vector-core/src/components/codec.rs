@@ -213,11 +213,12 @@ pub(crate) fn put_component(out: &mut Vec<u8>, c: &Component) {
             f.id(*id);
             f.s(content);
         }
-        Component::Thumbnail { id, url, description, spoiler } => {
+        Component::Thumbnail { id, url, description, spoiler, size } => {
             f.id(*id);
             f.s(url);
             f.opt_s(description.as_deref());
             f.flag(*spoiler);
+            f.opt_u((*size != ThumbnailSize::default()).then_some(*size as u64));
         }
         Component::MediaGallery { id, items } => {
             f.id(*id);
@@ -284,6 +285,44 @@ pub(crate) fn put_component(out: &mut Vec<u8>, c: &Component) {
             f.id(*id);
             f.s(custom_id);
             f.flag(*default);
+        }
+        Component::Collapsible { id, items } => {
+            f.id(*id);
+            f.u(items.len() as u64);
+            for it in items {
+                let mut g = F::default();
+                g.opt_s(it.description.as_deref());
+                g.flag(it.expanded);
+                g.s(&it.label);
+                g.nodes(&it.components);
+                g.finish(&mut f.buf);
+            }
+        }
+        Component::OverflowMenu { id, groups } => {
+            f.id(*id);
+            f.u(groups.len() as u64);
+            for group in groups {
+                let mut g = F::default();
+                g.opt_s(group.label.as_deref());
+                g.nodes(&group.items);
+                g.finish(&mut f.buf);
+            }
+        }
+        Component::MenuItem(i) => {
+            f.id(i.id);
+            f.u(i.style as u64);
+            f.s(&i.label);
+            f.opt_s(i.description.as_deref());
+            f.emoji(i.emoji.as_ref());
+            f.opt_s(i.custom_id.as_deref());
+            f.opt_s(i.url.as_deref());
+            f.flag(i.disabled);
+        }
+        Component::ColorPicker { id, custom_id, required, default } => {
+            f.id(*id);
+            f.s(custom_id);
+            f.flag(!required);
+            f.opt_u(default.map(u64::from));
         }
         Component::Unknown { .. } => {}
     }
@@ -510,7 +549,7 @@ pub(crate) fn component(r: &mut R, depth: u8) -> Result<Component, DecodeError> 
 
 fn component_body(r: &mut R, k: u8, depth: u8) -> Result<Component, DecodeError> {
     use kind::*;
-    if k == EMBED || !matches!(k, 1..=14 | 17..=19 | 21..=23) {
+    if k == EMBED || !matches!(k, 1..=14 | 17..=19 | 21..=26 | 28) {
         return Ok(Component::Unknown { kind: k });
     }
     let mut m = M::read(r)?;
@@ -596,7 +635,12 @@ fn component_body(r: &mut R, k: u8, depth: u8) -> Result<Component, DecodeError>
         THUMBNAIL => {
             let url = r.s()?;
             let description = m.opt_s(r)?;
-            Component::Thumbnail { id, url, description, spoiler: m.has() }
+            let spoiler = m.has();
+            let size = match m.opt_u(r)? {
+                Some(v) => u8::try_from(v).ok().and_then(ThumbnailSize::from_u8).unwrap_or_default(),
+                None => ThumbnailSize::default(),
+            };
+            Component::Thumbnail { id, url, description, spoiler, size }
         }
         MEDIA_GALLERY => {
             let n = r.count()?;
@@ -660,6 +704,42 @@ fn component_body(r: &mut R, k: u8, depth: u8) -> Result<Component, DecodeError>
         CHECKBOX => {
             let custom_id = r.s()?;
             Component::Checkbox { id, custom_id, default: m.has() }
+        }
+        COLLAPSIBLE => {
+            let n = r.count()?;
+            let mut items = Vec::with_capacity(n.min(10));
+            for _ in 0..n {
+                let mut g = M::read(r)?;
+                let description = g.opt_s(r)?;
+                let expanded = g.has();
+                items.push(CollapsibleItem { label: r.s()?, description, expanded, components: nodes(r, depth)? });
+            }
+            Component::Collapsible { id, items }
+        }
+        OVERFLOW_MENU => {
+            let n = r.count()?;
+            let mut groups = Vec::with_capacity(n.min(8));
+            for _ in 0..n {
+                let mut g = M::read(r)?;
+                let label = g.opt_s(r)?;
+                groups.push(MenuGroup { label, items: nodes(r, depth)? });
+            }
+            Component::OverflowMenu { id, groups }
+        }
+        MENU_ACTION_ITEM => {
+            let style = MenuItemStyle::from_u8(r.small()?).ok_or(DecodeError::Invalid)?;
+            let label = r.s()?;
+            let description = m.opt_s(r)?;
+            let emoji = m.emoji(r)?;
+            let custom_id = m.opt_s(r)?;
+            let url = m.opt_s(r)?;
+            Component::MenuItem(MenuItem { id, style, label, description, emoji, custom_id, url, disabled: m.has() })
+        }
+        COLOR_PICKER => {
+            let custom_id = r.s()?;
+            let required = !m.has();
+            let default = m.opt_u(r)?.map(|v| (v & 0xFF_FFFF) as u32);
+            Component::ColorPicker { id, custom_id, required, default }
         }
         _ => Component::Unknown { kind: k },
     })

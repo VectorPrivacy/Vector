@@ -79,6 +79,10 @@ pub mod store {
         have.extend(found.into_iter().filter(|(_, n)| *n > 0).map(|(name, _)| root.join(name)));
     }
 
+    pub fn forget_all() {
+        HAVE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
     pub fn has(path: &Path) -> bool {
         HAVE.lock().unwrap_or_else(|e| e.into_inner()).contains(path)
     }

@@ -508,6 +508,11 @@ pub trait Platform: 'static {
 
     fn on_quit(&self, callback: Box<dyn FnMut() -> bool>);
     fn on_reopen(&self, callback: Box<dyn FnMut()>);
+    /// Hold back a quit, logout or shutdown the OS starts, naming `reason` where it shows one;
+    /// `None` lets them through. The app's own `quit` is held on macOS too.
+    fn set_quit_hold(&self, _reason: Option<&str>) {}
+    /// Called when a quit was held back.
+    fn on_quit_held(&self, _callback: Box<dyn FnMut()>) {}
     /// Registers the callback invoked when the system is about to sleep.
     fn on_system_sleep(&self, callback: Box<dyn FnMut()>);
     /// Registers the callback invoked when the system resumes from sleep.

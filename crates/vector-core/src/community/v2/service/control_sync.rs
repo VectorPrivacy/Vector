@@ -41,7 +41,10 @@ fn budget_of_a_pass() -> usize {
 }
 
 /// Wraps asked of a relay by id in one request.
-const FETCH_BATCH: usize = 200;
+pub(super) const FETCH_BATCH: usize = 200;
+
+/// Requests by id one relay is sent at once.
+const FETCH_IN_FLIGHT: usize = 4;
 
 /// A relay no pass has waited out for this long is waited out again, so one always slower than
 /// the grace is still heard.
@@ -507,6 +510,7 @@ async fn page_relay<T: Transport + ?Sized, H: Held + ?Sized>(transport: &T, view
 async fn fetch_named<T: Transport + ?Sized, H: Held + ?Sized>(transport: &T, view: &H, relay: &str, ids: &[EventId]) -> (HashSet<EventId>, usize) {
     let mut served: HashSet<EventId> = HashSet::new();
     let mut opened = 0usize;
+    let mut asks = Vec::new();
     for chunk in ids.chunks(FETCH_BATCH) {
         let query = Query {
             kinds: vec![stream::KIND_WRAP],
@@ -515,7 +519,11 @@ async fn fetch_named<T: Transport + ?Sized, H: Held + ?Sized>(transport: &T, vie
             evidence: Evidence::Full,
             ..Default::default()
         };
-        let Ok(wraps) = ask_one(transport, view, &query, relay).await else { continue };
+        asks.push(async move { (chunk, ask_one(transport, view, &query, relay).await) });
+    }
+    let mut answers = futures_util::stream::iter(asks).buffer_unordered(FETCH_IN_FLIGHT);
+    while let Some((chunk, wraps)) = answers.next().await {
+        let Ok(wraps) = wraps else { continue };
         let asked: Vec<nostr_sdk::prelude::Event> = wraps.into_iter().filter(|w| chunk.contains(&w.id)).collect();
         let Ok(absorbed) = view.absorb(&asked) else { continue };
         opened += absorbed.opened;

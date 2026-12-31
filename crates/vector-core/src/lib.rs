@@ -125,6 +125,7 @@ pub mod golink;
 pub mod badges;
 pub mod history_gaps;
 pub mod boot_probe;
+pub mod critical;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod resume;
 #[cfg(not(target_arch = "wasm32"))]
@@ -2595,9 +2596,11 @@ impl VectorCore {
             }));
             named.sort();
             named.dedup();
+            let index = crate::community::roles::RoleIndex::of(&roster);
+            let banned: std::collections::HashSet<&str> = banned.iter().map(String::as_str).collect();
             let members = named
                 .into_iter()
-                .filter(|m| !banned.contains(m) && Some(m) != owner_hex.as_ref() && roster.is_entitled(owner_hex.as_deref(), m, &chan_hex, &[], &[]))
+                .filter(|m| !banned.contains(m.as_str()) && Some(m) != owner_hex.as_ref() && index.is_entitled(owner_hex.as_deref(), m, &chan_hex, &[], &[]))
                 .filter_map(|m| PublicKey::from_hex(&m).ok().and_then(|pk| pk.to_bech32().ok()))
                 .collect();
             (roles, members)
@@ -4805,6 +4808,12 @@ impl VectorCore {
         crate::community::v2::service::move_relays(&transport, &v2, relays).await.map_err(VectorError::Other)
     }
 
+    /// Call off the relay move this community has running. `false` once it was announced, or if
+    /// none runs.
+    pub fn cancel_community_relay_move(&self, community_id: &str) -> bool {
+        matches!(Self::load_held(community_id), Ok(Some(v2)) if crate::community::v2::service::cancel_relay_move(v2.id()))
+    }
+
     /// A v2 community's Audit Log, newest first: who changed what, and when. Any member can read
     /// the chain it comes from; showing it is for the owner and View Audit Log holders.
     pub async fn community_audit_log(&self, community_id: &str) -> Result<crate::community::v2::service::AuditLog> {
@@ -4995,12 +5004,20 @@ impl VectorCore {
                 let mut candidates: std::collections::BTreeSet<PublicKey> =
                     crate::community::v2::service::stored_memberlist(&v2).unwrap_or_default().into_iter().collect();
                 candidates.extend(roster.grants.iter().filter_map(|g| PublicKey::from_hex(&g.member).ok()));
+                let index = crate::community::roles::RoleIndex::of(&roster);
+                let banned: std::collections::HashSet<&str> = banned.iter().map(String::as_str).collect();
+                let candidates: Vec<(String, String)> = candidates
+                    .iter()
+                    .map(|pk| (pk.to_hex(), pk))
+                    .filter(|(hex, _)| !banned.contains(hex.as_str()))
+                    .filter_map(|(hex, pk)| Some((hex, pk.to_bech32().ok()?)))
+                    .collect();
                 for ch in v2.channels.iter().filter(|c| c.private) {
                     let chan = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
                     let npubs: Vec<String> = candidates
                         .iter()
-                        .filter(|pk| !banned.contains(&pk.to_hex()) && roster.is_entitled(owner_hex.as_deref(), &pk.to_hex(), &chan, &[], &[]))
-                        .filter_map(|pk| pk.to_bech32().ok())
+                        .filter(|(hex, _)| index.is_entitled(owner_hex.as_deref(), hex, &chan, &[], &[]))
+                        .map(|(_, npub)| npub.clone())
                         .collect();
                     readers.insert(chan, npubs.into());
                 }
@@ -6820,7 +6837,7 @@ impl VectorCore {
                 // When each relay went down: on its return, it's replayed from there. One not up
                 // by now has been down since listening began, as far as this listener knows.
                 let mut down: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
-                for (url, relay) in pool.relays().await {
+                for (url, relay) in pool.relays().all().await {
                     if relay.status() != RelayStatus::Connected {
                         down.insert(url.to_string(), live_from);
                     }
@@ -6854,7 +6871,7 @@ impl VectorCore {
 
         // (2) Health probe: a relay can report Connected while silently dead. Every 60s probe each
         // with a tiny query + timeout; a zombie is force-reconnected (which fires the monitor above
-        // → catch-up), and Disconnected/Terminated relays are reconnected directly.
+        // → catch-up).
         {
             let client_health = client.clone();
             db::spawn_bound(async move {
@@ -6868,7 +6885,7 @@ impl VectorCore {
                     let budget = relay_request_timeout(std::time::Duration::from_secs(8));
                     let client_health = &client_health;
                     let heard = &heard;
-                    futures_util::future::join_all(client_health.relays().await.into_iter().map(|(url, relay)| async move {
+                    futures_util::future::join_all(client_health.relays().all().await.into_iter().map(|(url, relay)| async move {
                         match relay.status() {
                             RelayStatus::Connected => {
                                 let received = relay.stats().bytes_received();
@@ -6894,13 +6911,19 @@ impl VectorCore {
                                     let _ = relay.try_connect().timeout(crate::relay_connect_timeout(std::time::Duration::from_secs(10))).await;
                                 }
                             }
-                            RelayStatus::Terminated | RelayStatus::Disconnected => {
-                                let _ = relay.try_connect().timeout(crate::relay_connect_timeout(std::time::Duration::from_secs(10))).await;
-                            }
                             _ => {}
                         }
                     })).await;
                     crate::rt::time::sleep(std::time::Duration::from_secs(60)).await;
+                }
+            });
+            // (3) A dropped relay is redialled.
+            let client_redial = client.clone();
+            db::spawn_bound(async move {
+                let mut redials = crate::transport::cycle::Redials::default();
+                while !db::session_stopped() {
+                    crate::rt::time::sleep(std::time::Duration::from_secs(10)).await;
+                    crate::transport::cycle::redial(&client_redial, &mut redials).await;
                 }
             });
         }

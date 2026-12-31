@@ -42,12 +42,14 @@ pub fn id_of_hash(hash: &str) -> Option<String> {
 pub fn ids() -> Vec<(String, String, bool)> {
     MARKETPLACE_STATE
         .try_read()
-        .map(|s| s.get_apps().into_iter().map(|a| (a.id, crate::kit::one_line(&a.name).into_owned(), a.installed || a.local_path.is_some())).collect())
+        .map(|s| s.get_apps().into_iter().filter(|a| a.listed()).map(|a| (a.id, crate::kit::one_line(&a.name).into_owned(), a.installed || a.local_path.is_some())).collect())
         .unwrap_or_default()
 }
 
 pub async fn cached() -> Vec<MarketplaceApp> {
-    tidy(MARKETPLACE_STATE.read().await.get_apps())
+    let mut apps = MARKETPLACE_STATE.read().await.get_apps();
+    apps.retain(MarketplaceApp::listed);
+    tidy(apps)
 }
 
 /// `initMarketplace`'s network leg: fetch, read install status off disk, then the merged list.
@@ -249,13 +251,30 @@ pub async fn edit_listing(listing: Listing) -> Result<Vec<MarketplaceApp>, Strin
     if !session.is_live() {
         return Err(crate::t::miniapp_edit_account_changed().into());
     }
-    let apps = {
+    Ok(keep(edited).await)
+}
+
+/// One changed listing into the catalogue and its cache; the list as it now stands.
+async fn keep(app: MarketplaceApp) -> Vec<MarketplaceApp> {
+    let mut apps = {
         let mut state = MARKETPLACE_STATE.write().await;
-        state.upsert_app(edited);
+        state.upsert_app(app);
         state.get_apps()
     };
     if let Err(e) = vector_core::db::miniapps::save_marketplace_cache(&apps) {
-        log::warn!("[Marketplace] Failed to cache the edited listing: {e}");
+        log::warn!("[Marketplace] Failed to cache the changed listing: {e}");
     }
-    Ok(tidy(apps))
+    apps.retain(MarketplaceApp::listed);
+    tidy(apps)
+}
+
+/// Take your own listing out of the store.
+pub async fn delist(id: String) -> Result<Vec<MarketplaceApp>, String> {
+    let session = vector_core::db::current_session();
+    let current = MARKETPLACE_STATE.read().await.get_app(&id).cloned().ok_or_else(|| crate::t::miniapp_listing_not_found().to_string())?;
+    let delisted = mk::delist_marketplace_app(&current).await?;
+    if !session.is_live() {
+        return Err(crate::t::miniapp_edit_account_changed().into());
+    }
+    Ok(keep(delisted).await)
 }

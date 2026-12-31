@@ -1001,19 +1001,26 @@ pub async fn delete(npub: String) -> Result<bool, String> {
     super::notify::account_gone(&npub);
     let was_active = db::get_current_account().is_ok_and(|a| a == npub);
     if was_active {
+        // The browser holds one push subscription, and the names its worker shows.
+        #[cfg(target_family = "wasm")]
+        super::push::forget().await;
         let _ = db::clear_active_account_file();
         reset().await;
     } else if db::read_active_account_file()?.is_some_and(|m| m == npub) {
         let _ = db::clear_active_account_file();
     }
     vector_core::device_key::forget(&npub);
+    super::device::forget_account(&npub);
     remove_files(npub).await.map_err(|e| crate::t::login_remove_failed(e).to_string())?;
     // Counted on disk, not validated: a locked database must not read as no account at all.
     if db::list_account_npubs()
         .map(|v| v.is_empty())
         .unwrap_or(false)
     {
+        #[cfg(not(target_family = "wasm"))]
         let _ = std::fs::remove_dir_all(db::get_download_dir());
+        #[cfg(target_family = "wasm")]
+        super::web::forget_last_account().await;
     }
     if was_active {
         for next in accounts() {
@@ -1030,7 +1037,13 @@ async fn remove_files(npub: String) -> Result<(), String> {
     #[cfg(not(target_arch = "wasm32"))]
     return db::blocking_bound(move || db::remove_account_files(&npub)).await?;
     #[cfg(target_arch = "wasm32")]
-    db::remove_account_files(&npub)
+    {
+        db::remove_account_files(&npub)?;
+        vector_core::webfiles::remove(&db::account_dir(&npub)?).await;
+        // Picked originals still carry their metadata.
+        vector_core::webfiles::remove(std::path::Path::new("/picked")).await;
+        Ok(())
+    }
 }
 
 /// Add Profile's commit: the live account goes, and the new one starts on the welcome screen's

@@ -43,7 +43,7 @@ pub fn cache_dir() -> Option<&'static PathBuf> {
 pub fn send_strings() {
     use crate::t;
     use jni::objects::{JClass, JValue};
-    let table: [(&str, gpui::SharedString); 40] = [
+    let table: [(&str, gpui::SharedString); 48] = [
         ("android-call-incoming", t::android_call_incoming()),
         ("android-call-incoming-video", t::android_call_incoming_video()),
         ("android-call-missed", t::android_call_missed()),
@@ -84,6 +84,14 @@ pub fn send_strings() {
         ("android-miniapp-overlay", t::android_miniapp_overlay()),
         ("android-miniapp-crashed", t::android_miniapp_crashed()),
         ("android-player-crashed", t::android_player_crashed()),
+        ("android-work-channel", t::android_work_channel()),
+        ("android-work-channel-about", t::android_work_channel_about()),
+        ("android-work-urgent-channel", t::android_work_urgent_channel()),
+        ("android-work-urgent-channel-about", t::android_work_urgent_channel_about()),
+        ("android-work-moving", t::android_work_moving()),
+        ("android-work-keep", t::android_work_keep()),
+        ("android-work-urgent", t::android_work_urgent()),
+        ("android-work-urgent-text", t::android_work_urgent_text()),
     ];
     let json = serde_json::Value::Object(table.into_iter().map(|(k, v)| (k.to_string(), serde_json::Value::from(v.as_ref()))).collect()).to_string();
     let sent = utils::with_android_context(|env, ctx| {
@@ -103,6 +111,33 @@ pub fn send_strings() {
     });
     if let Err(e) = sent {
         log::warn!("android strings: {e}");
+    }
+}
+
+/// Starts or stops `io.vectorapp.WorkService`, which keeps the process alive while something
+/// that shouldn't be cut short runs.
+pub fn work_service(on: bool) {
+    use jni::objects::{JClass, JValue};
+    static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if RUNNING.swap(on, std::sync::atomic::Ordering::SeqCst) == on {
+        return;
+    }
+    let done = utils::with_android_context(|env, ctx| {
+        let err = |e: jni::errors::Error| format!("{e:?}");
+        let loader = env.call_method(ctx, "getClassLoader", "()Ljava/lang/ClassLoader;", &[]).and_then(|v| v.l()).map_err(err)?;
+        let name = env.new_string("io.vectorapp.WorkService").map_err(err)?;
+        let class = env
+            .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])
+            .and_then(|v| v.l())
+            .map_err(err)?;
+        let out = env.call_static_method(&JClass::from(class), if on { "start" } else { "stop" }, "(Landroid/content/Context;)V", &[JValue::Object(ctx)]);
+        if out.is_err() {
+            let _ = env.exception_clear();
+        }
+        out.map(drop).map_err(err)
+    });
+    if let Err(e) = done {
+        log::warn!("work service: {e}");
     }
 }
 

@@ -15,10 +15,12 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
+use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt as _, GrabMode, ImageFormat, ModMask, StackMode};
 use x11rb::rust_connection::RustConnection;
 
 use crate::cast::ScreenCast;
+use crate::input_layer::Cover;
 use crate::overlay_layer::{self, Layer};
 use crate::replay::{Replay, Spec};
 use crate::wire::{self, FromHost, ReplaySpec};
@@ -116,6 +118,7 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         window.set_app_paintable(true);
         window.set_decorated(false);
         window.set_skip_taskbar_hint(true);
+        window.set_title(TITLE);
         if let Some(v) = WidgetExt::screen(&window).and_then(|s| s.rgba_visual()) {
             window.set_visual(Some(&v));
         }
@@ -155,6 +158,8 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         prog.frame.set(frame);
         fit(&prog.window, frame);
         if front {
+            let cover = cover_of(frame);
+            zoom(&prog.layer, cover.as_ref());
             // Newer Hyprland reads a moved overlay's position against the monitor it was mapped
             // on, and XWayland's layout need not match its own: a new monitor needs a new map.
             // A Wayland game's frame is its whole monitor, and a new map leaves it underneath.
@@ -172,12 +177,30 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
             if xid == 0 && !shown && *HYPR_REMAPS {
                 lift(label);
             }
+            prog.layer.cover(cover);
         } else {
             prog.window.hide();
+            prog.layer.cover(None);
             prog.layer.lost_front();
         }
     });
     hold_keys(label, front);
+}
+
+/// Draws the overlay at the scale of the monitor under it, where only Hyprland knows it.
+fn zoom(layer: &Layer, cover: Option<&Cover>) {
+    if let Some(c) = cover {
+        layer.set_zoom(crate::cast::hypr::unscaled_zoom(&c.output));
+    }
+}
+
+/// Asks again: the desktop's scales can change with no window moving.
+pub fn rezoom() {
+    PROGRAMS.with(|p| {
+        for prog in p.borrow().values() {
+            zoom(&prog.layer, cover_of(prog.frame.get()).as_ref());
+        }
+    });
 }
 
 /// Puts `window` over `frame`. The frame is in the X server's pixels; GTK multiplies what it's
@@ -211,10 +234,23 @@ fn lift(label: &str) {
 /// new map wrong.
 static HYPR_REMAPS: LazyLock<bool> = LazyLock::new(|| crate::cast::hypr::version().is_some_and(|v| v >= (0, 56)));
 
+/// The overlay window's title, which Hyprland's rules tell it by.
+const TITLE: &str = "vector-program-overlay"; // i18n-exempt: desktop protocol
+
 static HYPR_RULES: LazyLock<()> = LazyLock::new(|| {
-    let rules = || crate::cast::hypr::no_blur_behind("^([Vv]ector-app-miniapp)$"); // i18n-exempt: desktop protocol
+    let rules = || {
+        let class = "^([Vv]ector-app-miniapp)$"; // i18n-exempt: desktop protocol
+        crate::cast::hypr::no_blur_behind(class);
+        // The overlay only draws where its input has a surface of its own.
+        if crate::input_layer::available() {
+            crate::cast::hypr::pass_over(class, &format!("^({TITLE})$"));
+        }
+    };
     rules();
-    crate::cast::hypr::on_reload(rules);
+    crate::cast::hypr::on_reload(move || {
+        rules();
+        glib::idle_add_once(rezoom);
+    });
 });
 
 /// The monitor at a point of GTK's, in the X server's pixels.
@@ -247,6 +283,24 @@ fn monitor_under(window: &gtk::Window, [x, y, w, h]: [i32; 4]) -> Option<(i32, i
     let s = window.scale_factor().max(1);
     let m = WidgetExt::display(window).monitor_at_point((x + w / 2).div_euclid(s), (y + h / 2).div_euclid(s))?;
     Some((m.geometry().x(), m.geometry().y()))
+}
+
+/// The monitor holding the middle of `frame`, by its output's name. Hyprland only: there the open
+/// overlay takes its input on a surface of its own.
+fn cover_of(frame: [i32; 4]) -> Option<Cover> {
+    static HYPR: LazyLock<bool> = LazyLock::new(|| std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some());
+    if !*HYPR {
+        return None;
+    }
+    let g = grabber();
+    let conn = g.conn.as_ref()?;
+    let [x, y, w, h] = frame;
+    let (cx, cy) = (x + w / 2, y + h / 2);
+    let all = conn.randr_get_monitors(g.root, true).ok()?.reply().ok()?.monitors;
+    let within = |v: i32, from: i16, len: u16| (i32::from(from)..i32::from(from) + i32::from(len)).contains(&v);
+    let m = all.iter().find(|m| within(cx, m.x, m.width) && within(cy, m.y, m.height)).or_else(|| all.first())?;
+    let name = conn.get_atom_name(m.name).ok()?.reply().ok()?.name;
+    Some(Cover { output: String::from_utf8_lossy(&name).into_owned(), monitor: [i32::from(m.x), i32::from(m.y), i32::from(m.width), i32::from(m.height)], frame })
 }
 
 unsafe extern "C" {
@@ -284,6 +338,7 @@ pub fn gone(label: &str) {
         if let Some((_, stop)) = &p.replay {
             stop.store(true, Ordering::Relaxed);
         }
+        p.layer.cover(None);
         // SAFETY: a window of ours, dropped from the map above.
         unsafe { p.window.destroy() };
     }

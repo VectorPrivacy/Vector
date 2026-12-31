@@ -7596,7 +7596,7 @@ dependencies = [
 [[package]]
 name = "nostr"
 version = "0.45.7"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3e7b0015e6c986794ef78715cc29ca0e7968ad13"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3c5be76eb0f671f31ec5fcfec3889108dc149d77"
 dependencies = [
  "aes 0.9.4",
  "base64 0.22.1",
@@ -7621,7 +7621,7 @@ dependencies = [
 [[package]]
 name = "nostr-database"
 version = "0.45.2"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3e7b0015e6c986794ef78715cc29ca0e7968ad13"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3c5be76eb0f671f31ec5fcfec3889108dc149d77"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -7630,7 +7630,7 @@ dependencies = [
 [[package]]
 name = "nostr-gossip"
 version = "0.45.1"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3e7b0015e6c986794ef78715cc29ca0e7968ad13"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3c5be76eb0f671f31ec5fcfec3889108dc149d77"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -7645,7 +7645,7 @@ checksum = "a68b8ffe088159244b40038395d4e924a1c67a0a4950992ef8ee58e10803d50b"
 [[package]]
 name = "nostr-sdk"
 version = "0.45.6"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3e7b0015e6c986794ef78715cc29ca0e7968ad13"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3c5be76eb0f671f31ec5fcfec3889108dc149d77"
 dependencies = [
  "async-utility",
  "async-wsocket",
@@ -13811,6 +13811,9 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm_thread",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
  "web-sys",
  "web-time",
  "webkit2gtk",
@@ -13821,6 +13824,7 @@ dependencies = [
  "wry",
  "x11rb",
  "xcap",
+ "xkbcommon",
  "zbus 5.19.1",
  "zeroize",
  "zvariant",
@@ -13910,7 +13914,7 @@ dependencies = [
 
 [[package]]
 name = "vector-calls"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "serde",
@@ -13920,7 +13924,7 @@ dependencies = [
 
 [[package]]
 name = "vector-core"
-version = "0.13.1"
+version = "0.14.0"
 dependencies = [
  "aes 0.9.4",
  "arti-client",
@@ -14061,7 +14065,7 @@ dependencies = [
 
 [[package]]
 name = "vector-push"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",

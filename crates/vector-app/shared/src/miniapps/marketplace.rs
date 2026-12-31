@@ -54,7 +54,7 @@ use crate::util::bytes_to_hex_string;
 
 pub use vector_core::webxdc::{
     MarketplaceApp, MarketplaceListing, MINIAPP_MARKETPLACE_KIND, TRUSTED_PUBLISHER,
-    build_marketplace_event, is_safe_app_id, parse_marketplace_event,
+    build_marketplace_event, delist_marketplace_app, is_safe_app_id, parse_marketplace_event,
 };
 
 /// Progress reporter for marketplace downloads
@@ -144,7 +144,9 @@ impl MarketplaceState {
                 self.hash_index.remove(&existing.blossom_hash);
             }
         }
-        self.hash_index.insert(app.blossom_hash.clone(), app.id.clone());
+        if !app.blossom_hash.is_empty() {
+            self.hash_index.insert(app.blossom_hash.clone(), app.id.clone());
+        }
         self.apps.insert(app.id.clone(), app);
     }
 
@@ -290,6 +292,7 @@ pub async fn fetch_marketplace_apps(trusted_only: bool) -> Result<Vec<Marketplac
                 }
                 app.installed = existing.installed;
                 app.local_path = existing.local_path.clone();
+                app = app.over(existing);
             }
 
             state.upsert_app(app.clone());
@@ -525,7 +528,8 @@ pub async fn check_app_installed<R: tauri::Runtime>(
 pub async fn sync_install_status_from_disk<R: tauri::Runtime>(handle: &tauri::AppHandle<R>) {
     let apps_info: Vec<(String, String)> = {
         let state = MARKETPLACE_STATE.read().await;
-        state.get_apps().iter().map(|a| (a.id.clone(), a.version.clone())).collect()
+        // A delisted app offers no updates: an empty version says so.
+        state.get_apps().iter().map(|a| (a.id.clone(), if a.delisted { String::new() } else { a.version.clone() })).collect()
     };
 
     for (app_id, marketplace_version) in apps_info {
@@ -535,7 +539,7 @@ pub async fn sync_install_status_from_disk<R: tauri::Runtime>(handle: &tauri::Ap
                 .unwrap_or(None);
 
             let update_available = match &installed_version {
-                Some(installed_ver) => installed_ver != &marketplace_version,
+                Some(installed_ver) => !marketplace_version.is_empty() && installed_ver != &marketplace_version,
                 None => false, // No version recorded - assume current (file exists, so treat as up-to-date)
             };
 

@@ -454,6 +454,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_dropped_community_relay_is_redialled() {
+        let (url, _) = closing_relay("error: shutting down").await;
+        let client = Client::builder().build();
+        client.add_managed_relay(&url).capabilities(crate::community_relay_capabilities()).await.unwrap();
+        client.connect().and_wait(Duration::from_secs(5)).await;
+        let relay = client.relay(&url).await.unwrap().unwrap();
+        assert_eq!(relay.status(), RelayStatus::Connected);
+        relay.disconnect();
+        assert_eq!(relay.status(), RelayStatus::Terminated);
+
+        crate::transport::cycle::redial(&client, &mut Default::default()).await;
+        assert_eq!(relay.status(), RelayStatus::Connected);
+    }
+
+    #[tokio::test]
     async fn a_closed_subscription_nobody_keeps_is_left_closed() {
         let (url, reqs) = closing_relay("error: shutting down").await;
         let client = Client::builder().build();

@@ -92,6 +92,7 @@ mod remotefuzz;
 mod tree_audit;
 mod payaddr;
 mod reactpop;
+mod quitguard;
 mod rekey;
 mod route;
 mod share;
@@ -350,7 +351,7 @@ pub static DHAT: std::sync::Mutex<Option<dhat::Profiler>> = std::sync::Mutex::ne
 
 /// At quit: free everything held on ggml (Whisper, Hy) before exit's static destructors, whose
 /// Metal teardown aborts while any buffer lives. One that won't let go in time ends the process.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 fn release_ggml_for_exit() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let tr = backend::translate::translator();
@@ -471,6 +472,7 @@ pub fn run() {
     let app = gpui_platform::application().with_assets(assets::Assets);
     // The Dock icon, or launching the app again, while the window waits in the tray.
     app.on_reopen(tray::reopen);
+    app.on_quit_held(|_| drop(quitguard::holds()));
     app.on_open_urls(move |urls| {
         for url in urls {
             os_links.unbounded_send(url).ok();
@@ -535,6 +537,9 @@ pub fn run() {
         {
             menus::install(window, cx);
             cx.on_action(move |_: &QuitApp, cx| {
+                if quitguard::holds() {
+                    return;
+                }
                 window.update(cx, |_, window, cx| winstate::save(window, cx)).ok();
                 cx.quit();
             });
@@ -551,7 +556,7 @@ pub fn run() {
         motion::init(cx);
         scale::init(cx);
         cx.on_app_quit(|_| {
-            #[cfg(not(target_family = "wasm"))]
+            #[cfg(hy)]
             release_ggml_for_exit();
             // Others in a voice call see us leave now, not when our presence ages out.
             let left = backend::run(backend::voice::leave());

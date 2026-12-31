@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3356 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3420 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 52
 blossom_capabilities.rs 17
@@ -7,7 +7,7 @@ blossom_info.rs 3
 blossom_servers.rs 7
 blossom_stats.rs 3
 boot_probe.rs 7
-bot_interface.rs 35
+bot_interface.rs 41
 calls/h264.rs 7
 calls/session.rs 8
 calls/video.rs 1
@@ -24,20 +24,20 @@ community/raid.rs 1
 community/rank.rs 1
 community/roles.rs 1
 community/transport.rs 24
-community/v2/bench.rs 47
+community/v2/bench.rs 62
 community/v2/chat.rs 8
 community/v2/community.rs 3
 community/v2/control.rs 7
 community/v2/dissolution.rs 2
 community/v2/guestbook.rs 9
-community/v2/invite.rs 38
+community/v2/invite.rs 37
 community/v2/list.rs 3
 community/v2/list_frag.rs 11
 community/v2/pins.rs 3
 community/v2/realtime.rs 16
 community/v2/rekey.rs 14
 community/v2/roles.rs 7
-community/v2/service.rs 191
+community/v2/service.rs 189
 community/v2/service/control_store.rs 2
 community/v2/service/control_sync.rs 6
 community/v2/service/guestbook_store.rs 1
@@ -56,11 +56,11 @@ community/v2/stream.rs 18
 components/bot.rs 3
 components/client.rs 5
 components/codec.rs 1
-components/discord.rs 13
+components/discord.rs 15
 components/interaction.rs 12
-components/limits.rs 74
+components/limits.rs 93
 components/mod.rs 3
-components/tests.rs 72
+components/tests.rs 89
 crypto/chachapoly/chacha.rs 94
 crypto/chachapoly/mod.rs 1
 crypto/chachapoly/poly1305.rs 1
@@ -177,7 +177,7 @@ video_poster.rs 24
 voice_languages.rs 2
 wallpaper.rs 28
 webfiles.rs 2
-webxdc.rs 6
+webxdc.rs 14
 webxdc_permissions.rs 2
 xdc/mesh.rs 6
 xdc/session.rs 8

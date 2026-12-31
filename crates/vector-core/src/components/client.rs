@@ -3,7 +3,7 @@
 use futures_util::StreamExt;
 use nostr_sdk::prelude::*;
 
-use super::interaction::{self, Answer, Interaction, Response, ACK_TIMEOUT_MS, DEFER_WINDOW_SECS, KIND_WRAP};
+use super::interaction::{self, Answer, Interaction, InteractionKind, Response, ACK_TIMEOUT_MS, DEFER_WINDOW_SECS, KIND_WRAP};
 use crate::community::v2::community::CommunityV2;
 
 /// Where the bot hears this member.
@@ -28,8 +28,32 @@ impl Answered {
     }
 }
 
+/// Answers heard for one interaction: its own and Discord's five follow-ups, with room to spare.
+const MAX_ANSWERS: usize = 16;
+
+/// Interactions still heard for a bot's follow-ups: each holds a subscription, so the oldest
+/// gives way past this many.
+pub const MAX_FOLLOWING: usize = 8;
+
+#[derive(Default)]
+struct Following(std::collections::VecDeque<tokio::sync::oneshot::Sender<()>>);
+
+/// Takes a follow-up slot; the returned channel closes when a newer interaction needs it.
+fn follow_slot() -> tokio::sync::oneshot::Receiver<()> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let slots = crate::db::current_session().scoped::<Following, std::sync::Mutex<Following>>();
+    let mut slots = slots.lock().unwrap_or_else(|e| e.into_inner());
+    slots.0.retain(|s| !s.is_closed());
+    while slots.0.len() >= MAX_FOLLOWING {
+        slots.0.pop_front();
+    }
+    slots.0.push_back(tx);
+    rx
+}
+
 /// Send `ix` to `bot` and stream its answers: everything up to a final one, or [`Answered::TimedOut`].
-/// Nothing is stored, on relays or here.
+/// After a reply or an acknowledgement the bot's private follow-ups keep arriving, until the
+/// receiver is dropped or the window closes. Nothing is stored, on relays or here.
 pub async fn send(ix: Interaction, bot: PublicKey, route: Route<'_>) -> Result<tokio::sync::mpsc::Receiver<Answered>, String> {
     let client = crate::state::nostr_client().ok_or("not connected")?;
     let reply = ix.reply_keys()?;
@@ -84,25 +108,45 @@ pub async fn send(ix: Interaction, bot: PublicKey, route: Route<'_>) -> Result<t
     let (tx, rx) = tokio::sync::mpsc::channel(4);
     crate::db::spawn_bound(async move {
         let mut deadline = crate::rt::time::Instant::now() + std::time::Duration::from_millis(ACK_TIMEOUT_MS);
+        // Set once the answer is in: closed by a newer interaction taking the slot.
+        let mut following: Option<tokio::sync::oneshot::Receiver<()>> = None;
+        // Each relay delivers its own copy of an answer.
+        let mut heard = Vec::new();
         loop {
-            let next = match crate::rt::time::timeout_at(deadline, stream.next()).await {
+            let next = tokio::select! {
+                next = crate::rt::time::timeout_at(deadline, stream.next()) => next,
+                _ = tx.closed() => break,
+                _ = async { match following.as_mut() { Some(f) => { let _ = f.await; } None => std::future::pending().await } } => break,
+            };
+            let next = match next {
                 Ok(Some((_, Ok(event)))) => event,
                 Ok(Some((_, Err(_)))) => continue,
                 Ok(None) | Err(_) => {
-                    let _ = tx.send(Answered::TimedOut).await;
+                    if following.is_none() {
+                        let _ = tx.send(Answered::TimedOut).await;
+                    }
                     break;
                 }
             };
             let Ok(answer) = interaction::open_response(&next, &reply) else { continue };
-            if answer.bot != bot || answer.request_id != ix.request_id {
+            if answer.bot != bot || answer.request_id != ix.request_id || heard.contains(&answer.id) || heard.len() >= MAX_ANSWERS {
                 continue;
             }
+            // Past the answer, only further private messages mean anything.
+            if following.is_some() && !matches!(answer.response, Response::Ephemeral { .. }) {
+                continue;
+            }
+            heard.push(answer.id);
+            let followable = ix.kind != InteractionKind::Autocomplete && matches!(answer.response, Response::Ack { .. } | Response::Ephemeral { .. });
             let answered = Answered::Answer(answer);
             let done = answered.is_final();
-            if !done {
+            if !done || followable {
                 deadline = crate::rt::time::Instant::now() + window;
             }
-            if tx.send(answered).await.is_err() || done {
+            if followable && following.is_none() {
+                following = Some(follow_slot());
+            }
+            if tx.send(answered).await.is_err() || (done && following.is_none()) {
                 break;
             }
         }

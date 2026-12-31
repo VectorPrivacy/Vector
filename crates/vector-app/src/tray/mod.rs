@@ -229,6 +229,9 @@ pub fn ready() -> bool {
 /// Returns whether to go ahead with closing.
 pub fn should_close(window: &mut Window, cx: &mut App) -> bool {
     if !ready() {
+        if crate::quitguard::holds() {
+            return false;
+        }
         crate::winstate::save(window, cx);
         return true;
     }
@@ -289,6 +292,7 @@ fn on_event(event: Event, window: &mut Window, cx: &mut App) {
     match event {
         Event::Open if !window.is_window_hidden() && ready() => hide(window, cx),
         Event::Activate | Event::Open => show(window, cx),
+        Event::Quit if crate::quitguard::holds() => {}
         Event::Quit => {
             crate::winstate::save(window, cx);
             cx.quit();

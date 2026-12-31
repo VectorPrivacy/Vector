@@ -4014,6 +4014,19 @@ pub struct WgpuOffscreenRenderer {
     last: Vec<u8>,
     /// The last frame handed over drew nothing: another empty one costs no GPU work at all.
     blank: bool,
+    /// Drawn, and on its way back from the GPU.
+    flight: Option<Flight>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+struct Flight {
+    size: (u32, u32),
+    /// What was copied, `None` for the whole frame.
+    parts: Option<Vec<crate::damage::Rect>>,
+    buffer: wgpu::Buffer,
+    submission: wgpu::SubmissionIndex,
+    mapped: std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
+    sent: std::time::Instant,
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -4026,14 +4039,15 @@ impl WgpuOffscreenRenderer {
         };
         let atlas = Arc::new(WgpuAtlas::from_context(&context));
         let core = WgpuRendererCore::new(&context, atlas, wgpu::TextureFormat::Bgra8Unorm, wgpu::CompositeAlphaMode::PreMultiplied, None);
-        Ok(Self { core, target: None, readback: None, pixels: Vec::new(), last: Vec::new(), blank: false })
+        Ok(Self { core, target: None, readback: None, pixels: Vec::new(), last: Vec::new(), blank: false, flight: None })
     }
 
     pub fn sprite_atlas(&self) -> Arc<WgpuAtlas> {
         self.core.atlas.clone()
     }
 
-    /// Renders `scene` at `size` and hands its pixels and damage to `out`.
+    /// Draws `scene` at `size` and starts its pixels back from the GPU: [`Self::collect`] hands
+    /// them over. A frame still on its way is waited for and handed to `out` first.
     pub fn render(&mut self, scene: &Scene, size: Size<DevicePixels>, out: &mut dyn FnMut(&[u8], u32, u32, [u32; 4])) -> anyhow::Result<()> {
         let (w, h) = (size.width.0.max(1) as u32, size.height.0.max(1) as u32);
         let sized = self.target.as_ref().is_some_and(|(t, _)| t.width() == w && t.height() == h);
@@ -4041,6 +4055,10 @@ impl WgpuOffscreenRenderer {
             return Ok(());
         }
         self.blank = scene.len() == 0;
+        // Its pixels are what this frame's damage is patched onto.
+        if let Err(e) = self.collect(true, out) {
+            log::warn!("offscreen frame lost: {e:#}");
+        }
         if !sized {
             let texture = self.core.resources.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("offscreen_target"),
@@ -4081,22 +4099,45 @@ impl WgpuOffscreenRenderer {
         }
         let drawn = self.core.render_frame(scene, &view, None, size, true, wgpu::Color::TRANSPARENT);
         self.core.scissor.clear();
-        let read = drawn.and_then(|_| self.read_back(&texture, parts.as_deref().unwrap_or(&[[0, 0, w, h]]), bytes));
-        let buffer = match read {
-            Ok(buffer) => buffer,
-            Err(e) => {
-                self.core.damage.reset();
-                self.last.clear();
-                return Err(e);
+        if let Err(e) = drawn {
+            self.forget();
+            return Err(e);
+        }
+        self.read_back(&texture, (w, h), parts, bytes);
+        Ok(())
+    }
+
+    /// Hands `out` the frame on its way, if it has arrived or `wait` is set. `Ok(true)` while it
+    /// is still coming.
+    pub fn collect(&mut self, wait: bool, out: &mut dyn FnMut(&[u8], u32, u32, [u32; 4])) -> anyhow::Result<bool> {
+        const LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+        let Some(flight) = self.flight.take() else { return Ok(false) };
+        let poll = if wait { wgpu::PollType::Wait { submission_index: Some(flight.submission.clone()), timeout: Some(LIMIT) } } else { wgpu::PollType::Poll };
+        if let Err(e) = self.core.resources.device.poll(poll) {
+            self.forget();
+            anyhow::bail!("offscreen frame wait failed: {e}");
+        }
+        let arrived = if wait { flight.mapped.recv_timeout(LIMIT).ok() } else { flight.mapped.try_recv().ok() };
+        match arrived {
+            Some(Ok(())) => {}
+            None if !wait && flight.sent.elapsed() < LIMIT => {
+                self.flight = Some(flight);
+                return Ok(true);
             }
-        };
+            other => {
+                self.forget();
+                anyhow::bail!("offscreen frame map failed: {other:?}");
+            }
+        }
+        let Flight { size: (w, h), parts, buffer, .. } = flight;
+        let row = w * 4;
         let damage = {
             let mapped = buffer.slice(..).get_mapped_range()?;
             match &parts {
                 Some(parts) => {
                     let mut at = 0;
                     for &[x, y, rw, rh] in parts {
-                        let from = rw.saturating_mul(4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) as usize;
+                        let from = (rw * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) as usize;
                         for (line, src) in mapped[at..at + from * rh as usize].chunks_exact(from).enumerate() {
                             let to = (y as usize + line) * row as usize + x as usize * 4;
                             self.last[to..to + rw as usize * 4].copy_from_slice(&src[..rw as usize * 4]);
@@ -4106,9 +4147,10 @@ impl WgpuOffscreenRenderer {
                     around(parts)
                 }
                 None => {
+                    let padded = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) as usize;
                     self.pixels.clear();
                     self.pixels.reserve((row * h) as usize);
-                    for r in mapped.chunks_exact(padded as usize).take(h as usize) {
+                    for r in mapped.chunks_exact(padded).take(h as usize) {
                         self.pixels.extend_from_slice(&r[..row as usize]);
                     }
                     let damage = changed(&self.last, &self.pixels, w, h);
@@ -4121,11 +4163,17 @@ impl WgpuOffscreenRenderer {
         if damage[2] > 0 && damage[3] > 0 {
             out(&self.last, w, h, damage);
         }
-        Ok(())
+        Ok(false)
     }
 
-    /// `parts` of `texture`, one after another, in a mapped buffer of at most `bytes`.
-    fn read_back(&mut self, texture: &wgpu::Texture, parts: &[crate::damage::Rect], bytes: u64) -> anyhow::Result<wgpu::Buffer> {
+    /// What was drawn or read is unknown: the next frame is drawn and handed over whole.
+    fn forget(&mut self) {
+        self.core.damage.reset();
+        self.last.clear();
+    }
+
+    /// Starts `parts` of `texture` back, one after another, in a buffer of at most `bytes`.
+    fn read_back(&mut self, texture: &wgpu::Texture, size: (u32, u32), parts: Option<Vec<crate::damage::Rect>>, bytes: u64) {
         if self.readback.as_ref().is_none_or(|(_, n)| *n != bytes) {
             let buffer = self.core.resources.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("offscreen_readback"),
@@ -4138,7 +4186,7 @@ impl WgpuOffscreenRenderer {
         let buffer = self.readback.as_ref().expect("made above").0.clone();
         let mut encoder = self.core.resources.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("offscreen_copy") });
         let mut offset = 0;
-        for &[x, y, width, height] in parts {
+        for &[x, y, width, height] in parts.as_deref().unwrap_or(&[[0, 0, size.0, size.1]]) {
             let padded = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
             encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All },
@@ -4152,15 +4200,7 @@ impl WgpuOffscreenRenderer {
         buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        self.core
-            .resources
-            .device
-            .poll(wgpu::PollType::Wait { submission_index: Some(submission), timeout: Some(std::time::Duration::from_secs(5)) })
-            .map_err(|e| anyhow::anyhow!("offscreen frame wait failed: {e}"))?;
-        rx.recv_timeout(std::time::Duration::from_secs(5))
-            .map_err(|e| anyhow::anyhow!("offscreen frame map lost: {e}"))?
-            .map_err(|e| anyhow::anyhow!("offscreen frame map failed: {e}"))?;
-        Ok(buffer)
+        self.flight = Some(Flight { size, parts, buffer, submission, mapped: rx, sent: std::time::Instant::now() });
     }
 }
 

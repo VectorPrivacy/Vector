@@ -880,16 +880,29 @@ pub async fn blob_is_served(url: &str, timeout: std::time::Duration) -> bool {
     matches!(crate::net::remote_status(url, timeout).await, Some(200..=299))
 }
 
+/// Our default Magnitude answers 2xx only for a blob it has stored and will serve, so it isn't
+/// asked again. A link to any other host is still checked.
+fn taken_at_its_word(url: &str, server: &Url) -> bool {
+    let origin = server.origin();
+    Url::parse(url).is_ok_and(|u| u.origin() == origin)
+        && crate::blossom_servers::DEFAULT_BLOSSOM_SERVERS.iter().any(|d| {
+            Url::parse(d).is_ok_and(|d| d.origin() == origin && d.host_str().is_some_and(crate::proxy::is_own_host))
+        })
+}
+
 /// Post-upload liveness gate: confirm the server actually SERVES the blob it just ACKed.
 /// Some servers 2xx an upload they dedupe against a stale index or quietly drop, so only a
 /// cache-cold fetch tells the truth. A definitive 404/410 (after a short grace retry) fails
 /// the server; anything else passes, so a flaky HEAD can't sink a good upload.
-async fn uploaded_blob_serves(url: &str) -> bool {
+async fn uploaded_blob_serves(url: &str, server: &Url) -> bool {
+    if taken_at_its_word(url, server) {
+        return true;
+    }
     for attempt in 0..2 {
         if attempt > 0 {
             crate::rt::time::sleep(std::time::Duration::from_secs(1)).await;
         }
-        match uploaded_blob_status(url).await {
+        match uploaded_blob_status(url, server).await {
             Some(404) | Some(410) => continue,
             Some(_) => return true,
             None => {
@@ -902,14 +915,18 @@ async fn uploaded_blob_serves(url: &str) -> bool {
     false
 }
 
-/// The status a just-uploaded blob answers with. Asked directly, it rides the
-/// upload's pooled connection instead of opening a fresh one to the same host.
-async fn uploaded_blob_status(url: &str) -> Option<u16> {
+/// The status a just-uploaded blob answers with. Asked of the accepting server directly, it rides
+/// the upload's pooled connection; a link to any other host stays off the account's lane.
+async fn uploaded_blob_status(url: &str, server: &Url) -> Option<u16> {
     let timeout = crate::transport::budget(crate::transport::Op::BestEffort, std::time::Duration::from_secs(10));
     if crate::net::egress(url).await.proxied() {
         return crate::net::remote_status(url, timeout).await;
     }
-    let client = crate::net::build_http_client_with_options(None, None, false).ok()?;
+    let lane = match Url::parse(url) {
+        Ok(at) if at.origin() == server.origin() => crate::net::Lane::Account,
+        _ => crate::net::Lane::Shared,
+    };
+    let client = crate::net::build_http_client_for(lane, None, None, false).ok()?;
     let status = crate::rt::time::timeout(timeout, client.head(url).send()).await.ok()?.ok()?.status();
     if status == StatusCode::METHOD_NOT_ALLOWED || status == StatusCode::NOT_IMPLEMENTED {
         return crate::net::remote_status(url, timeout).await;
@@ -970,7 +987,7 @@ where
 
         match upload_blob(signer.clone(), &server_url, file_data.clone(), mime_type, stall_timeout).await {
             Ok(url) => {
-                if !uploaded_blob_serves(&url).await {
+                if !uploaded_blob_serves(&url, &server_url).await {
                     crate::log_warn!(
                         "[Blossom Error] {} ACKed the upload but does not serve {} — failing over",
                         server_url_str, url,
@@ -1148,7 +1165,7 @@ where
             preflight_first,
         ).await {
             Ok(url) => {
-                if !uploaded_blob_serves(&url).await {
+                if !uploaded_blob_serves(&url, &server_url).await {
                     crate::log_warn!(
                         "[Blossom Error] {} ACKed the upload but does not serve {} — failing over",
                         server_url_str, url,
@@ -1461,7 +1478,7 @@ where
     if !same_origin {
         return Err(format!("{} returned a foreign descriptor URL: {}", target_server, url));
     }
-    if !uploaded_blob_serves(&url).await {
+    if !uploaded_blob_serves(&url, target_server).await {
         return Err(format!("{} ACKed the mirror but does not serve it", target_server));
     }
     Ok(url)
@@ -2090,6 +2107,20 @@ mod auth_tests {
     }
 
     #[test]
+    fn only_our_default_server_is_taken_at_its_word() {
+        let word = |url: &str, server: &str| taken_at_its_word(url, &server.parse().unwrap());
+        let ours = "https://magnitude.vectorapp.io";
+        assert!(word(&format!("{ours}/{HASH}.jxl"), ours));
+        // A link it hands out to anywhere else, or over another scheme, is still checked.
+        assert!(!word(&format!("https://cdn.example.com/{HASH}"), ours));
+        assert!(!word(&format!("http://magnitude.vectorapp.io/{HASH}"), ours));
+        // Every other default, and one of our hosts that isn't a default.
+        for server in ["https://blossom.primal.net", "https://blossom.ditto.pub", "https://files.jskitty.com"] {
+            assert!(!word(&format!("{server}/{HASH}"), server), "{server}");
+        }
+    }
+
+    #[test]
     fn blob_descriptor_needs_only_url_and_hash() {
         let full = format!(r#"{{"url":"https://cdn.example.com/x.bin","sha256":"{HASH}","size":3,"type":"application/octet-stream","uploaded":1700000000}}"#);
         let bare = format!(r#"{{"url":"https://cdn.example.com/x.bin","sha256":"{HASH}"}}"#);
@@ -2099,5 +2130,99 @@ mod auth_tests {
             assert_eq!(d.url.as_str(), "https://cdn.example.com/x.bin");
         }
         assert!(serde_json::from_str::<BlobDescriptor>(r#"{"url":"https://a/","sha256":"zz"}"#).is_err());
+    }
+}
+
+#[cfg(test)]
+mod connection_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    fn account() -> std::sync::MutexGuard<'static, ()> {
+        let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        let account = nostr_sdk::prelude::ToBech32::to_bech32(&nostr_sdk::prelude::Keys::generate().public_key()).unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        std::fs::create_dir_all(crate::db::shared_test_data_dir().join(&account)).unwrap();
+        crate::db::set_current_account(account.clone()).unwrap();
+        crate::db::init_database(&account).unwrap();
+        // Loopback stands in for our own server, which is reached directly.
+        crate::db::set_sql_setting(crate::proxy::SETTING_KEY.to_string(), "false".to_string()).unwrap();
+        guard
+    }
+
+    /// A kept-alive media server on loopback, counting the connections opened to it.
+    async fn server(hash: String) -> (String, Arc<AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        let connections = Arc::new(AtomicUsize::new(0));
+        let (count, own) = (connections.clone(), base.clone());
+        // spawn-detached: a test's own server.
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                let (hash, own) = (hash.clone(), own.clone());
+                // spawn-detached: one test connection.
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    loop {
+                        let head = loop {
+                            if let Some(at) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                break at + 4;
+                            }
+                            match sock.read(&mut chunk).await {
+                                Ok(n @ 1..) => buf.extend_from_slice(&chunk[..n]),
+                                _ => return,
+                            }
+                        };
+                        let text = String::from_utf8_lossy(&buf[..head]).to_ascii_lowercase();
+                        let body: usize = text.lines()
+                            .find_map(|l| l.strip_prefix("content-length:")?.trim().parse().ok())
+                            .unwrap_or(0);
+                        while buf.len() < head + body {
+                            match sock.read(&mut chunk).await {
+                                Ok(n @ 1..) => buf.extend_from_slice(&chunk[..n]),
+                                _ => return,
+                            }
+                        }
+                        buf.drain(..head + body);
+                        let reply = if text.starts_with("put ") {
+                            format!(r#"{{"url":"{own}{hash}","sha256":"{hash}"}}"#)
+                        } else {
+                            String::new()
+                        };
+                        let out = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{reply}", reply.len());
+                        if sock.write_all(out.as_bytes()).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (base, connections)
+    }
+
+    /// The warm-up, the upload and its check afterwards: one handshake between them.
+    #[tokio::test]
+    async fn an_upload_opens_one_connection() {
+        let _account = account();
+        let data = Arc::new(vec![7u8; 100_000]);
+        let (base, connections) = server(Sha256Hash::hash(&data).to_string()).await;
+        warm_upload_connection(vec![base.clone()], "image/jpeg", true, data.len() as u64).await;
+        upload_body_with_progress_and_failover(
+            crate::signer::ActiveSigner::Keys(nostr_sdk::prelude::Keys::generate()),
+            vec![base],
+            UploadBody::Memory(data),
+            Some("image/jpeg"),
+            true,
+            Arc::new(|_, _| Ok(())),
+            Some(0),
+            None,
+            None,
+        ).await.unwrap();
+        assert_eq!(connections.load(Ordering::SeqCst), 1);
     }
 }

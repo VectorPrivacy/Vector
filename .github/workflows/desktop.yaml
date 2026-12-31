@@ -63,11 +63,11 @@ jobs:
           # The arm64 pool rarely takes a job; the release builds use this one too.
           # The release's static FFmpeg: Homebrew pours no Intel bottles, so its FFmpeg builds from source.
           - platform: macos-26-intel
-            features: '--no-default-features --features video-static,tor,i2p'
+            features: '--no-default-features --features whisper,video-static,tor,i2p'
             ffmpeg_target: x86_64-apple-darwin
           # No system FFmpeg on the runner: video attachments draw as files here for now.
           - platform: windows-2022
-            features: '--no-default-features --features tor,i2p'
+            features: '--no-default-features --features whisper,tor,i2p'
     runs-on: ${{ matrix.platform }}
     defaults:
       run:
@@ -210,7 +210,7 @@ jobs:
 
       - name: Build
         shell: bash
-        run: cargo build --locked --no-default-features --features devctl
+        run: cargo build --locked --no-default-features --features whisper,devctl
 
       - name: Fixtures
         shell: bash
@@ -321,7 +321,7 @@ jobs:
 
       - name: Build
         shell: bash
-        run: cargo build --locked --no-default-features --features devctl
+        run: cargo build --locked --no-default-features --features whisper,devctl
 
       - name: Smoke
         shell: pwsh
@@ -428,12 +428,12 @@ jobs:
         run: |
           cat > all.json <<'JSON'
           [
-            {"platform":"macos-26-intel","target":"aarch64-apple-darwin","out":"aarch64-apple-darwin/release","features":"--target aarch64-apple-darwin --no-default-features --features video-static,tor,i2p","ffmpeg":true,"ggml_native":"OFF"},
-            {"platform":"macos-26-intel","target":"x86_64-apple-darwin","out":"x86_64-apple-darwin/release","features":"--target x86_64-apple-darwin --no-default-features --features video-static,tor,i2p","ffmpeg":true},
-            {"platform":"windows-2022","target":"x86_64-pc-windows-msvc","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true},
-            {"platform":"windows-11-arm","target":"aarch64-pc-windows-msvc","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true},
-            {"platform":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true},
-            {"platform":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true,"ggml_native":"OFF"}
+            {"platform":"macos-26-intel","target":"aarch64-apple-darwin","out":"aarch64-apple-darwin/release","features":"--target aarch64-apple-darwin --no-default-features --features whisper,video-static,tor,i2p","ffmpeg":true,"ggml_native":"OFF"},
+            {"platform":"macos-26-intel","target":"x86_64-apple-darwin","out":"x86_64-apple-darwin/release","features":"--target x86_64-apple-darwin --no-default-features --features whisper,video-static,tor,i2p","ffmpeg":true},
+            {"platform":"windows-2022","target":"x86_64-pc-windows-msvc","out":"release","features":"--no-default-features --features whisper,video-static,tor,i2p","ffmpeg":true},
+            {"platform":"windows-11-arm","target":"aarch64-pc-windows-msvc","out":"release","features":"--no-default-features --features whisper,video-static,tor,i2p","ffmpeg":true},
+            {"platform":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","out":"release","features":"--no-default-features --features whisper,video-static,tor,i2p","ffmpeg":true},
+            {"platform":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu","out":"release","features":"--no-default-features --features whisper,video-static,tor,i2p","ffmpeg":true,"ggml_native":"OFF"}
           ]
           JSON
           echo "matrix=$(jq -c --arg only "$ONLY" '[.[] | select($only == "" or .target == $only)]' all.json)" >> "$GITHUB_OUTPUT"

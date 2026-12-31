@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 
+use crate::input_layer::{self, Cover, InputLayer};
 use crate::replay::{Replay, Spec};
 use crate::wire::{self, FromHost, Input, ReplaySpec};
 
@@ -37,6 +38,8 @@ pub struct Layer {
     /// The app waits for this frame to show before it writes the next.
     owed: Cell<bool>,
     open: Rc<Cell<bool>>,
+    /// How big a point is, where the desktop says and the window's own scale doesn't.
+    zoom: Cell<Option<f32>>,
     /// The controller's pointer: `[x, y, diameter, border]` in device pixels.
     pointer: Cell<Option<[f32; 4]>>,
     keys: RefCell<Vec<(String, u8)>>,
@@ -49,6 +52,10 @@ pub struct Layer {
     /// The game below is on Wayland itself: keys come through a window of their own (`sink`).
     native: Cell<bool>,
     sink: RefCell<Option<gtk::Window>>,
+    /// Where a program's overlay is in front, on a desktop that gives it an input surface.
+    cover: RefCell<Option<Cover>>,
+    /// That surface, while open.
+    held: RefCell<Option<InputLayer>>,
     /// Told where the window manager put the keys window, in GTK's root coordinates.
     landed: RefCell<Option<Box<dyn Fn(i32, i32)>>>,
     send: fn(&FromHost, &[u8]),
@@ -105,6 +112,7 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
         frame: RefCell::new(None),
         owed: Cell::new(false),
         open: Rc::new(Cell::new(false)),
+        zoom: Cell::new(None),
         pointer: Cell::new(None),
         keys: RefCell::new(vec![(crate::keys::BACKQUOTE.into(), wire::SHIFT)]),
         clicks: Cell::new((None, 0., 0., 0)),
@@ -113,6 +121,8 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
         top: RefCell::new(None),
         native: Cell::new(false),
         sink: RefCell::new(None),
+        cover: RefCell::new(None),
+        held: RefCell::new(None),
         landed: RefCell::new(None),
         send,
     });
@@ -178,10 +188,7 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
                 a.grab_focus();
             }
             let (x, y) = dev(a, e.position());
-            let (at, px, py, n) = l.clicks.get();
-            let again = at.is_some_and(|t| t.elapsed() < Duration::from_millis(400)) && (px - f64::from(x)).abs() < 6. && (py - f64::from(y)).abs() < 6.;
-            let clicks = if again { n.saturating_add(1) } else { 1 };
-            l.clicks.set((Some(Instant::now()), f64::from(x), f64::from(y), clicks));
+            let clicks = l.click(x, y);
             input(&l, Input::Down { x, y, button: e.button() as u8, clicks, mods: mods_of(e.state()) });
             glib::Propagation::Stop
         }));
@@ -254,7 +261,7 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
             if !taken(&l) {
                 return glib::Propagation::Proceed;
             }
-            let (key, text) = key_of(e);
+            let (key, text) = key_of(e.keyval());
             input(&l, Input::Key { down, key, text, mods: mods_of(e.state()), held: false });
             glib::Propagation::Stop
         };
@@ -299,13 +306,91 @@ impl Layer {
 
     /// Whether `e` was one of the overlay's keys, now passed to the app.
     fn hotkey(&self, e: &gdk::EventKey) -> bool {
-        let Some(code) = wire_code(e) else { return false };
-        let mods = mods_of(e.state());
+        wire_code(e).is_some_and(|code| self.shortcut(&code, mods_of(e.state())))
+    }
+
+    fn shortcut(&self, code: &str, mods: u8) -> bool {
         let which = self.keys.borrow().iter().position(|(k, m)| *k == code && *m == mods);
         if let Some(which) = which {
             (self.send)(&FromHost::Hotkey { label: self.label.clone(), which: which as u8 }, &[]);
         }
         which.is_some()
+    }
+
+    /// How many presses in a row this one is.
+    fn click(&self, x: f32, y: f32) -> u8 {
+        let (at, px, py, n) = self.clicks.get();
+        let again = at.is_some_and(|t| t.elapsed() < Duration::from_millis(400)) && (px - f64::from(x)).abs() < 6. && (py - f64::from(y)).abs() < 6.;
+        let clicks = if again { n.saturating_add(1) } else { 1 };
+        self.clicks.set((Some(Instant::now()), f64::from(x), f64::from(y), clicks));
+        clicks
+    }
+
+    /// Input from the surface of its own: whether it was one of the overlay's keys.
+    fn heard(&self, event: input_layer::Event) -> bool {
+        use input_layer::Event;
+        let input = match event {
+            Event::Move { x, y, mods, held } => Input::Move { x, y, mods, held: held.then_some(1) },
+            Event::Down { x, y, button, mods } => Input::Down { x, y, button, clicks: self.click(x, y), mods },
+            Event::Up { x, y, button, mods } => Input::Up { x, y, button, mods },
+            Event::Scroll { x, y, dx, dy, precise, mods } => Input::Scroll { x, y, dx, dy, precise, mods },
+            Event::Leave { x, y } => Input::Leave { x, y },
+            Event::Key { down, key, sym, mods } => {
+                if down && crate::keys::evdev_code(key).is_some_and(|code| self.shortcut(code, mods)) {
+                    return true;
+                }
+                let (key, text) = key_of(sym.into());
+                Input::Key { down, key, text, mods, held: false }
+            }
+        };
+        (self.send)(&FromHost::OverlayInput { label: self.label.clone(), input }, &[]);
+        false
+    }
+
+    /// The game is in front at `cover`, or isn't, or the desktop has no such surface.
+    pub fn cover(self: &Rc<Self>, cover: Option<Cover>) {
+        if *self.cover.borrow() == cover {
+            return;
+        }
+        *self.cover.borrow_mut() = cover.clone();
+        if let (Some(cover), Some(held)) = (&cover, self.held.borrow().as_ref())
+            && held.output() == cover.output
+        {
+            held.move_to(cover.clone());
+            return;
+        }
+        let held = self.held.borrow_mut().take();
+        drop(held);
+        if cover.is_some() && self.open.get() {
+            self.take();
+        }
+    }
+
+    /// A surface of its own for the pointer and keyboard: a game that locked the mouse lets go,
+    /// and no window opens to unfullscreen it. `false` where there is none to be had.
+    fn hold(self: &Rc<Self>) -> bool {
+        let Some(cover) = self.cover.borrow().clone() else { return false };
+        if self.held.borrow().is_some() {
+            return true;
+        }
+        let l = Rc::downgrade(self);
+        let held = InputLayer::open(cover, Rc::new(move |e| l.upgrade().is_some_and(|l| l.heard(e))));
+        let ok = held.is_some();
+        *self.held.borrow_mut() = held;
+        ok
+    }
+
+    /// Gives the open overlay its input.
+    fn take(self: &Rc<Self>) {
+        if self.hold() {
+            return;
+        }
+        self.shape(None);
+        if self.native.get() {
+            self.open_sink();
+        } else if let Some(top) = self.top.borrow().as_ref() {
+            grab_keyboard(top, self.open.clone(), 0);
+        }
     }
 
     /// Tells the app what to draw at: the area in device pixels, and how big a point is there.
@@ -314,7 +399,16 @@ impl Layer {
         let size = ((alloc.width() * s) as f32, (alloc.height() * s) as f32);
         // GTK scales windows by whole numbers only: a desktop set to 150% says so in its DPI.
         let dpi = gtk::Settings::default().map_or(0, |g| g.gtk_xft_dpi());
-        (self.send)(&FromHost::OverlaySize { label: self.label.clone(), size, scale: ui_scale(s, dpi) }, &[]);
+        let scale = self.zoom.get().unwrap_or_else(|| ui_scale(s, dpi));
+        (self.send)(&FromHost::OverlaySize { label: self.label.clone(), size, scale }, &[]);
+    }
+
+    pub fn set_zoom(&self, zoom: Option<f32>) {
+        let alloc = self.surface.allocation();
+        // Before its first allocation there is no size to tell; that one carries the new scale.
+        if self.zoom.replace(zoom) != zoom && alloc.width() > 1 {
+            self.sized(&self.surface, &alloc);
+        }
     }
 
     pub fn set_native(&self, native: bool) {
@@ -373,7 +467,7 @@ impl Layer {
             let l = self.clone();
             let f = move |_: &gtk::Window, e: &gdk::EventKey| {
                 if !(down && l.hotkey(e)) {
-                    let (key, text) = key_of(e);
+                    let (key, text) = key_of(e.keyval());
                     (l.send)(&FromHost::OverlayInput { label: l.label.clone(), input: Input::Key { down, key, text, mods: mods_of(e.state()), held: false } }, &[]);
                 }
                 glib::Propagation::Stop
@@ -474,9 +568,17 @@ impl Layer {
         self.owed.set(true);
         let s = self.surface.scale_factor().max(1) as u32;
         if self.surface.is_drawable() {
-            self.surface.queue_draw_area((damage[0] / s) as i32, (damage[1] / s) as i32, damage[2].div_ceil(s) as i32 + 1, damage[3].div_ceil(s) as i32 + 1);
+            self.redraw((damage[0] / s) as i32, (damage[1] / s) as i32, damage[2].div_ceil(s) as i32 + 1, damage[3].div_ceil(s) as i32 + 1);
         } else if self.owed.replace(false) {
             send(&FromHost::OverlayShown { label: self.label.clone() }, &[]);
+        }
+    }
+
+    fn redraw(&self, x: i32, y: i32, w: i32, h: i32) {
+        if self.page.is_some() {
+            queue_page_draw(&self.surface, x, y, w, h);
+        } else {
+            self.surface.queue_draw_area(x, y, w, h);
         }
     }
 
@@ -490,7 +592,7 @@ impl Layer {
         for [x, y, d, _] in [was, at].into_iter().flatten() {
             let r = d / 2. + 1.;
             let side = (2. * r / s).ceil() as i32 + 1;
-            self.surface.queue_draw_area(((x - r) / s).floor() as i32, ((y - r) / s).floor() as i32, side, side);
+            self.redraw(((x - r) / s).floor() as i32, ((y - r) / s).floor() as i32, side, side);
         }
     }
 
@@ -503,19 +605,13 @@ impl Layer {
                 use webkit2gtk::WebViewExt;
                 page.evaluate_javascript("document.exitPointerLock()", None, None, None::<&gtk::gio::Cancellable>, |_| ()); // i18n-exempt: page script
             } else {
-                self.shape(None);
-                if let Some(top) = self.top.borrow().as_ref()
-                    && !self.native.get()
-                {
-                    grab_keyboard(top, self.open.clone(), 0);
-                }
-                if self.native.get() {
-                    self.open_sink();
-                }
+                self.take();
             }
             self.surface.grab_focus();
         } else {
             self.point(None);
+            let held = self.held.borrow_mut().take();
+            drop(held);
             self.drop_sink();
             if let Some(seat) = self.top.borrow().as_ref().and_then(|t| t.display().default_seat()) {
                 seat.ungrab();
@@ -592,6 +688,25 @@ impl Layer {
         };
         save_in_background(move || r.save(std::path::Path::new(&path)), done);
     }
+}
+
+/// WebKitGTK before 2.54 flips the clip along with its shared-memory picture, so it paints the
+/// mirror image of what GTK asked for and leaves the window's background: ask for both.
+fn queue_page_draw(page: &gtk::Widget, x: i32, y: i32, w: i32, h: i32) {
+    page.queue_draw_area(x, y, w, h);
+    page.queue_draw_area(x, page.allocated_height() - y - h, w, h);
+}
+
+/// Redraws after a repaint that wasn't asked for in such a pair, as when a window uncovers the page.
+pub fn mend_partial_draws(page: &webkit2gtk::WebView) {
+    page.connect_draw(|page, cr| {
+        if let Ok((x1, y1, x2, y2)) = cr.clip_extents()
+            && (y1 + y2 - f64::from(page.allocated_height())).abs() > 1.
+        {
+            queue_page_draw(page.upcast_ref(), x1 as i32, y1 as i32, (x2 - x1).ceil() as i32, (y2 - y1).ceil() as i32);
+        }
+        glib::Propagation::Proceed
+    });
 }
 
 /// Runs `work` on a thread of its own and answers `done` on this main loop.
@@ -698,9 +813,8 @@ fn wire_code(e: &gdk::EventKey) -> Option<String> {
 }
 
 /// The key as GPUI names it, and the text it types.
-fn key_of(e: &gdk::EventKey) -> (String, Option<String>) {
+fn key_of(v: gdk::keys::Key) -> (String, Option<String>) {
     use gdk::keys::constants as k;
-    let v = e.keyval();
     let named = match v {
         k::Return | k::KP_Enter => Some("enter"),
         k::BackSpace => Some("backspace"),

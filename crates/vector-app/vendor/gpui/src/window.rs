@@ -5440,15 +5440,21 @@ impl Window {
         self.tooltip_bounds.take();
 
         if let Some(wait) = self.a11y.pace(cx.background_executor().now()) {
-            let timer = cx.background_executor().timer(wait);
             self.spawn(cx, async move |cx| {
-                timer.await;
-                cx.update(|window, cx| {
-                    if window.a11y.settle(cx.background_executor().now()) {
-                        window.refresh();
-                    }
-                })
-                .ok();
+                let mut wait = Some(wait);
+                while let Some(left) = wait {
+                    cx.background_executor().timer(left).await;
+                    wait = cx
+                        .update(|window, cx| {
+                            let (more, due) = window.a11y.settle(cx.background_executor().now());
+                            if due {
+                                window.refresh();
+                            }
+                            more
+                        })
+                        .ok()
+                        .flatten();
+                }
             })
             .detach();
         }
@@ -8809,49 +8815,41 @@ impl Window {
     }
 
     /// A painted image keeps its tiles while it lives (a cache's idle sweep, often a minute or
-    /// more), a copy of pixels the cache holds anyway. One unpainted for a few seconds (an
-    /// animation, each frame its own tile, sooner) and absent from the frame on screen gives its
-    /// tiles back now; drawn again, it uploads again.
+    /// more), a copy of pixels the cache holds anyway. One off screen for a few seconds (an
+    /// animation, each frame its own tile, sooner) gives its tiles back; drawn again, it uploads
+    /// again.
     fn sweep_animation_tiles(&mut self, now: Instant) {
         const IDLE: Duration = Duration::from_secs(2);
         const IDLE_STILL: Duration = Duration::from_secs(5);
+        // An icon or a face costs little to keep, and a list scrolled back shows it again.
+        const IDLE_SMALL: Duration = Duration::from_secs(30);
+        const SMALL: i32 = 256;
         if self.anim_painted.is_empty() || now.duration_since(self.anim_swept) < Duration::from_secs(1) {
             return;
         }
         self.anim_swept = now;
-        let stale: Vec<(ImageId, usize)> = self
-            .anim_painted
-            .iter()
-            .filter(|(_, (at, frames))| now.duration_since(*at) > if *frames > 1 { IDLE } else { IDLE_STILL })
-            .map(|(id, (_, frames))| (*id, *frames))
-            .collect();
-        if stale.is_empty() {
-            return;
-        }
-        // A cached view reuses its last primitives without painting again: what it holds stays.
-        let kept: FxHashSet<(AtlasTextureId, u32)> = self.rendered_frame.held_tiles().collect();
-        for (id, frames) in stale {
-            // A compositor layer may be showing it in place of its sprite.
-            if self.rendered_frame.animated.iter().any(|a| a.data.id == id) {
-                self.anim_painted.insert(id, (now, frames));
-                continue;
+        // A cached view or kept row replays without painting, so what is on screen is seen now.
+        let held: FxHashSet<(AtlasTextureId, u32)> = self.rendered_frame.held_tiles().collect();
+        // A compositor layer may be showing one in place of its sprite.
+        let layered: FxHashSet<ImageId> = self.rendered_frame.animated.iter().map(|a| a.data.id).collect();
+        let atlas = &self.sprite_atlas;
+        self.anim_painted.retain(|&id, (seen, frames)| {
+            let key = |frame_index| -> AtlasKey { RenderImageParams { image_id: id, frame_index }.into() };
+            let tile = |frame_index| atlas.get_or_insert_with(key(frame_index), &mut || Ok(None)).ok().flatten();
+            if layered.contains(&id) || (0..*frames).any(|f| tile(f).is_some_and(|t| held.contains(&(t.texture_id, t.tile_id.0)))) {
+                *seen = now;
+                return true;
             }
-            let keys: Vec<AtlasKey> = (0..frames)
-                .map(|frame_index| RenderImageParams { image_id: id, frame_index }.into())
-                .collect();
-            let on_screen = keys.iter().any(|k| {
-                matches!(self.sprite_atlas.get_or_insert_with(k.clone(), &mut || Ok(None)),
-                    Ok(Some(t)) if kept.contains(&(t.texture_id, t.tile_id.0)))
-            });
-            if on_screen {
-                self.anim_painted.insert(id, (now, frames));
-                continue;
+            let small = || tile(0).is_some_and(|t| t.bounds.size.width.0 <= SMALL && t.bounds.size.height.0 <= SMALL);
+            let idle = if *frames > 1 { IDLE } else if small() { IDLE_SMALL } else { IDLE_STILL };
+            if now.duration_since(*seen) <= idle {
+                return true;
             }
-            for k in &keys {
-                self.sprite_atlas.remove(k);
+            for f in 0..*frames {
+                atlas.remove(&key(f));
             }
-            self.anim_painted.remove(&id);
-        }
+            false
+        });
     }
 
     /// Whether any frame of `data` is in the scene on screen, or in what the next may replay.

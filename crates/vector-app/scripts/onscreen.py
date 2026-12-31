@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """On-screen regression checks for a devctl build, driven through `dev:` commands on an X display.
 
-    cargo build --no-default-features --features tor,i2p,video,devctl --bin vector-app
+    cargo build --no-default-features --features whisper,tor,i2p,video,devctl --bin vector-app
     DISPLAY=:99 python3 scripts/onscreen.py [--bin PATH] [--fixtures FILE] [--only NAME] [--size WxH] [--lang TAG] [--update]
 
 Each check opens a screen from the fixtures and reads the app's own counters: a screen at rest must

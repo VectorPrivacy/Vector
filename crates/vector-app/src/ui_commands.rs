@@ -330,6 +330,13 @@ impl VectorApp {
                 app.exit_command_form(true, window, cx);
                 app.send(text, cx);
             }
+            crate::cmdform::Event::Refused(why) => app.show_toast(why, cx),
+            crate::cmdform::Event::Run { args, files } => {
+                let (args, files) = (args.clone(), files.clone());
+                let Some(form) = app.cmd_form.as_ref().map(|f| (f.read(cx).chat.clone(), f.read(cx).cmd.clone())) else { return };
+                app.exit_command_form(false, window, cx);
+                app.run_private_command_in(form.0, form.1.bot, form.1.name, args, files, cx);
+            }
         })
         .detach();
         self.attach = None;

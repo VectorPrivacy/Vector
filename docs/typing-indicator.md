@@ -38,7 +38,22 @@ The `expiration` tag MUST be set within the next 30 seconds, it CANNOT be higher
 }
 ```
 
-The [Event Creation Implementation Code](https://github.com/VectorPrivacy/Vector/blob/cb616b75c8ba49960f887d1a7cf2a052898c49a4/src-tauri/src/lib.rs#L495) that generated this example (before redacting keys).
+The original [Event Creation Implementation Code](https://github.com/VectorPrivacy/Vector/blob/cb616b75c8ba49960f887d1a7cf2a052898c49a4/src-tauri/src/lib.rs#L495) that generated this example (before redacting keys).
+
+# Activities
+
+Recording a voice message and sending a file ride the same signal, with one extra `activity` tag. A client that doesn't know the tag shows them as typing.
+
+| Tag | Meaning | Lasts |
+|-----|---------|-------|
+| none | typing | 30 s |
+| `["activity", "type", "<preset number>"]` | typing, shown with one of Vector's preset words | 30 s |
+| `["activity", "type", "", "<own words>", "<language>"]` | typing, shown with the sender's own words (16 characters at most) | 30 s |
+| `["activity", "record", "<seconds so far>"]` | recording a voice message | 20 s, renewed while it runs |
+| `["activity", "send", "<file\|image\|video\|audio\|voice>", "<percent>"]` | uploading; the percent is optional | 20 s, renewed while it runs |
+| `["activity", "stop"]` | ended with nothing sent; its `expiration` is already past, so other clients drop it | |
+
+The `expiration` tag carries the lifetime above. Preset numbers count from 1 and are only ever appended to; a receiver MUST treat one it doesn't know as plain typing, and MUST treat another user's own words as untrusted text. Vector's presets and text rules are in [`activity.rs`](../crates/vector-core/src/activity.rs).
 
 # Client Implementation
 

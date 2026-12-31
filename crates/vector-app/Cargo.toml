@@ -28,7 +28,10 @@ harness = false
 required-features = ["bench"]
 
 [features]
-default = ["video", "tor", "i2p"]
+default = ["whisper", "video", "tor", "i2p"]
+# On-device speech to text, and High Quality translation (Hy-MT), which runs on whisper.cpp's ggml.
+# Native only: Vector Web transcribes in the page's workers without it, and ggml has no wasm build.
+whisper = ["vector-media/whisper", "vector-translate/hy", "dep:sysinfo"]
 # Measuring only: every allocation recorded with its stack; `dev:dhat` writes dhat-heap.json.
 dhat-heap = ["dep:dhat", "devctl"]
 # Measuring only: vector.log names the code holding each large block, every minute at first.
@@ -125,15 +128,13 @@ dom_query = "0.28"
 # The clock: std natively, the browser's on Vector Web, where std's panics.
 web-time = "1"
 # Calls, devices and the audio engine: the desktop client's own modules (media/).
-vector-media = { package = "vector-app-media", path = "media" }
+vector-media = { package = "vector-app-media", path = "media", default-features = false }
 tauri = { package = "vector-tauri-shim", path = "tauri-shim" }
 
 # Native only: the browser build gets these from the page (Vector Web).
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-# Hy-MT runs on whisper.cpp's ggml, which has no wasm32-unknown-unknown build.
-vector-translate = { path = "../vector-translate", features = ["hy"] }
 tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
-sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"], optional = true }
 dirs = "6"
 sha2 = "0.10"
 memmap2 = "0.9"
@@ -231,7 +232,7 @@ gpui_windows = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9
 vector-installer = { path = "../vector-installer", default-features = false, features = ["ui"] }
 clipboard-win = "5"
 raw-window-handle = "0.6"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_XboxController", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Media_Control", "Foundation", "Foundation_Collections", "Foundation_Metadata", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Security_Authorization_AppCapabilityAccess", "UI_Composition", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_XboxController", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Media_Control", "Foundation", "Foundation_Collections", "Foundation_Metadata", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Security_Authorization_AppCapabilityAccess", "UI_Composition", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_Media_Multimedia", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture"] }
 windows-core = "0.62"
 # The inline player's WebView2 composition controller, on the windows crate WebView2 binds.
 webview2-com = "0.39"
@@ -247,12 +248,17 @@ features = ["os-webview"]
 wry = { version = "=0.57.0", default-features = false, features = ["os-webview", "linux-body"] }
 gtk = "0.18"
 webkit2gtk = { version = "2.0", features = ["v2_40"] }
-x11rb = { version = "0.13", features = ["randr"] }
+x11rb = { version = "0.13", features = ["randr", "screensaver"] }
 zbus = { version = "5.19", features = ["blocking-api"] }
 # The Secret Service that holds passwordless accounts' keys; GPUI's own pin.
 oo7 = { git = "https://github.com/zed-industries/oo7", rev = "731c1215edb6905876c6137ab300428c7b8d7c13", version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
 zvariant = "5.15"
 libc = "0.2"
+# The programs' overlay input surface on Hyprland; GPUI's own versions.
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+xkbcommon = { version = "0.8", features = ["wayland"] }
 # zbus and async-io's pool: 1.7.0 keeps idle threads for good, each waking twice a second
 # (smol-rs/blocking#83). Raise once a release has the fix.
 blocking = "=1.6.2"
