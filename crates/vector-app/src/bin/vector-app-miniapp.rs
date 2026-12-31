@@ -473,6 +473,7 @@ mod host {
         }
         let view = builder.build_gtk(&body).map_err(|e| e.to_string())?;
         free_when_destroyed(&view);
+        overlay_layer::mend_partial_draws(&view.webview());
         text_menu_only(&view);
         // Blank first: the null proxy, with this origin exempt, must be in place before the app runs.
         if let Some(i) = &spec.isolated {
@@ -583,6 +584,7 @@ mod host {
             .build_gtk(&body)
             .map_err(|e| e.to_string())?;
         free_when_destroyed(&view);
+        overlay_layer::mend_partial_draws(&view.webview());
         let gone = label.to_string();
         window.connect_destroy(move |_| {
             OPEN.with(|o| o.borrow_mut().remove(&gone));

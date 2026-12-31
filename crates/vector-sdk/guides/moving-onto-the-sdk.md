@@ -8,7 +8,7 @@ This guide maps the usual internals onto SDK calls. Most bots shrink by half.
 
 ```rust
 let bot = vector_sdk::VectorBot::builder()
-    .nsec(std::env::var("VECTOR_NSEC")?)  // or nothing: an identity is made once and kept
+    .nsec(std::env::var("VECTOR_NSEC").expect("VECTOR_NSEC"))  // or leave this out: an identity is made once and kept
     .public()                              // accept Community invites (or .whitelist([...]))
     .build()
     .await?;

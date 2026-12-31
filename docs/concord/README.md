@@ -189,7 +189,9 @@ flowchart TD
     c --> o["🔒 #off-topic"]
 ```
 
-In Concord, a community's membership is *one* membership: hold the invite and you hold the key to every room in it. And because each room already carries its **own** lock, the design leaves the door open to richer setups — members-only channels, say — built on exactly those separate keys.
+In Concord, a community's membership is *one* membership: hold the invite and you hold the key to every **public** room in it. Because each room carries its **own** lock, a room can also be **private**: its key goes only to the people let in, and taking someone out changes that room's lock.
+
+Rooms come in kinds. **Text** channels are the chat you'd expect, with replies, threads and polls. **Voice** channels are drop-in calls, with cameras and screen sharing, and the audio and video go directly between members' devices or through a relay that can't read them. **Forum** channels hold titled posts with their own comments. **Categories** group channels and can give them all the same rules.
 
 ---
 
@@ -231,9 +233,10 @@ Create roles like **Admin**, **Mod**, or whatever you invent — `Veteran`, `Hel
 - **Manage channels** — create, rename, reorganise rooms
 - **Edit the community** — name, icon, description
 - **Kick** / **Ban** — show someone the door, softly or for good
-- **Manage messages** — hide rule-breaking posts
+- **Manage messages** — hide rule-breaking posts, pin the good ones
+- **Timeout** — silence someone for a while without removing them
 - **Create invites** — mint invitations and links
-- …plus **view the audit log**, **mention everyone**, and room to grow
+- …plus **view the audit log**, **mention everyone**, nicknames, voice moderation and more
 
 Mix and match them freely. One member can hold several roles at once, and you can make **purely cosmetic roles** too — a colored name tag with no powers, just flair.
 
@@ -253,7 +256,7 @@ Here's the part that makes it *Concord*: **a role is authority you can prove, no
 - **Nothing to leak or rotate.** Because admins don't share a secret, an admin going rogue or walking away never forces a key change — you just remove their line.
 - **Demotion is instant and clean.** Taking power back is editing one signed record, not a scramble to re-secure a password everyone already knew.
 
-*(Today a permission applies across the whole community — a Mod can moderate every channel. Finer, per-channel roles are a natural next step the design already leaves room for.)*
+**Channels and Categories can override a role.** A Mod can be given charge of one Category only, or a channel can be made read-only for everyone but a few, by allowing or denying permissions there. Community rules can also handle spam and raids automatically, and every change lands in an **Audit Log** that says who made it.
 
 ---
 
@@ -421,9 +424,9 @@ flowchart LR
 
 Three walls, not one. The first two are what you'd expect: the relays only ever see scrambled blobs, and your on-disk store — including the **community keys themselves** — is locked by your PIN, so a thief can't lift the keys off your disk and read the community from the relays either.
 
-The third wall is the one most apps skip entirely. Even while Vector is **unlocked and running**, your keys don't just sit in memory waiting to be grabbed: each one is split into pieces and scattered among 128 look-alike decoy arrays, reassembled into a whole key only for the few microseconds it takes to sign or decrypt, then wiped. A memory scanner, an info-stealer, or a seized-and-imaged laptop finds noise — no 32 bytes to grep for. (Most messengers, Signal and Telegram included, leave the in-memory key sitting in the clear; see [`docs/security/memory-security.md`](../security/memory-security.md) for the full comparison and threat model.)
+The third wall is the one most apps skip entirely. Even while Vector is **unlocked and running**, your keys don't just sit in memory waiting to be grabbed: each one is scrambled, split into pieces and hidden among look-alike decoy arrays, reassembled into a whole key only for the few microseconds it takes to sign or decrypt, then wiped. A memory scanner, an info-stealer, or a seized-and-imaged laptop finds noise — no 32 bytes to grep for. (Most messengers, Signal and Telegram included, leave the in-memory key sitting in the clear; see [`docs/security/memory-security.md`](../security/memory-security.md) for the full comparison and threat model.)
 
-Two honest notes. This wall shuts out an entire category outright: passive memory readers, forensic dumps, swap-file scraping, and ordinary info-stealer malware — *even something already running on your machine as you*. The platform protections stop it from reading Vector's memory at all, and the vault would hand it only noise if it did. What it does **not** stop is a *targeted, privileged* attacker — someone who has escalated to **root or kernel control** (or slipped code in before launch) and can then actively hook the app during the microsecond a key is whole. That's a serious, deliberate compromise, not the commodity "scan memory for 32 bytes" malware this defeats completely. And the disk wall is only ever as strong as the PIN you choose. The cryptography is solid; pick a PIN worthy of it.
+Two honest notes. This wall is built against generic tools: info-stealers, memory scanners and forensic suites that look for a key in memory find nothing they recognise. It does **not** stop a *targeted* attacker who has a complete copy of Vector's memory and its source code, or who can run code inside the app, or has **root or kernel control**. Platform protections make that copy harder to take on some systems, not impossible; the [memory security notes](../security/memory-security.md) say exactly where. And the disk wall is only ever as strong as the PIN you choose. The cryptography is solid; pick a PIN worthy of it.
 
 ---
 

@@ -27779,6 +27779,8 @@ impl VectorApp {
                 match done {
                     Ok(r) => {
                         app.rec.preview(r.id, r.duration_ms);
+                        // Opus at about 4 bytes a millisecond: the size only ranks servers.
+                        drop(backend::run(messaging::warm_upload("audio/ogg", r.duration_ms as u64 * 4)));
                         app.rec.can_dictate = {
                             let model = backend::transcribe::choice().0;
                             backend::transcribe::downloaded(&model)

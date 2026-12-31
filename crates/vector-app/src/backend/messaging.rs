@@ -423,17 +423,17 @@ async fn send_picked_file(
     }
     let (ext, file) = (extension.clone(), path.clone());
     let processed = vector_core::rt::spawn_blocking(move || {
-        let bytes = match pasted {
-            Some(b) => b,
-            None => Arc::new(std::fs::read(&file).map_err(|e| crate::t::file_read_failed(e.to_string()).to_string())?),
+        let out = match precompressed {
+            // The preview's encode is what goes out; the original stays unread.
+            Some(ready) if compress && !keep_metadata => Ok(ready),
+            precompressed => {
+                let bytes = match pasted {
+                    Some(b) => b,
+                    None => Arc::new(std::fs::read(&file).map_err(|e| crate::t::file_read_failed(e.to_string()).to_string())?),
+                };
+                crate::message::process_image_for_send(bytes, &ext, compress, keep_metadata, precompressed)
+            }
         };
-        let out = crate::message::process_image_for_send(
-            bytes,
-            &ext,
-            compress,
-            keep_metadata,
-            precompressed,
-        );
         crate::message::compression::forget_fitted();
         out
     })
@@ -560,6 +560,14 @@ pub async fn send_voice(receiver: String, replied_to: String, thread: Option<sup
     )
     .await
     .map(|_| ())
+}
+
+/// Open the media server's connection ahead of a likely upload.
+pub async fn warm_upload(mime: &'static str, size: u64) {
+    let servers = vector_core::state::get_blossom_servers();
+    vector_core::db::spawn_bound(async move {
+        vector_core::blossom::warm_upload_connection(servers, mime, true, size).await;
+    });
 }
 
 /// The open chat's bot commands, as the `/` picker lists them.

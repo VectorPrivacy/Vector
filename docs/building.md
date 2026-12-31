@@ -9,14 +9,20 @@ Everything builds with cargo from `crates/vector-app`; it needs a recent stable 
 ```bash
 sudo apt install build-essential pkg-config cmake clang nasm libssl-dev libzstd-dev libasound2-dev \
   libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev \
-  libvulkan-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev
+  libvulkan-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev glslc spirv-headers \
+  libavcodec-dev libavformat-dev libavutil-dev libswresample-dev
 cd crates/vector-app
 cargo run --release
 ```
 
-Arch: `pacman -S base-devel cmake clang nasm openssl alsa-lib libxkbcommon-x11 wayland vulkan-icd-loader fontconfig gtk3 webkit2gtk-4.1`.
-Whisper's Vulkan backend wants `glslc` (the `shaderc` package); `--no-default-features --features tor,i2p`
-skips whisper and video for a faster build.
+Arch: `pacman -S base-devel cmake clang nasm openssl alsa-lib libxkbcommon-x11 wayland vulkan-icd-loader vulkan-headers shaderc spirv-headers ffmpeg fontconfig gtk3 webkit2gtk-4.1`.
+
+- `glslc` and the SPIR-V headers build Whisper's Vulkan backend (x86-64 only). Ubuntu 22.04 has no
+  `glslc` package: use LunarG's Vulkan SDK, as `desktop.yaml` does.
+- The `libav*` and `libswresample` packages are for the default `video` feature, linked against the
+  system's FFmpeg.
+- `--no-default-features` leaves out video, Tor and I2P, and then needs no FFmpeg. Whisper is still
+  built.
 
 ## macOS and Windows
 

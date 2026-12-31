@@ -1913,9 +1913,9 @@ pub(crate) fn keycap(label: impl Into<SharedString>) -> gpui::Div {
         .child(label)
 }
 
-/// Whether the summon shortcut reaches the overlay: keys that don't are never offered.
+/// Whether what [`hotkey_caps`] names reaches the overlay: keys that don't are never offered.
 pub(crate) fn summon_works() -> bool {
-    crate::programs::key_trouble(&hotkey()).is_none()
+    !crate::pad::summon_hint().is_empty() || crate::programs::key_trouble(&hotkey()).is_none()
 }
 
 /// The hotkey as keycaps.

@@ -72,9 +72,9 @@ All business logic lives here, fully decoupled from any UI. Any client (GUI, CLI
 - **`compact.rs`** — CompactMessage (u64 ms timestamps), CompactMessageVec, NpubInterner, TinyVec, bitflags
 - **`state.rs`** — ChatState, all globals (NOSTR_CLIENT, MY_SECRET_KEY, STATE, etc.), WrapperIdCache, processing gate
 - **`crypto/`** — GuardedKey vault, GuardedSigner, Argon2id, AES-GCM, ChaCha20, decrypt_data, extension_from_mime, sanitize_filename, resolve_unique_filename, format_bytes, mime_from_magic_bytes, mime_from_extension (full MIME map)
-- **`db/`** — SQLite schema, 41 atomic migrations, downgrade guard, connection pools, RAII guards, settings KV
-- **`hex.rs`** — SIMD hex encode/decode (NEON ARM64, SSE2/AVX2 x86_64, scalar fallback)
-- **`rumor.rs`** — process_rumor() inbound message parser, RumorEvent, 11 result variants
+- **`db/`** — SQLite schema, atomic migrations, downgrade guard, connection pools, RAII guards, settings KV
+- **`simd/`** — SIMD hex and base64 codecs and image kernels (NEON ARM64, SSE2/AVX2 x86_64, scalar fallback)
+- **`rumor.rs`** — process_rumor() inbound message parser, RumorEvent, `RumorProcessingResult` variants
 - **`event_json.rs`** — `event()` / `unsigned()`: events and rumors from JSON via nostr-parse, rust-nostr's reader for what it refuses. Read events through these, not `from_json`
 - **`stored_event.rs`** — StoredEvent, StoredEventBuilder, event_kind constants
 - **`sending.rs`** — SendCallback trait, SendConfig, send_dm/send_file_dm/send_rumor_dm, retry_send_gift_wrap
@@ -84,6 +84,11 @@ All business logic lives here, fully decoupled from any UI. Any client (GUI, CLI
 - **`parked.rs`** — gift wraps the signer couldn't open (away, slow, declined): kept and retried, never dropped. Check `SignerError::undecided()` before giving up on anything it was asked
 - **`inbox_relays.rs`** — NIP-17 kind 10050 relay resolution, stampede-protected cache, gift-wrap sending
 - **`net.rs`** — SSRF protection, build_http_client
+- **`community/`** — Communities on Concord v2 (`v2/`), plus ids, epochs, roles, moderation, forums and transport (`docs/concord/`)
+- **`components/`** — bot Components: embeds, buttons, selects and modals in one `vc` tag, answered through private interactions
+- **`bot_interface.rs`** — bot manifests and slash commands (`nip-bot-commands.md`)
+- **`polls.rs`** — NIP-88 polls inside a Channel's sealed stream
+- **`presence/`** — Online, Playing, Listening and In voice, sealed to the audiences the user grants (`docs/presence.md`)
 - **`news.rs`** — what a listening client (`listen_with`, `CatchUp::Inline`) is told: everything sent since it began listening, once, whichever path carried it. Catch-ups and replays deliver through `news::listener()`; a UI client has none
 - **`stats.rs`** — CacheStats, DeepSize trait for memory benchmarking (debug builds)
 - **`traits.rs`** — EventEmitter trait (abstracts UI notification), ProgressReporter
@@ -107,6 +112,23 @@ GPUI on every platform: its own workspace and lockfile, vendored GPUI fork under
 - **`android/`** — Gradle project (Kotlin activity, JNI host, foreground services), builds the Rust library per ABI
 - **`web/`** — Vector Web: the client for wasm32 over `web/*.js` (storage, calls, push, Whisper workers)
 - **`scripts/`** — bundling (macOS .app/DMG, AppImage, deb/rpm, NSIS, MSI) and the F-Droid recipe
+
+### The other crates
+
+| Crate | What it is |
+|-------|------------|
+| `vector-sdk` | Bot and client SDK over core (`README.md`, `guides/`); package name `vector_sdk` |
+| `vector-agent` | MCP server giving AI agents Vector's capabilities |
+| `vector-cli`, `concord-cli` | CLI client; reads a Community from its invite with no account |
+| `vector-calls` | Platform-free half of calls: wire format, jitter buffer, rate control |
+| `vector-push`, `vector-pusher` | Sealed push notifications and the blind pusher that forwards them |
+| `vector-i18n` | App text: built-in en-GB catalogue, language packs, typed lookups (`TRANSLATING.md`) |
+| `vector-ai`, `vector-ocr` | Shared base of on-device inference; on-device OCR |
+| `vector-argon2id`, `vector-jxl`, `vector-tags` | SIMD Argon2id, pure-Rust JPEG XL encoder, audio file tags |
+| `vector-installer` | Windows installer: installs, updates, repairs, removes |
+
+`crates/Cargo.toml` is the workspace for most of them; `vector-app`, `vector-i18n`, `vector-translate`,
+`vector-ai`, `vector-ocr` and `vector-installer` are not members, so `cargo -p` from `crates/` misses them.
 
 ### Vector Lab (`crates/vector-lab/`)
 
@@ -181,24 +203,18 @@ A swap installs a new `Session` and drops the old one. There is no teardown list
    Nothing to clear on swap: the account's instance goes when its session does. The two teardown
    lists that used to enumerate these had already drifted apart from each other.
 
-3. **Keep the guard ONLY where the caller is unbound.** A UI handler or an SDK call is not a
-   task we spawned, so nothing binds it — a swap really does move its writes, and its return value
-   goes to a UI now showing someone else. A multi-step publish there must refuse to half-commit:
-
-   ```rust
-   let session = SessionGuard::capture();
-   // ...publish, then persist...
-   if !session.is_valid() { return Err("account changed during …".into()); }
-   ```
-
-   That is what the ~150 remaining `is_valid()` checks are, and
-   `a_swap_during_create_private_channel_aborts_without_a_write` proves one of them.
+3. **Wrap work you did not spawn.** A UI handler, an SDK call or a JNI entry point is not bound by
+   anything, so a swap moves the rest of its writes. Wrap the body in `db::scoped(async { … })`, or
+   `db::scoped_result` when the value goes back to a UI that may now show someone else. Blocking
+   threads carry no binding either: use `db::blocking_bound`, not `spawn_blocking` or `std::thread`.
+   A tree test in vector-app (`tree_audit.rs`) checks both, and
+   `a_swap_during_create_private_channel_lands_in_the_creating_account` proves the behaviour.
 
 #### What is handled for you
 
 - **UI emission.** `emit_event` / `emit_event_json` drop anything from a session that is no longer
   live (`db::session_is_live`). There is one UI showing one account; work for a previous account
-  paints nothing. Emit through those, **not** a raw `AppHandle::emit`, from anywhere that can
+  paints nothing. Emit through those, **not** straight to the UI, from anywhere that can
   outlive a swap.
 - **Database and chat state.** Both belong to the session. A late write lands in an orphan nobody
   reads, never in the account on screen.
@@ -220,7 +236,7 @@ A swap installs a new `Session` and drops the old one. There is no teardown list
 
 - A bare `tokio::spawn(` (the suite catches it, but catch it earlier)
 - `static` / `OnceLock` / `LazyLock` holding anything per-account
-- A raw `handle.emit(...)` inside a spawned task
+- A spawned task that paints the UI without going through `emit_event`
 - New tables or settings keys created without `account_dir(npub)` scoping
 
 ### Network transport: every connection goes through `vector_core::transport`
@@ -260,11 +276,12 @@ Every new migration in `crates/vector-core/src/db/schema.rs` requires TWO things
 run, then the downgrade guard reads the DB as newer than the build that wrote it and refuses to
 open on the second run. Two guards catch it before release: a `debug_assert` in
 `run_atomic_migration` (fires on any debug run) and `highest_migration_id_matches_the_runner`
-(parses the file, so it can't drift). Neither runs in CI today.
+(parses the file, so it can't drift). The second runs in CI (`tests.yaml`: pull requests and pushes
+to `master`, not pushes to `gpui`), so run the core suite yourself after adding one.
 
 Ids are a high-water mark, never a count. **33-39 and 45-61 are burned** and must never be reused
 — some DBs recorded them as applied without the ALTER landing, so reuse is a silent skip. Live ids
-are 19-32, 40-44, 62-87. Read `HIGHEST_MIGRATION_ID` rather than this line when adding one: the
+are 19-32, 40-44 and 62 upward. Read `HIGHEST_MIGRATION_ID` rather than this line when adding one: the
 constant is enforced by a test, this sentence is not.
 
 ### Packed hex columns
@@ -313,7 +330,7 @@ Files are encrypted (NIP-96/Blossom), uploaded to media servers, and referenced 
 
 ## Dependencies
 
-Key crates: `gpui` (vendored fork), `nostr-sdk` 0.45, `tokio`, `rusqlite` 0.41, `iroh` 1.0, `iroh-gossip` 0.101, `aes-gcm`, `image` 0.25
+Key crates: `gpui` (vendored fork), `nostr-sdk` 0.45, `tokio`, `rusqlite` 0.41, `iroh` 1.3, `iroh-gossip` 0.101, `aes-gcm`, `image` 0.25
 
 `[patch.crates-io]` in `crates/Cargo.toml` and `crates/vector-app/Cargo.toml` pins forks:
 - `nostr` — `SecretKey`'s Drop used `non_secure_erase`, which the compiler can optimise away; the fork zeroizes with volatile writes
@@ -325,4 +342,5 @@ Key crates: `gpui` (vendored fork), `nostr-sdk` 0.45, `tokio`, `rusqlite` 0.41, 
 - **macOS**: floor is 12 (Monterey); `MACOSX_DEPLOYMENT_TARGET` lives in `crates/vector-app/.cargo/config.toml`. Metal GPU for Whisper. Ad-hoc signed, not notarised.
 - **Linux**: Vulkan and `libxkbcommon-x11` are loaded at runtime, never linked, so a package installs without them.
 - **Android**: API 26+. Vulkan GPU disabled for Whisper (device freeze).
-- **Feature flag**: `whisper` (default) — enables OpenAI Whisper transcription. Use `--no-default-features` to skip.
+- **Features** (`vector-app`): `video` (FFmpeg), `tor` and `i2p` are on by default; `--no-default-features` leaves
+  all three out. Whisper is always built (`vector-app-media`'s default feature).
