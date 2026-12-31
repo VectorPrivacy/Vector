@@ -14,6 +14,7 @@ mod kdf;
 mod parse;
 mod pool;
 mod search;
+mod spatial;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -75,6 +76,7 @@ const ALL: &[(&str, fn())] = &[
     ("crypto::nip44_decrypt", parse::nip44_decrypt),
     ("crypto::chacha20_backends", parse::chacha20_backends),
     ("search::scan", search::scan),
+    ("calls::positioned_playout", spatial::playout),
     ("profile::processor", vector_core::profile::sync::bench::processor),
     ("vault::designs", vault::designs),
     ("vault::set_sources", vault::set_sources),

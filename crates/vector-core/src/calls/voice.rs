@@ -15,6 +15,7 @@ use serde::Serialize;
 
 use super::platform::AwakeLevel;
 use super::rate::{LossMeter, RttFloor};
+use super::spatial::Scene;
 use crate::community::roles::Permissions;
 use crate::community::transport::LiveTransport;
 use crate::community::v2::{community::CommunityV2, voice as presence};
@@ -59,6 +60,9 @@ pub trait VoiceMedia: Send + Sync {
     fn set_volume(&self, _endpoint: &[u8; 32], _gain: f32) {}
     /// A peer with Priority Speaker: while they talk, everyone else plays quieter.
     fn set_priority(&self, _endpoint: &[u8; 32], _on: bool) {}
+    /// Where peers are, by endpoint: how each sounds and who our voice goes to. `None` hears
+    /// and sends to everyone as usual, as does an engine that can't place voices.
+    fn set_scene(&self, _scene: Option<Arc<Scene>>) {}
     /// Let go of the devices now, though other holders of the engine may outlive this call.
     fn stop(&self) {}
     /// False when the call went ahead without a microphone: muted, whatever the switch says.
@@ -194,6 +198,8 @@ struct Voice {
     dialing: Mutex<HashSet<[u8; 32]>>,
     /// Swapped whole when the devices change.
     media: Mutex<Option<Arc<dyn VoiceMedia>>>,
+    /// Where members are, when the call is placed in a space.
+    scene: Mutex<Option<Scene>>,
     muted: AtomicBool,
     deafened: AtomicBool,
     /// Our app is paused by its system (a locked phone): shown muted until it's back.
@@ -490,6 +496,7 @@ async fn join_with(community_id: &str, channel_id: &str, alone: bool) -> Result<
         links: Mutex::new(HashMap::new()),
         dialing: Mutex::new(HashSet::new()),
         media: Mutex::new(media.map(Arc::from)),
+        scene: Mutex::new(None),
         muted: AtomicBool::new(mic.muted),
         deafened: AtomicBool::new(mic.deafened),
         away: AtomicBool::new(false),
@@ -1045,6 +1052,40 @@ fn apply_to(v: &Voice, m: &dyn VoiceMedia) {
     let (muted, deafened) = effective(v);
     m.set_muted(muted);
     m.set_deafened(deafened);
+    stage(v, m);
+}
+
+/// Hand the engine the call's scene. It knows peers by endpoint; a scene names members.
+fn stage(v: &Voice, m: &dyn VoiceMedia) {
+    let scene = v.scene.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|s| {
+        let links = v.links.lock().unwrap_or_else(|e| e.into_inner());
+        Arc::new(by_endpoint(s, links.iter().map(|(id, l)| (*id, l.author.to_bytes()))))
+    });
+    m.set_scene(scene);
+}
+
+fn by_endpoint(scene: &Scene, links: impl Iterator<Item = ([u8; 32], [u8; 32])>) -> Scene {
+    let (mut spots, mut effects) = (HashMap::new(), HashMap::new());
+    for (endpoint, member) in links {
+        if let Some(spot) = scene.spots.get(&member) {
+            spots.insert(endpoint, *spot);
+        }
+        if let Some(fx) = scene.effects.get(&member) {
+            effects.insert(endpoint, *fx);
+        }
+    }
+    Scene { listener: scene.listener, near: scene.near, far: scene.far, my_reach: scene.my_reach, unplaced: scene.unplaced, spots, effects, room: scene.room }
+}
+
+/// Place the call in `channel_hex` in a space, or `None` to leave it. Spots are keyed by each
+/// member's public key; call again whenever anyone moves. Kept across audio restarts.
+pub fn set_scene_in(channel_hex: &str, scene: Option<Scene>) -> Result<(), String> {
+    let v = live_in(channel_hex).ok_or("Not in that call")?;
+    *v.scene.lock().unwrap_or_else(|e| e.into_inner()) = scene;
+    if let Some(m) = v.engine() {
+        stage(&v, &*m);
+    }
+    Ok(())
 }
 
 /// Repaint, if this is still the live call: one taken down meanwhile paints nothing.
@@ -1287,6 +1328,8 @@ fn link(v: &Arc<Voice>, id: [u8; 32], author: PublicKey, conn: Connection) {
     }
     video::on_link(v, id, author, conn.clone());
     if let Some(m) = v.engine() {
+        // Placed before they're added, so nothing of ours goes to them unplaced.
+        stage(v, &*m);
         m.add_peer(id, conn.clone());
         m.set_volume(&id, peer_volume(&author));
         m.chime(Chime::PeerJoined);
@@ -1325,6 +1368,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_scene_naming_members_is_handed_on_by_endpoint() {
+        use crate::calls::spatial::Spot;
+        let mut scene = Scene::new(1.0, 10.0);
+        scene.unplaced = Spot::Nowhere;
+        scene.spots.insert([1; 32], Spot::Everywhere);
+        scene.spots.insert([9; 32], Spot::Everywhere);
+        scene.effects.insert([2; 32], Default::default());
+        scene.room = 0.8;
+        // One member on two devices, one with no spot.
+        let placed = by_endpoint(&scene, [([11; 32], [1; 32]), ([12; 32], [1; 32]), ([13; 32], [2; 32])].into_iter());
+        let mut spots: Vec<[u8; 32]> = placed.spots.keys().copied().collect();
+        spots.sort_unstable();
+        assert_eq!(spots, [[11; 32], [12; 32]]);
+        assert_eq!(placed.effects.keys().collect::<Vec<_>>(), [&[13; 32]]);
+        assert_eq!((placed.unplaced, placed.near, placed.far, placed.room), (Spot::Nowhere, 1.0, 10.0, 0.8));
+    }
+
+    #[test]
     fn a_moderator_lifting_their_mute_hands_back_our_own_choice() {
         assert_eq!(stricter((false, false), (true, false)), (true, false));
         assert_eq!(stricter((false, false), (false, false)), (false, false), "unmuted again once lifted");
@@ -1357,6 +1418,7 @@ mod tests {
             links: Mutex::new(HashMap::new()),
             dialing: Mutex::new(HashSet::new()),
             media: Mutex::new(None),
+            scene: Mutex::new(None),
             muted: AtomicBool::new(false),
             deafened: AtomicBool::new(false),
             away: AtomicBool::new(false),
@@ -1407,6 +1469,7 @@ mod tests {
             links: Mutex::new(HashMap::new()),
             dialing: Mutex::new(HashSet::new()),
             media: Mutex::new(None),
+            scene: Mutex::new(None),
             muted: AtomicBool::new(false),
             deafened: AtomicBool::new(false),
             away: AtomicBool::new(false),
@@ -1460,6 +1523,7 @@ mod tests {
             links: Mutex::new(HashMap::new()),
             dialing: Mutex::new(HashSet::new()),
             media: Mutex::new(None),
+            scene: Mutex::new(None),
             muted: AtomicBool::new(false),
             deafened: AtomicBool::new(false),
             away: AtomicBool::new(false),
