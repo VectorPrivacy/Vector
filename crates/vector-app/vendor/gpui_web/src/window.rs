@@ -1,3 +1,4 @@
+use crate::composition::Composition;
 use crate::display::WebDisplay;
 use crate::events::{
     ClickState, EventListenerHandle, TouchIds, WebEventListeners, is_mac_platform,
@@ -69,6 +70,8 @@ pub(crate) struct WebWindowInner {
     pub(crate) last_physical_size: Cell<(u32, u32)>,
     pub(crate) notify_scale: Cell<bool>,
     pub(crate) is_composing: Cell<bool>,
+    /// Where the composition starts in the hidden field, and what is converting in it.
+    pub(crate) composition: RefCell<(u32, Composition)>,
     /// A follow of the composition's caret is waiting for the draw to return.
     pub(crate) placing_ime: Cell<bool>,
     /// Set while `show_virtual_keyboard` blur/focus-cycles the hidden input.
@@ -241,6 +244,7 @@ impl WebWindow {
             last_physical_size: Cell::new((0, 0)),
             notify_scale: Cell::new(false),
             is_composing: Cell::new(false),
+            composition: RefCell::default(),
             placing_ime: Cell::new(false),
             suppress_focus_status_events: Cell::new(false),
             gesture_start_visual_viewport_height: Cell::new(0.0),
