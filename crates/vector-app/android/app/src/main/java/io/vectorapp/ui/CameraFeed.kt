@@ -33,6 +33,8 @@ object CameraFeed {
     private var session: CameraCaptureSession? = null
     private var reader: ImageReader? = null
     @Volatile private var running = 0L
+    /** Moves the running scanner's exposure; null for a call's camera. */
+    private var expose: ((Float) -> Unit)? = null
 
     @JvmStatic external fun nativeFrame(
         id: Long,
@@ -139,6 +141,7 @@ object CameraFeed {
                                 }
                                 val focus = if (scan) tuneForScan(chars, request) else null
                                 s.setRepeatingRequest(request.build(), null, handler)
+                                if (scan) exposable(id, chars, s, request, handler)
                                 if (focus == CameraMetadata.CONTROL_AF_MODE_AUTO) refocus(id, s, request, handler)
                             } catch (e: Exception) {
                                 Log.w(TAG, "camera request: $e")
@@ -178,16 +181,45 @@ object CameraFeed {
      * keeps the shutter short. Returns the focus mode asked for.
      */
     private fun tuneForScan(chars: CameraCharacteristics, request: CaptureRequest.Builder): Int {
-        val step = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 0f
-        val range = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
-        if (step > 0f && range != null) {
-            request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, Math.round(-1f / step).coerceIn(range.lower, range.upper))
-        }
+        compensate(chars, request, -1f)
         val rates = chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
         val rate = rates.filter { it.upper <= 30 }.maxWithOrNull(compareBy<Range<Int>>({ it.upper }, { it.lower }))
             ?: rates.minByOrNull { it.upper }
         if (rate != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, rate)
         return focusForScan(chars, request)
+    }
+
+    private fun compensate(chars: CameraCharacteristics, request: CaptureRequest.Builder, stops: Float) {
+        val step = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 0f
+        val range = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+        if (step > 0f && range != null) {
+            request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, Math.round(stops / step).coerceIn(range.lower, range.upper))
+        }
+    }
+
+    /** The builder belongs to the camera's thread, which [refocus] also uses it on. */
+    @Synchronized
+    private fun exposable(id: Long, chars: CameraCharacteristics, session: CameraCaptureSession, request: CaptureRequest.Builder, handler: Handler) {
+        if (running != id) return
+        expose = { stops ->
+            handler.post {
+                if (running == id) {
+                    try {
+                        compensate(chars, request, stops)
+                        session.setRepeatingRequest(request.build(), null, handler)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "camera exposure: $e")
+                    }
+                }
+            }
+        }
+    }
+
+    /** Exposure compensation for the running scanner, in stops. */
+    @JvmStatic
+    @Synchronized
+    fun setExposure(stops: Float) {
+        expose?.invoke(stops)
     }
 
     /**
@@ -245,6 +277,7 @@ object CameraFeed {
     /** Closes on the camera's own thread, so no frame is mid-copy when its reader goes. */
     private fun stopLocked() {
         running = 0L
+        expose = null
         val s = session
         val d = device
         val r = reader

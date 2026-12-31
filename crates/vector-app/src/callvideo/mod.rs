@@ -40,7 +40,7 @@ use tokio::sync::mpsc;
 pub use vector_core::calls::wire::VideoKind;
 use vector_media::calls::link::{self, LinkConn};
 
-pub use camera::{Capture, open_back as open_back_camera};
+pub use camera::{Capture, open_back as open_back_camera, set_scan_exposure};
 use yuv::I420;
 
 /// Frames queued each way before the oldest are dropped, as the webview's socket has.

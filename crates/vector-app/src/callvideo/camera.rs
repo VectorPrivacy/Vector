@@ -54,6 +54,14 @@ pub fn open_back(kind: VideoKind, to: Sender<In>) -> Result<Capture, String> {
     open_facing(kind, false, to)
 }
 
+/// Exposure compensation for the open scanner camera, in stops. Only Android takes it.
+pub fn set_scan_exposure(stops: f32) {
+    #[cfg(target_os = "android")]
+    android::set_scan_exposure(stops);
+    #[cfg(not(target_os = "android"))]
+    let _ = stops;
+}
+
 #[cfg(target_os = "android")]
 fn open_facing(kind: VideoKind, front: bool, to: Sender<In>) -> Result<Capture, String> {
     android::open(kind, front, to)
@@ -287,6 +295,16 @@ mod android {
             });
         };
         Ok(Capture { stop: Arc::new(AtomicBool::new(false)), release: Some(Box::new(release)) })
+    }
+
+    pub fn set_scan_exposure(stops: f32) {
+        let set = with_android_context(|env, ctx| {
+            let class = feed_class(env, ctx)?;
+            env.call_static_method(&class, "setExposure", "(F)V", &[JValue::Float(stops)]).map(drop).map_err(err)
+        });
+        if let Err(e) = set {
+            log::warn!("camera exposure: {e}");
+        }
     }
 
     /// A plane's bytes, borrowed for as long as the shell holds its image.
