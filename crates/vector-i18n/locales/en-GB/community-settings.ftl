@@ -160,6 +160,10 @@ community-settings-moving = Moving to new relays
 community-settings-moved = Everyone will follow the community to its new relays
 # A button: the popup closes and old messages go on copying behind it.
 community-settings-move-leave = Continue in Background
+# Told later, when a move Vector was closed during has finished copying. $name is the community's name.
+community-settings-move-finished = { $name } has finished moving to its new relays
+# Told at the next start, when Vector was closed before anyone was told of the move. $name is the community's name.
+community-settings-move-undone = The relay move of { $name } was interrupted before it began, so nothing was changed
 community-settings-moved-gaps = Moved, with a few gaps
 community-settings-unban-failed = Unban failed
 community-settings-report-copied = Copied Sync Report

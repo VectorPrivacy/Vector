@@ -1,7 +1,9 @@
 //! Moving a Community's relays (CORD-02 §6). Every relay the Community will list is first given
 //! everything a member needs to fold it, read whole from each old relay on its own, and is read
 //! back before anyone is told to move. The move is announced on the old relays first, then the new;
-//! message history follows, and a copy cut short resumes on its own.
+//! message history follows, and a copy cut short resumes on its own. A move cut short before it is announced
+//! has changed nothing; one cut short while it is announced is settled by whether an old relay holds
+//! the announcement ([`Journal`]).
 
 use super::*;
 use crate::event_ext::FinalizeOnClock;
@@ -128,6 +130,10 @@ fn moves() -> Arc<Mutex<HashMap<String, Arc<Moving>>>> {
     crate::db::current_session().scoped::<Moves, _>()
 }
 
+fn moving_now(cid_hex: &str) -> bool {
+    moves().lock().unwrap_or_else(|e| e.into_inner()).contains_key(cid_hex)
+}
+
 /// The one move `cid_hex` may have running, until dropped.
 struct MoveRun {
     all: Arc<Mutex<HashMap<String, Arc<Moving>>>>,
@@ -142,7 +148,7 @@ impl MoveRun {
         // An earlier move's history is read from relays a second one would no longer name.
         let copies = copy_running();
         let copies = copies.lock().unwrap_or_else(|e| e.into_inner());
-        if copies.contains(cid_hex) {
+        if copies.contains(cid_hex) || Journal::of(cid_hex).is_some_and(|j| j.wrap.is_some()) {
             return Err(MOVE_RUNNING.to_string());
         }
         match all.lock().unwrap_or_else(|e| e.into_inner()).entry(cid_hex.to_string()) {
@@ -160,6 +166,9 @@ impl Drop for MoveRun {
 }
 
 const MOVE_RUNNING: &str = "this community's last relay move is still copying its history; try again once that's done";
+
+/// What a move says when no old relay would say whether it holds the announcement.
+const MOVE_UNSURE: &str = "the current relays stopped answering while the move was being announced; Vector keeps checking, and finishes the move or leaves everything as it was";
 
 /// Call off the move `community` has running. `false` once it was announced, or if none runs.
 pub fn cancel_relay_move(community: &crate::community::CommunityId) -> bool {
@@ -748,6 +757,136 @@ pub(crate) fn relays_moved(before: &CommunityV2, after: &CommunityV2) {
     republish_community_list_durable(None);
 }
 
+/// A move under way, kept on disk so a crash can't leave it half made: until `wrap` is written
+/// nobody was told of it, and after that the old relays say whether it went out.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct Journal {
+    old: Vec<String>,
+    new: Vec<String>,
+    started: u64,
+    /// The sealed announcement, written before any relay is sent it.
+    #[serde(default)]
+    wrap: Option<String>,
+}
+
+/// Which way a move cut short went.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Went {
+    Out,
+    Nowhere,
+    Unsure,
+}
+
+impl Journal {
+    fn key(cid_hex: &str) -> String {
+        format!("v2_relay_move:{cid_hex}")
+    }
+
+    fn of(cid_hex: &str) -> Option<Journal> {
+        crate::db::settings::get_sql_setting(Self::key(cid_hex)).ok().flatten().and_then(|v| serde_json::from_str(&v).ok())
+    }
+
+    fn write(&self, cid_hex: &str) -> Result<(), String> {
+        crate::db::settings::set_sql_setting(Self::key(cid_hex), serde_json::to_string(self).map_err(|e| e.to_string())?)
+    }
+
+    fn clear(cid_hex: &str) {
+        let _ = crate::db::settings::remove_setting(&Self::key(cid_hex));
+    }
+
+    /// Whether any old relay holds the announcement. One slow to store it is asked twice before
+    /// the move is taken never to have happened, and one that stays silent over `tries` earlier
+    /// asks is taken not to have it once another has answered.
+    async fn went<T: Transport + ?Sized>(&self, transport: &T, plane: &Plane, tries: u32) -> Went {
+        let Some(wrap) = self.wrap.as_deref().and_then(|w| crate::event_json::event(w).ok()) else { return Went::Nowhere };
+        let query = Query { kinds: plane.kinds.clone(), authors: vec![wrap.pubkey.to_hex()], ids: vec![wrap.id.to_hex()], limit: Some(1), evidence: crate::community::transport::Evidence::Full, ..Default::default() };
+        for wait in [0, 4_000] {
+            crate::rt::time::sleep(std::time::Duration::from_millis(wait)).await;
+            let mut asks = Vec::with_capacity(self.old.len());
+            for relay in &self.old {
+                asks.push(fetch_page(transport, plane, &query, relay));
+            }
+            let answers = futures_util::future::join_all(asks).await;
+            if answers.iter().flatten().any(|page| page.iter().any(|e| e.id == wrap.id)) {
+                return Went::Out;
+            }
+            let silent = answers.iter().filter(|a| a.is_err()).count();
+            let given_up = now_ms() / 1000 >= self.started.saturating_add(RETIRED_RELAY_GRACE_MS / 1000);
+            if silent > 0 && !given_up && (silent == answers.len() || tries + 1 < COPY_ASKS) {
+                return Went::Unsure;
+            }
+        }
+        Went::Nowhere
+    }
+}
+
+/// The current Control Plane, for reading one of its wraps back.
+fn control_plane(community: &CommunityV2) -> Plane {
+    let control = control::ControlPlane::of(community);
+    Plane { pk: control.pk(), keys: control.signer_keys().cloned(), kinds: vec![stream::KIND_WRAP], vital: true }
+}
+
+/// Owe the history a move from `old` to `new` leaves behind, with what an earlier move still owed.
+fn owe_history(cid_hex: &str, old: &[String], new: &[String], started: u64) -> CopyOwed {
+    let earlier = copy_owed(cid_hex);
+    let owed = CopyOwed {
+        from: union(old, &earlier.as_ref().map(|o| o.from.clone()).unwrap_or_default()),
+        to: new.to_vec(),
+        since: earlier.map_or(started, |o| o.since.min(started)),
+        done: HashSet::new(),
+        expires: now_ms().saturating_add(RETIRED_RELAY_GRACE_MS) / 1000,
+    };
+    owed.keep(cid_hex);
+    owed
+}
+
+/// Send the announcement to each of `relays` on its own, naming those that didn't take it.
+async fn announce_to<T: Transport + ?Sized>(transport: &T, wrap: &Event, relays: &[String]) -> Vec<String> {
+    let mut sends = Vec::with_capacity(relays.len());
+    for relay in relays {
+        sends.push(transport.publish_durable(wrap, std::slice::from_ref(relay)));
+    }
+    let sent = futures_util::future::join_all(sends).await;
+    relays.iter().zip(sent).filter_map(|(relay, sent)| sent.err().map(|e| format!("{relay} didn't take the announcement ({})", reason(&e)))).collect()
+}
+
+/// Tell the client how a move that outlived its own call ended.
+fn tell_settled(cid_hex: &str, moved: bool) {
+    crate::emit_event("community_relay_move_settled", &serde_json::json!({ "community_id": cid_hex, "moved": moved }));
+}
+
+/// Settle a move cut short: finish announcing one that went out, or forget one that never did.
+/// `false` while the old relays won't say.
+async fn settle_journal<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, cid_hex: &str, tries: u32) -> bool {
+    let Some(journal) = Journal::of(cid_hex) else { return true };
+    if moving_now(cid_hex) {
+        return false;
+    }
+    // Folded already, whatever the relays say now.
+    let folded = journal.wrap.is_some() && community.relays == journal.new;
+    match if folded { Went::Out } else { journal.went(transport, &control_plane(community), tries).await } {
+        Went::Unsure => return false,
+        Went::Nowhere => {
+            Journal::clear(cid_hex);
+            tell_settled(cid_hex, false);
+        }
+        Went::Out => {
+            owe_history(cid_hex, &journal.old, &journal.new, journal.started);
+            if let Some(wrap) = journal.wrap.as_deref().and_then(|w| crate::event_json::event(w).ok()) {
+                // The copy that follows brings it to a relay that misses it here.
+                announce_to(transport, &wrap, &union(&journal.old, &journal.new)).await;
+            }
+            Journal::clear(cid_hex);
+            let mut before = community.clone();
+            before.relays = journal.old;
+            let mut after = community.clone();
+            after.relays = journal.new;
+            relays_moved(&before, &after);
+        }
+    }
+    true
+}
+
 /// A move's copy still owed: what to copy from, onto which relays, and since when.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct CopyOwed {
@@ -789,6 +928,39 @@ fn copy_running() -> std::sync::Arc<std::sync::Mutex<HashSet<String>>> {
     crate::db::current_session().scoped::<CopyRunning, _>()
 }
 
+/// Which of `events`, all on `planes`, each of `relays` holds already, where it can say without
+/// sending them (NIP-77): a copy begun again sends only the rest.
+async fn already_there<T: Transport + ?Sized>(transport: &T, planes: &[Plane], events: &[Event], relays: &[String]) -> Served {
+    let Some(reconciler) = transport.reconciler() else { return Served::new() };
+    let mut asks = Vec::new();
+    for plane in planes {
+        let held: Vec<_> = events.iter().filter(|e| e.pubkey == plane.pk).map(|e| (e.id, e.created_at.as_secs())).collect();
+        if held.is_empty() {
+            continue;
+        }
+        for relay in relays {
+            let held = held.clone();
+            asks.push(async move {
+                let query = Query { kinds: plane.kinds.clone(), authors: vec![plane.pk.to_hex()], ..Default::default() };
+                let diff = match &plane.keys {
+                    Some(keys) => reconciler.reconcile_plane(keys, &query, &held, relay, WALL_LIMIT).await,
+                    None => reconciler.reconcile(&query, &held, relay, WALL_LIMIT).await,
+                };
+                let lack: HashSet<_> = match diff {
+                    Ok(d) if d.complete => d.lack.into_iter().collect(),
+                    _ => return None,
+                };
+                Some((relay.clone(), held.into_iter().map(|h| h.0).filter(|id| !lack.contains(id)).collect::<HashSet<_>>()))
+            });
+        }
+    }
+    let mut out = Served::new();
+    for (relay, ids) in futures_util::future::join_all(asks).await.into_iter().flatten() {
+        out.entry(relay).or_default().extend(ids);
+    }
+    out
+}
+
 /// Copy every post this device can address from `owed.from` onto `owed.to`, then anything posted
 /// to the old relays since the move began. The marker clears only once nothing is left to copy, or
 /// `owed` expires. `tries` is how many passes came before this one. Returns what it couldn't do.
@@ -798,11 +970,12 @@ async fn copy_history<T: Transport + ?Sized>(transport: &T, community: &Communit
         let running = copy_running();
         let mut held = running.lock().unwrap_or_else(|e| e.into_inner());
         // A move announces what it owes itself: an older copy mustn't write over that.
-        let moving = !report && moves().lock().unwrap_or_else(|e| e.into_inner()).contains_key(&cid_hex);
+        let moving = !report && moving_now(&cid_hex);
         if moving || !held.insert(cid_hex.clone()) {
             return Vec::new();
         }
     }
+    let _work = crate::critical::hold(crate::critical::Work::RelayMove);
     let mut warnings = Vec::new();
     let tell = |span: (u32, u32), share: f64, label: &str| {
         if report {
@@ -837,6 +1010,9 @@ async fn copy_history<T: Transport + ?Sized>(transport: &T, community: &Communit
             also_served(&mut served, read.served);
         }
         let events = newest_versions(events);
+        if !report {
+            also_served(&mut served, already_there(transport, batch, &events, &owed.to).await);
+        }
         let (sent, sends) = (AtomicUsize::new(0), (events.len() * owed.to.len()).max(1));
         let share = |within: f64| ((i as f64 + within) * HISTORY_BATCH as f64 / planes.len() as f64).min(1.0);
         let told = copy_events(transport, &events, &owed.to, &served, &|n| {
@@ -909,11 +1085,15 @@ fn copy_resuming() -> Arc<Mutex<HashSet<String>>> {
     crate::db::current_session().scoped::<CopyResuming, _>()
 }
 
-/// See through a copy still owed, in the background: one a restart cut short, or one that left
-/// something behind.
+/// See through a move still owed something, in the background: one a restart cut short, or one that
+/// left something behind.
 pub(crate) fn resume_relay_copy(community: &CommunityV2) {
     let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
-    if copy_owed(&cid_hex).is_none() || crate::state::nostr_client().is_none() {
+    if (copy_owed(&cid_hex).is_none() && Journal::of(&cid_hex).is_none()) || crate::state::nostr_client().is_none() {
+        return;
+    }
+    // One still running sees itself through.
+    if moving_now(&cid_hex) {
         return;
     }
     if !copy_resuming().lock().unwrap_or_else(|e| e.into_inner()).insert(cid_hex.clone()) {
@@ -927,23 +1107,25 @@ pub(crate) fn resume_relay_copy(community: &CommunityV2) {
     });
 }
 
-/// Run the copy `cid_hex` owes until nothing is left of it, pausing longer after each pass.
+/// Settle the move `cid_hex` was cut short in, then run the copy it owes until nothing is left of
+/// it, pausing longer after each pass.
 pub(super) async fn see_copy_through<T: Transport + ?Sized>(transport: &T, id: &crate::community::CommunityId, cid_hex: &str) {
-    let mut tries = 0u32;
-    while let Some(owed) = copy_owed(cid_hex) {
+    for tries in 0u32.. {
         if !crate::db::session_is_live() {
             return;
         }
         // Read afresh each pass: a rekey or a new Channel since the last one is owed too.
         let Ok(Some(community)) = crate::db::community::load_community_v2(id) else { return };
-        for warning in copy_history(transport, &community, owed, false, tries).await {
-            crate::log_warn!("[relays] {warning}");
-        }
-        if copy_owed(cid_hex).is_none() {
-            return;
+        if settle_journal(transport, &community, cid_hex, tries).await {
+            let Some(owed) = copy_owed(cid_hex) else { return };
+            for warning in copy_history(transport, &community, owed, false, tries).await {
+                crate::log_warn!("[relays] {warning}");
+            }
+            if copy_owed(cid_hex).is_none() {
+                return tell_settled(cid_hex, true);
+            }
         }
         let wait = COPY_RETRY_SECS.saturating_mul(1 << tries.min(10)).min(COPY_RETRY_MAX_SECS);
-        tries = tries.saturating_add(1);
         crate::rt::time::sleep(std::time::Duration::from_secs(wait)).await;
     }
 }
@@ -1039,9 +1221,8 @@ async fn prepare<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, 
 
         // Read the current Control Plane back from each: an accepted write a relay then drops
         // would land members on a Community missing its rules.
-        let control = control::ControlPlane::of(community);
-        let plane = Plane { pk: control.pk(), keys: control.signer_keys().cloned(), kinds: vec![stream::KIND_WRAP], vital: true };
-        let want: HashSet<_> = events.iter().filter(|e| e.pubkey == control.pk()).map(|e| e.id).collect();
+        let plane = control_plane(community);
+        let want: HashSet<_> = events.iter().filter(|e| e.pubkey == plane.pk).map(|e| e.id).collect();
         let relay = new.join(", ");
         progress(cid_hex, CONFIRMING, 0.0, &format!("Confirming {relay} holds it"));
         let vital: Vec<Event> = events.iter().filter(|e| want.contains(&e.id)).cloned().collect();
@@ -1063,6 +1244,21 @@ async fn prepare<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, 
 /// ones; then message history follows. [`cancel_relay_move`] calls it off until it is announced.
 pub async fn move_relays<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, relays: &[String]) -> Result<RelayMove, String> {
     crate::db::scoped(async move {
+        let _work = crate::critical::hold(crate::critical::Work::RelayMove);
+        let moved = make_move(transport, community, relays).await;
+        let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+        // Called off or refused before anyone was told: there is nothing to settle.
+        if moved.is_err() && !moving_now(&cid_hex) && Journal::of(&cid_hex).is_some_and(|j| j.wrap.is_none()) {
+            Journal::clear(&cid_hex);
+        }
+        resume_relay_copy(community);
+        moved
+    })
+    .await
+}
+
+async fn make_move<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, relays: &[String]) -> Result<RelayMove, String> {
+    crate::db::scoped(async move {
         ensure_folded_permission(community, &me_pk()?, crate::community::roles::Permissions::MANAGE_METADATA, "moving the community's relays")?;
         if !control::ControlPlane::of(community).can_write() {
             return Err("only community staff hold this community's write key; ask an admin to re-send your promotion".to_string());
@@ -1077,6 +1273,8 @@ pub async fn move_relays<T: Transport + ?Sized>(transport: &T, community: &Commu
         }
         let run = MoveRun::begin(&cid_hex)?;
         let started = now_ms() / 1000;
+        let mut journal = Journal { old: old.clone(), new: new.clone(), started, wrap: None };
+        journal.write(&cid_hex)?;
         let moving = !added.is_empty() || !removed.is_empty();
         let (copied, mut warnings) = tokio::select! {
             biased;
@@ -1109,42 +1307,39 @@ pub async fn move_relays<T: Transport + ?Sized>(transport: &T, community: &Commu
             // old set learn of the move from nowhere else.
             let mut on_old = held.clone();
             on_old.relays = old.clone();
-            let wrap = publish_control_edition_wrap_at(transport, &on_old, vsk::COMMUNITY_METADATA, &community.id().0, &content, now_ms() / 1000)
-                .await
-                .map_err(|e| format!("None of the current relays took the announcement, so members couldn't learn of the move and nothing was changed ({})", reason(&e)))?;
-            let everywhere = union(&old, &new);
-            let mut sends = Vec::new();
-            for relay in &everywhere {
-                sends.push(transport.publish_durable(&wrap, std::slice::from_ref(relay)));
+            let published = publish_control_edition_wrap_at(transport, &on_old, vsk::COMMUNITY_METADATA, &community.id().0, &content, now_ms() / 1000, |wrap| {
+                journal.wrap = Some(wrap.as_json());
+                journal.write(&cid_hex)
+            })
+            .await;
+            let wrap = match (published, &journal.wrap) {
+                (Ok(wrap), _) => wrap,
+                (Err(e), None) => return Err(e),
+                // A relay can store what it never got to acknowledge, so it is asked before the
+                // move is said not to have happened.
+                (Err(e), Some(wrap)) => match journal.went(transport, &control_plane(&held), 0).await {
+                    Went::Out => crate::event_json::event(wrap).map_err(|e| e.to_string())?,
+                    Went::Unsure => return Err(MOVE_UNSURE.to_string()),
+                    Went::Nowhere => {
+                        Journal::clear(&cid_hex);
+                        return Err(format!("None of the current relays took the announcement, so members couldn't learn of the move and nothing was changed ({})", reason(&e)));
+                    }
+                },
+            };
+            if moving {
+                history = Some(owe_history(&cid_hex, &old, &new, started));
             }
-            for (relay, sent) in everywhere.iter().zip(futures_util::future::join_all(sends).await) {
-                if let Err(e) = sent {
-                    warnings.push(format!("{relay} didn't take the announcement ({})", reason(&e)));
-                }
-            }
+            warnings.extend(announce_to(transport, &wrap, &union(&old, &new)).await);
             let before = held.clone();
             if apply_community_metadata(&mut held, meta) {
                 crate::db::community::save_community_v2(&held)?;
             }
             relays_moved(&before, &held);
-            if moving {
-                // What an earlier move still owed is owed to these relays too.
-                let earlier = copy_owed(&cid_hex);
-                let owed = CopyOwed {
-                    from: union(&old, &earlier.as_ref().map(|o| o.from.clone()).unwrap_or_default()),
-                    to: new.clone(),
-                    since: earlier.map_or(started, |o| o.since.min(started)),
-                    done: HashSet::new(),
-                    expires: now_ms().saturating_add(RETIRED_RELAY_GRACE_MS) / 1000,
-                };
-                owed.keep(&cid_hex);
-                history = Some(owed);
-            }
+            Journal::clear(&cid_hex);
         }
 
         if let Some(owed) = history {
             warnings.extend(copy_history(transport, community, owed, true, 0).await);
-            resume_relay_copy(community);
         }
         progress(&cid_hex, LISTING, 0.0, "Updating your community list");
         if !matches!(republish_community_list(transport, None).await, Ok(true)) {

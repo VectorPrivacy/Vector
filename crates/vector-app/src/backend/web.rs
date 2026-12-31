@@ -116,6 +116,7 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
         vector_core::rt::spawn(vector_core::profile::sync::start_profile_sync_processor(Arc::new(sync::ProfileHandler)));
         // spawn-detached: the sweep expires messages for whichever account is live, as on desktop.
         vector_core::rt::spawn(vector_core::self_destruct::run_sweeper_loop());
+        crate::quitguard::watch();
         // spawn-detached: housekeeping for whichever account is live, on the desktop's 45 s beat.
         vector_core::rt::spawn(async {
             let mut beat = vector_core::rt::time::interval(std::time::Duration::from_secs(45));

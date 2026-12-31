@@ -783,6 +783,8 @@ enum PopupAct {
     #[cfg(target_family = "wasm")]
     WebNotifications,
     OpenMicSettings,
+    /// Vector was asked to quit with a relay move or the like still running.
+    KeepOpen,
     MoveRelays { id: String, relays: Vec<String> },
     /// A moderator's hide of someone else's message, once confirmed.
     Hide(String),
@@ -3664,6 +3666,9 @@ impl VectorApp {
         if self.updates.phase == UpdPhase::Installing {
             return;
         }
+        if vector_core::critical::held().is_some() {
+            return self.show_toast(&t::quit_held_update(), cx);
+        }
         self.set_updates(|u| u.phase = UpdPhase::Installing);
         // Unpacking a bundle or reading an APK's certificate takes a while.
         let rx = backend::run(async move {
@@ -5188,6 +5193,34 @@ impl VectorApp {
                         Some("leave") => Some(crate::rekey::May::Leave),
                         _ => None,
                     };
+                }
+            }
+            "community_relay_move_settled" => {
+                let id = payload.get("community_id").and_then(Value::as_str).unwrap_or_default();
+                let name = self.store.borrow().communities.iter().find(|c| c.community_id == id).map(|c| c.name.clone());
+                self.reload_communities(cx);
+                if let Some(name) = name {
+                    let moved = payload.get("moved").and_then(Value::as_bool).unwrap_or(false);
+                    let told = if moved { t::community_settings_move_finished(name.as_str()) } else { t::community_settings_move_undone(name.as_str()) };
+                    self.show_toast(&told, cx);
+                }
+            }
+            "critical_work" => {
+                crate::quitguard::sync(cx);
+                if payload == Value::Bool(false) && matches!(self.popup, Some((_, PopupAct::KeepOpen))) {
+                    self.popup = None;
+                    cx.notify();
+                }
+            }
+            "quit_held" => {
+                crate::tray::show(window, cx);
+                if !matches!(self.popup, Some((_, PopupAct::KeepOpen))) {
+                    let mut popup = kit::Popup::notice(t::quit_held_title());
+                    popup.text = Some(t::quit_held_text());
+                    // Staying is the button Enter and Escape both land on.
+                    popup.confirm = t::quit_held_stay();
+                    popup.link = Some((t::quit_held_anyway(), Rc::new(crate::quitguard::quit_anyway)));
+                    self.ask(popup, PopupAct::KeepOpen, window, cx);
                 }
             }
             "call_video_refused" => {
@@ -9024,6 +9057,7 @@ impl VectorApp {
                 }
             }
             PopupAct::MoveRelays { id, relays } => self.move_relays(id, relays, cx),
+            PopupAct::KeepOpen => {}
             PopupAct::NetKeepRealtime(_) => {}
             PopupAct::NetUse(kind) => self.use_network(kind, None, true, cx),
             PopupAct::NetI2pOnly => self.set_i2p_only(true, cx),
@@ -10414,7 +10448,8 @@ impl VectorApp {
             .children(self.perf_view(cx).map(|p| gpui::deferred(p).with_priority(15)))
             .children(self.perf_progress().map(|p| gpui::deferred(p).with_priority(15)))
             .children(self.processing.clone().map(|t| gpui::deferred(kit::processing(t)).with_priority(16)))
-            .children(self.rekey.as_ref().map(|r| {
+            // It stands aside while a quit asks what to do about it.
+            .children(self.rekey.as_ref().filter(|_| !matches!(self.popup, Some((_, PopupAct::KeepOpen)))).map(|r| {
                 if r.animating() {
                     window.request_slide_frame();
                 }

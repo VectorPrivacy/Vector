@@ -92,6 +92,7 @@ mod remotefuzz;
 mod tree_audit;
 mod payaddr;
 mod reactpop;
+mod quitguard;
 mod rekey;
 mod route;
 mod share;
@@ -471,6 +472,7 @@ pub fn run() {
     let app = gpui_platform::application().with_assets(assets::Assets);
     // The Dock icon, or launching the app again, while the window waits in the tray.
     app.on_reopen(tray::reopen);
+    app.on_quit_held(|_| drop(quitguard::holds()));
     app.on_open_urls(move |urls| {
         for url in urls {
             os_links.unbounded_send(url).ok();
@@ -535,6 +537,9 @@ pub fn run() {
         {
             menus::install(window, cx);
             cx.on_action(move |_: &QuitApp, cx| {
+                if quitguard::holds() {
+                    return;
+                }
                 window.update(cx, |_, window, cx| winstate::save(window, cx)).ok();
                 cx.quit();
             });

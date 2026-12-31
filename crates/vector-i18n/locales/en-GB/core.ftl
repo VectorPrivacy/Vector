@@ -577,6 +577,7 @@ core-move-accepted-community-events-but = { $relay } accepted the community's ev
 core-move-announcing-move = Announcing the move
 core-move-cancelled = The move was cancelled, so nothing was changed
 core-move-still-copying = This community's last relay move is still copying its history; try again once that's done
+core-move-unsure = The current relays stopped answering while the move was being announced; Vector keeps checking, and finishes the move or leaves everything as it was
 core-move-community-no-longer-held = This community is no longer held
 core-move-community-relays-changed-while = The community's relays changed while this move ran, so nothing was announced; try again
 # $error: a technical reason, often in English

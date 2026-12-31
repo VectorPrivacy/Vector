@@ -125,6 +125,7 @@ pub mod golink;
 pub mod badges;
 pub mod history_gaps;
 pub mod boot_probe;
+pub mod critical;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod resume;
 #[cfg(not(target_arch = "wasm32"))]
@@ -6836,7 +6837,7 @@ impl VectorCore {
                 // When each relay went down: on its return, it's replayed from there. One not up
                 // by now has been down since listening began, as far as this listener knows.
                 let mut down: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
-                for (url, relay) in pool.relays().await {
+                for (url, relay) in pool.relays().all().await {
                     if relay.status() != RelayStatus::Connected {
                         down.insert(url.to_string(), live_from);
                     }
@@ -6870,7 +6871,7 @@ impl VectorCore {
 
         // (2) Health probe: a relay can report Connected while silently dead. Every 60s probe each
         // with a tiny query + timeout; a zombie is force-reconnected (which fires the monitor above
-        // → catch-up), and Disconnected/Terminated relays are reconnected directly.
+        // → catch-up).
         {
             let client_health = client.clone();
             db::spawn_bound(async move {
@@ -6884,7 +6885,7 @@ impl VectorCore {
                     let budget = relay_request_timeout(std::time::Duration::from_secs(8));
                     let client_health = &client_health;
                     let heard = &heard;
-                    futures_util::future::join_all(client_health.relays().await.into_iter().map(|(url, relay)| async move {
+                    futures_util::future::join_all(client_health.relays().all().await.into_iter().map(|(url, relay)| async move {
                         match relay.status() {
                             RelayStatus::Connected => {
                                 let received = relay.stats().bytes_received();
@@ -6910,13 +6911,19 @@ impl VectorCore {
                                     let _ = relay.try_connect().timeout(crate::relay_connect_timeout(std::time::Duration::from_secs(10))).await;
                                 }
                             }
-                            RelayStatus::Terminated | RelayStatus::Disconnected => {
-                                let _ = relay.try_connect().timeout(crate::relay_connect_timeout(std::time::Duration::from_secs(10))).await;
-                            }
                             _ => {}
                         }
                     })).await;
                     crate::rt::time::sleep(std::time::Duration::from_secs(60)).await;
+                }
+            });
+            // (3) A dropped relay is redialled.
+            let client_redial = client.clone();
+            db::spawn_bound(async move {
+                let mut redials = crate::transport::cycle::Redials::default();
+                while !db::session_stopped() {
+                    crate::rt::time::sleep(std::time::Duration::from_secs(10)).await;
+                    crate::transport::cycle::redial(&client_redial, &mut redials).await;
                 }
             });
         }

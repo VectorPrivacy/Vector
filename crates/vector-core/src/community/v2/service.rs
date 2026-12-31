@@ -7607,10 +7607,11 @@ async fn publish_control_edition_at<T: Transport + ?Sized>(
     content: &str,
     at: u64,
 ) -> Result<(), String> {
-    publish_control_edition_wrap_at(transport, community, vsk, entity_id, content, at).await.map(|_| ())
+    publish_control_edition_wrap_at(transport, community, vsk, entity_id, content, at, |_| Ok(())).await.map(|_| ())
 }
 
-/// [`publish_control_edition_at`], handing back the wrap it published.
+/// [`publish_control_edition_at`], handing back the wrap it published. `sealed` sees the wrap before
+/// any relay does, and an error from it stops the publish.
 async fn publish_control_edition_wrap_at<T: Transport + ?Sized>(
     transport: &T,
     community: &CommunityV2,
@@ -7618,6 +7619,7 @@ async fn publish_control_edition_wrap_at<T: Transport + ?Sized>(
     entity_id: &[u8; 32],
     content: &str,
     at: u64,
+    sealed: impl FnOnce(&Event) -> Result<(), String> + Send,
 ) -> Result<Event, String> {
     crate::db::scoped(async move {
         assert_current_root(community)?;
@@ -7649,6 +7651,7 @@ async fn publish_control_edition_wrap_at<T: Transport + ?Sized>(
         let rumor = control::build_edition_rumor_bound(my_pk, vsk, entity_id, version, prev.as_ref(), content, at, citation.as_ref(), binding);
         // Readers judge the edition's own time; relays refuse a wrap dated ahead.
         let (wrap, _) = control::seal_control_edition_signed(&signer, my_pk, &rumor, &control, Timestamp::from_secs(at.min(now_ms() / 1000))).await.map_err(|e| e.to_string())?;
+        sealed(&wrap)?;
         // A Tenure is what keeps a removed member's decisions standing, so it goes to every relay.
         if vsk == super::vsk::TENURE {
             transport.publish_durable(&wrap, &community.relays).await?;
@@ -41826,6 +41829,97 @@ mod tests {
         see_copy_through(&drowsy, community.id(), &cid_hex).await;
         assert_eq!(there().await, vec!["before the move"]);
         assert!(owed().is_none());
+    }
+
+    /// Hangs as a Community's announcement goes to its old relay, as a process killed there would
+    /// leave it: `stored` there or not.
+    struct DiesAnnouncing<'a> {
+        inner: &'a MemoryRelay,
+        control: String,
+        stored: bool,
+    }
+    #[async_trait::async_trait]
+    impl Transport for DiesAnnouncing<'_> {
+        async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            if e.pubkey.to_hex() == self.control && r == ["wss://r"] {
+                if self.stored {
+                    self.inner.publish(e, r).await?;
+                }
+                std::future::pending::<()>().await;
+            }
+            self.inner.publish(e, r).await
+        }
+        async fn fetch(&self, query: &Query, relays: &[String]) -> Result<Vec<Event>, String> {
+            self.inner.fetch(query, relays).await
+        }
+        async fn fetch_plane(&self, plane: &Keys, query: &Query, relays: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+            self.inner.fetch_plane(plane, query, relays).await
+        }
+        async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+            self.publish(e, r).await
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_move_that_dies_while_it_is_announced_finishes_or_never_happened() {
+        for stored in [true, false] {
+            let (bed, owner, _member) = TestBed::new();
+            bed.swap_to(&owner);
+            let community = create_community(&bed.relay, "Guild", bed.relays.clone(), None).await.unwrap();
+            let general = community.channels[0].id;
+            send_message(&bed.relay, &community, &general, "before the move").await.unwrap();
+            let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+            let journal = || crate::db::settings::get_sql_setting(format!("v2_relay_move:{cid_hex}")).unwrap();
+            let held = || crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+            let control = control::ControlPlane::of(&community).pk_hex();
+            let dies = DiesAnnouncing { inner: &bed.relay, control: control.clone(), stored };
+            let new = vec!["wss://new".to_string()];
+            assert!(tokio::time::timeout(std::time::Duration::from_secs(600), move_relays(&dies, &community, &new)).await.is_err());
+            assert!(journal().is_some(), "what was about to happen is on disk");
+            assert!(move_relays(&bed.relay, &held(), &new).await.is_err(), "nothing else moves until it is settled");
+
+            see_copy_through(&bed.relay, community.id(), &cid_hex).await;
+            assert!(journal().is_none());
+            if let Some(u) = follow_control(&bed.relay, &held()).await.unwrap().updated {
+                crate::db::community::save_community_v2(&u).unwrap();
+            }
+            if stored {
+                assert_eq!(held().relays, new);
+                assert_eq!(texts_in(&bed.relay, &held(), &general).await, vec!["before the move"]);
+                assert!(wraps_by(&bed.relay, &control, "wss://r").await.is_subset(&wraps_by(&bed.relay, &control, "wss://new").await), "the new relay was told too");
+            } else {
+                assert_eq!(held().relays, bed.relays);
+                assert_eq!(move_relays(&bed.relay, &held(), &new).await.unwrap().relays, new, "and it can be made again");
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_announcement_stored_but_never_acknowledged_still_counts() {
+        struct Mute<'a>(&'a MemoryRelay, String);
+        #[async_trait::async_trait]
+        impl Transport for Mute<'_> {
+            async fn publish(&self, e: &Event, r: &[String]) -> Result<(), String> {
+                self.0.publish(e, r).await?;
+                if e.pubkey.to_hex() == self.1 && r == ["wss://r"] { Err("timed out".into()) } else { Ok(()) }
+            }
+            async fn fetch(&self, query: &Query, relays: &[String]) -> Result<Vec<Event>, String> {
+                self.0.fetch(query, relays).await
+            }
+            async fn fetch_plane(&self, plane: &Keys, query: &Query, relays: &[String]) -> Result<crate::community::transport::PlaneFetch, String> {
+                self.0.fetch_plane(plane, query, relays).await
+            }
+            async fn publish_durable(&self, e: &Event, r: &[String]) -> Result<(), String> {
+                self.0.publish_durable(e, r).await
+            }
+        }
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Guild", bed.relays.clone(), None).await.unwrap();
+        let mute = Mute(&bed.relay, control::ControlPlane::of(&community).pk_hex());
+        let new = vec!["wss://new".to_string()];
+        assert_eq!(move_relays(&mute, &community, &new).await.unwrap().relays, new);
+        assert_eq!(crate::db::community::load_community_v2(community.id()).unwrap().unwrap().relays, new);
     }
 
     #[tokio::test(start_paused = true)]

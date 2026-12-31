@@ -405,7 +405,7 @@ pub fn catch_up(what: vector_core::live_subs::CatchUp) {
                 if syncing() {
                     return;
                 }
-                for (url, relay) in client.relays().await {
+                for (url, relay) in client.relays().all().await {
                     super::community::reconnected(url.to_string(), relay.capabilities().has_read());
                 }
                 retrying(Opts { is_new: true, only: None, bootstrap: false }).await;

@@ -46,6 +46,7 @@ pub struct WebPlatform {
     last_cursor_css: Rc<Cell<&'static str>>,
     gestures: Rc<WebGestures>,
     _cursor_restore_listeners: Vec<EventListenerHandle>,
+    quit_hold: RefCell<Option<EventListenerHandle>>,
 }
 
 /// Gesture feel for the browser, chosen so touch scrolling matches the host
@@ -210,6 +211,7 @@ impl WebPlatform {
             last_cursor_css,
             gestures,
             _cursor_restore_listeners: cursor_restore_listeners,
+            quit_hold: RefCell::new(None),
         }
     }
 
@@ -518,6 +520,18 @@ impl Platform for WebPlatform {
 
     fn on_reopen(&self, callback: Box<dyn FnMut()>) {
         self.callbacks.borrow_mut().reopen = Some(callback);
+    }
+
+    /// The browser asks, in its own words, before the page is closed or reloaded.
+    fn set_quit_hold(&self, reason: Option<&str>) {
+        *self.quit_hold.borrow_mut() = reason.map(|_| {
+            EventListenerHandle::add(self.browser_window.as_ref(), "beforeunload", |event: JsValue| {
+                let event: web_sys::Event = event.unchecked_into();
+                event.prevent_default();
+                // Chrome before 119 asks only when a value is set.
+                js_sys::Reflect::set(&event, &"returnValue".into(), &JsValue::TRUE).ok();
+            })
+        });
     }
 
     // Browsers expose no system sleep or wake signal; the nearest thing is the

@@ -331,6 +331,7 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
     {
         let _guard = rt.enter();
         transport::spawn_ready_listener();
+        crate::quitguard::watch();
     }
     // spawn-detached: the sweep expires messages for whichever account is live, as on desktop.
     rt.spawn(vector_core::self_destruct::run_sweeper_loop());

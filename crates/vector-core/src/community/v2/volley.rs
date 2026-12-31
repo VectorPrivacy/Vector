@@ -96,7 +96,8 @@ async fn connected_targets(
 ) -> Vec<String> {
     let deadline = crate::rt::time::Instant::now() + allowance;
     loop {
-        let pool = client.relays().await;
+        // A Community's own relays carry no read or write flag, which a plain `relays()` asks for.
+        let pool = client.relays().all().await;
         let up: Vec<String> = relays
             .iter()
             .filter(|r| {

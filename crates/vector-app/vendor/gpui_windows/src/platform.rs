@@ -27,6 +27,7 @@ use windows::{
             LibraryLoader::*,
             Ole::*,
             Power::*,
+            Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy},
             SystemInformation::*,
             SystemServices::{GUID_POWER_SAVING_STATUS, POWER_REQUEST_CONTEXT_VERSION},
             Threading::{POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0},
@@ -77,6 +78,13 @@ pub struct WindowsPlatform {
     system_notifications: RefCell<SystemNotificationState>,
 }
 
+/// Whether the app holds back a logout or shutdown; each window is asked on its own.
+static QUIT_HELD: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn quit_held() -> bool {
+    QUIT_HELD.load(Ordering::Acquire)
+}
+
 struct WindowsPlatformInner {
     state: WindowsPlatformState,
     raw_window_handles: std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
@@ -106,6 +114,7 @@ struct PlatformCallbacks {
     open_urls: Cell<Option<Box<dyn FnMut(Vec<String>)>>>,
     quit: Cell<Option<Box<dyn FnMut() -> bool>>>,
     reopen: Cell<Option<Box<dyn FnMut()>>>,
+    quit_held: Cell<Option<Box<dyn FnMut()>>>,
     app_menu_action: Cell<Option<Box<dyn FnMut(&dyn Action)>>>,
     will_open_app_menu: Cell<Option<Box<dyn FnMut()>>>,
     validate_app_menu_command: Cell<Option<Box<dyn FnMut(&dyn Action) -> bool>>>,
@@ -869,6 +878,22 @@ impl Platform for WindowsPlatform {
         self.inner.state.callbacks.reopen.set(Some(callback));
     }
 
+    fn set_quit_hold(&self, reason: Option<&str>) {
+        QUIT_HELD.store(reason.is_some(), Ordering::Release);
+        // Windows names the reason of a visible window, and overrules an app that shows none.
+        for window in self.raw_window_handles.read().iter() {
+            let handle = window.as_raw();
+            match reason {
+                Some(reason) => unsafe { ShutdownBlockReasonCreate(handle, &HSTRING::from(reason)) }.log_err(),
+                None => unsafe { ShutdownBlockReasonDestroy(handle) }.ok(),
+            };
+        }
+    }
+
+    fn on_quit_held(&self, callback: Box<dyn FnMut()>) {
+        self.inner.state.callbacks.quit_held.set(Some(callback));
+    }
+
     fn on_system_sleep(&self, callback: Box<dyn FnMut()>) {
         self.inner.state.callbacks.system_sleep.set(Some(callback));
     }
@@ -1211,7 +1236,12 @@ impl WindowsPlatformInner {
             | WM_GPUI_GPU_DEVICE_LOST => self.handle_gpui_events(msg, wparam, lparam),
             WM_POWERBROADCAST => self.handle_power_broadcast(wparam, lparam),
             WM_DISPLAYCHANGE => self.handle_display_change(handle),
-            WM_QUERYENDSESSION => Some(1),
+            WM_QUERYENDSESSION => Some(!quit_held() as isize),
+            // The shutdown the hold refused was called off.
+            WM_ENDSESSION if wparam.0 == 0 && quit_held() => {
+                self.with_callback(|callbacks| &callbacks.quit_held, |callback| callback());
+                Some(0)
+            }
             WM_ENDSESSION if wparam.0 != 0 => self.handle_end_session(),
             _ => None,
         };

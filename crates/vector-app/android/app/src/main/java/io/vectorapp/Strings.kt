@@ -33,6 +33,7 @@ object Strings {
         VectorNotificationService.createChannels(context)
         IncomingCall.channels(context)
         CallService.channel(context)
+        WorkService.channels(context)
     }
 
     @JvmStatic

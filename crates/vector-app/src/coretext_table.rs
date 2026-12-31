@@ -322,6 +322,7 @@
     ("Confirming {relay} holds it", |a| Some(t::core_move_confirming_holds(&a[0]).to_string())),
     ("{relay} accepted the community's events but doesn't serve them all back, so nothing was changed.", |a| Some(t::core_move_accepted_community_events_but(&a[0]).to_string())),
     ("the move was cancelled, so nothing was changed", |_| Some(t::core_move_cancelled().to_string())),
+    ("the current relays stopped answering while the move was being announced; Vector keeps checking, and finishes the move or leaves everything as it was", |_| Some(t::core_move_unsure().to_string())),
     ("this community's last relay move is still copying its history; try again once that's done", |_| Some(t::core_move_still_copying().to_string())),
     ("Announcing the move", |_| Some(t::core_move_announcing_move().to_string())),
     ("this community is no longer held", |_| Some(t::core_move_community_no_longer_held().to_string())),

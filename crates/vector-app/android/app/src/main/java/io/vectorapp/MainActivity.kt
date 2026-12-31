@@ -303,6 +303,7 @@ class MainActivity : ComponentActivity() {
         nativeForeground(true)
         io.vectorapp.ui.MiniAppHost.paused(false)
         VectorNotificationService.clearAllMessageHistory()
+        WorkService.returned(this)
         Bridge.nativeLifecycle(2)
     }
 
