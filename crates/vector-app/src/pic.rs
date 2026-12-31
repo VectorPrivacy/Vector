@@ -81,6 +81,22 @@ pub fn read(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
         .map_err(std::io::Error::other)
 }
 
+/// [`read`] from wherever the file is held. Code that can wait takes this one: the browser's
+/// store answers only asynchronously, and `read` finds nothing in it.
+pub async fn load(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
+    let path = path.as_ref();
+    #[cfg(target_family = "wasm")]
+    if crate::backend::pasted::get(path).is_none()
+        && let Some(rx) = crate::backend::ask_file(&path.to_string_lossy())
+    {
+        return match rx.await {
+            Ok(got) => got.map_err(std::io::Error::other),
+            Err(_) => Err(std::io::ErrorKind::Interrupted.into()),
+        };
+    }
+    read(path)
+}
+
 #[cfg(test)]
 mod tests {
     fn picture(solid: impl Fn(u32, u32) -> bool) -> gpui::RenderImage {

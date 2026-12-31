@@ -172,15 +172,17 @@ fn serve_files() {
             });
         }
     });
-    gpui::web_files::set_reader(|name| {
-        let path = name.strip_prefix(crate::pic::SEALED).unwrap_or(name);
-        if !path.starts_with('/') {
-            return None;
-        }
-        let (tx, rx) = futures::channel::oneshot::channel();
-        FILE_ASKS.get()?.unbounded_send((PathBuf::from(path), tx)).ok()?;
-        Some(rx)
-    });
+    gpui::web_files::set_reader(|name| ask_file(name.strip_prefix(crate::pic::SEALED).unwrap_or(name)));
+}
+
+/// A stored file's plaintext, from any thread; `None` for a name that is no path.
+pub fn ask_file(path: &str) -> Option<futures::channel::oneshot::Receiver<Result<Vec<u8>, String>>> {
+    if !path.starts_with('/') {
+        return None;
+    }
+    let (tx, rx) = futures::channel::oneshot::channel();
+    FILE_ASKS.get()?.unbounded_send((PathBuf::from(path), tx)).ok()?;
+    Some(rx)
 }
 
 /// Fixtures need nothing started on the web.

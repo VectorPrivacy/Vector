@@ -13316,7 +13316,15 @@ impl VectorApp {
 
     fn bake_wallpaper(&mut self, job: crate::wallpaper::Job, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let (key, decoded, image) = cx.background_executor().spawn(async move { crate::wallpaper::bake(job) }).await;
+            let (key, decoded, image) = cx
+                .background_executor()
+                .spawn(async move {
+                    #[cfg(target_family = "wasm")]
+                    return crate::wallpaper::bake_stored(job).await;
+                    #[cfg(not(target_family = "wasm"))]
+                    crate::wallpaper::bake(job)
+                })
+                .await;
             this.update(cx, |this, cx| {
                 if let Some(next) = this.wallpaper.baked(key, decoded, image) {
                     this.bake_wallpaper(next, cx);
@@ -25138,6 +25146,8 @@ impl VectorApp {
         let mut pack_reload = false;
         let mut translate_add = None;
         let mut replay = false;
+        // Once the setting is written, which is below.
+        let mut retry_pictures = false;
         match act {
             Act::CopyPlace(cat, anchor) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(format!(
@@ -25265,6 +25275,12 @@ impl VectorApp {
                 }
                 if key == "strip_tracking" {
                     crate::untrack::set_enabled(value);
+                }
+                // Pictures refused by one route may load by the other.
+                if key == "privacy_proxy_media" {
+                    self.media.borrow_mut().forget_failures();
+                    replay = true;
+                    retry_pictures = self.live;
                 }
                 if key == "display_image_types" {
                     self.media.borrow_mut().image_types = value;
@@ -25900,6 +25916,9 @@ impl VectorApp {
         }
         if replay {
             self.replay_pictures(window, cx);
+        }
+        if retry_pictures {
+            let _ = backend::run(backend::images::retry_failed());
         }
         if pack_reload {
             self.reload_picker_packs(cx);
