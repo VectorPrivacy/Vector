@@ -18,19 +18,19 @@ pub use vector_translate::Outcome;
 /// The device key for the language messages are translated into.
 const TARGET_KEY: &str = "translate_to";
 /// Hy-MT3 switched on: "1".
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const HY_KEY: &str = "translate_hy";
 /// Hy's measured decode speed here, tokens a second.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const HY_SPEED_KEY: &str = "translate_hy_speed";
 /// Where Hy measured fastest here: `gpu` or `cpu`.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const HY_DEVICE_KEY: &str = "translate_hy_device";
 /// The Highest Quality model used when there's room for it: "1".
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const BEST_KEY: &str = "translate_hy_best";
 /// Its decode speed here, tokens a second.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(not(hy), allow(dead_code))]
 const BEST_SPEED_KEY: &str = "translate_hy_best_speed";
 
 static TR: OnceLock<Translator> = OnceLock::new();
