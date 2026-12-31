@@ -1,6 +1,7 @@
 //! Downloadable languages: the index Vector's key signs, and the packs it pins by hash. Both are
 //! fetched on the shared lane, so a download says which language, never whose device, and both
-//! are kept per device beside its settings.
+//! are kept per device beside its settings. Vector Web also ships both beside the app
+//! (`web/languages.sh`), which needs no third party and works from any host's origin.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -171,21 +172,56 @@ fn verify(raw: &str, trusted: &PublicKey) -> Result<(Index, u64, PublicKey), Str
     best.ok_or_else(|| crate::t::language_index_unsigned().to_string())
 }
 
+/// Where Vector Web's own host keeps the copies it was built with.
+fn own_base() -> Option<String> {
+    #[cfg(target_family = "wasm")]
+    {
+        let location = js_sys::Reflect::get(&js_sys::global(), &"location".into()).ok()?; // i18n-exempt: JS global
+        let origin = js_sys::Reflect::get(&location, &"origin".into()).ok()?.as_string()?;
+        origin.starts_with("http").then(|| format!("{origin}/languages"))
+    }
+    #[cfg(not(target_family = "wasm"))]
+    None
+}
+
 /// Fetches the index, keeping the one held when the fetched one is older. The release is asked
-/// first; Vector's relays carry the same signed events for networks that can't reach it.
+/// first; Vector's relays carry the same signed events for networks that can't reach it, and
+/// Vector Web's host has the one it was built with.
 pub async fn refresh() -> Result<Arc<Index>, String> {
-    let dir = DIR.get().ok_or_else(|| crate::t::language_pack_unsaved().to_string())?.clone();
     let trusted = trusted();
-    let fetched = match from_release(vector_core::net::current_copy(&test_base().map_or_else(|| INDEX_URL.to_string(), |b| format!("{b}/{INDEX_FILE}")))).await.and_then(|raw| verify(&raw, &trusted).map(|v| (v, raw))) {
+    let url = test_base().map_or_else(|| INDEX_URL.to_string(), |b| format!("{b}/{INDEX_FILE}"));
+    let fetched = match from_release(vector_core::net::current_copy(&url), false).await.and_then(|raw| verify(&raw, &trusted).map(|v| (v, raw))) {
         Ok(v) => v,
         Err(e) if test_base().is_some() => return Err(e),
         Err(e) => {
             vector_core::log_debug!("[Languages] release: {e}; asking relays");
-            from_relays(trusted).await.and_then(|raw| verify(&raw, &trusted).map(|v| (v, raw))).map_err(|_| e)?
+            match from_relays(trusted).await.and_then(|raw| verify(&raw, &trusted).map(|v| (v, raw))) {
+                Ok(v) => v,
+                Err(_) => return own_index().await.ok().and_then(|_| index()).ok_or(e),
+            }
         }
     };
-    let ((index, at, signer), raw) = fetched;
+    let index = adopt(fetched, trusted)?;
     super::device::set(CHECKED_KEY, now().to_string());
+    Ok(index)
+}
+
+/// The index Vector Web's host was built with: its own contents, though a newer one already
+/// held stays the one listed.
+async fn own_index() -> Result<Index, String> {
+    let base = own_base().ok_or_else(|| crate::t::language_not_listed().to_string())?;
+    let trusted = trusted();
+    let raw = from_release(vector_core::net::current_copy(&format!("{base}/{INDEX_FILE}")), true).await?;
+    let found = verify(&raw, &trusted)?;
+    let own = found.0.clone();
+    adopt((found, raw), trusted)?;
+    Ok(own)
+}
+
+/// Holds a verified index and caches it, unless the one held is newer.
+fn adopt(fetched: ((Index, u64, PublicKey), String), trusted: PublicKey) -> Result<Arc<Index>, String> {
+    let dir = DIR.get().ok_or_else(|| crate::t::language_pack_unsaved().to_string())?;
+    let ((index, at, signer), raw) = fetched;
     let mut held = INDEX.write().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = held.as_ref().filter(|c| c.at > at) {
         return Ok(c.index.clone());
@@ -208,9 +244,16 @@ pub async fn refresh() -> Result<Arc<Index>, String> {
     Ok(index)
 }
 
-async fn from_release(url: String) -> Result<String, String> {
+/// A request for `url`: the app's own host is asked directly, as for any of its files;
+/// everything else goes where the privacy setting says.
+async fn get(client: &vector_core::net::HttpClient, url: &str, own: bool) -> Result<vector_core::net::Resp, String> {
+    let req = if own { client.request(reqwest::Method::GET, url) } else { vector_core::net::proxied_request(client, reqwest::Method::GET, url).await };
+    req.send().await.map_err(|e| e.to_string())
+}
+
+async fn from_release(url: String, own: bool) -> Result<String, String> {
     let client = vector_core::net::shared_http_client();
-    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, &url).await.send().await.map_err(|e| e.to_string())?;
+    let resp = get(&client, &url, own).await?;
     if !resp.status().is_success() {
         return Err(crate::t::language_index_status(resp.status().as_u16()).to_string());
     }
@@ -270,17 +313,60 @@ fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> bool {
 /// Fetches `entry` from the first source that has it, checks it against the index's hash and
 /// size, and keeps it. `progress` runs 0 to 1000 as it arrives.
 pub async fn download(entry: Entry, progress: Arc<AtomicU32>) -> Result<vector_i18n::Pack, String> {
+    let failed = match download_exact(&entry, &progress).await {
+        Ok(pack) => return Ok(pack),
+        Err(e) => e,
+    };
+    // A language not here yet is better a build behind than missing. Never for an update.
+    if own_base().is_some()
+        && !installed(&entry.tag)
+        && let Ok(own) = own_index().await
+        && let Some(older) = own.entry(&entry.tag).filter(|o| o.sha256 != entry.sha256)
+    {
+        return download_exact(older, &progress).await;
+    }
+    Err(failed)
+}
+
+/// The build of `tag` for a device without it, asking Vector Web's own host before anyone.
+pub async fn latest(tag: &str, progress: Arc<AtomicU32>) -> Result<vector_i18n::Pack, String> {
+    match own_index().await {
+        Ok(own) => {
+            if let Some(entry) = own.entry(tag) {
+                match download_exact(entry, &progress).await {
+                    Ok(pack) => return Ok(pack),
+                    Err(e) => vector_core::log_debug!("[Languages] own host: {e}"),
+                }
+            }
+        }
+        Err(e) => vector_core::log_debug!("[Languages] own host: {e}"),
+    }
+    let index = match index().filter(|_| fresh(10 * 60)) {
+        Some(index) => index,
+        None => refresh().await?,
+    };
+    let entry = index.entry(tag).cloned().ok_or_else(|| crate::t::language_not_listed().to_string())?;
+    download(entry, progress).await
+}
+
+fn installed(tag: &str) -> bool {
+    INSTALLED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|m| m.contains_key(tag))
+}
+
+async fn download_exact(entry: &Entry, progress: &AtomicU32) -> Result<vector_i18n::Pack, String> {
     let dir = DIR.get().ok_or_else(|| crate::t::language_pack_unsaved().to_string())?.clone();
     let base = test_base();
-    let sources = vector_core::blossom_servers::DEFAULT_BLOSSOM_SERVERS
+    let own = own_base().map(|b| (format!("{b}/{}.vpack", entry.sha256), true));
+    let elsewhere = vector_core::blossom_servers::DEFAULT_BLOSSOM_SERVERS
         .iter()
         .filter(|_| base.is_none())
         .map(|s| format!("{}/{}", s.trim_end_matches('/'), entry.sha256))
-        .chain([format!("{}/{}.vpack", base.as_deref().unwrap_or(MIRROR), entry.sha256)]);
+        .chain([format!("{}/{}.vpack", base.as_deref().unwrap_or(MIRROR), entry.sha256)])
+        .map(|url| (url, false));
     let mut last = String::new();
-    for url in sources {
+    for (url, own) in own.into_iter().chain(elsewhere) {
         progress.store(0, Ordering::Relaxed);
-        match fetch(&url, &entry, &progress).await {
+        match fetch(&url, own, entry, progress).await {
             Ok(bytes) => {
                 let pack = vector_i18n::Pack::from_bytes(&bytes)?;
                 if pack.tag != entry.tag {
@@ -310,12 +396,7 @@ pub async fn download(entry: Entry, progress: Arc<AtomicU32>) -> Result<vector_i
 pub async fn first_launch(tag: &'static str, progress: Arc<AtomicU32>, max: std::time::Duration) -> Result<vector_i18n::Pack, String> {
     let work = async {
         vector_core::transport::wait_ready(max).await?;
-        let index = match index().filter(|_| fresh(10 * 60)) {
-            Some(index) => index,
-            None => refresh().await?,
-        };
-        let entry = index.entry(tag).cloned().ok_or_else(|| crate::t::language_not_listed().to_string())?;
-        download(entry, progress).await
+        latest(tag, progress).await
     };
     match vector_core::rt::time::timeout(max, work).await {
         Ok(got) => got,
@@ -326,11 +407,12 @@ pub async fn first_launch(tag: &'static str, progress: Arc<AtomicU32>, max: std:
     }
 }
 
-async fn fetch(url: &str, entry: &Entry, progress: &AtomicU32) -> Result<Vec<u8>, String> {
+async fn fetch(url: &str, own: bool, entry: &Entry, progress: &AtomicU32) -> Result<Vec<u8>, String> {
     let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true)?;
-    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await.send().await.map_err(|e| e.to_string())?;
+    let resp = get(&client, url, own).await?;
     if !resp.status().is_success() {
-        return Err(resp.status().to_string());
+        vector_core::log_debug!("[Languages] {url}: HTTP {}", resp.status());
+        return Err(crate::t::language_download_refused().to_string());
     }
     let size = entry.size.max(1);
     let mut body = Vec::with_capacity(entry.size.min(4 << 20) as usize);

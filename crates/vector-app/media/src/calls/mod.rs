@@ -51,7 +51,7 @@ pub mod share_native {
 pub mod voice;
 
 pub use vector_core::calls::wire as transport;
-pub use vector_core::calls::{declick, gate, jitter, level, rate, resample, ring, settings, stats};
+pub use vector_core::calls::{declick, effects, gate, jitter, level, rate, resample, ring, settings, spatial, stats};
 pub use vector_core::calls::{AEC_TAIL_MS, ENGINE_RATE, FRAME, FRAME_MS};
 
 /// Where the session hands a video connection: the call's video track while one runs.

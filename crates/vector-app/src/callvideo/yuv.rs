@@ -136,9 +136,10 @@ impl I420 {
                 if us.len() <= last || vs.len() <= last {
                     return None;
                 }
-                for x in 0..cw {
-                    up[row * cw + x] = us[x * uv_pixel];
-                    vp[row * cw + x] = vs[x * uv_pixel];
+                let out = up[row * cw..][..cw].iter_mut().zip(&mut vp[row * cw..][..cw]);
+                let samples = us[..=last].iter().step_by(uv_pixel).zip(vs[..=last].iter().step_by(uv_pixel));
+                for ((u, v), (&su, &sv)) in out.zip(samples) {
+                    (*u, *v) = (su, sv);
                 }
             }
         }
@@ -155,17 +156,10 @@ impl I420 {
             _ => return pic,
         };
         let mut out = Self::new(nw, nh);
-        let turn_plane = |src: &[u8], dst: &mut [u8], w: usize, h: usize| {
-            for y in 0..h {
-                for x in 0..w {
-                    let (dx, dy, dw) = match degrees {
-                        90 => (h - 1 - y, x, h),
-                        180 => (w - 1 - x, h - 1 - y, w),
-                        _ => (y, w - 1 - x, h),
-                    };
-                    dst[dy * dw + dx] = src[y * w + x];
-                }
-            }
+        let turn_plane = match degrees {
+            90 => quarter::<true>,
+            270 => quarter::<false>,
+            _ => half,
         };
         let (sy, su, sv) = pic.planes();
         let (ys, cs) = (nw * nh, (nw / 2) * (nh / 2));
@@ -204,6 +198,30 @@ impl I420 {
         let mut out = Self::new(w, h);
         vector_core::calls::i420::scale(&self.data, (self.w, self.h), &mut out.data, (out.w, out.h));
         out
+    }
+}
+
+/// A plane `w` by `h` turned a quarter into `dst`, in blocks that stay in cache: walking a whole
+/// plane column by column misses on every pixel.
+fn quarter<const CLOCKWISE: bool>(src: &[u8], dst: &mut [u8], w: usize, h: usize) {
+    const BLOCK: usize = 32;
+    let (src, dst) = (&src[..w * h], &mut dst[..w * h]);
+    for by in (0..w).step_by(BLOCK) {
+        for bx in (0..h).step_by(BLOCK) {
+            for dy in by..(by + BLOCK).min(w) {
+                let x = if CLOCKWISE { dy } else { w - 1 - dy };
+                for (i, out) in dst[dy * h + bx..dy * h + (bx + BLOCK).min(h)].iter_mut().enumerate() {
+                    let y = if CLOCKWISE { h - 1 - (bx + i) } else { bx + i };
+                    *out = src[y * w + x];
+                }
+            }
+        }
+    }
+}
+
+fn half(src: &[u8], dst: &mut [u8], w: usize, h: usize) {
+    for (out, &p) in dst[..w * h].iter_mut().zip(src[..w * h].iter().rev()) {
+        *out = p;
     }
 }
 
@@ -371,4 +389,30 @@ mod tests {
         assert_eq!(back.data, pic.data);
         assert_eq!(pic.clone().turned(0).data, pic.data);
     }
+
+    #[test]
+    fn a_turn_puts_every_pixel_where_it_belongs() {
+        // Wider and taller than a block, and no multiple of one.
+        let (w, h) = (70usize, 46usize);
+        let mut pic = I420::new(w, h);
+        pic.data.iter_mut().enumerate().for_each(|(i, p)| *p = (i * 7 % 251) as u8);
+        let at = |p: &I420, x: usize, y: usize| p.data[y * p.w + x];
+        let src = I420 { w: pic.w, h: pic.h, data: pic.data.clone() };
+        for degrees in [90, 180, 270] {
+            let out = I420 { w: src.w, h: src.h, data: src.data.clone() }.turned(degrees);
+            for y in 0..h {
+                for x in 0..w {
+                    let (dx, dy) = match degrees {
+                        90 => (h - 1 - y, x),
+                        180 => (w - 1 - x, h - 1 - y),
+                        _ => (y, w - 1 - x),
+                    };
+                    assert_eq!(at(&out, dx, dy), at(&src, x, y), "{degrees} {x},{y}");
+                }
+            }
+        }
+        let back = src.turned(90).turned(270);
+        assert!(back.data == pic.data, "chroma planes turn with it");
+    }
+
 }

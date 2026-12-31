@@ -342,7 +342,7 @@ fn text_of(data: &[u8], ver: usize) -> Option<String> {
         at += count;
         Some(v)
     };
-    const ALNUM: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+    const ALNUM: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"; // i18n-exempt: the QR alphanumeric alphabet
     let width = |small: usize, mid: usize, big: usize| if ver < 10 { small } else if ver < 27 { mid } else { big };
     let mut out = Vec::new();
     while let Some(mode) = take(4) {
@@ -386,6 +386,22 @@ fn text_of(data: &[u8], ver: usize) -> Option<String> {
 
 /// Reads a symbol from its squares' values: above zero is dark, and the size is how sure.
 pub fn decode(soft: &[f32], dim: usize) -> Option<String> {
+    decode_seen(soft, dim).or_else(|| {
+        // A picture in the middle reads as confidently wrong squares. Called missing instead,
+        // they cost the error correction half as much.
+        let blanked: Vec<f32> = soft.iter().enumerate().map(|(i, &v)| if under_logo(i % dim, i / dim, dim) { 0.0 } else { v }).collect();
+        decode_seen(&blanked, dim)
+    })
+}
+
+/// Whether a square sits under the shield Vector draws over its codes: 0.28 of the side tall,
+/// centred, with a margin of white around it.
+pub fn under_logo(x: usize, y: usize, dim: usize) -> bool {
+    let off = |v: usize| (v as f32 + 0.5 - dim as f32 / 2.0).abs();
+    off(x) <= 0.09 * dim as f32 + 0.75 && off(y) <= 0.14 * dim as f32 + 0.75
+}
+
+fn decode_seen(soft: &[f32], dim: usize) -> Option<String> {
     let ver = version_of(dim)?;
     if soft.len() != dim * dim {
         return None;
@@ -475,6 +491,17 @@ mod tests {
         let mut ruined = block.clone();
         ruined.iter_mut().take(14).for_each(|c| *c ^= 0x5a);
         assert!(correct(&mut ruined, nsym, &[]).is_none_or(|_| ruined != block));
+    }
+
+    /// A picture over the middle reads as sure and wrong, more of it than errors alone allow.
+    #[test]
+    fn a_covered_middle_is_read_past() {
+        let code = QrCode::encode_text("transfer 7-orbit-lemon-stage, and a little longer than that", QrCodeEcc::Quartile).unwrap();
+        let dim = code.size() as usize;
+        let soft: Vec<f32> = (0..dim * dim)
+            .map(|i| if under_logo(i % dim, i / dim, dim) || code.get_module((i % dim) as i32, (i / dim) as i32) { 1.0 } else { -1.0 })
+            .collect();
+        assert_eq!(decode(&soft, dim).as_deref(), Some("transfer 7-orbit-lemon-stage, and a little longer than that"));
     }
 
     #[test]

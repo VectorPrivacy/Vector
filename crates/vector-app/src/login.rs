@@ -294,11 +294,7 @@ impl LoginView {
         o.busy = Some(progress.clone());
         o.error = None;
         let tag = o.tag;
-        let rx = backend::run(async move {
-            let index = backend::langpacks::refresh().await?;
-            let entry = index.entry(tag).cloned().ok_or_else(|| t::language_not_listed().to_string())?;
-            backend::langpacks::download(entry, progress).await
-        });
+        let rx = backend::run(async move { backend::langpacks::latest(tag, progress).await });
         cx.spawn(async move |this, cx| {
             let res = rx.await.unwrap_or_else(|_| Err(t::language_pack_unsaved().to_string()));
             this.update(cx, |this, cx| {

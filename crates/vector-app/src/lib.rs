@@ -202,6 +202,7 @@ mod hub;
 mod overlay;
 mod pad;
 mod keyboard;
+mod webhistory;
 mod capture;
 mod nexus;
 mod packdetails;
@@ -260,6 +261,7 @@ mod viktor;
 #[cfg(feature = "devctl")]
 mod devctl;
 mod pane;
+mod nativemenu;
 mod select;
 mod touchsel;
 mod sprite;
@@ -679,26 +681,22 @@ fn launch_web(query: &str, build: impl FnOnce(&mut gpui::Window, &mut gpui::Cont
                 cx.new(|cx| build(window, cx))
             })
             .expect("main window");
-        // And whenever one is typed or followed.
-        // Back is the app's own step (`on_system_back`): the address it lands on is a stale one,
-        // not a place to open.
-        let on_hash = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
-            let back_at = web_sys::window()
-                .and_then(|w| js_sys::Reflect::get(&w, &"__gpuiBackAt".into()).ok())
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.);
-            if js_sys::Date::now() - back_at < 250. {
-                return;
-            }
-            for url in deeplink::from_args() {
-                tx.unbounded_send(url).ok();
-            }
+        // And Back, Forward, and whenever one is typed or followed.
+        let (landed_tx, mut landings) = futures::channel::mpsc::unbounded();
+        webhistory::listen(move |landed| {
+            landed_tx.unbounded_send(landed).ok();
         });
-        if let Some(w) = web_sys::window() {
-            use wasm_bindgen::JsCast;
-            let _ = w.add_event_listener_with_callback("hashchange", on_hash.as_ref().unchecked_ref());
-        }
-        on_hash.forget();
+        cx.spawn(async move |cx| {
+            use futures::StreamExt;
+            while let Some(landed) = landings.next().await {
+                // The window and not its root view: Back's layers update the app themselves.
+                let Ok(app) = window.update(cx, |_, _, cx| cx.entity().downgrade()) else { break };
+                if cx.update_window(*window, |_, window, cx| ui::web_landed(app, landed, window, cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         cx.spawn(async move |cx| {
             use futures::StreamExt;
             while let Some(url) = links.next().await {

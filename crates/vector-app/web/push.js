@@ -132,16 +132,8 @@
     addEventListener('pagehide', () => hooks.hidden?.());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hooks.hidden?.(); });
 
-    // A tapped notification that opened the app names its chat in the URL.
-    function launchChat() {
-        const m = /^#dm\/(npub1[0-9a-z]{58})$/.exec(location.hash);
-        if (!m) return null;
-        history.replaceState(history.state, '', location.pathname + location.search);
-        return m[1];
-    }
-
     globalThis.__vectorPush = {
-        supported, status, enable, disable, forget, sync, badge, launchChat, hooks,
+        supported, status, enable, disable, forget, sync, badge, hooks,
         prepare: () => prepared(),
         writeState: (json) => put(STATE_URL, json),
         closeChat: (chat) => closeWhere((d) => d?.chat === chat),

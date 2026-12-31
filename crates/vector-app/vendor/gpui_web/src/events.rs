@@ -242,12 +242,16 @@ impl WebWindowInner {
         let this = Rc::clone(self);
         self.listen("pointerdown", move |event: JsValue| {
             let event: web_sys::PointerEvent = event.unchecked_into();
+            // The mouse's side buttons are the browser's Back and Forward.
+            if matches!(event.button(), 3 | 4) {
+                return;
+            }
             // Cancelled for the menu's stand-in too, or the press takes the focus back from it.
             event.prevent_default();
             this.withdraw_native_menu();
             // Firefox opens its own menu for Shift + right-click whatever the page says.
             if this.is_firefox && event.shift_key() && event.button() == 2 {
-                this.ime_mirror.offer_menu(event.client_x() as f32, event.client_y() as f32);
+                this.stand_for_native_menu(&event);
                 return;
             }
 
@@ -334,6 +338,9 @@ impl WebWindowInner {
         let this = Rc::clone(self);
         self.listen("pointerup", move |event: JsValue| {
             let event: web_sys::PointerEvent = event.unchecked_into();
+            if matches!(event.button(), 3 | 4) {
+                return;
+            }
             event.prevent_default();
 
             let position = pointer_position_in_element(&event);
@@ -742,9 +749,11 @@ impl WebWindowInner {
         self.listen_input("keydown", move |event: JsValue| {
             let event: web_sys::KeyboardEvent = event.unchecked_into();
             this.withdraw_native_menu();
-            // The first key of a composition: the candidate window is about to open.
-            if event.is_composing() || event.key_code() == 229 {
+            // A key the IME is using is not the app's: the Enter that confirms a conversion
+            // must not send. The candidate window may be about to open.
+            if event.is_composing() || event.key_code() == 229 && !this.touch_input {
                 this.place_ime();
+                return;
             }
 
             let modifiers = modifiers_from_keyboard_event(&event, this.is_mac);
@@ -774,6 +783,16 @@ impl WebWindowInner {
                 modifiers.control && !modifiers.platform
             };
             if key == "v" && primary && !modifiers.alt {
+                return;
+            }
+
+            // So do its Back and Forward chords: history holds the places.
+            let history = if this.is_mac {
+                modifiers.platform && !modifiers.control && !modifiers.alt && matches!(key.as_str(), "[" | "]")
+            } else {
+                modifiers.alt && !modifiers.control && !modifiers.platform && matches!(key.as_str(), "left" | "right")
+            };
+            if history && !modifiers.shift {
                 return;
             }
 
@@ -898,6 +917,7 @@ impl WebWindowInner {
             // Composition text is delivered through the composition events;
             // the mirror is reconciled once on compositionend.
             if this.is_composing.get() || event.is_composing() {
+                this.mark_converting(&event);
                 return;
             }
 
@@ -1221,7 +1241,35 @@ impl WebWindowInner {
         })
     }
 
+    /// Puts under the pointer what the app draws there, for the browser's menu to act on.
+    fn stand_for_native_menu(self: &Rc<Self>, event: &web_sys::PointerEvent) {
+        let position = pointer_position_in_element(event);
+        let under = crate::native_menu::probe(|| {
+            let button = crate::native_menu::PROBE;
+            let modifiers = Modifiers::default();
+            self.dispatch_input(PlatformInput::MouseDown(MouseDownEvent {
+                button,
+                position,
+                modifiers,
+                click_count: 1,
+                first_mouse: false,
+            }));
+            self.dispatch_input(PlatformInput::MouseUp(MouseUpEvent {
+                button,
+                position,
+                modifiers,
+                click_count: 1,
+            }));
+        });
+        let (x, y) = (event.client_x() as f32, event.client_y() as f32);
+        match under {
+            Some(crate::native_menu::Under::Field) => self.ime_mirror.offer_menu(x, y),
+            under => crate::native_menu::stand(self.ime_mirror.event_target(), under, x.into(), y.into()),
+        }
+    }
+
     fn withdraw_native_menu(self: &Rc<Self>) {
+        crate::native_menu::stand_down();
         if self.ime_mirror.withdraw_menu() {
             self.schedule_ime_mirror_sync();
         }
@@ -1272,10 +1320,33 @@ impl WebWindowInner {
         self.schedule_ime_mirror_sync();
     }
 
+    /// The `input` that follows a composition update, or moves its caret alone: the hidden
+    /// field now says where in the composition the IME is.
+    fn mark_converting(self: &Rc<Self>, event: &web_sys::InputEvent) {
+        let Some(data) = event.data().filter(|data| !data.is_empty()) else {
+            return;
+        };
+        let Some(start) = self.ime_mirror.selection_start() else {
+            return;
+        };
+        let end = self.ime_mirror.element_selection_end().unwrap_or(start);
+        let range = {
+            let (origin, composition) = &mut *self.composition.borrow_mut();
+            let at = |offset: u32| offset.saturating_sub(*origin) as usize;
+            composition.update(&data, at(start)..at(end))
+        };
+        self.with_input_handler(|handler| {
+            handler.replace_and_mark_text_in_range(None, &data, Some(range));
+        });
+        self.place_ime();
+    }
+
     fn register_composition_start(self: &Rc<Self>) -> EventListenerHandle {
         let this = Rc::clone(self);
         self.listen_input("compositionstart", move |_event: JsValue| {
             this.is_composing.set(true);
+            let start = this.ime_mirror.selection_start().unwrap_or(0);
+            *this.composition.borrow_mut() = (start, Default::default());
             this.place_ime();
         })
     }
@@ -1289,7 +1360,6 @@ impl WebWindowInner {
             this.with_input_handler(|handler| {
                 handler.replace_and_mark_text_in_range(None, &data, None);
             });
-            this.place_ime();
         })
     }
 

@@ -47,6 +47,10 @@ const CONTEXT_CHARS: usize = 512;
 /// element write and therefore an IME restart.
 const MIN_EDGE_CHARS: usize = 64;
 
+/// Flattens the field sideways: it scrolls and offsets its own text, and an IME window placed by
+/// that drifts from the drawn text. Flattened, every column of it is at the left edge we chose.
+const FLAT: &str = "scaleX(0.0001)";
+
 /// The hidden `<textarea>` IMEs edit, plus the bookkeeping that relates it
 /// to the document.
 ///
@@ -118,6 +122,8 @@ impl ImeMirror {
         style.set_property("overflow", "hidden").ok();
         style.set_property("resize", "none").ok();
         style.set_property("white-space", "pre").ok();
+        style.set_property("transform-origin", "0 0").ok();
+        style.set_property("transform", FLAT).ok();
         body.append_child(&element)
             .map_err(|e| anyhow::anyhow!("Failed to append input to body: {e:?}"))?;
         Self::focus_element(&element);
@@ -215,6 +221,7 @@ impl ImeMirror {
             ("width", "16px".into()),
             ("height", "16px".into()),
             ("pointer-events", "auto".into()),
+            ("transform", "none".into()),
             ("z-index", "2147483647".into()),
         ] {
             style.set_property(property, &value).ok();
@@ -230,7 +237,7 @@ impl ImeMirror {
             return false;
         }
         let style = self.element.style();
-        for (property, value) in [("width", "1px"), ("pointer-events", "none"), ("z-index", "auto")] {
+        for (property, value) in [("width", "1px"), ("pointer-events", "none"), ("z-index", "auto"), ("transform", FLAT)] {
             style.set_property(property, value).ok();
         }
         // The next sync finds the element unlike the document and writes it afresh.

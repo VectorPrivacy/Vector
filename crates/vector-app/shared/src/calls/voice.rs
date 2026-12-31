@@ -3,8 +3,10 @@
 
 use super::codec::Decoder;
 use super::jitter::{Jitter, Pop, MAX_PLC_RUN};
-use super::media::{capture_thread, level_of, now_ms, MediaStats, Outbound, StereoOut, play_ahead};
+use super::media::{capture_thread, level_of, now_ms, MediaStats, Outbound, StereoOut, VoiceLink, play_ahead};
 use super::ring::SpscRing;
+use super::effects::{Reverb, Room};
+use super::spatial::{Cue, Ear, Renderer, Scene};
 use super::transport::{unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
 use super::FRAME;
 use crate::audio_engine::{AudioEngine, LiveLink};
@@ -32,8 +34,8 @@ pub struct VoiceEngine {
     /// False once the call went ahead without a microphone.
     mic: Arc<AtomicBool>,
     stats: Arc<MediaStats>,
-    conns: Arc<Mutex<Vec<([u8; 32], Connection)>>>,
-    sends: Arc<Mutex<Vec<(Connection, Arc<MediaStats>)>>>,
+    sends: Arc<Mutex<Vec<VoiceLink>>>,
+    scene: Arc<Mutex<Option<Arc<Scene>>>>,
     peers: Arc<Mutex<HashMap<[u8; 32], Peer>>>,
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
@@ -57,13 +59,14 @@ impl VoiceEngine {
         let deafened = Arc::new(AtomicBool::new(false));
         let stats = Arc::new(MediaStats::default());
         let sends = Arc::new(Mutex::new(Vec::new()));
+        let scene: Arc<Mutex<Option<Arc<Scene>>>> = Arc::default();
         let peers: Arc<Mutex<HashMap<[u8; 32], Peer>>> = Arc::new(Mutex::new(HashMap::new()));
 
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
         let mic = Arc::new(AtomicBool::new(true));
         let capture = {
             let (stop, muted, stats, link) = (Arc::clone(&stop), Arc::clone(&muted), Arc::clone(&stats), Arc::clone(&link));
-            let out = Some(Outbound::Many(Arc::clone(&sends)));
+            let out = Some(Outbound::Many(Arc::clone(&sends), Arc::clone(&scene)));
             let mic = Arc::clone(&mic);
             std::thread::Builder::new()
                 .name("voice-capture".into())
@@ -85,13 +88,13 @@ impl VoiceEngine {
             }
         }
         let playout = {
-            let (stop, deafened, peers, link) = (Arc::clone(&stop), Arc::clone(&deafened), Arc::clone(&peers), Arc::clone(&link));
+            let (stop, deafened, peers, link, scene) = (Arc::clone(&stop), Arc::clone(&deafened), Arc::clone(&peers), Arc::clone(&link), Arc::clone(&scene));
             std::thread::Builder::new()
                 .name("voice-playout".into())
-                .spawn(move || playout_thread(link, out_rate, peers, stop, deafened))
+                .spawn(move || playout_thread(link, out_rate, peers, stop, deafened, scene))
                 .map_err(|e| e.to_string())?
         };
-        Ok(Self { stop, muted, deafened, mic, stats, conns: Arc::new(Mutex::new(Vec::new())), sends, peers, threads: Mutex::new(vec![capture, playout]) })
+        Ok(Self { stop, muted, deafened, mic, stats, sends, scene, peers, threads: Mutex::new(vec![capture, playout]) })
     }
 }
 
@@ -118,13 +121,9 @@ impl VoiceMedia for VoiceEngine {
         };
         // Once per endpoint: a reconnect replaces the connection, never adds a second send.
         {
-            let mut conns = self.conns.lock().unwrap_or_else(|e| e.into_inner());
-            let gone: Vec<usize> = conns.iter().filter(|(ep, _)| *ep == endpoint).map(|(_, c)| c.stable_id()).collect();
-            conns.retain(|(ep, _)| *ep != endpoint);
-            conns.push((endpoint, conn.clone()));
             let mut sends = self.sends.lock().unwrap_or_else(|e| e.into_inner());
-            sends.retain(|(c, _)| !gone.contains(&c.stable_id()));
-            sends.push((conn, Arc::clone(&stats)));
+            sends.retain(|l| l.endpoint != endpoint);
+            sends.push(VoiceLink { endpoint, conn, stats: Arc::clone(&stats), ear: Ear::default() });
         }
         let peer = Peer { jitter, stats, audible: Arc::new(AtomicBool::new(true)), priority: Arc::new(AtomicBool::new(false)), gain: Arc::new(AtomicU32::new(1f32.to_bits())), level: Arc::new(AtomicU32::new(0)), rx };
         if let Some(old) = self.peers.lock().unwrap_or_else(|e| e.into_inner()).insert(endpoint, peer) {
@@ -136,10 +135,11 @@ impl VoiceMedia for VoiceEngine {
         if let Some(p) = self.peers.lock().unwrap_or_else(|e| e.into_inner()).remove(endpoint) {
             p.rx.abort();
         }
-        let mut conns = self.conns.lock().unwrap_or_else(|e| e.into_inner());
-        let gone: Vec<usize> = conns.iter().filter(|(ep, _)| ep == endpoint).map(|(_, c)| c.stable_id()).collect();
-        conns.retain(|(ep, _)| ep != endpoint);
-        self.sends.lock().unwrap_or_else(|e| e.into_inner()).retain(|(c, _)| !gone.contains(&c.stable_id()));
+        self.sends.lock().unwrap_or_else(|e| e.into_inner()).retain(|l| l.endpoint != *endpoint);
+    }
+
+    fn set_scene(&self, scene: Option<Arc<Scene>>) {
+        *self.scene.lock().unwrap_or_else(|e| e.into_inner()) = scene;
     }
 
     fn set_muted(&self, on: bool) {
@@ -222,16 +222,28 @@ const DUCK_HOLD: Duration = Duration::from_millis(300);
 struct Voicing {
     dec: Decoder,
     plc_run: u32,
+    /// Their filter and delay line, once the call has placed them.
+    placed: Option<Box<Renderer>>,
 }
 
-fn playout_thread(link: Arc<LiveLink>, out_rate: u32, peers: Arc<Mutex<HashMap<[u8; 32], Peer>>>, stop: Arc<AtomicBool>, deafened: Arc<AtomicBool>) {
+fn playout_thread(
+    link: Arc<LiveLink>,
+    out_rate: u32,
+    peers: Arc<Mutex<HashMap<[u8; 32], Peer>>>,
+    stop: Arc<AtomicBool>,
+    deafened: Arc<AtomicBool>,
+    scene: Arc<Mutex<Option<Arc<Scene>>>>,
+) {
     let mut out = StereoOut::new(out_rate);
     let mut decoders: HashMap<[u8; 32], Voicing> = HashMap::new();
     let mut pcm = [0i16; FRAME * 2];
     let mut mix = [0i32; FRAME * 2];
     let mut mix_f32 = [0f32; FRAME * 2];
+    let mut mono = [0i16; FRAME];
+    let mut room = Room::default();
+    let mut echo = [0f32; FRAME];
     // This frame's decoded peers, mixed once we know whether a priority speaker is talking.
-    let mut heard: Vec<(f32, bool, [i16; FRAME * 2])> = Vec::new();
+    let mut heard: Vec<([u8; 32], f32, bool, [i16; FRAME * 2])> = Vec::new();
     let mut duck = 1.0f32;
     let mut priority_heard: Option<std::time::Instant> = None;
     let mut reported = std::time::Instant::now();
@@ -265,7 +277,7 @@ fn playout_thread(link: Arc<LiveLink>, out_rate: u32, peers: Arc<Mutex<HashMap<[
             for (ep, peer) in map.iter() {
                 let Some(v) = (match decoders.get_mut(ep) {
                     Some(v) => Some(v),
-                    None => Decoder::new().ok().map(|dec| decoders.entry(*ep).or_insert(Voicing { dec, plc_run: 0 })),
+                    None => Decoder::new().ok().map(|dec| decoders.entry(*ep).or_insert(Voicing { dec, plc_run: 0, placed: None })),
                 }) else {
                     continue;
                 };
@@ -293,6 +305,11 @@ fn playout_thread(link: Arc<LiveLink>, out_rate: u32, peers: Arc<Mutex<HashMap<[
                         }
                         ok
                     }
+                    // Echoes go on through their pauses.
+                    Pop::Wait if peer.audible.load(Ordering::Relaxed) && v.placed.as_ref().is_some_and(|r| r.ringing()) => {
+                        pcm.fill(0);
+                        true
+                    }
                     Pop::Wait => continue,
                 };
                 any = true;
@@ -304,11 +321,11 @@ fn playout_thread(link: Arc<LiveLink>, out_rate: u32, peers: Arc<Mutex<HashMap<[
                 if peer.audible.load(Ordering::Relaxed) {
                     let priority = peer.priority.load(Ordering::Relaxed);
                     priority_talking |= priority && level > PRIORITY_TALKING;
-                    heard.push((f32::from_bits(peer.gain.load(Ordering::Relaxed)), priority, pcm));
+                    heard.push((*ep, f32::from_bits(peer.gain.load(Ordering::Relaxed)), priority, pcm));
                 }
             }
         }
-        if !any {
+        if !any && !room.ringing() {
             std::thread::sleep(Duration::from_millis(5));
             continue;
         }
@@ -320,12 +337,26 @@ fn playout_thread(link: Arc<LiveLink>, out_rate: u32, peers: Arc<Mutex<HashMap<[
         let ducked = priority_heard.is_some_and(|t| t.elapsed() < DUCK_HOLD);
         let target = if ducked { DUCK_GAIN } else { 1.0 };
         duck += (target - duck) * if target < duck { DUCK_ATTACK } else { DUCK_RELEASE };
-        for (gain, priority, pcm) in heard.iter() {
+        let scene = scene.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        for (ep, gain, priority, pcm) in heard.iter() {
             let gain = if *priority { *gain } else { *gain * duck };
-            for (m, s) in mix.iter_mut().zip(pcm.iter()) {
-                *m += (*s as f32 * gain) as i32;
+            let cue = scene.as_ref().map_or(Cue::FLAT, |s| s.cue(ep));
+            let Some(v) = decoders.get_mut(ep) else { continue };
+            // Unplaced voices keep their stereo and cost nothing extra.
+            if cue.flat() && v.placed.as_ref().is_none_or(|r| r.flat()) {
+                for (m, s) in mix.iter_mut().zip(pcm.iter()) {
+                    *m += (*s as f32 * gain) as i32;
+                }
+            } else {
+                for (m, lr) in mono.iter_mut().zip(pcm.chunks_exact(2)) {
+                    *m = ((lr[0] as i32 + lr[1] as i32) / 2) as i16;
+                }
+                v.placed.get_or_insert_default().mix(&mono, cue, gain, &mut mix, &mut echo);
             }
         }
+        let walls = scene.as_ref().map_or_else(|| Reverb { mix: 0.0, ..Reverb::default() }, |s| s.room);
+        room.mix(&echo, walls, &mut mix);
+        echo.fill(0.0);
         let silent = deafened.load(Ordering::Relaxed);
         for (dst, m) in mix_f32.iter_mut().zip(mix.iter()) {
             *dst = if silent { 0.0 } else { soft_clip(*m as f32 / 32768.0) };

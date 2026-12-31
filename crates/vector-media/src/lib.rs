@@ -16,7 +16,7 @@ use tokio::sync::{mpsc, Notify};
 use vector_core::calls::platform::{AudioStart, CallAudio, CallPlatform, LinkConn};
 use vector_core::calls::voice::VoiceMedia;
 use vector_core::calls::rate::{LinkHolds, HOLD_PROBE_EVERY};
-use vector_core::calls::gate::Pause;
+use vector_core::calls::spatial::{Ear, Scene};
 use vector_core::calls::wire::{pack_voice, unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
 pub use vector_core::calls::{ENGINE_RATE, FRAME};
 
@@ -100,6 +100,7 @@ struct Peer {
     conn: Connection,
     /// Set by `receive` once they say they take a sparse stream.
     sparse: Arc<AtomicBool>,
+    ear: Ear,
     rx: tokio::task::JoinHandle<()>,
     audible: Arc<AtomicBool>,
     level: Arc<AtomicU32>,
@@ -164,6 +165,7 @@ pub struct Engine {
     kbps: AtomicU32,
     sender: Mutex<Option<tokio::task::JoinHandle<()>>>,
     drained: Notify,
+    scene: Mutex<Option<Arc<Scene>>>,
 }
 
 impl Engine {
@@ -179,6 +181,7 @@ impl Engine {
             kbps: AtomicU32::new(DEFAULT_KBPS),
             sender: Mutex::new(None),
             drained: Notify::new(),
+            scene: Mutex::new(None),
         });
         let weak = Arc::downgrade(&engine);
         // spawn-detached: paces one call's outgoing frames; holds the engine weakly, no account state.
@@ -263,10 +266,29 @@ impl Engine {
         self.peers.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
-    /// Each peer's connection, and whether it takes a sparse stream.
-    fn connections(&self) -> Vec<(Connection, bool)> {
-        self.peers.lock().unwrap_or_else(|e| e.into_inner()).values().map(|p| (p.conn.clone(), p.sparse.load(Ordering::Relaxed))).collect()
+    /// One frame's sends, `silent` when there is nothing to say: who is near enough for it, and
+    /// who is due it.
+    fn aim(&self, silent: bool) -> Vec<Aim> {
+        let scene = self.scene.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        self.peers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter_mut()
+            .map(|(endpoint, p)| {
+                let inside = p.ear.listens(scene.as_deref(), endpoint);
+                let due = p.ear.due(silent) || !p.sparse.load(Ordering::Relaxed);
+                Aim { conn: p.conn.clone(), inside, due }
+            })
+            .collect()
     }
+}
+
+/// Where one frame goes on one connection.
+struct Aim {
+    conn: Connection,
+    /// Near enough for its audio.
+    inside: bool,
+    due: bool,
 }
 
 fn level_of(pcm: &[i16]) -> f32 {
@@ -315,7 +337,7 @@ impl Voice {
     }
 }
 
-/// Audio every 20 ms while there is some queued, muted frames between ([`Pause`]).
+/// Audio every 20 ms while there is some queued, muted frames between ([`Ear::due`]).
 async fn send_loop(engine: std::sync::Weak<Engine>) {
     let mut encoder = match Voice::new() {
         Ok(v) => v,
@@ -328,7 +350,6 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
     let mut tick = tokio::time::interval(Duration::from_millis(vector_core::calls::FRAME_MS as u64));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut seq: u16 = 0;
-    let mut pause = Pause::default();
     let mut frame = vec![0i16; FRAME * 2];
     let mut packet = vec![0u8; 1500];
     // Links with a backlog building: fed only a probe until they drain.
@@ -351,23 +372,18 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
             }
             had
         };
-        let datagram = if have {
-            engine.level.store(level_of(&frame).to_bits(), Ordering::Relaxed);
-            match encoder.encode(&frame, engine.bitrate(), &mut packet) {
-                Ok(len) => pack_voice(seq, ts, Some(&packet[..len])),
-                Err(_) => pack_voice(seq, ts, None),
-            }
-        } else {
-            engine.level.store(0, Ordering::Relaxed);
-            pack_voice(seq, ts, None)
+        engine.level.store(if have { level_of(&frame).to_bits() } else { 0 }, Ordering::Relaxed);
+        let sends = engine.aim(!have);
+        let empty = pack_voice(seq, ts, None);
+        let datagram = match have && sends.iter().any(|s| s.inside) {
+            true => encoder.encode(&frame, engine.bitrate(), &mut packet).map_or_else(|_| empty.clone(), |len| pack_voice(seq, ts, Some(&packet[..len]))),
+            false => empty.clone(),
         };
-        let due = pause.due(!have);
-        let conns = engine.connections();
         if judged.elapsed() >= Duration::from_secs(1) {
             judged = Instant::now();
-            let samples: Vec<(u64, u32, bool)> = conns
+            let samples: Vec<(u64, u32, bool)> = sends
                 .iter()
-                .map(|(c, _)| {
+                .map(|Aim { conn: c, .. }| {
                     let paths = c.paths();
                     let path = paths.iter().find(|p| p.is_selected()).or_else(|| paths.iter().next());
                     (c.stable_id() as u64, path.as_ref().map_or(0, |p| p.rtt().as_millis() as u32), path.is_none_or(|p| p.is_relay()))
@@ -376,10 +392,10 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
             holds.observe(&samples);
         }
         let probe = (seq % HOLD_PROBE_EVERY == 0).then(|| pack_voice(seq, ts, None));
-        for (conn, sparse) in conns {
+        for Aim { conn, inside, due } in sends {
             if !holds.held(conn.stable_id() as u64) {
-                if due || !sparse {
-                    let _ = conn.send_datagram(datagram.clone());
+                if due {
+                    let _ = conn.send_datagram(if inside { datagram.clone() } else { empty.clone() });
                 }
             } else if let Some(p) = &probe {
                 let _ = conn.send_datagram(p.clone());
@@ -448,7 +464,7 @@ impl VoiceMedia for Shared {
         let sparse = Arc::new(AtomicBool::new(false));
         // spawn-detached: reads one connection's datagrams; holds the engine weakly, no account state.
         let rx = tokio::spawn(receive(endpoint, conn.clone(), Arc::downgrade(&self.0), audible.clone(), level.clone(), sparse.clone()));
-        if let Some(old) = self.0.peers.lock().unwrap_or_else(|e| e.into_inner()).insert(endpoint, Peer { conn, sparse, rx, audible, level }) {
+        if let Some(old) = self.0.peers.lock().unwrap_or_else(|e| e.into_inner()).insert(endpoint, Peer { conn, sparse, ear: Ear::default(), rx, audible, level }) {
             old.rx.abort();
         }
     }
@@ -463,6 +479,11 @@ impl VoiceMedia for Shared {
 
     fn set_muted(&self, on: bool) {
         self.0.muted.store(on, Ordering::Relaxed);
+    }
+
+    /// A program is handed each voice as sent; a scene only decides who hears what it says.
+    fn set_scene(&self, scene: Option<Arc<Scene>>) {
+        *self.0.scene.lock().unwrap_or_else(|e| e.into_inner()) = scene;
     }
 
     fn set_deafened(&self, on: bool) {
@@ -557,6 +578,7 @@ pub fn engine_in(channel_hex: &str) -> Option<Arc<Engine>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vector_core::calls::spatial::Spot;
 
     #[test]
     fn opus_round_trips_a_tone() {
@@ -741,6 +763,37 @@ mod tests {
         let newer = frames_in(&peer, Duration::from_secs(2)).await;
         assert!((2..=6).contains(&newer), "{newer} frames in two seconds");
         Shared(engine).stop();
+    }
+
+    #[tokio::test]
+    async fn a_peer_out_of_earshot_is_sent_no_audio() {
+        let (_a, to_peer, peer, _b) = loopback().await;
+        let engine = Engine::new();
+        let shared = Shared(engine.clone());
+        shared.add_peer([7; 32], to_peer);
+        let place = |x: f32| {
+            let mut scene = Scene::new(2.0, 20.0);
+            scene.spots.insert([7; 32], Spot::At { position: [x, 0.0, 0.0], reach: 1.0 });
+            shared.set_scene(Some(Arc::new(scene)));
+        };
+        async fn audio_in(conn: &Connection, time: Duration) -> usize {
+            let until = tokio::time::Instant::now() + time;
+            let mut n = 0;
+            while let Ok(Ok(d)) = tokio::time::timeout_at(until, conn.read_datagram()).await {
+                n += unpack(&d).is_some_and(|f| !f.payload.is_empty()) as usize;
+            }
+            n
+        }
+        place(100.0);
+        engine.say(&vec![1000; FRAME * 500]);
+        assert_eq!(audio_in(&peer, Duration::from_secs(1)).await, 0, "nothing of ours reaches them");
+        place(5.0);
+        let near = audio_in(&peer, Duration::from_secs(1)).await;
+        assert!(near >= 40, "{near} frames a second once near");
+        place(100.0);
+        audio_in(&peer, Duration::from_millis(200)).await;
+        assert_eq!(audio_in(&peer, Duration::from_secs(1)).await, 0);
+        shared.stop();
     }
 
     #[tokio::test]

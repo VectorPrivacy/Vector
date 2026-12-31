@@ -5,12 +5,23 @@
 /// The square handed to the decoder, at most this many pixels a side: a 720p frame whole.
 const SIDE: usize = 720;
 
+use std::time::Duration;
+
+use web_time::Instant;
+
 use crate::qrlock;
+
+const SHARPEN: f32 = 0.7;
+
+/// A search for a damaged code costing more than this earns a rest.
+const BUDGET: Duration = Duration::from_millis(30);
 
 #[derive(Default)]
 pub struct Reader {
     turn: u8,
     stack: qrlock::Stack,
+    /// No searching for a damaged code before this: on a slow phone it must not run back to back.
+    rest: Option<Instant>,
 }
 
 impl Reader {
@@ -34,22 +45,31 @@ impl Reader {
             self.stack.clear();
             return Some(text);
         }
-        self.locked(&grey, mended, n)
+        if self.rest.is_some_and(|until| Instant::now() < until) {
+            return None;
+        }
+        let start = Instant::now();
+        let found = self.locked(&grey, mended, n);
+        let spent = start.elapsed();
+        self.rest = (found.is_none() && spent > BUDGET).then(|| Instant::now() + spent * 3);
+        found
     }
 
     /// The symbol is there but no single picture of it reads: weigh each square, then stack.
     fn locked(&mut self, grey: &[u8], mended: Vec<u8>, n: usize) -> Option<String> {
-        // The browser reads on the page's own thread: spend this on one frame in three.
-        if cfg!(target_family = "wasm") && self.turn != 0 {
-            return None;
-        }
         let level = deband(grey, n);
         let Some((place, fit)) = qrlock::place(&level, &mended, n, self.stack.last.as_ref()) else {
             self.stack.miss();
             return None;
         };
-        let soft = qrlock::sample(&level, n, &place);
-        if let Some(text) = place.decode(&soft) {
+        let soft = qrlock::sample(&level, n, &place, 0.0);
+        // As seen, then with the blur between squares taken out.
+        let mut sharp = Vec::new();
+        let read = place.decode(&soft).or_else(|| {
+            sharp = qrlock::sample(&level, n, &place, SHARPEN);
+            place.decode(&sharp)
+        });
+        if let Some(text) = read {
             self.stack.clear();
             return Some(text);
         }
@@ -57,7 +77,7 @@ impl Reader {
             self.stack.miss();
             return None;
         }
-        self.stack.add(&place, &soft);
+        self.stack.add(&place, &sharp);
         let text = self.stack.read()?;
         self.stack.clear();
         Some(text)
