@@ -1390,7 +1390,7 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
                 });
                 let viewer = !ctx.overlay;
                 col = col.child(
-                    div()
+                    crate::nativemenu::picture(div(), image)
                         .id(SharedString::from(format!("linked-{}-{i}", m.id)))
                         .relative()
                         .w(px(w))

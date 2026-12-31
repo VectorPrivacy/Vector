@@ -1474,6 +1474,29 @@ impl TextInput {
         cx.notify();
     }
 
+    /// The browser's menu over the field (Vector Web): the field takes the caret as for its own.
+    fn native_menu<E: gpui::InteractiveElement>(&self, el: E, cx: &mut Context<Self>) -> E {
+        #[cfg(target_family = "wasm")]
+        {
+            el.on_mouse_down(
+                crate::nativemenu::PROBE,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.on_right_down(event, window, cx);
+                    this.menu = None;
+                    if let Some(spell) = this.spell.as_mut() {
+                        spell.menu = None;
+                    }
+                    crate::nativemenu::offer(crate::nativemenu::Under::Field);
+                }),
+            )
+        }
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let _ = cx;
+            el
+        }
+    }
+
     fn edit_menu(&self) -> Vec<crate::kit::MenuItem> {
         use crate::kit::MenuItem;
         let picked = !self.selected_range.is_empty() && !self.look.masked;
@@ -3041,6 +3064,7 @@ impl Render for TextInput {
             .on_action(cx.listener(|this, _: &SelectDown, w, cx| this.vertical(1., true, w, cx)))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_down))
+            .map(|d| self.native_menu(d, cx))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             // A finger selects by its handles, and drags past the field to scroll the page.

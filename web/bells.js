@@ -201,7 +201,7 @@
             hide_sender: { title: place.name, body: text },
             hide_all: { title: 'Vector', body: 'You received a message' },
         }[state.privacy] || { title: full, body: text };
-        return { ...shown, chat: b.channel };
+        return { ...shown, chat: b.channel, community: b.community };
     }
 
     globalThis.__vectorBells = { read, describe };

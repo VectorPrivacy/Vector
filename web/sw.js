@@ -194,8 +194,8 @@ async function bumpBadge() {
     } catch {}
 }
 
-/** Where in the app a chat opens: a contact's by npub, a Channel by its id. */
-const placeOf = (chat) => (!chat ? '/' : chat.startsWith('npub1') ? `/#dm/${chat}` : `/#channel/${chat}`);
+/** Where in the app a chat opens, in the app's own link grammar. */
+const placeOf = (at) => (!at?.chat ? '/' : at.community ? `/#go/c/${at.community}/${at.chat}` : `/#dm/${at.chat}`);
 
 async function onPush(event) {
     // iOS 18.4+ parses the declarative message itself and hands over its proposal; other
@@ -221,8 +221,8 @@ async function onPush(event) {
         // A call's notices share a tag, so where tags replace, the missed call takes the ring's place.
         tag: shown?.call ? `call:${shown.call}` : shown?.chat ? `chat:${shown.chat}` : 'vector',
         icon: '/icon-192.png',
-        data: { chat: shown?.chat || null, call: ringing ? shown.call : null },
-        navigate: `${origin}${placeOf(shown?.chat)}`,
+        data: { chat: shown?.chat || null, community: shown?.community || null, call: ringing ? shown.call : null },
+        navigate: `${origin}${placeOf(shown)}`,
     };
     if (ringing) {
         // A ring stays until it is answered, and buzzes like one where the system allows.
@@ -252,6 +252,6 @@ self.addEventListener('notificationclick', (event) => {
             if (chat) win.postMessage({ type: 'vector-open-chat', chat });
             return;
         }
-        await self.clients.openWindow(placeOf(chat));
+        await self.clients.openWindow(placeOf(event.notification.data));
     })());
 });

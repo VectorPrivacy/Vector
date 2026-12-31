@@ -134,8 +134,8 @@ pub fn badge(total: u64) {
     call("badge", &[JsValue::from_f64(total as f64)]);
 }
 
-/// Signed in: the subscription re-checked and handed to this account, the worker's names
-/// refreshed, and the chat a tapped notification opened the app for.
+/// Signed in: the subscription re-checked and handed to this account, and the worker's names
+/// refreshed.
 pub async fn signed_in() {
     hooks();
     let _ = settle(call("prepare", &[])).await;
@@ -149,9 +149,6 @@ pub async fn signed_in() {
     recheck().await;
     if push::device().is_some() {
         write_state().await;
-    }
-    if let Some(chat) = call("launchChat", &[]).and_then(|v| v.as_string()) {
-        super::emit("deep_link_action", json!({ "action_type": "chat", "target": chat }));
     }
     vector_core::db::spawn_bound(watch_viewed());
 }
