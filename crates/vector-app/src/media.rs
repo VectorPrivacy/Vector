@@ -397,7 +397,16 @@ pub struct Media {
     pub image_types: bool,
     /// Custom emoji and pack icons on disk, by URL, and those asked for since the last pump.
     pub custom: HashMap<String, Custom>,
-    custom_wants: Vec<(String, bool)>,
+    /// Key, pack icon, and whether its first frame is already held.
+    custom_wants: Vec<(String, bool, bool)>,
+    /// Emoji showing their first frame while the animation decodes, and those whose decode was
+    /// dropped: the next sight asks again.
+    animating: HashSet<String>,
+    unfinished: HashSet<String>,
+    /// Loads queued and not asked for since are no longer on screen.
+    custom_cut: Option<web_time::Instant>,
+    /// The URLs behind every [`Custom::Missing`].
+    missing: HashSet<String>,
     /// Mini App packages' cards by attachment id: None while read, or unreadable.
     pub xdc: HashMap<String, Option<crate::miniapp::Info>>,
     pub xdc_queue: Vec<(String, Source)>,
@@ -909,6 +918,13 @@ impl Media {
         let cost = |(_, age, bytes): &(Held, f64, usize)| *bytes as f64 * (age / HALF_LIFE).exp2();
         stale.sort_unstable_by(|a, b| cost(b).total_cmp(&cost(a)));
         let mut out = Vec::new();
+        self.stream_retired.retain(|i| {
+            let on = shown(i);
+            if !on {
+                out.push(i.clone());
+            }
+            on
+        });
         for (held_by, age, bytes) in stale {
             if age <= idle_for(bytes, idle).as_secs_f64() && held <= crate::tradeoffs::decoded_budget() {
                 continue;
@@ -965,6 +981,8 @@ impl Media {
             _ => true,
         });
         out.extend(self.streams.drain().map(|(_, s)| s.current));
+        self.animating.clear();
+        self.unfinished.clear();
         out.append(&mut self.stream_retired);
         self.stream_live.clear();
         self.linked_restart.clear();
@@ -1084,24 +1102,76 @@ impl Media {
         self.used.insert((3, url.to_string()), web_time::Instant::now());
         if let Some(c) = self.custom.get(url) {
             let c = c.clone();
-            if matches!(c, Custom::Pending) {
+            if self.unfinished.remove(url) {
+                self.animating.insert(url.to_string());
+                self.custom_wants.push((url.to_string(), icon, true));
+            }
+            if matches!(c, Custom::Pending) || self.animating.contains(url) {
                 self.awaited(3, url);
             }
             return c;
         }
+        self.unfinished.remove(url);
         self.awaited(3, url);
         self.custom.insert(url.to_string(), Custom::Pending);
-        self.custom_wants.push((url.to_string(), icon));
+        self.custom_wants.push((url.to_string(), icon, false));
         Custom::Pending
+    }
+
+    /// Asks no pump has started.
+    #[cfg(test)]
+    pub(crate) fn loads_waiting(&self) -> usize {
+        self.custom_wants.len()
+    }
+
+    /// The loads still queued for what is no longer asked for are dropped when their turn comes.
+    pub fn cut_custom(&mut self) {
+        self.custom_cut = Some(web_time::Instant::now());
+    }
+
+    fn custom_stale(&self, key: &str) -> bool {
+        self.custom_cut.is_some_and(|cut| self.used.get(&(3, key.to_string())).is_none_or(|at| *at < cut))
+    }
+
+    /// A queued load that won't run: the next sight asks again.
+    fn drop_custom(&mut self, key: &str, posted: bool) {
+        if posted {
+            if self.animating.remove(key) {
+                self.unfinished.insert(key.to_string());
+            }
+        } else if matches!(self.custom.get(key), Some(Custom::Pending)) {
+            self.custom.remove(key);
+        }
+    }
+
+    /// `state` for `key`; `more` when it is a first frame with the animation still to come.
+    fn land_custom(&mut self, key: &str, plays: u32, state: Custom, more: bool) {
+        self.animating.remove(key);
+        self.pressed = true;
+        if plays != self.plays {
+            self.custom.remove(key);
+            return;
+        }
+        if let Custom::Missing(_) = state {
+            // A first frame that drew stays where the animation then fails.
+            if matches!(self.custom.get(key), Some(Custom::Ready(_))) {
+                return;
+            }
+            self.missing.insert(custom_url(key).to_string());
+        }
+        if more {
+            self.animating.insert(key.to_string());
+        }
+        if let Some(Custom::Ready(old)) = self.custom.insert(key.to_string(), state) {
+            self.stream_retired.push(old);
+        }
     }
 
     /// A custom emoji drawn at text size (a line, a reaction, a picker cell): decoded to
     /// [`EMOJI_SMALL`], a sixteenth of the pixels, unless the full size is already held.
     pub fn custom_small(&mut self, url: &str) -> Custom {
-        if let Some(c @ Custom::Ready(_)) = self.custom.get(url) {
-            let c = c.clone();
-            self.used.insert((3, url.to_string()), web_time::Instant::now());
-            return c;
+        if matches!(self.custom.get(url), Some(Custom::Ready(_))) {
+            return self.custom(url, false);
         }
         self.custom(&format!("{url}{SMALL}"), false) // i18n-exempt: cache key
     }
@@ -1128,20 +1198,15 @@ impl Media {
     /// A custom emoji drawn large, in a box of `pt` points: the full-size decode when held, else
     /// one at the box's own pixels.
     pub fn custom_big(&mut self, url: &str, pt: f32) -> Custom {
-        if let Some(c @ Custom::Ready(_)) = self.custom.get(url) {
-            let c = c.clone();
-            self.used.insert((3, url.to_string()), web_time::Instant::now());
-            return c;
+        if matches!(self.custom.get(url), Some(Custom::Ready(_))) {
+            return self.custom(url, false);
         }
         self.custom_text(url, pt)
     }
 
     /// Whether a custom emoji failed to load, at any size.
     pub fn custom_missing(&self, url: &str) -> bool {
-        // i18n-exempt: cache key
-        let sized = format!("{url}{PX}");
-        [url.to_string(), format!("{url}{SMALL}")].iter().any(|k| matches!(self.custom.get(k), Some(Custom::Missing(_))))
-            || self.custom.iter().any(|(k, c)| matches!(c, Custom::Missing(_)) && k.strip_prefix(&sized).is_some_and(|n| n.parse::<u32>().is_ok()))
+        self.missing.contains(url)
     }
 
     /// A picture fetched again: whatever its key failed to load before is forgotten.
@@ -1169,6 +1234,27 @@ const DECODE_SLOTS: usize = 4;
 fn decode_slots() -> Arc<tokio::sync::Semaphore> {
     thread_local!(static SLOTS: Arc<tokio::sync::Semaphore> = Arc::new(tokio::sync::Semaphore::new(DECODE_SLOTS)));
     SLOTS.with(|s| s.clone())
+}
+
+/// An emoji of more frames than this shows its first while the rest decode.
+const POSTER_OVER: usize = 8;
+
+/// Custom emoji decoded at once, leaving a core for drawing.
+fn emoji_slots() -> Arc<tokio::sync::Semaphore> {
+    thread_local!(static SLOTS: Arc<tokio::sync::Semaphore> = Arc::new(tokio::sync::Semaphore::new(
+        std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(1).clamp(2, 8),
+    )));
+    SLOTS.with(|s| s.clone())
+}
+
+/// The URL in a custom emoji's cache key.
+fn custom_url(key: &str) -> &str {
+    key.strip_suffix(SMALL).or_else(|| sized_key(key).map(|(src, _)| src)).unwrap_or(key)
+}
+
+fn decode_custom(b: &Arc<Vec<u8>>, ext: &str, max: u32, exact: bool, icon: bool, still: bool) -> Option<(RenderImage, u32, u32)> {
+    let max = if exact && icon { covering(b, max) } else { max };
+    if exact { decode_exact_as(b, ext, max, still) } else { decode_as(b, ext, (max, max), still) }
 }
 
 /// Start the decodes the last render asked for; the app repaints as each lands.
@@ -1327,7 +1413,7 @@ pub fn pump<V: 'static>(
         .detach();
     }
     let custom = std::mem::take(&mut media.borrow_mut().custom_wants);
-    for (url, icon) in custom {
+    for (url, icon, posted) in custom {
         let media = media.clone();
         let app = app.clone();
         let (src, max, exact) = match (url.strip_suffix(SMALL), sized_key(&url)) {
@@ -1338,54 +1424,74 @@ pub fn pump<V: 'static>(
         let rx =
             live.then(|| crate::backend::run(crate::backend::images::emoji(src.clone(), icon)));
         let plays = media.borrow().plays;
+        let queued = web_time::Instant::now();
         cx.spawn(async move |cx| {
             let res = match rx {
                 Some(rx) => rx.await.unwrap_or_else(|_| Err(crate::t::emoji_why_cancelled().into())),
                 None if std::path::Path::new(&src).is_file() => Ok(src.clone()),
                 None => Err(crate::t::emoji_why_not_found().into()),
             };
-            let decoded = match res {
-                Ok(path) => {
-                    let bytes = cx
-                        .background_executor()
-                        .spawn(async move { crate::pic::read(&path).map(|b| (b, path)) })
-                        .await;
-                    match bytes {
-                        Ok((b, path)) => {
-                            let ext = std::path::Path::new(&path)
-                                .extension()
-                                .and_then(|e| e.to_str())
-                                .unwrap_or("png")
-                                .to_ascii_lowercase();
-                            cx.background_executor()
-                                .spawn(async move {
-                                    let still = !crate::motion::emoji();
-                                    let b = Arc::new(b);
-                                    let max = if exact && icon { covering(&b, max) } else { max };
-                                    if exact { decode_exact_as(&b, &ext, max, still) } else { decode_as(&b, &ext, (max, max), still) }
-                                })
-                                .await
-                                .ok_or_else(|| crate::t::emoji_why_invalid().to_string())
-                        }
-                        Err(e) => Err(e.to_string()),
-                    }
-                }
+            let turn = emoji_slots().acquire_owned().await;
+            // Typed or scrolled past while it queued: nothing read.
+            if media.borrow().custom_stale(&url) {
+                media.borrow_mut().drop_custom(&url, posted);
+                cx.update(|cx| told(&media, &(3, url), &app, cx));
+                return;
+            }
+            let read = match res {
+                Ok(path) => cx
+                    .background_executor()
+                    .spawn(async move {
+                        let b = Arc::new(crate::pic::read(&path).map_err(|e| e.to_string())?);
+                        let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
+                        let still = !crate::motion::emoji();
+                        let long = !posted && !still && streamable(&b).is_some_and(|(_, _, n)| n > POSTER_OVER);
+                        let first = (!posted).then(|| decode_custom(&b, &ext, max, exact, icon, still || long));
+                        Ok::<_, String>((b, ext, first, long))
+                    })
+                    .await,
                 Err(e) => Err(e),
             };
-            let state = match decoded {
-                Ok((image, ..)) => Custom::Ready(Arc::new(image)),
-                Err(e) => Custom::Missing(e),
+            let state = |d: Option<(RenderImage, u32, u32)>| match d {
+                Some((image, ..)) => Custom::Ready(Arc::new(image)),
+                None => Custom::Missing(crate::t::emoji_why_invalid().to_string()),
             };
-            {
-                let mut m = media.borrow_mut();
-                if plays == m.plays {
-                    m.custom.insert(url.clone(), state);
-                } else {
-                    m.custom.remove(&url);
+            let finish = |state: Custom, more: bool, cx: &mut gpui::AsyncApp| {
+                media.borrow_mut().land_custom(&url, plays, state, more);
+                cx.update(|cx| told(&media, &(3, url.clone()), &app, cx));
+            };
+            let (b, ext) = match read {
+                Ok((b, ext, first, long)) => {
+                    if let Some(first) = first {
+                        let more = long && first.is_some() && plays == media.borrow().plays;
+                        finish(state(first), more, cx);
+                        if !more {
+                            return;
+                        }
+                    }
+                    (b, ext)
                 }
-                m.pressed = true;
+                Err(e) => return finish(Custom::Missing(e), false, cx),
+            };
+            // The animations wait behind every first frame asked for meanwhile.
+            let turn = if posted {
+                turn
+            } else {
+                drop(turn);
+                emoji_slots().acquire_owned().await
+            };
+            if media.borrow().custom_stale(&url) {
+                media.borrow_mut().drop_custom(&url, true);
+                // The row shows the first frame and won't ask again unless it draws.
+                cx.update(|cx| told(&media, &(3, url), &app, cx));
+                return;
             }
-            cx.update(|cx| told(&media, &(3, url), &app, cx));
+            let decoded = cx
+                .background_executor()
+                .spawn(async move { decode_custom(&b, &ext, max, exact, icon, false) })
+                .await;
+            drop(turn);
+            finish(state(decoded), false, cx);
         })
         .detach();
     }
@@ -3526,8 +3632,8 @@ mod tests {
         let full = held(&mut media, "https://e/a.png", 1, Duration::ZERO);
         assert!(matches!(media.custom_small("https://e/a.png"), super::Custom::Ready(i) if i.id == full.id));
         assert!(matches!(media.custom_small("https://e/b.png"), super::Custom::Pending));
-        assert_eq!(media.custom_wants, [(format!("https://e/b.png{}", super::SMALL), false)]);
-        media.custom.insert(format!("https://e/b.png{}", super::SMALL), super::Custom::Missing("gone".into()));
+        assert_eq!(media.custom_wants, [(format!("https://e/b.png{}", super::SMALL), false, false)]);
+        media.land_custom(&format!("https://e/b.png{}", super::SMALL), 0, super::Custom::Missing("gone".into()), false);
         assert!(media.custom_missing("https://e/b.png"));
         assert!(!media.custom_missing("https://e/a.png"));
     }
@@ -3539,15 +3645,33 @@ mod tests {
         assert_eq!(super::text_box(17.25), 17.5);
         assert!(matches!(media.custom_text("https://e/c.png", 17.5), super::Custom::Pending));
         let key = format!("https://e/c.png{}35", super::PX);
-        assert_eq!(media.custom_wants, [(key.clone(), false)]);
+        assert_eq!(media.custom_wants, [(key.clone(), false, false)]);
         assert_eq!(super::sized_key(&key), Some(("https://e/c.png", 35)));
         assert_eq!(super::sized_key(&format!("https://e/c.png{}", super::SMALL)), None);
-        media.custom.insert(key, super::Custom::Missing("gone".into()));
+        media.land_custom(&key, 0, super::Custom::Missing("gone".into()), false);
         assert!(media.custom_missing("https://e/c.png"));
         super::set_scale(0.);
         assert_eq!(super::text_box(17.25), 17.25, "before the window draws, boxes stay as laid out");
         assert!(matches!(media.custom_text("https://e/d.png", 17.25), super::Custom::Pending));
         assert_eq!(media.custom_wants.last().unwrap().0, format!("https://e/d.png{}", super::SMALL));
+    }
+
+    #[test]
+    fn a_queued_emoji_nothing_asks_for_since_the_cut_is_dropped_and_asked_again() {
+        let mut media = super::Media::default();
+        media.custom_text("https://e/a.gif", 28.);
+        media.custom_text("https://e/b.gif", 28.);
+        let (a, b) = (media.custom_wants[0].0.clone(), media.custom_wants[1].0.clone());
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        media.cut_custom();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        media.custom_text("https://e/a.gif", 28.);
+        assert!(!media.custom_stale(&a));
+        assert!(media.custom_stale(&b));
+        media.drop_custom(&b, false);
+        media.custom_wants.clear();
+        media.custom_text("https://e/b.gif", 28.);
+        assert_eq!(media.custom_wants.len(), 1);
     }
 
     #[test]
