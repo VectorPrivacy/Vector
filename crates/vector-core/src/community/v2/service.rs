@@ -19,6 +19,7 @@ use super::community::{ChannelV2, CommunityV2};
 use super::control;
 use super::derive::{base_rekey_group_key, channel_group_key, channel_rekey_group_key, GroupKey};
 use super::invite::{self, CommunityInvite};
+use crate::community::roles::RoleIndex;
 use super::rekey::{self, Continuity, RekeyScope};
 use super::{guestbook, stream, vsk};
 use crate::community::edition::ParsedEdition;
@@ -8670,11 +8671,12 @@ async fn settle_keys<T: Transport + ?Sized>(
                 None => stored.roles.push(r.clone()),
             }
         }
-        for g in &after.grants {
-            if !stored.grants.contains(g) {
-                stored.grants.retain(|x| x.member != g.member);
-                stored.grants.push(g.clone());
-            }
+        {
+            let had: crate::fasthash::FastMap<&str, &[String]> = stored.grants.iter().map(|g| (g.member.as_str(), g.role_ids.as_slice())).collect();
+            let moved: Vec<crate::community::roles::MemberGrant> = after.grants.iter().filter(|g| had.get(g.member.as_str()) != Some(&g.role_ids.as_slice())).cloned().collect();
+            let replaced: crate::fasthash::FastSet<&str> = moved.iter().map(|g| g.member.as_str()).collect();
+            stored.grants.retain(|x| !replaced.contains(x.member.as_str()));
+            stored.grants.extend(moved);
         }
         let at = crate::db::community::get_community_roles_at(&cid_hex).unwrap_or(0);
         if let Err(e) = crate::db::community::set_community_roles(&cid_hex, &stored, at) {
@@ -8683,11 +8685,10 @@ async fn settle_keys<T: Transport + ?Sized>(
     }
     // Before's too: someone only a removed overwrite named still holds what it let them read.
     let mut candidates = access_candidates(community, after)?;
-    for pk in access_candidates(community, before)? {
-        if !candidates.contains(&pk) {
-            candidates.push(pk);
-        }
-    }
+    let seen: std::collections::HashSet<PublicKey> = candidates.iter().copied().collect();
+    candidates.extend(access_candidates(community, before)?.into_iter().filter(|pk| !seen.contains(pk)));
+    let candidates: Vec<(PublicKey, String)> = candidates.into_iter().map(|pk| (pk, pk.to_hex())).collect();
+    let (held_before, held_after) = (RoleIndex::of(before), RoleIndex::of(after));
     let mut gained: std::collections::BTreeMap<PublicKey, ()> = Default::default();
     // Readers take a Channel rotation only from its managers (CORD-06): without the
     // standing, the cut waits for one of them rather than forking this device.
@@ -8698,15 +8699,14 @@ async fn settle_keys<T: Transport + ?Sized>(
     for ch in community.channels.iter().filter(|c| c.private && c.key.is_some()) {
         let chan = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
         let (mut lost, mut fresh, mut readers) = (Vec::new(), 0usize, Vec::new());
-        for pk in &candidates {
-            let hex = pk.to_hex();
-            if *pk == me || hex == owner_hex {
+        for (pk, hex) in &candidates {
+            if *pk == me || *hex == owner_hex {
                 continue;
             }
-            let (was, now) = (before.is_entitled(Some(&owner_hex), &hex, &chan, &[], &[]), after.is_entitled(Some(&owner_hex), &hex, &chan, &[], &[]));
+            let (was, now) = (held_before.is_entitled(Some(&owner_hex), hex, &chan, &[], &[]), held_after.is_entitled(Some(&owner_hex), hex, &chan, &[], &[]));
             if now && !was {
                 // Without history they come in at a fresh epoch, which the rotation below mints.
-                if after.reads_history(Some(&owner_hex), &hex, &chan, &[], &[]) {
+                if held_after.reads_history(Some(&owner_hex), hex, &chan, &[], &[]) {
                     gained.insert(*pk, ());
                     readers.push(*pk);
                 } else {
@@ -8717,7 +8717,7 @@ async fn settle_keys<T: Transport + ?Sized>(
             }
         }
         // Readers adopt a delivery only from a deliverer their fold entitles.
-        if !(me.to_hex() == owner_hex || after.is_entitled(Some(&owner_hex), &me.to_hex(), &chan, &[], &[])) {
+        if !(me.to_hex() == owner_hex || held_after.is_entitled(Some(&owner_hex), &me.to_hex(), &chan, &[], &[])) {
             readers.clear();
         }
         if (!lost.is_empty() || fresh > 0) && !may_rotate {
@@ -9265,6 +9265,7 @@ async fn access_duty_once<T: Transport + ?Sized>(transport: &T, community: &Comm
     let owner_hex = community.owner()?.to_hex();
     let me = me_pk()?;
     let candidates = access_candidates(community, &roster)?;
+    let index = RoleIndex::of(&roster);
     let rotator_ok = |r: &PublicKey| rotates_channels(&roster, &owner_hex, banned.iter(), &r.to_hex());
     let ledger = crate::db::current_session().scoped::<AccessLedger, std::sync::Mutex<std::collections::HashSet<([u8; 32], u64, [u8; 32])>>>();
     let me_hex = me.to_hex();
@@ -9275,7 +9276,7 @@ async fn access_duty_once<T: Transport + ?Sized>(transport: &T, community: &Comm
     let keys: Result<(), String> = async {
         for ch in community.channels.iter().filter(|c| c.private && c.key.is_some()) {
             let chan = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
-            let entitled_here = |pk: &PublicKey| pk.to_hex() == owner_hex || (!banned.contains(&pk.to_hex()) && roster.is_entitled(Some(&owner_hex), &pk.to_hex(), &chan, &[], &[]));
+            let entitled_here = |pk: &PublicKey| pk.to_hex() == owner_hex || (!banned.contains(&pk.to_hex()) && index.is_entitled(Some(&owner_hex), &pk.to_hex(), &chan, &[], &[]));
             // Readers adopt only from a deliverer their fold entitles.
             if !entitled_here(&me) {
                 continue;
@@ -9303,7 +9304,7 @@ async fn access_duty_once<T: Transport + ?Sized>(transport: &T, community: &Comm
                     .chain(banned_pks.iter())
                     .filter(|pk| **pk != me && !entitled_here(pk))
                     .filter(|pk| rotation_carries(&minted, &rotator_ok, pk, &ch.id, epoch) || served_on_plane(&deliveries, pk, &ch.id, epoch, &entitled_here))
-                    .filter(|pk| me_hex == owner_hex || roster.can_act_on_member(&me_hex, Some(&owner_hex), &pk.to_hex(), crate::community::roles::Permissions::MANAGE_CHANNELS))
+                    .filter(|pk| me_hex == owner_hex || index.can_act_on_member(&me_hex, Some(&owner_hex), &pk.to_hex(), crate::community::roles::Permissions::MANAGE_CHANNELS))
                     .copied()
                     .collect::<std::collections::BTreeSet<_>>()
                     .into_iter()
@@ -9338,7 +9339,7 @@ async fn access_duty_once<T: Transport + ?Sized>(transport: &T, community: &Comm
             let (stranded, unserved): (Vec<PublicKey>, Vec<PublicKey>) = unserved.into_iter().partition(|pk| carried(pk));
             // With Read Message History they take this epoch and every past one this device can
             // read; without it, only a fresh epoch, so history starts where access did.
-            let (readers, fresh): (Vec<PublicKey>, Vec<PublicKey>) = unserved.into_iter().partition(|pk| roster.reads_history(Some(&owner_hex), &pk.to_hex(), &chan, &[], &[]));
+            let (readers, fresh): (Vec<PublicKey>, Vec<PublicKey>) = unserved.into_iter().partition(|pk| index.reads_history(Some(&owner_hex), &pk.to_hex(), &chan, &[], &[]));
             if !readers.is_empty() || !stranded.is_empty() {
                 let to: Vec<PublicKey> = readers.iter().chain(&stranded).copied().collect();
                 deliver_access(transport, community, &ch.id, &to).await?;
@@ -12291,11 +12292,12 @@ pub async fn sever_banned_private_reads<T: Transport + ?Sized>(
         // first, so a rotation the network refuses now is retried until it lands.
         if let Some(before) = before_ban.filter(|b| b.everyone.is_some()) {
             let mut cuts: ReadCuts = Default::default();
+            let held_before = RoleIndex::of(before);
             for ch in community.channels.iter().filter(|c| c.private && c.key.is_some()) {
                 let chan_hex = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
                 let out: std::collections::BTreeSet<String> = targets
                     .iter()
-                    .filter(|(pk, stripped)| before.is_entitled(owner_hex.as_deref(), &pk.to_hex(), &chan_hex, stripped, &[]))
+                    .filter(|(pk, stripped)| held_before.is_entitled(owner_hex.as_deref(), &pk.to_hex(), &chan_hex, stripped, &[]))
                     .map(|(pk, _)| pk.to_hex())
                     .collect();
                 if !out.is_empty() {
@@ -12325,6 +12327,7 @@ pub async fn sever_banned_private_reads<T: Transport + ?Sized>(
             let chan_hex = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
             // Everyone in the wave who could read this channel, cut in ONE rotation.
             let judge = before_ban.filter(|_| v2).unwrap_or(&roster);
+            let judge = RoleIndex::of(judge);
             let excluded: Vec<PublicKey> = targets
                 .iter()
                 .filter(|(pk, stripped)| judge.is_entitled(owner_hex.as_deref(), &pk.to_hex(), &chan_hex, stripped, &[]))
