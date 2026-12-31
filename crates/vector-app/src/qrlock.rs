@@ -16,6 +16,11 @@ const SAME_SYMBOL: f32 = 0.72;
 const SURE_FIT: f32 = 0.9;
 /// Below this a place is too doubtful for its squares to join the others.
 pub const STACK_FIT: f32 = 0.72;
+/// Guesses a search weighs at most, so a busy scene can't stall the camera.
+const TRIES: usize = 18;
+/// The densest symbol a search looks for; Vector draws none past version 27. The usual finder
+/// still reads larger ones.
+const LARGEST: usize = 30;
 
 /// Where a symbol's squares are in the picture: a map from grid units to pixels.
 #[derive(Clone, Copy)]
@@ -207,6 +212,8 @@ fn eyes(dark: &[bool], n: usize) -> Vec<Eye> {
             }
         }
     }
+    // A real eye is crossed by many rows; noise by one.
+    found.retain(|e| e.hits >= 2);
     found.sort_by_key(|e| std::cmp::Reverse(e.hits));
     found.truncate(8);
     found
@@ -282,15 +289,20 @@ pub fn search(grey: &[u8], n: usize) -> Option<Place> {
         let (a, b) = (ax.hypot(ay), bx.hypot(by));
         ((ax * bx + ay * by) / (a * b).max(1.0)).abs() + (a / b.max(1.0) - 1.0).abs()
     };
+    // Further from square than a steep view of one.
+    corners.retain(|c| skew(c.1) < 0.6);
     corners.sort_by(|a, b| b.0.cmp(&a.0).then(skew(a.1).total_cmp(&skew(b.1))));
     let mut cache: Vec<(usize, Vec<(f32, f32, bool)>)> = Vec::new();
     let mut ranked: Vec<(f32, Place)> = Vec::new();
     for (_, [tl, tr, bl], module) in corners.into_iter().take(10) {
         let span = ((tr.0 - tl.0).hypot(tr.1 - tl.1) + (bl.0 - tl.0).hypot(bl.1 - tl.1)) / 2.0;
         let near = ((span / module + 7.0 - 17.0) / 4.0).round() as isize;
+        if near > LARGEST as isize || ranked.len() >= TRIES {
+            continue;
+        }
         // A dense symbol's module is measured too roughly to name its size outright.
-        let reach = (near / 10).max(1);
-        for ver in (near - reach).max(1)..=(near + reach).min(40) {
+        let reach = (near / 10).clamp(1, 3);
+        for ver in (near - reach).max(1)..=(near + reach).min(LARGEST as isize) {
             let dim = ver as usize * 4 + 17;
             let k = if dim > 21 { (dim as f32 - 10.0) / (dim as f32 - 7.0) } else { 1.0 };
             let far = (tl.0 + k * (tr.0 - tl.0 + bl.0 - tl.0), tl.1 + k * (tr.1 - tl.1 + bl.1 - tl.1));
@@ -317,25 +329,24 @@ pub fn search(grey: &[u8], n: usize) -> Option<Place> {
         .map(|best| best.1)
 }
 
-/// How well a small square mark (dark centre, light ring, dark ring) sits at `at`, -1 to 1.
-fn mark(grey: &[u8], n: usize, h: &[f32; 8], at: (f32, f32), off: (f32, f32)) -> f32 {
+/// How well a small square mark (dark centre, light ring, dark ring) sits at `points` moved by
+/// `off`, -1 to 1.
+fn mark(grey: &[u8], n: usize, points: &[(f32, f32); 25], off: (f32, f32)) -> f32 {
     let (mut sum, mut lo, mut hi) = (0.0, 255f32, 0f32);
-    for dy in -2i32..=2 {
-        for dx in -2i32..=2 {
-            let (u, v) = project(h, at.0 + dx as f32, at.1 + dy as f32);
-            let p = pixel(grey, n, (u + off.0, v + off.1));
-            (lo, hi) = (lo.min(p), hi.max(p));
-            // 16 squares are dark-ringed, 8 light, weighed to cancel.
-            sum += if dx.abs().max(dy.abs()) == 1 { p * 2.0 } else { -p * 16.0 / 17.0 };
-        }
+    for (i, &(u, v)) in points.iter().enumerate() {
+        let p = pixel(grey, n, (u + off.0, v + off.1));
+        (lo, hi) = (lo.min(p), hi.max(p));
+        // 16 squares are dark-ringed, 8 light, weighed to cancel.
+        let ring = (i % 5).abs_diff(2).max((i / 5).abs_diff(2));
+        sum += if ring == 1 { p * 2.0 } else { -p * 16.0 / 17.0 };
     }
     if hi - lo < 16.0 { 0.0 } else { sum / (16.0 * (hi - lo)) }
 }
 
 /// The offset, within `reach` modules of where `h` puts it, that best shows a mark at `at`.
 fn seek(grey: &[u8], n: usize, h: &[f32; 8], at: (f32, f32), from: (f32, f32), reach: f32) -> Option<(f32, f32)> {
-    let (a, b) = (project(h, at.0, at.1), project(h, at.0 + 1.0, at.1));
-    let module = (b.0 - a.0).hypot(b.1 - a.1);
+    let points: [(f32, f32); 25] = std::array::from_fn(|i| project(h, at.0 + (i % 5) as f32 - 2.0, at.1 + (i / 5) as f32 - 2.0));
+    let module = (points[13].0 - points[12].0).hypot(points[13].1 - points[12].1);
     let step = (module * 0.3).max(0.7);
     let steps = (reach * module / step).ceil() as i32;
     let mut best = (0.0, from);
@@ -343,7 +354,7 @@ fn seek(grey: &[u8], n: usize, h: &[f32; 8], at: (f32, f32), from: (f32, f32), r
         for dx in -steps..=steps {
             let off = (from.0 + dx as f32 * step, from.1 + dy as f32 * step);
             // Nearer the prediction wins a tie: data squares can imitate a mark.
-            let score = mark(grey, n, h, at, off) - 0.004 * (dx.abs() + dy.abs()) as f32;
+            let score = mark(grey, n, &points, off) - 0.004 * (dx.abs() + dy.abs()) as f32;
             if score > best.0 {
                 best = (score, off);
             }
