@@ -474,9 +474,17 @@ impl Layer {
         self.owed.set(true);
         let s = self.surface.scale_factor().max(1) as u32;
         if self.surface.is_drawable() {
-            self.surface.queue_draw_area((damage[0] / s) as i32, (damage[1] / s) as i32, damage[2].div_ceil(s) as i32 + 1, damage[3].div_ceil(s) as i32 + 1);
+            self.redraw((damage[0] / s) as i32, (damage[1] / s) as i32, damage[2].div_ceil(s) as i32 + 1, damage[3].div_ceil(s) as i32 + 1);
         } else if self.owed.replace(false) {
             send(&FromHost::OverlayShown { label: self.label.clone() }, &[]);
+        }
+    }
+
+    fn redraw(&self, x: i32, y: i32, w: i32, h: i32) {
+        if self.page.is_some() {
+            queue_page_draw(&self.surface, x, y, w, h);
+        } else {
+            self.surface.queue_draw_area(x, y, w, h);
         }
     }
 
@@ -490,7 +498,7 @@ impl Layer {
         for [x, y, d, _] in [was, at].into_iter().flatten() {
             let r = d / 2. + 1.;
             let side = (2. * r / s).ceil() as i32 + 1;
-            self.surface.queue_draw_area(((x - r) / s).floor() as i32, ((y - r) / s).floor() as i32, side, side);
+            self.redraw(((x - r) / s).floor() as i32, ((y - r) / s).floor() as i32, side, side);
         }
     }
 
@@ -592,6 +600,25 @@ impl Layer {
         };
         save_in_background(move || r.save(std::path::Path::new(&path)), done);
     }
+}
+
+/// WebKitGTK before 2.54 flips the clip along with its shared-memory picture, so it paints the
+/// mirror image of what GTK asked for and leaves the window's background: ask for both.
+fn queue_page_draw(page: &gtk::Widget, x: i32, y: i32, w: i32, h: i32) {
+    page.queue_draw_area(x, y, w, h);
+    page.queue_draw_area(x, page.allocated_height() - y - h, w, h);
+}
+
+/// Redraws after a repaint that wasn't asked for in such a pair, as when a window uncovers the page.
+pub fn mend_partial_draws(page: &webkit2gtk::WebView) {
+    page.connect_draw(|page, cr| {
+        if let Ok((x1, y1, x2, y2)) = cr.clip_extents()
+            && (y1 + y2 - f64::from(page.allocated_height())).abs() > 1.
+        {
+            queue_page_draw(page.upcast_ref(), x1 as i32, y1 as i32, (x2 - x1).ceil() as i32, (y2 - y1).ceil() as i32);
+        }
+        glib::Propagation::Proceed
+    });
 }
 
 /// Runs `work` on a thread of its own and answers `done` on this main loop.
