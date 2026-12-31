@@ -110,8 +110,23 @@ pub struct Join {
     pub hear_unplaced: bool,
 }
 
+static JOINING: AtomicU32 = AtomicU32::new(0);
+
+/// Whether a join is under way, between one party and the next.
+pub fn joining() -> bool {
+    JOINING.load(Ordering::SeqCst) > 0
+}
+
 /// Join the party of the game on `topic`, leaving any call first.
 pub async fn join(req: Join) -> Result<VoiceState, String> {
+    struct Joining;
+    impl Drop for Joining {
+        fn drop(&mut self) {
+            JOINING.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+    JOINING.fetch_add(1, Ordering::SeqCst);
+    let _joining = Joining;
     crate::transport::realtime::check()?;
     if super::session::snapshot().is_some() {
         return Err("End your call first".into());
@@ -187,12 +202,12 @@ pub async fn join(req: Join) -> Result<VoiceState, String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-type Joining = std::pin::Pin<Box<dyn std::future::Future<Output = Result<VoiceState, String>> + Send>>;
+type Rejoin = std::pin::Pin<Box<dyn std::future::Future<Output = Result<VoiceState, String>> + Send>>;
 #[cfg(target_arch = "wasm32")]
-type Joining = std::pin::Pin<Box<dyn std::future::Future<Output = Result<VoiceState, String>>>>;
+type Rejoin = std::pin::Pin<Box<dyn std::future::Future<Output = Result<VoiceState, String>>>>;
 
 /// [`join`] from within a party's own task, whose future can't contain itself.
-fn rejoin(req: Join) -> Joining {
+fn rejoin(req: Join) -> Rejoin {
     Box::pin(join(req))
 }
 

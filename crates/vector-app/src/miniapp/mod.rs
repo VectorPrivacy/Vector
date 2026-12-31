@@ -17,6 +17,7 @@ pub(crate) use host::helper as picker_command;
 
 mod xdc;
 pub mod presence;
+pub mod voice;
 pub use xdc::{imported, ImportFilter};
 
 #[cfg(target_os = "linux")]
@@ -133,6 +134,9 @@ pub enum Notice {
     ImportFiles { id: u64, filter: ImportFilter },
     /// The app asked to make its game Public: the player confirms first.
     AskPublic(presence::Game),
+    /// Game `name` in window `label` asked to start a voice party.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    AskVoice { label: String, name: String },
     /// The SoundCloud widget's news: a Widget API event and its value.
     Sc(String, serde_json::Value),
     /// The SoundCloud widget's webview is gone, or never came.
@@ -653,6 +657,13 @@ enum MiniAppCall {
     LeaveRealtimeChannel,
     PresenceSet(presence::Rich),
     PresenceClear,
+    VoiceJoin {
+        unplaced: Option<String>,
+    },
+    VoiceChange {
+        change: vector_core::calls::party::Change,
+    },
+    VoiceLeave,
     SendRealtimeData {
         data: Vec<u8>,
     },
@@ -721,6 +732,9 @@ async fn dispatch(
             presence::set(label, None);
             Ok(serde_json::Value::Null)
         }
+        MiniAppCall::VoiceJoin { unplaced } => vector_core::db::scoped_result(voice::join(label, unplaced.as_deref())).await,
+        MiniAppCall::VoiceChange { change } => voice::change(label, change),
+        MiniAppCall::VoiceLeave => voice::leave(label).await,
         MiniAppCall::GrantedPermissions => {
             let instance = apps
                 .get_instance(label)
@@ -828,6 +842,49 @@ async fn move_realtime(from: u64, seated: &state::MiniAppInstance) -> Result<(),
     start_realtime(seated, None).await.map(|_| ())
 }
 
+/// The realtime topic window `label` plays, joining its channel if the game hasn't: a party
+/// finds its members through that channel's adverts.
+async fn voice_topic(label: &str) -> Result<String, String> {
+    let instance = core::apps().get_instance(label).await.ok_or("Mini App instance not found")?; // i18n-exempt: reply to the Mini App's script
+    if presence::is_solo(&instance.chat_id) {
+        return Err("Invite someone to the game first".into()); // i18n-exempt: reply to the Mini App's script
+    }
+    let topic = start_realtime(&instance, None).await?;
+    Ok(realtime::encode_topic_id(&topic))
+}
+
+/// The microphone asked for before the party opens it.
+async fn prepare_voice() -> VoiceAudio {
+    crate::mic_access::ask().await;
+    VoiceAudio
+}
+
+struct VoiceAudio;
+
+impl VoiceAudio {
+    fn failed(self) {}
+}
+
+/// The live mic sign over the game. On desktop the game overlay's roster is it.
+#[cfg_attr(not(target_os = "android"), allow(unused_variables))]
+fn voice_mic(label: &str, mic: voice::Mic) {
+    #[cfg(target_os = "android")]
+    host::mic(label, mic as i32);
+}
+
+fn voice_push(label: &str, state: serde_json::Value) {
+    host::eval(label, format!("window.__vectorVoice && window.__vectorVoice({state})")); // i18n-exempt: script for the Mini App's page
+}
+
+/// Ask the player whether window `label`'s game may start a voice party; answered through
+/// [`voice::answer`].
+fn ask_voice(label: &str, name: &str) {
+    #[cfg(target_os = "android")]
+    host::ask(label, &crate::t::miniapp_voice_title(name), &crate::t::miniapp_voice_text(), &crate::t::miniapp_voice_confirm(), &crate::t::dialog_cancel());
+    #[cfg(not(target_os = "android"))]
+    notify(Notice::AskVoice { label: label.to_string(), name: name.to_string() });
+}
+
 /// `miniapp_join_realtime_channel`: the window's session delivers to its JS channel from now.
 async fn join(label: &str, channel: u64) -> Result<serde_json::Value, String> {
     vector_core::db::scoped(async move {
@@ -912,6 +969,7 @@ async fn start_realtime(
 
 /// `teardown_window`: the instance, its session (announcing the departure), our lobby seat.
 async fn teardown(label: &str) {
+    voice::closed(label).await;
     presence::closed(label);
     let apps = core::apps();
     xdc::close(label);

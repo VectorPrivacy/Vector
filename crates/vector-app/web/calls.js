@@ -520,7 +520,7 @@
                 api.voiceLevel(peer.slot, level(pcm));
                 const job = peer.decoding.shift();
                 if (!job) return;
-                mixInto(job.slot.mix, pcm, job.gain);
+                take(job.slot, peer.slot, pcm, job.gain);
                 done(job.slot);
             },
             error: (e) => {
@@ -539,12 +539,28 @@
         for (let i = 0; i < n; i++) mix[i] += pcm[i] * gain;
     }
 
+    /** A decoded frame: mixed now, or kept for the engine to place. */
+    function take(slot, from, pcm, gain) {
+        if (slot.voices) slot.voices.push({ from, pcm, gain });
+        else mixInto(slot.mix, pcm, gain);
+    }
+
     function done(slot) {
         if (--slot.pending > 0) return;
-        const mix = slot.mix;
-        for (let i = 0; i < mix.length; i++) mix[i] = softClip(mix[i]);
-        slot.pcm = mix;
+        slot.pcm = slot.mix;
         flush();
+    }
+
+    /** The voice mix a slot plays. Placed frames go to the engine here, in play order. */
+    function finish(slot) {
+        let mix = slot.mix;
+        if (slot.voices) {
+            const all = new Float32Array(slot.voices.length * OUT);
+            slot.voices.forEach((v, i) => all.set(v.pcm.length > OUT ? v.pcm.subarray(0, OUT) : v.pcm, i * OUT));
+            mix = api.voicePlace(mix, Uint32Array.from(slot.voices, (v) => v.from), Float32Array.from(slot.voices, (v) => v.gain), all);
+        }
+        for (let i = 0; i < mix.length; i++) mix[i] = softClip(mix[i]);
+        return mix;
     }
 
     /** Loud sums bend instead of breaking, as desktop's mixer does. */
@@ -565,6 +581,7 @@
             return;
         }
         slot.mix = new Float32Array(OUT);
+        slot.voices = r.scene ? [] : null;
         for (const x of r.e) {
             const peer = peerOf(x.s);
             if (x.k === 1) {
@@ -576,7 +593,11 @@
                 peer.dts += FRAME_US;
             } else if (x.k === 3 && peer.last && x.run <= 1) {
                 const last = peer.last;
-                for (let i = 0; i < slot.mix.length && i < last.length; i++) slot.mix[i] += last[i] * x.g * (1 - (i >> 1) / (last.length >> 1));
+                const faded = new Float32Array(OUT);
+                for (let i = 0; i < OUT && i < last.length; i++) faded[i] = last[i] * (1 - (i >> 1) / (last.length >> 1));
+                take(slot, x.s, faded, x.g);
+            } else if (x.k === 4) {
+                take(slot, x.s, new Float32Array(OUT), x.g);
             }
         }
         done(slot);
@@ -586,8 +607,9 @@
         const c = call;
         if (!c) return;
         while (c.slots.length && c.slots[0].pcm) {
-            const { pcm } = c.slots.shift();
-            if (pcm === NONE) { c.spk?.postMessage({}); continue; }
+            const slot = c.slots.shift();
+            if (slot.pcm === NONE) { c.spk?.postMessage({}); continue; }
+            const pcm = slot.mix ? finish(slot) : slot.pcm;
             if (!c.voice) api.level(true, level(pcm));
             const gain = c.speakerGain * c.volume;
             if (gain !== 1) for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-1, Math.min(1, pcm[i] * gain));

@@ -485,7 +485,7 @@ impl VectorApp {
             Rc::new(move |a, w, cx| on(Act::Voice(a), w, cx))
         };
         if let Some(s) = &self.voice.session {
-            let channel_name = store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map(|ch| ch.name.clone()).unwrap_or_default();
+            let channel_name = s.title.clone().or_else(|| store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map(|ch| ch.name.clone())).unwrap_or_default();
             let community = store.community(&s.community_id).map(|c| c.name.clone()).unwrap_or_default();
             let head = div()
                 .flex()
@@ -496,8 +496,7 @@ impl VectorApp {
                 .text_color(white_a(0.55))
                 .child(icon("icons/volume-max.svg", 16., c(ACCENT)))
                 .child(div().text_color(c(TEXT)).font_weight(FontWeight::SEMIBOLD).child(channel_name))
-                .child("·")
-                .child(div().truncate().child(community));
+                .when(!community.is_empty(), |d| d.child("·").child(div().truncate().child(community)));
             let stage = crate::voice::stage_in(
                 &self.voice,
                 &o.stage,
@@ -1398,7 +1397,7 @@ impl VectorApp {
         }
         let s = self.voice.session.as_ref()?;
         let store = self.store.borrow();
-        let name = store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map(|ch| ch.name.clone()).unwrap_or_default();
+        let name = s.title.clone().or_else(|| store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map(|ch| ch.name.clone())).unwrap_or_default();
         let people = self.voice.present(&s.channel_id);
         let mut glow = self.voice.glow.borrow_mut();
         let me = &store.my_npub;
