@@ -120,6 +120,15 @@ pub(crate) const ROOT_NODE_ID: NodeId = NodeId(0);
 pub(crate) type A11yActionListener =
     Box<dyn FnMut(Option<&accesskit::ActionData>, &mut Window, &mut App) + 'static>;
 
+thread_local! {
+    static BUILDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the frame being drawn builds an accessibility tree, for code with no window at hand.
+pub fn a11y_building() -> bool {
+    BUILDING.get()
+}
+
 /// The pause in frames after which what moved has settled, and its tree is built.
 const TREE_REST: Duration = Duration::from_millis(100);
 /// The longest a tree waits on frames that don't pause.
@@ -236,6 +245,12 @@ impl A11y {
     /// whether a skipped tree is due, where that isn't already being waited for.
     pub(crate) fn pace(&mut self, now: scheduler::Instant) -> Option<Duration> {
         self.sync_active_flag();
+        let wait = self.pace_tree(now);
+        BUILDING.set(self.active_this_frame);
+        wait
+    }
+
+    fn pace_tree(&mut self, now: scheduler::Instant) -> Option<Duration> {
         if !self.active_this_frame {
             return None;
         }

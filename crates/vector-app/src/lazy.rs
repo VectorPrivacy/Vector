@@ -12,11 +12,6 @@ const AHEAD: f32 = 160.;
 /// How near a slot's child is built: past [`AHEAD`], so one that draws was built.
 const NEAR: f32 = AHEAD + 160.;
 
-thread_local! {
-    /// A screen reader is on, so every slot is built for it.
-    static READING: Cell<bool> = const { Cell::new(false) };
-}
-
 /// Where a slot stands in what `scroll` moves, kept from frame to frame.
 #[derive(Clone, Default)]
 pub struct Place(Rc<Cell<Option<(Pixels, Pixels)>>>);
@@ -25,7 +20,8 @@ impl Place {
     /// Whether the slot is close enough to the screen to need its child. Until it has been drawn,
     /// it stands no higher than `least` in the page.
     pub fn near(&self, scroll: &ScrollHandle, least: f32) -> bool {
-        if READING.get() {
+        // A screen reader reads what is off screen too, on the frames that build its tree.
+        if gpui::a11y_building() {
             return true;
         }
         let (at, view) = (scroll.offset().y, scroll.bounds());
@@ -41,7 +37,7 @@ impl Place {
     /// Of `lines` of `pitch` each in the slot, those near the screen: with any it isn't known
     /// for, `unseen`'s worth.
     pub fn lines(&self, scroll: &ScrollHandle, lines: usize, pitch: f32, unseen: f32) -> std::ops::Range<usize> {
-        if READING.get() {
+        if gpui::a11y_building() {
             return 0..lines;
         }
         let (top, tall) = match self.0.get() {
@@ -62,7 +58,7 @@ pub fn near_across(scroll: &ScrollHandle, from: f32, long: f32, unseen: f32) -> 
     let wide = f32::from(scroll.bounds().size.width);
     let to = if wide > 0. { wide + NEAR } else { unseen };
     let from = from - f32::from(scroll.offset().x).abs();
-    READING.get() || (from + long > -NEAR && from < to)
+    gpui::a11y_building() || (from + long > -NEAR && from < to)
 }
 
 /// `style` alone sizes the slot. Not for inside a `gpui::keyed` subtree, whose replay would
@@ -104,9 +100,7 @@ impl Element for Lazy {
 
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> bool {
         let view = Bounds { origin: Point::default(), size: window.viewport_size() };
-        // A screen reader reads what is off screen too.
-        let read = window.a11y_connected();
-        READING.set(read);
+        let read = window.is_a11y_active();
         let mut first = false;
         if let Some((place, scroll)) = &self.place {
             let at = scroll.offset().y;
@@ -177,8 +171,7 @@ impl Element for LazyTall {
     }
 
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
-        let read = window.a11y_connected();
-        READING.set(read);
+        let read = window.is_a11y_active();
         let at = self.scroll.offset().y;
         self.place.0.set(Some((bounds.top() - at, bounds.bottom() - at)));
         if let Some(child) = &mut self.child {
