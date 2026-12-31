@@ -31,7 +31,7 @@ Requires `vector-core` 0.14.0, with `voice` `vector-media` 0.4.0, and Rust 1.91.
   `bot.command("mod ban", ..)` or `"mod roles add"`, described with `bot.command_group`.
   `.attachment(name, ..)` with `.file_types` takes a file, read with `ctx.attachment(name)`; the
   command turns private. `.default_member_permissions(bits)` hides a command from members
-  without them and refuses them. `ix.follow_up(..)` sends further private messages, and
+  without them and refuses them (`message_command` and `user_command` take it too). `ix.follow_up(..)` sends further private messages, and
   `ctx.reply` can be called more than once on a private run.
 - **Private slash commands.** `bot.command(..).ephemeral()` runs privately in Vector: nobody but
   the member sees the command or its answer, wherever they run it. `ctx.reply` answers only them;

@@ -268,7 +268,7 @@ pub mod nostr {
 use nostr_sdk::prelude::{FromBech32 as _, ToBech32 as _};
 
 mod commands;
-pub use commands::{CommandBuilder, CommandCtx, DISCOVERY_RELAYS};
+pub use commands::{CommandBuilder, CommandCtx, MenuRegistration, DISCOVERY_RELAYS};
 
 pub mod forum;
 

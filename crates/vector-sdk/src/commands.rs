@@ -165,6 +165,26 @@ impl CommandRegistry {
     }
 }
 
+/// A context menu command just registered.
+pub struct MenuRegistration {
+    bot: VectorBot,
+    name: String,
+    target: bot_interface::MenuTarget,
+}
+
+impl MenuRegistration {
+    /// The permissions a member needs to use it (`vector_core::community::roles::Permissions`
+    /// bits), as [`CommandBuilder::default_member_permissions`].
+    pub fn default_member_permissions(self, permissions: u64) -> Self {
+        let mut menus = self.bot.commands().menus.write().unwrap_or_else(|e| e.into_inner());
+        if let Some((m, _)) = menus.iter_mut().find(|(m, _)| m.name == self.name && m.target == self.target) {
+            m.default_member_permissions = permissions;
+        }
+        drop(menus);
+        self
+    }
+}
+
 /// Everything a command handler needs: the triggering message, the typed
 /// arguments, and the bot.
 pub struct CommandCtx {
@@ -443,26 +463,26 @@ impl VectorBot {
     /// });
     /// # }
     /// ```
-    pub fn message_command<F, Fut>(&self, name: &str, handler: F)
+    pub fn message_command<F, Fut>(&self, name: &str, handler: F) -> MenuRegistration
     where
         F: Fn(crate::ui::Interaction) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
-        self.menu_command(name, bot_interface::MenuTarget::Message, handler);
+        self.menu_command(name, bot_interface::MenuTarget::Message, handler)
     }
 
     /// Add `name` to every member's menu in Vector, like Discord's user commands: the handler
     /// gets the interaction, whose [`target_user`](crate::ui::Interaction::target_user) is the
     /// member picked. Panics on a bad or repeated name, or past 15.
-    pub fn user_command<F, Fut>(&self, name: &str, handler: F)
+    pub fn user_command<F, Fut>(&self, name: &str, handler: F) -> MenuRegistration
     where
         F: Fn(crate::ui::Interaction) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
-        self.menu_command(name, bot_interface::MenuTarget::User, handler);
+        self.menu_command(name, bot_interface::MenuTarget::User, handler)
     }
 
-    fn menu_command<F, Fut>(&self, name: &str, target: bot_interface::MenuTarget, handler: F)
+    fn menu_command<F, Fut>(&self, name: &str, target: bot_interface::MenuTarget, handler: F) -> MenuRegistration
     where
         F: Fn(crate::ui::Interaction) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
@@ -471,6 +491,7 @@ impl VectorBot {
         if let Err(e) = self.commands().insert_menu(bot_interface::MenuCommand { name: name.to_string(), target, default_member_permissions: 0 }, handler) {
             panic!("invalid menu command registration: {e}");
         }
+        MenuRegistration { bot: self.clone(), name: name.to_string(), target }
     }
 
     /// Intercept `incoming` as a command if its content matches a registration.
