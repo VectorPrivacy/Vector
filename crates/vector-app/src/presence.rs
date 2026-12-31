@@ -1224,17 +1224,68 @@ pub fn system_idle_secs() -> Option<f64> {
     ok.then(|| f64::from(unsafe { GetTickCount() }.wrapping_sub(info.dwTime)) / 1000.)
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(target_os = "linux")]
+#[path = "idle_linux.rs"]
+mod idle_linux;
+
+#[cfg(target_os = "linux")]
+pub fn system_idle_secs() -> Option<f64> {
+    idle_linux::idle_secs(std::time::Duration::from_secs_f64(IDLE_AFTER_SECS))
+}
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub fn system_idle_secs() -> Option<f64> {
     None
 }
 
-/// Whether this device reads as idle: no system input for 10 minutes, or, where the OS won't
-/// say, no input to Vector for that long while its window is in the background.
-pub fn idle(last_input: web_time::Instant, window_active: bool) -> bool {
-    match system_idle_secs() {
-        Some(secs) => secs >= IDLE_AFTER_SECS,
-        None => !window_active && last_input.elapsed().as_secs_f64() >= IDLE_AFTER_SECS,
+/// No system reports controllers as input, so whoever reads them says when one was used.
+static PAD_INPUT: std::sync::Mutex<Option<web_time::Instant>> = std::sync::Mutex::new(None);
+
+pub fn pad_input() {
+    *PAD_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(web_time::Instant::now());
+}
+
+pub fn pad_idle_secs() -> Option<f64> {
+    PAD_INPUT.lock().unwrap_or_else(|e| e.into_inner()).map(|at| at.elapsed().as_secs_f64())
+}
+
+/// Whether this device reads as idle: no keyboard, pointer or controller input for 10 minutes.
+/// Where the OS won't say (`system`), Vector's own input stands in while it is in the background.
+pub fn idle(system: Option<f64>, pad: Option<f64>, own: f64, window_active: bool) -> bool {
+    let quiet = |secs: f64| secs >= IDLE_AFTER_SECS;
+    match system {
+        Some(secs) => quiet(pad.map_or(secs, |p| p.min(secs))),
+        None => !window_active && quiet(own) && pad.is_none_or(quiet),
+    }
+}
+
+#[cfg(test)]
+mod idle_tests {
+    use super::{IDLE_AFTER_SECS as T, idle};
+
+    #[test]
+    fn a_controller_in_use_is_not_away() {
+        assert!(!idle(Some(T + 1.), Some(1.), T + 1., false));
+        assert!(!idle(None, Some(1.), T + 1., false));
+    }
+
+    #[test]
+    fn input_anywhere_is_not_away() {
+        assert!(!idle(Some(1.), None, T + 1., false));
+        assert!(!idle(Some(1.), Some(T + 1.), T + 1., false));
+    }
+
+    #[test]
+    fn a_game_left_alone_is_away() {
+        assert!(idle(Some(T), None, 0., true));
+        assert!(idle(Some(T + 1.), Some(T), 0., false));
+        assert!(idle(None, Some(T), T, false));
+    }
+
+    #[test]
+    fn without_the_system_vector_in_front_is_never_away() {
+        assert!(!idle(None, None, T + 1., true));
+        assert!(idle(None, None, T + 1., false));
     }
 }
 
