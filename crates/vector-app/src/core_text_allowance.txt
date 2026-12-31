@@ -56,11 +56,11 @@ community/v2/stream.rs 18
 components/bot.rs 3
 components/client.rs 5
 components/codec.rs 1
-components/discord.rs 13
+components/discord.rs 15
 components/interaction.rs 12
-components/limits.rs 74
+components/limits.rs 93
 components/mod.rs 3
-components/tests.rs 72
+components/tests.rs 89
 crypto/chachapoly/chacha.rs 94
 crypto/chachapoly/mod.rs 1
 crypto/chachapoly/poly1305.rs 1

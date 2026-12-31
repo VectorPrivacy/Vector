@@ -9,7 +9,7 @@ documentation = "https://docs.rs/vector-media"
 readme = "README.md"
 keywords = ["vector", "voice", "opus", "bot", "nostr"]
 categories = ["multimedia::audio", "network-programming"]
-rust-version = "1.75"
+rust-version = "1.91"
 
 [dependencies]
 vector-core = { path = "../vector-core", version = "0.14.0", default-features = false, features = ["calls"] }

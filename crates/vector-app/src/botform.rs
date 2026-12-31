@@ -120,6 +120,7 @@ fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<St
         }
         Component::Checkbox { custom_id, default, .. } => (custom_id.clone(), Kind::Check(*default), label),
         Component::ColorPicker { custom_id, required, default, .. } => {
+            // i18n-exempt: the hex colour format, the same in every language
             let input = cx.new(|cx| TextInput::new("#RRGGBB".to_string(), cx));
             if let Some(v) = default {
                 input.update(cx, |i, cx| i.set_text(&format!("#{v:06X}"), cx));
