@@ -13,8 +13,9 @@ use crate::qrlock;
 
 const SHARPEN: f32 = 0.7;
 
-/// Stops of exposure compensation tried in turn while nothing reads.
-const SWEEP: [f32; 4] = [0.0, -1.0, -2.0, -3.0];
+/// Stops of exposure compensation tried in turn while nothing reads. It starts darker, as screens
+/// burn out; brighter is for flicker and paper, and darkest only for a burnt-out picture.
+const SWEEP: [f32; 3] = [-1.0, 0.0, -2.0];
 /// Frames that must go unread before the exposure moves: a camera takes a few to follow.
 const PATIENCE: u8 = 3;
 
@@ -27,39 +28,35 @@ pub struct Reader {
     stack: qrlock::Stack,
     /// No searching for a damaged code before this: on a slow phone it must not run back to back.
     rest: Option<Instant>,
-    exposure: f32,
     unread: u8,
-    step: u8,
+    step: usize,
 }
 
 impl Reader {
     /// The exposure compensation the camera should be at, in stops: below zero while a code may
     /// be burnt out, as a bright screen in a dark room is.
     pub fn exposure(&self) -> f32 {
-        self.exposure
+        SWEEP[self.step]
     }
 
     /// Starts a sweep towards darker while nothing reads and much is pure white beside fine
     /// detail, and goes back to normal after the darkest step.
     fn meter(&mut self, grey: &[u8], n: usize) {
         self.unread += 1;
-        if self.unread < PATIENCE {
+        // Longest at the start, so the preview is not forever changing brightness.
+        if self.unread < if self.step == 0 { PATIENCE * 2 } else { PATIENCE } {
             return;
         }
         self.unread = 0;
-        let mut hist = [0usize; 256];
-        for &p in grey {
-            hist[p as usize] += 1;
-        }
-        let burnt: usize = hist[250..].iter().sum();
-        // A plain bright wall is left alone, or the preview would pulse at nothing.
+        // A plain wall is left alone, or the preview would pulse at nothing.
         let detail = || {
             let edges: usize = grey.chunks_exact(n).map(|row| row.windows(4).step_by(4).filter(|w| w[0].abs_diff(w[3]) > 20).count()).sum();
             edges * 200 > grey.len()
         };
-        if self.exposure < 0.0 || (burnt * 25 > grey.len() && detail()) {
-            self.step = (self.step + 1) % SWEEP.len() as u8;
-            self.exposure = SWEEP[self.step as usize];
+        let burnt = || grey.iter().filter(|&&p| p >= 250).count() * 25 > grey.len();
+        if self.step != 0 || detail() {
+            let steps = if burnt() { SWEEP.len() } else { 2 };
+            self.step = (self.step + 1) % steps;
         }
     }
 
