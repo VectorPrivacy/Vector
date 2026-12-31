@@ -294,6 +294,18 @@ fn bake_size(key: &Key) -> (u32, u32) {
     (((key.size.0.max(1) as f32 * f).round() as u32).max(1), ((key.size.1.max(1) as f32 * f).round() as u32).max(1))
 }
 
+/// [`bake`] where the picture is in the browser's store: it is read and decoded first.
+#[cfg(target_family = "wasm")]
+pub async fn bake_stored(mut job: Job) -> (Key, Option<Arc<image::RgbaImage>>, Option<Arc<RenderImage>>) {
+    if job.decoded.is_none() {
+        let (w, h) = bake_size(&job.key);
+        if let Ok(bytes) = crate::pic::load(&job.key.path).await {
+            job.decoded = decode(&bytes, w, h).ok().map(Arc::new);
+        }
+    }
+    bake(job)
+}
+
 /// Decode, scale to cover the pane at the picture's own shape (cut 1% a side so the blurred
 /// edge falls outside) and blur. The paint covers the pane from it, so a bake made for any size
 /// frames the picture the same: a new size only sharpens it. Dim is a shade drawn over it, so

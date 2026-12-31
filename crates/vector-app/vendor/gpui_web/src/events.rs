@@ -161,6 +161,8 @@ impl WebWindowInner {
             self.register_before_input(),
             self.register_input(),
             self.register_paste(),
+            self.register_copy("copy", "c"),
+            self.register_copy("cut", "x"),
             self.register_composition_start(),
             self.register_composition_update(),
             self.register_composition_end(),
@@ -240,7 +242,14 @@ impl WebWindowInner {
         let this = Rc::clone(self);
         self.listen("pointerdown", move |event: JsValue| {
             let event: web_sys::PointerEvent = event.unchecked_into();
+            // Cancelled for the menu's stand-in too, or the press takes the focus back from it.
             event.prevent_default();
+            this.withdraw_native_menu();
+            // Firefox opens its own menu for Shift + right-click whatever the page says.
+            if this.is_firefox && event.shift_key() && event.button() == 2 {
+                this.ime_mirror.offer_menu(event.client_x() as f32, event.client_y() as f32);
+                return;
+            }
 
             let pointer_type = event.pointer_type();
             let position = pointer_position_in_element(&event);
@@ -732,6 +741,11 @@ impl WebWindowInner {
         let this = Rc::clone(self);
         self.listen_input("keydown", move |event: JsValue| {
             let event: web_sys::KeyboardEvent = event.unchecked_into();
+            this.withdraw_native_menu();
+            // The first key of a composition: the candidate window is about to open.
+            if event.is_composing() || event.key_code() == 229 {
+                this.place_ime();
+            }
 
             let modifiers = modifiers_from_keyboard_event(&event, this.is_mac);
             let capslock = capslock_from_keyboard_event(&event);
@@ -751,6 +765,17 @@ impl WebWindowInner {
 
             let is_held = event.repeat();
             let key_char = compute_key_char(&event, &key, &modifiers);
+
+            // The paste chord stays the browser's: cancelling it would cancel the `paste` event,
+            // the only place the clipboard can be read. `register_paste` replays it.
+            let primary = if this.is_mac {
+                modifiers.platform && !modifiers.control
+            } else {
+                modifiers.control && !modifiers.platform
+            };
+            if key == "v" && primary && !modifiers.alt {
+                return;
+            }
 
             // The software keyboard must edit the mirror itself: cancelling
             // keydown prevents iOS from updating its autocorrect context and
@@ -876,6 +901,10 @@ impl WebWindowInner {
                 return;
             }
 
+            if this.ime_mirror.has_menu() {
+                return;
+            }
+
             let new_value = this.ime_mirror.value();
             let old_value = this.ime_mirror.stored_text();
             if new_value == old_value {
@@ -980,7 +1009,7 @@ impl WebWindowInner {
             document.as_ref(),
             "selectionchange",
             move |_event: JsValue| {
-                if this.is_composing.get() || !this.ime_mirror.is_focused() {
+                if this.is_composing.get() || this.ime_mirror.has_menu() || !this.ime_mirror.is_focused() {
                     return;
                 }
                 // An in-flight edit owns the selection; its import adopts it.
@@ -1069,17 +1098,13 @@ impl WebWindowInner {
         })
     }
 
-    /// Paste is delivered through the DOM `paste` event rather than
-    /// `Platform::read_from_clipboard`: the browser's asynchronous clipboard
-    /// read API cannot fit that synchronous signature, while `ClipboardEvent`
-    /// exposes `clipboardData` synchronously inside the event. It fires for
-    /// any browser-initiated paste (keyboard, menu bar, context menu).
+    /// The clipboard is read from the DOM `paste` event, which every browser-initiated paste
+    /// fires (keyboard, menu bar, context menu). The paste chord is then replayed with the
+    /// contents on hand, so it runs exactly the bindings it does natively; a paste nothing is
+    /// bound to reaches the input handler.
     ///
-    /// Text-only pastes reach the input handler synchronously. Pasted image
-    /// files only expose their bytes through asynchronous blob reads, so
-    /// pastes containing images are delivered once those reads resolve — to
-    /// whichever input handler is focused at that point, matching how an
-    /// application-level paste action would behave.
+    /// Files only give their bytes through asynchronous reads, so a paste carrying any is
+    /// replayed once they resolve, to whatever is focused by then.
     fn register_paste(self: &Rc<Self>) -> EventListenerHandle {
         let this = Rc::clone(self);
         self.listen_input("paste", move |event: JsValue| {
@@ -1087,15 +1112,15 @@ impl WebWindowInner {
             let Some(clipboard_data) = event.clipboard_data() else {
                 return;
             };
-            let text = clipboard_data
-                .get_data("text/plain")
-                .ok()
-                .filter(|text| !text.is_empty());
+            this.withdraw_native_menu();
+            let data = |mime: &str| clipboard_data.get_data(mime).ok().filter(|d| !d.is_empty());
+            let mut text = data("text/plain");
+            let html = data("text/html");
 
             // File handles must be collected synchronously: the browser
             // clears `clipboardData`'s item list once this handler returns,
             // while the `File`s themselves stay readable afterwards.
-            let mut image_files = Vec::new();
+            let mut files = Vec::new();
             let items = clipboard_data.items();
             for index in 0..items.length() {
                 let Some(item) = items.get(index) else {
@@ -1104,24 +1129,23 @@ impl WebWindowInner {
                 if item.kind() != "file" {
                     continue;
                 }
-                let Some(format) = ImageFormat::from_mime_type(&item.type_()) else {
-                    continue;
-                };
                 if let Ok(Some(file)) = item.get_as_file() {
-                    image_files.push((format, file));
+                    files.push(file);
                 }
             }
 
-            if text.is_none() && image_files.is_empty() {
+            if text.is_none() && files.is_empty() {
                 return;
             }
             event.prevent_default();
 
-            if image_files.is_empty() {
+            // A copied file often brings its name as the text: the file is what was meant.
+            if text.as_ref().is_some_and(|t| files.iter().any(|f| *t == f.name())) {
+                text = None;
+            }
+            if files.is_empty() {
                 if let Some(text) = text {
-                    this.with_input_handler(|handler| {
-                        handler.paste(ClipboardItem::new_string(text));
-                    });
+                    this.paste_item(ClipboardItem::new_string(text), html);
                 }
                 return;
             }
@@ -1132,33 +1156,127 @@ impl WebWindowInner {
                 if let Some(text) = text {
                     entries.push(ClipboardEntry::String(ClipboardString::new(text)));
                 }
-                for (format, file) in image_files {
-                    match crate::platform::read_blob_bytes(&file).await {
-                        Ok(bytes) => {
-                            entries.push(ClipboardEntry::Image(Image::from_bytes(format, bytes)));
-                        }
+                let mut paths = smallvec::SmallVec::new();
+                for file in files {
+                    let bytes = match crate::platform::read_blob_bytes(&file).await {
+                        Ok(bytes) => bytes,
                         Err(error) => {
                             log::error!(
-                                "failed to read pasted image: {}",
+                                "failed to read pasted file: {}",
                                 crate::platform::js_error_message(&error)
                             );
+                            continue;
+                        }
+                    };
+                    match ImageFormat::from_mime_type(&file.type_()) {
+                        Some(format) => {
+                            entries.push(ClipboardEntry::Image(Image::from_bytes(format, bytes)));
+                        }
+                        None => {
+                            if let Some(holder) = gpui::web_files::drop_holder() {
+                                paths.push(holder(&file.name(), bytes));
+                            }
                         }
                     }
+                }
+                if !paths.is_empty() {
+                    entries.push(ClipboardEntry::ExternalPaths(gpui::ExternalPaths(paths)));
                 }
                 if entries.is_empty() {
                     return;
                 }
-                this.with_input_handler(|handler| {
-                    handler.paste(ClipboardItem { entries });
-                });
+                this.paste_item(ClipboardItem { entries }, html);
             });
         })
+    }
+
+    /// Copy and Cut picked from the browser's menu over [`ImeMirror::offer_menu`]'s stand-in:
+    /// the app's own binding runs, and what it writes goes on the clipboard through the event.
+    fn register_copy(
+        self: &Rc<Self>,
+        event_name: &'static str,
+        key: &'static str,
+    ) -> EventListenerHandle {
+        let this = Rc::clone(self);
+        self.listen_input(event_name, move |event: JsValue| {
+            if !this.ime_mirror.has_menu() {
+                return;
+            }
+            let event: web_sys::ClipboardEvent = event.unchecked_into();
+            event.prevent_default();
+            let modifiers = if this.is_mac {
+                Modifiers { platform: true, ..Modifiers::default() }
+            } else {
+                Modifiers { control: true, ..Modifiers::default() }
+            };
+            let written = crate::clipboard::while_copying(|| {
+                this.dispatch_synthetic_keystroke(key, modifiers);
+            });
+            if let Some(text) = written.and_then(|item| item.text())
+                && let Some(data) = event.clipboard_data()
+            {
+                data.set_data("text/plain", &text).ok();
+            }
+            this.withdraw_native_menu();
+        })
+    }
+
+    fn withdraw_native_menu(self: &Rc<Self>) {
+        if self.ime_mirror.withdraw_menu() {
+            self.schedule_ime_mirror_sync();
+        }
+    }
+
+    /// Puts the hidden field at the caret. Touch screens keep it where it is: a field that moves
+    /// is one the browser scrolls the page to.
+    pub(crate) fn place_ime(&self) {
+        if self.touch_input {
+            return;
+        }
+        if let Some(bounds) = self.with_input_handler(|handler| handler.ime_candidate_bounds()).flatten() {
+            self.place_ime_at(bounds);
+        }
+    }
+
+    pub(crate) fn place_ime_at(&self, bounds: gpui::Bounds<gpui::Pixels>) {
+        if self.touch_input {
+            return;
+        }
+        let canvas = self.canvas.get_bounding_client_rect();
+        self.ime_mirror.place(
+            canvas.left() as f32 + f32::from(bounds.origin.x),
+            canvas.top() as f32 + f32::from(bounds.origin.y),
+            f32::from(bounds.size.height).max(1.),
+        );
+    }
+
+    fn paste_item(self: &Rc<Self>, item: ClipboardItem, html: Option<String>) {
+        let modifiers = if self.is_mac {
+            Modifiers { platform: true, ..Modifiers::default() }
+        } else {
+            Modifiers { control: true, ..Modifiers::default() }
+        };
+        let keystroke = Keystroke { modifiers, key: "v".to_string(), key_char: None };
+        let handled = crate::clipboard::while_pasting(item.clone(), html, || {
+            let result = self.dispatch_input(PlatformInput::KeyDown(KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            }));
+            self.dispatch_input(PlatformInput::KeyUp(KeyUpEvent { keystroke }));
+            result.is_some_and(|result| !result.propagate)
+        });
+        if !handled {
+            self.with_input_handler(|handler| handler.paste(item));
+        }
+        self.schedule_ime_mirror_sync();
     }
 
     fn register_composition_start(self: &Rc<Self>) -> EventListenerHandle {
         let this = Rc::clone(self);
         self.listen_input("compositionstart", move |_event: JsValue| {
             this.is_composing.set(true);
+            this.place_ime();
         })
     }
 
@@ -1171,6 +1289,7 @@ impl WebWindowInner {
             this.with_input_handler(|handler| {
                 handler.replace_and_mark_text_in_range(None, &data, None);
             });
+            this.place_ime();
         })
     }
 

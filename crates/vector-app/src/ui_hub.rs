@@ -213,7 +213,13 @@ impl VectorApp {
             return;
         }
         let task = cx.background_executor().spawn(async move {
-            todo.into_iter().filter_map(|(id, p)| Some((id, crate::nexus::wash_of(&p)?))).collect::<Vec<_>>()
+            let mut found = Vec::new();
+            for (id, p) in todo {
+                if let Some(wash) = crate::nexus::wash_of(&p).await {
+                    found.push((id, wash));
+                }
+            }
+            found
         });
         cx.spawn(async move |this, cx| {
             let found = task.await;
@@ -522,7 +528,7 @@ impl VectorApp {
             && !h.banners.contains_key(&id)
             && h.banner_pending.insert(id)
         {
-            let task = cx.background_executor().spawn(async move { banner_blur(&path) });
+            let task = cx.background_executor().spawn(async move { banner_blur(&path).await });
             cx.spawn(async move |this, cx| {
                 let got = task.await;
                 this.update(cx, |app, cx| {
@@ -609,8 +615,8 @@ fn search_look(slim: bool) -> crate::composer::Look {
 
 /// An icon as a banner's blur: its ThumbHash, the low frequencies alone, evaluated at 64 px and
 /// lifted in saturation, so the GPU's stretch reads as a smooth wash.
-fn banner_blur(path: &std::path::Path) -> Option<gpui::RenderImage> {
-    let img = crate::media::decode_bounded(&crate::pic::read(path).ok()?)?;
+async fn banner_blur(path: &std::path::Path) -> Option<gpui::RenderImage> {
+    let img = crate::media::decode_bounded(&crate::pic::load(path).await.ok()?)?;
     let small = img.thumbnail(100, 100).into_rgba8();
     let hash = fast_thumbhash::rgba_to_thumb_hash(small.width() as usize, small.height() as usize, small.as_raw());
     let (w, h, mut px) = crate::thumbhash::decode_bgra(&hash, 64)?;

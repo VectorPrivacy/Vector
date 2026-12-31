@@ -991,6 +991,15 @@ impl Media {
         out
     }
 
+    /// What failed to load is asked for again at its next sight.
+    pub fn forget_failures(&mut self) {
+        self.custom.retain(|_, c| !matches!(c, Custom::Missing(_)));
+        self.missing.clear();
+        self.images.retain(|_, s| !matches!(s, Slot::Failed));
+        self.linked.retain(|_, l| !matches!(l, Linked::Failed));
+        self.retried.clear();
+    }
+
     /// A decode landed and the held bytes may be past the budget: the next frame sweeps.
     pub fn pressed(&mut self) -> bool {
         let landed = std::mem::take(&mut self.pressed) | self.videos.take_landed();
@@ -1442,7 +1451,7 @@ pub fn pump<V: 'static>(
                 Ok(path) => cx
                     .background_executor()
                     .spawn(async move {
-                        let b = Arc::new(crate::pic::read(&path).map_err(|e| e.to_string())?);
+                        let b = Arc::new(crate::pic::load(&path).await.map_err(|e| e.to_string())?);
                         let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
                         let still = !crate::motion::emoji();
                         let long = !posted && !still && streamable(&b).is_some_and(|(_, _, n)| n > POSTER_OVER);
@@ -3654,6 +3663,19 @@ mod tests {
         assert_eq!(super::text_box(17.25), 17.25, "before the window draws, boxes stay as laid out");
         assert!(matches!(media.custom_text("https://e/d.png", 17.25), super::Custom::Pending));
         assert_eq!(media.custom_wants.last().unwrap().0, format!("https://e/d.png{}", super::SMALL));
+    }
+
+    #[test]
+    fn a_failed_emoji_is_asked_for_again_once_failures_are_forgotten() {
+        let mut media = super::Media::default();
+        media.custom("https://e/a.png", false);
+        media.land_custom("https://e/a.png", 0, super::Custom::Missing("HTTP 403".into()), false);
+        media.custom_wants.clear();
+        assert!(matches!(media.custom("https://e/a.png", false), super::Custom::Missing(_)));
+        media.forget_failures();
+        assert!(!media.custom_missing("https://e/a.png"));
+        assert!(matches!(media.custom("https://e/a.png", false), super::Custom::Pending));
+        assert_eq!(media.custom_wants.len(), 1);
     }
 
     #[test]

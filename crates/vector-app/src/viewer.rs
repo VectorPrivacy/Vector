@@ -306,7 +306,7 @@ impl Viewer {
                     if url.starts_with("https://") {
                         crate::backend::run(crate::backend::inline::image(url)).await.ok().flatten()
                     } else {
-                        cx.background_executor().spawn(async move { crate::pic::read(url).ok() }).await
+                        cx.background_executor().spawn(async move { crate::pic::load(url).await.ok() }).await
                     }
                 } else if live {
                     let path = full

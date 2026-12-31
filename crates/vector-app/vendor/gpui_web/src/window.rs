@@ -59,6 +59,7 @@ pub(crate) struct WebWindowInner {
     pub(crate) viewport: RefCell<WebViewport>,
     pub(crate) has_device_pixel_support: bool,
     pub(crate) is_mac: bool,
+    pub(crate) is_firefox: bool,
     pub(crate) touch_input: bool,
     pub(crate) state: RefCell<WebWindowMutableState>,
     pub(crate) callbacks: RefCell<WebWindowCallbacks>,
@@ -68,6 +69,8 @@ pub(crate) struct WebWindowInner {
     pub(crate) last_physical_size: Cell<(u32, u32)>,
     pub(crate) notify_scale: Cell<bool>,
     pub(crate) is_composing: Cell<bool>,
+    /// A follow of the composition's caret is waiting for the draw to return.
+    pub(crate) placing_ime: Cell<bool>,
     /// Set while `show_virtual_keyboard` blur/focus-cycles the hidden input.
     /// The cycle is a keyboard-visibility hint, not a real activity change;
     /// letting the focus/blur listeners report it would re-enter GPUI
@@ -219,6 +222,7 @@ impl WebWindow {
         };
 
         let is_mac = is_mac_platform(&browser_window);
+        let is_firefox = browser_window.navigator().user_agent().is_ok_and(|agent| agent.contains("Firefox"));
 
         let inner = Rc::new(WebWindowInner {
             browser_window,
@@ -227,6 +231,7 @@ impl WebWindow {
             viewport: RefCell::new(viewport),
             has_device_pixel_support,
             is_mac,
+            is_firefox,
             touch_input,
             state: RefCell::new(mutable_state),
             callbacks: RefCell::new(WebWindowCallbacks::default()),
@@ -236,6 +241,7 @@ impl WebWindow {
             last_physical_size: Cell::new((0, 0)),
             notify_scale: Cell::new(false),
             is_composing: Cell::new(false),
+            placing_ime: Cell::new(false),
             suppress_focus_status_events: Cell::new(false),
             gesture_start_visual_viewport_height: Cell::new(0.0),
             touch_tap_candidate: Cell::new(None),
@@ -1209,6 +1215,16 @@ impl PlatformWindow for WebWindow {
             state.renderer.device_lost()
         };
         // A lost WebGL context comes back through `webglcontextrestored`; a WebGPU device doesn't.
+        // While composing, the caret this frame moved is followed once the draw has returned:
+        // the input handler can't be asked from inside it.
+        if self.inner.is_composing.get() && !self.inner.placing_ime.replace(true) {
+            let inner = Rc::clone(&self.inner);
+            let follow = Closure::once_into_js(move || {
+                inner.placing_ime.set(false);
+                inner.place_ime();
+            });
+            self.inner.browser_window.set_timeout_with_callback(follow.unchecked_ref()).ok();
+        }
         if lost && self.inner.canvas.get_context("webgpu").ok().flatten().is_some() {
             self.inner.rebuild_renderer(WebBackendPreference::WebGpu);
         }
@@ -1230,7 +1246,9 @@ impl PlatformWindow for WebWindow {
         self.inner.state.borrow().renderer.gpu_specs()
     }
 
-    fn update_ime_position(&self, _bounds: Bounds<Pixels>) {}
+    fn update_ime_position(&self, bounds: Bounds<Pixels>) {
+        self.inner.place_ime_at(bounds);
+    }
 
     fn request_decorations(&self, _decorations: WindowDecorations) {}
 

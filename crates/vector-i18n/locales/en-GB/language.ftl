@@ -9,7 +9,7 @@ language-name-english = English (UK)
 
 ## Settings > Appearance > Language: every language, built in or to download
 
-# Under English (UK), which is part of Vector rather than a download.
+# Under English (UK) and English (US), which are part of Vector rather than downloads.
 language-built-in = Built in
 # Under a language: its name in English, how much of Vector it translates, and its download
 # size. $name is the English name, like "Spanish"; $coverage is a whole percentage; $size is

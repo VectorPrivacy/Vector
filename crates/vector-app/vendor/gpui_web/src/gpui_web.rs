@@ -14,6 +14,10 @@ pub use a11y::set_enable_label as set_a11y_enable_label;
 #[cfg(target_family = "wasm")]
 mod canvas_text;
 #[cfg(target_family = "wasm")]
+mod clipboard;
+#[cfg(target_family = "wasm")]
+pub use clipboard::pasted_html;
+#[cfg(target_family = "wasm")]
 mod dispatcher;
 #[cfg(target_family = "wasm")]
 mod display;

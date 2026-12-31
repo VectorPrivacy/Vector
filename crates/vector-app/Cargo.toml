@@ -95,7 +95,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 fast-thumbhash = "0.2"
 qrcodegen = "1.8"
 # Reading QR codes off the camera.
-rqrr = { version = "0.11", default-features = false }
+rxing = { version = "0.9", default-features = false, features = ["decoders", "qrcode", "encoding_rs"] }
 # The desktop client's image codecs, compiled from its sources (src/simd.rs, src/shared.rs).
 gif = "0.14"
 rayon = "1.11.0"
@@ -147,6 +147,8 @@ openh264 = "0.9"
 vector-core = { path = "../vector-core", features = ["h264"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
+# Without it the browser's languages read as none.
+sys-locale = { version = "0.3", features = ["js"] }
 # AV1 without its assembly, decoding on the caller's thread.
 rav1d = { package = "vector-rav1d", path = "vendor/rav1d", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
 # nostr reads time through universal-time, which on wasm needs the binary to supply a clock.

@@ -206,13 +206,7 @@ mod capture;
 mod nexus;
 mod packdetails;
 mod packs;
-#[cfg(not(target_family = "wasm"))]
 mod paste_md;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod paste_md {
-    include!(concat!(env!("OUT_DIR"), "/webstub/paste_md.rs"));
-}
 mod pic;
 mod picker;
 mod gifstar;
@@ -224,6 +218,9 @@ mod preview;
 mod profile;
 mod programs;
 mod qr;
+mod qrdecode;
+mod qrlock;
+mod qrread;
 mod recorder;
 mod roles;
 mod security;
