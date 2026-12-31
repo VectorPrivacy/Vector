@@ -1,9 +1,11 @@
 //! Controllers over XInput, which reports no events: polled quickly while one is in use, slowly
-//! while none is moving or plugged in.
+//! while none is moving or plugged in. Pads XInput doesn't know (PlayStation's) are only watched
+//! for use, through the old joystick API, so playing on one isn't Away.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc::UnboundedSender;
+use windows::Win32::Media::Multimedia::{JOYCAPSW, JOYINFOEX, JOY_RETURNBUTTONS, JOY_RETURNPOV, JOY_RETURNX, JOY_RETURNY, JOY_RETURNZ, JOY_RETURNR, joyGetDevCapsW, joyGetNumDevs, joyGetPosEx};
 use windows::Win32::UI::Input::XboxController::{XINPUT_GAMEPAD, XINPUT_STATE, XInputGetState};
 
 use super::*;
@@ -46,6 +48,49 @@ pub fn grab(_: bool) {}
 
 pub fn share(_: bool) {}
 
+/// A joystick as last reported: buttons, hat, then X, Y, Z and R.
+type Joystick = (u32, u32, [u32; 4]);
+
+/// Past a resting stick's drift, on the axes' 0..65535.
+const MOVED: u32 = 6000;
+
+fn moved(was: &Joystick, now: &Joystick) -> bool {
+    was.0 != now.0 || was.1 != now.1 || was.2.iter().zip(now.2).any(|(a, b)| a.abs_diff(b) > MOVED)
+}
+
+/// Every joystick's state, comparing each with the last that differed. True if one was used.
+fn joysticks(last: &mut Vec<Option<Joystick>>) -> bool {
+    // SAFETY: no arguments.
+    let count = unsafe { joyGetNumDevs() }.min(16);
+    last.resize(count as usize, None);
+    let mut used = false;
+    for (id, last) in last.iter_mut().enumerate() {
+        let mut info = JOYINFOEX {
+            dwSize: std::mem::size_of::<JOYINFOEX>() as u32,
+            dwFlags: (JOY_RETURNBUTTONS | JOY_RETURNPOV | JOY_RETURNX | JOY_RETURNY | JOY_RETURNZ | JOY_RETURNR) as u32,
+            ..Default::default()
+        };
+        // An empty slot fails quickest at its capabilities.
+        let mut caps = JOYCAPSW::default();
+        // SAFETY: both structs outlive the calls and name their own sizes.
+        let there = (last.is_some() || unsafe { joyGetDevCapsW(id, &mut caps, std::mem::size_of::<JOYCAPSW>() as u32) } == 0)
+            && unsafe { joyGetPosEx(id as u32, &mut info) } == 0;
+        if !there {
+            *last = None;
+            continue;
+        }
+        let now = (info.dwButtons, info.dwPOV, [info.dwXpos, info.dwYpos, info.dwZpos, info.dwRpos]);
+        match last {
+            Some(was) if !moved(was, &now) => {}
+            was => {
+                used |= was.is_some();
+                *was = Some(now);
+            }
+        }
+    }
+    used
+}
+
 pub fn start(tx: UnboundedSender<Pad>) {
     std::thread::Builder::new().name("gamepads".into()).spawn(move || run(tx)).ok();
 }
@@ -55,7 +100,15 @@ fn run(tx: UnboundedSender<Pad>) {
     let mut plugged = [false; 4];
     let mut idle = 0u32;
     let mut round = 0u32;
+    let mut others = Vec::new();
+    let mut looked: Option<Instant> = None;
     loop {
+        if looked.is_none_or(|at| at.elapsed() >= Duration::from_secs(5)) {
+            looked = Some(Instant::now());
+            if joysticks(&mut others) {
+                crate::presence::pad_input();
+            }
+        }
         let mut pad = Pad::default();
         for (slot, plugged) in plugged.iter_mut().enumerate() {
             // Asking after an empty slot is slow, so those are only looked at now and then.

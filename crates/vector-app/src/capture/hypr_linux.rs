@@ -63,6 +63,20 @@ pub fn on_reload(then: impl Fn() + Send + 'static) {
     });
 }
 
+/// How big a point is on the monitor `output` where XWayland is left unscaled: X windows there are
+/// in the screen's own pixels, and `GDK_SCALE` is one number for every monitor, if set at all.
+pub fn unscaled_zoom(output: &str) -> Option<f32> {
+    zoom_of(&ask("j/getoption xwayland:force_zero_scaling")?, &ask("j/monitors")?, output) // i18n-exempt: desktop protocol
+}
+
+fn zoom_of(unscaled: &serde_json::Value, monitors: &serde_json::Value, output: &str) -> Option<f32> {
+    if unscaled["int"] != 1 && unscaled["bool"] != true {
+        return None;
+    }
+    let m = monitors.as_array()?.iter().find(|m| m["name"] == output)?;
+    m["scale"].as_f64().filter(|s| *s > 0.).map(|s| s.clamp(1., 4.) as f32)
+}
+
 /// The running Hyprland's major and minor version; none on another desktop.
 pub fn version() -> Option<(u32, u32)> {
     read_version(ask("j/version")?["tag"].as_str()?)
@@ -242,6 +256,19 @@ mod tests {
         w.started = true;
         let t = after(&mut w, &["screencastv2>>1,window,Notes", "closewindow>>a1"]);
         assert!(!w.over(1, t + ms(400)) && !w.over(1, t + ms(9000)));
+    }
+
+    #[test]
+    fn an_unscaled_x_window_takes_its_monitors_scale() {
+        use serde_json::json;
+        let monitors = json!([{"name": "eDP-1", "scale": 2.0}, {"name": "DP-1", "scale": 1.0}, {"name": "DP-2", "scale": 1.6}]);
+        let on = json!({"option": "xwayland:force_zero_scaling", "int": 1});
+        assert_eq!(zoom_of(&on, &monitors, "eDP-1"), Some(2.));
+        assert_eq!(zoom_of(&on, &monitors, "DP-1"), Some(1.));
+        assert_eq!(zoom_of(&json!({"bool": true}), &monitors, "DP-2"), Some(1.6));
+        assert_eq!(zoom_of(&on, &monitors, "HDMI-A-1"), None);
+        // Scaled by Hyprland itself: the window's own scale stands.
+        assert_eq!(zoom_of(&json!({"int": 0}), &monitors, "eDP-1"), None);
     }
 
     #[test]

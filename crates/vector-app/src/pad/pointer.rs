@@ -220,6 +220,9 @@ fn drive(pad: Pad, cx: &mut App) {
     }
     let (was, summon) = this.update(cx, |p, cx| {
         let was = std::mem::replace(&mut p.pad, pad);
+        if pad.used_since(&was) {
+            crate::presence::pad_input();
+        }
         if was.kind != pad.kind || was.share != pad.share {
             if p.mapper.binds.fit(&pad) {
                 p.mapper.binds.announce();

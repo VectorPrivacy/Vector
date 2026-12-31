@@ -1561,13 +1561,13 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(line("translate-into", t::settings_translate_into(), None, dropdown("translate-into", into, &to, s, on), on));
 
     let typical = vector_translate::catalog::direction("de", "en", tr::phone()).map_or(0, |d| d.size());
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(hy)]
     let (hy_shown, hy_chosen, hy_recommended) = (
         tr::hy_offered(),
         tr::hy_chosen() && tr::hy_on(),
         tr::hy_fit() == Some(vector_translate::hy::Fit::Recommended),
     );
-    #[cfg(target_family = "wasm")]
+    #[cfg(not(hy))]
     let (hy_shown, hy_chosen, hy_recommended) = (false, false, false);
     col = col.child(group_label(&t::settings_translate_engine(), false)).child(engine_row(
         "translate-engine-firefox",
@@ -1579,7 +1579,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
         (hy_shown && hy_chosen).then_some((Act::TranslateEngine as fn(bool) -> Act, false)),
         on,
     ));
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(hy)]
     if hy_shown {
         // A device too slow for High Quality isn't offered the larger model.
         let best_shown = tr::hy_best_offered() && (tr::hy_best_installed() || tr::hy_fit() != Some(vector_translate::hy::Fit::No));
@@ -1778,7 +1778,7 @@ fn check_mark(chosen: bool) -> AnyElement {
 }
 
 /// Hy-MT3 in the picker: get it, watch it arrive and measure, then pick it or remove it.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 fn hy_card(s: &Settings, chosen: bool, recommended: bool, on: &OnAct) -> AnyElement {
     use crate::backend::translate as tr;
     use vector_translate::hy::{FILE, Fit};
@@ -1820,7 +1820,7 @@ fn hy_card(s: &Settings, chosen: bool, recommended: bool, on: &OnAct) -> AnyElem
 }
 
 /// The bin that removes a downloaded model.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 fn model_bin(id: &'static str, act: fn() -> Act, on: &OnAct) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
@@ -1846,7 +1846,7 @@ fn model_bin(id: &'static str, act: fn() -> Act, on: &OnAct) -> gpui::Stateful<g
 }
 
 /// A model on its way, 0 to 1000; at 1000 the device is being measured.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 fn model_progress(p: &std::sync::atomic::AtomicU32) -> AnyElement {
     let p = p.load(std::sync::atomic::Ordering::Relaxed).min(1000);
     let text = if p >= 1000 { t::settings_translate_hy_measuring() } else { t::settings_translate_hy_downloading(p / 10) };
@@ -1854,7 +1854,7 @@ fn model_progress(p: &std::sync::atomic::AtomicU32) -> AnyElement {
 }
 
 /// The Highest Quality model, the third engine: get it, then choose it or remove it.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(hy)]
 fn best_card(s: &Settings, chosen: bool, on: &OnAct) -> AnyElement {
     use crate::backend::translate as tr;
     use vector_translate::hy::{BEST, Fit};

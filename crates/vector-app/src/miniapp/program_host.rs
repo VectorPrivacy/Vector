@@ -158,6 +158,8 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         prog.frame.set(frame);
         fit(&prog.window, frame);
         if front {
+            let cover = cover_of(frame);
+            zoom(&prog.layer, cover.as_ref());
             // Newer Hyprland reads a moved overlay's position against the monitor it was mapped
             // on, and XWayland's layout need not match its own: a new monitor needs a new map.
             // A Wayland game's frame is its whole monitor, and a new map leaves it underneath.
@@ -175,7 +177,7 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
             if xid == 0 && !shown && *HYPR_REMAPS {
                 lift(label);
             }
-            prog.layer.cover(cover_of(frame));
+            prog.layer.cover(cover);
         } else {
             prog.window.hide();
             prog.layer.cover(None);
@@ -183,6 +185,22 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         }
     });
     hold_keys(label, front);
+}
+
+/// Draws the overlay at the scale of the monitor under it, where only Hyprland knows it.
+fn zoom(layer: &Layer, cover: Option<&Cover>) {
+    if let Some(c) = cover {
+        layer.set_zoom(crate::cast::hypr::unscaled_zoom(&c.output));
+    }
+}
+
+/// Asks again: the desktop's scales can change with no window moving.
+pub fn rezoom() {
+    PROGRAMS.with(|p| {
+        for prog in p.borrow().values() {
+            zoom(&prog.layer, cover_of(prog.frame.get()).as_ref());
+        }
+    });
 }
 
 /// Puts `window` over `frame`. The frame is in the X server's pixels; GTK multiplies what it's
@@ -229,7 +247,10 @@ static HYPR_RULES: LazyLock<()> = LazyLock::new(|| {
         }
     };
     rules();
-    crate::cast::hypr::on_reload(rules);
+    crate::cast::hypr::on_reload(move || {
+        rules();
+        glib::idle_add_once(rezoom);
+    });
 });
 
 /// The monitor at a point of GTK's, in the X server's pixels.

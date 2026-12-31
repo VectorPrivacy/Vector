@@ -77,6 +77,8 @@ pub enum FieldValue {
     Checked(bool),
     /// A file upload's files.
     Files(Vec<FileRef>),
+    /// A colour picker's `0xRRGGBB`.
+    Color(u32),
 }
 
 /// A file attached to a form: AES-GCM encrypted on a Blossom server. Only the member and the
@@ -219,6 +221,10 @@ impl Interaction {
                         }
                     }
                     FieldValue::Checked(c) => out.push(2 + *c as u8),
+                    FieldValue::Color(c) => {
+                        out.push(5);
+                        put_u(&mut out, *c as u64);
+                    }
                     FieldValue::Files(files) => {
                         out.push(4);
                         put_u(&mut out, files.len() as u64);
@@ -306,6 +312,7 @@ impl Interaction {
                         }
                         FieldValue::Files(files)
                     }
+                    5 => FieldValue::Color(u32::try_from(r.u()?).ok().filter(|c| *c <= 0xFF_FFFF).ok_or(DecodeError::Invalid)?),
                     _ => return Err(DecodeError::Invalid),
                 };
                 fields.push(Field { custom_id, value });

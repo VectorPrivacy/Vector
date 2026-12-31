@@ -21,6 +21,8 @@ enum Field {
     Text(Entity<TextInput>),
     /// A choice or bool: a trigger that opens a drop-up.
     Pick { focus: FocusHandle, value: String },
+    /// An attachment: a trigger that opens the file picker.
+    File { focus: FocusHandle, file: Option<(std::path::PathBuf, String)> },
 }
 
 struct Part {
@@ -40,6 +42,10 @@ struct Menu {
 pub enum Event {
     /// The assembled `/name args` text, for the send path.
     Submit(String),
+    /// A command with an attachment, which text can't carry: run it with these.
+    Run { args: Vec<(String, String)>, files: Vec<(Box<str>, Vec<(std::path::PathBuf, String)>)> },
+    /// A picked file the bot doesn't take.
+    Refused(SharedString),
     Exit,
 }
 
@@ -100,6 +106,7 @@ impl CommandForm {
             .map(|(i, a)| {
                 let field = match a.kind {
                     ArgType::Choice | ArgType::Bool => Field::Pick { focus: cx.focus_handle(), value: String::new() },
+                    ArgType::File => Field::File { focus: cx.focus_handle(), file: None },
                     _ => {
                         let placeholder = if a.kind == ArgType::User { "npub1…" } else { "" };
                         let max = if a.kind == ArgType::User { 70 } else { 1024 };
@@ -132,6 +139,7 @@ impl CommandForm {
         let p = &self.parts[i];
         match &p.field {
             Field::Pick { value, .. } => value.clone(),
+            Field::File { file, .. } => file.as_ref().map(|f| f.1.clone()).unwrap_or_default(),
             Field::Text(t) => match &p.npub {
                 Some(n) => n.clone(),
                 None => t.read(cx).text().trim().to_string(),
@@ -157,6 +165,54 @@ impl CommandForm {
                 window.focus(focus, cx);
                 self.open_choices(i);
             }
+            Field::File { focus, .. } => {
+                window.focus(focus, cx);
+                self.close_menu(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn choose_file(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(p) = self.parts.get(i) else { return };
+        let types: Vec<Box<str>> = p.arg.file_types.iter().map(|t| t.as_str().into()).collect();
+        let rx = crate::pick::paths(cx, gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None, filters: None });
+        cx.spawn(async move |this, cx| {
+            let Some(paths) = rx.await.ok().and_then(Result::ok).flatten() else { return };
+            let (ok, refused) = cx.background_executor().spawn(async move { crate::botform::check_picked(paths, &types) }).await;
+            this.update(cx, |f, cx| {
+                if let Some(why) = refused {
+                    cx.emit(Event::Refused(why));
+                }
+                if let Some(Part { field: Field::File { file, .. }, .. }) = f.parts.get_mut(i)
+                    && let Some(picked) = ok.into_iter().next()
+                {
+                    *file = Some(picked);
+                    f.invalid = None;
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn on_file_key(&mut self, i: usize, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        match e.keystroke.key.as_str() {
+            "space" => self.choose_file(i, cx),
+            "enter" if e.keystroke.modifiers.control || e.keystroke.modifiers.platform => return self.submit(window, cx),
+            "enter" if matches!(&self.parts[i].field, Field::File { file: None, .. }) => self.choose_file(i, cx),
+            "enter" if i + 1 == self.parts.len() => return self.submit(window, cx),
+            "enter" | "right" if i + 1 < self.parts.len() => return self.focus(i + 1, false, window, cx),
+            "left" if i > 0 => return self.focus(i - 1, true, window, cx),
+            "backspace" | "delete" => match &mut self.parts[i].field {
+                Field::File { file, .. } if file.is_some() => *file = None,
+                _ if i == 0 => return cx.emit(Event::Exit),
+                _ => return self.focus(i - 1, true, window, cx),
+            },
+            "escape" => return cx.emit(Event::Exit),
+            _ => return cx.propagate(),
         }
         cx.notify();
     }
@@ -239,6 +295,7 @@ impl CommandForm {
         let user = self.parts[i].arg.kind == ArgType::User;
         match &mut self.parts[i].field {
             Field::Pick { value, .. } => *value = v,
+            Field::File { .. } => {}
             Field::Text(t) if !user => {
                 let t = t.clone();
                 self.asked += 1;
@@ -393,6 +450,18 @@ impl CommandForm {
                 return;
             }
         }
+        if self.parts.iter().any(|p| p.arg.kind == ArgType::File) {
+            let args = self.parts.iter().zip(&values).filter(|(p, v)| p.arg.kind != ArgType::File && !v.is_empty()).map(|(p, v)| (p.arg.name.clone(), v.clone())).collect();
+            let files = self
+                .parts
+                .iter()
+                .filter_map(|p| match &p.field {
+                    Field::File { file: Some(f), .. } => Some((p.arg.name.as_str().into(), vec![f.clone()])),
+                    _ => None,
+                })
+                .collect();
+            return cx.emit(Event::Run { args, files });
+        }
         let last = values.iter().rposition(|v| !v.is_empty()).map_or(0, |i| i + 1);
         cx.emit(Event::Submit(assemble(&self.cmd.name, &values[..last])));
     }
@@ -406,7 +475,7 @@ impl Render for CommandForm {
             .iter()
             .position(|p| match &p.field {
                 Field::Text(t) => t.focus_handle(cx).contains_focused(window, cx),
-                Field::Pick { focus, .. } => focus.contains_focused(window, cx),
+                Field::Pick { focus, .. } | Field::File { focus, .. } => focus.contains_focused(window, cx),
             });
         if focused.is_some() && focused != self.focused {
             self.focused = focused;
@@ -487,6 +556,37 @@ impl Render for CommandForm {
                                 } else {
                                     f.focus(i, false, w, cx);
                                 }
+                            }),
+                        )
+                        .into_any_element()
+                }
+                Field::File { focus, file } => {
+                    let name = file.as_ref().map(|f| f.1.clone());
+                    let tip = name.clone().unwrap_or_else(|| p.arg.description.clone());
+                    div()
+                        .id(SharedString::from(format!("cmd-file-{i}")))
+                        .when(!tip.is_empty(), |d| d.tip(tip))
+                        .track_focus(focus)
+                        .flex()
+                        .items_center()
+                        .h(px(21.))
+                        .min_w(px(72.))
+                        .max_w(px(22. * 7.4))
+                        .px(px(8.))
+                        .rounded(px(7.))
+                        .bg(ca(0, 0, 0, 0.35))
+                        .when(on, |d| d.border_1().border_color(c(PRIMARY)).px(px(7.)))
+                        .cursor_pointer()
+                        .text_size(px(13.))
+                        .text_color(if name.is_none() { white_a(0.4) } else { gpui::white() })
+                        .child(div().truncate().child(name.unwrap_or_else(|| "…".to_string())))
+                        .on_key_down(cx.listener(move |f, e: &KeyDownEvent, w, cx| f.on_file_key(i, e, w, cx)))
+                        .on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(move |f, _, w, cx| {
+                                cx.stop_propagation();
+                                f.focus(i, false, w, cx);
+                                f.choose_file(i, cx);
                             }),
                         )
                         .into_any_element()

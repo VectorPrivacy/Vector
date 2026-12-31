@@ -186,10 +186,29 @@ Argument types: `.string()`, `.int()`, `.number()`, `.flag()` (bool), `.user()` 
 and `.choice(name, desc, options, required)`; read them off `ctx` with `ctx.str/int/number/flag(name)`.
 A matched command runs its handler and never reaches `on_message`, so commands and free-form
 chat live side by side. The manifest publishes automatically when the bot starts listening.
+
+Discord's other command shapes are there too. A name with spaces is a subcommand
+(`"mod ban"`, `"mod roles add"`), described with `bot.command_group`. `.attachment(..)` takes a
+file and turns the command private, and `.default_member_permissions(..)` keeps it to members
+who hold those Community permissions:
+
+```rust
+use vector_sdk::vector_core::community::roles::Permissions;
+
+bot.command_group("mod", "Moderation", Permissions::BAN);
+bot.command("mod import", "Import a ban list")
+    .attachment("list", "One npub a line", true)
+    .file_types("list", &[".txt"])
+    .run(|ctx| async move {
+        let Some(file) = ctx.attachment("list") else { return };
+        ctx.reply(format!("Got {} ({} bytes)", file.name, file.size)).await.ok();
+    });
+```
 See [`slash_command_bot`](examples/slash_command_bot.rs) for a full example.
 
 **Buttons, menus and forms** — Discord's embeds, buttons, selects, modals and Components V2,
-in its shapes and limits, from `vector_sdk::ui`. A click or a submitted form arrives as
+in its shapes and limits, from `vector_sdk::ui`, with collapsibles, overflow menus, colour pickers
+and sized thumbnails besides. A click or a submitted form arrives as
 `BotEvent::Interaction(ix)`, already checked; answer with `ix.update`, `ix.reply`,
 `ix.ephemeral` (only the member sees it), `ix.modal` or `ix.defer`. Discord JSON converts as-is
 (`Components::from_discord_json`). Porting a Discord bot? See

@@ -191,7 +191,7 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
     }
 }
 
-val wantedFeatures = (findProperty("vectorFeatures") as String? ?: "tor,i2p") + if (fdroid) ",fdroid" else ""
+val wantedFeatures = (findProperty("vectorFeatures") as String? ?: "whisper,tor,i2p") + if (fdroid) ",fdroid" else ""
 
 androidComponents {
     onVariants { variant ->

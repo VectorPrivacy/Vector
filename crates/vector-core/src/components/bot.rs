@@ -260,7 +260,7 @@ pub fn check_component(tree: &Components, ix: &Interaction) -> Result<(), FailRe
     }
     let unique = |v: &[Box<str>]| v.iter().enumerate().all(|(i, a)| !v[..i].contains(a));
     let ok = match c {
-        Component::Button(_) => ix.values.is_empty(),
+        Component::Button(_) | Component::MenuItem(_) => ix.values.is_empty(),
         Component::StringSelect(s) => {
             bounded(ix.values.len(), s.min_values, s.max_values)
                 && unique(&ix.values)
@@ -276,7 +276,7 @@ pub fn check_component(tree: &Components, ix: &Interaction) -> Result<(), FailRe
 /// each at most once; the bot's own manifest types them. A menu command names its target: a
 /// member, or a message.
 pub fn check_command(ix: &Interaction) -> Result<(), FailReason> {
-    use crate::bot_interface::{MAX_ARGS, MAX_ARG_VALUE_LEN, MAX_NAME_LEN};
+    use crate::bot_interface::{MAX_ARGS, MAX_ARG_VALUE_LEN, MAX_COMMAND_PATH, MAX_NAME_LEN};
     // Discord's command types: 1 typed, 2 from a member's menu, 3 from a message's.
     let target = match ix.component_type {
         0 | 1 => ix.values.is_empty() && ix.message_id.is_none(),
@@ -285,10 +285,16 @@ pub fn check_command(ix: &Interaction) -> Result<(), FailReason> {
         _ => false,
     };
     let ok = target
-        && ix.custom_id.chars().count() <= MAX_NAME_LEN
+        && ix.custom_id.chars().count() <= if ix.component_type < 2 { MAX_COMMAND_PATH } else { MAX_NAME_LEN }
         && ix.fields.len() <= MAX_ARGS
         && ix.fields.iter().enumerate().all(|(i, f)| {
-            !ix.fields[..i].iter().any(|g| g.custom_id == f.custom_id) && matches!(&f.value, FieldValue::Text(t) if t.len() <= MAX_ARG_VALUE_LEN)
+            !ix.fields[..i].iter().any(|g| g.custom_id == f.custom_id)
+                && match &f.value {
+                    FieldValue::Text(t) => t.len() <= MAX_ARG_VALUE_LEN,
+                    // An attachment option: one file, only on a command that is run.
+                    FieldValue::Files(v) => ix.kind == InteractionKind::Command && v.len() == 1 && file_ok(&v[0], &[]),
+                    _ => false,
+                }
         });
     ok.then_some(()).ok_or(FailReason::Invalid)
 }
@@ -347,6 +353,7 @@ pub fn check_modal(modal: &Modal, ix: &Interaction) -> Result<(), FailReason> {
                 bounded(v.len(), *min_values, *max_values) && v.iter().all(|f| file_ok(f, file_types))
             }
             (Component::Checkbox { .. }, FieldValue::Checked(_)) => true,
+            (Component::ColorPicker { .. }, FieldValue::Color(c)) => *c <= 0xFF_FFFF,
             _ => false,
         };
         if !ok {
@@ -360,7 +367,10 @@ pub fn check_modal(modal: &Modal, ix: &Interaction) -> Result<(), FailReason> {
                 Component::TextInput(t) => t.required,
                 Component::StringSelect(s) => s.required,
                 Component::EntitySelect(s) => s.required,
-                Component::RadioGroup { required, .. } | Component::CheckboxGroup { required, .. } | Component::FileUpload { required, .. } => *required,
+                Component::RadioGroup { required, .. }
+                | Component::CheckboxGroup { required, .. }
+                | Component::FileUpload { required, .. }
+                | Component::ColorPicker { required, .. } => *required,
                 _ => false,
             };
             if required && !ix.fields.iter().any(|f| Some(&*f.custom_id) == c.custom_id()) {

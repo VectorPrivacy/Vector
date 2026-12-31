@@ -77,6 +77,9 @@ wire Vector sends a compact binary form, about a third the size of the JSON.
 | User, Role, Mentionable, Channel selects | `EntitySelect::users(id)`, `::roles`, `::mentionables`, `::channels` |
 | Section, Text Display, Thumbnail | `Component::section([texts], accessory)`, `Component::text(md)`, `Component::thumbnail(url)` |
 | Media Gallery, Separator, Container | `Component::gallery(urls)`, `Component::separator(divider, spacing)`, `Component::container([..], accent)` |
+| Thumbnail `size` | `Component::thumbnail_sized(url, ThumbnailSize::Small)` |
+| Overflow menu (needs Components V2) | `Component::overflow([MenuGroup::new([MenuItem::new(id, label), MenuItem::danger(id, label), MenuItem::link(url, label)])])`; a click arrives like a button's |
+| Collapsible | `Component::collapsible([CollapsibleItem::new(label, [..]).description(..).expanded(true)])` |
 
 A user select answers with hex public keys, a role select with Role ids, a channel select with
 Channel ids, in `ix.values()`.
@@ -92,6 +95,7 @@ Channel ids, in `ix.values()`.
 | Checkbox Group | `.input(label, Component::checkboxes(id, options, min, max))` |
 | Checkbox | `.input(label, Component::checkbox(id, default))` |
 | File Upload | `.input(label, Component::file_upload(id, min, max, &[".pdf", "image/*"]))` |
+| Color Picker | `.input(label, Component::color_picker(id, Some(0x5865F2), required))`; read with `ix.color(id)` |
 | Text Display in a modal | `.text(markdown)` |
 | Submitted values | `ix.text(id)`, `ix.picked(id)`, `ix.checked(id)`, `ix.files(id)` |
 
@@ -111,6 +115,8 @@ one with `bot.download_file(&file)`.
 | `MODAL` (9) | `ix.modal(form)` |
 | `LAUNCH_ACTIVITY` (12) | `ix.launch_activity()` |
 | an error reply | `ix.fail(Some("why"))`: the click fails, and the member sees why |
+| `interaction.followup.send(.., ephemeral=True)` | `ix.follow_up(text, ui)`: another message only the member sees |
+| a public follow-up | `channel.post(text, opts)` |
 
 What the interaction carries: `ix.custom_id()`, `ix.values()`, `ix.user()` (npub),
 `ix.message()` (the message, as it is now), `ix.channel()`, `ix.community_id()`,
@@ -128,6 +134,9 @@ fails at once instead of leaving the member waiting.
 | Option choices | `.choice(name, description, ["a", "b"], required)` |
 | `autocomplete=True` | `.autocomplete(arg, \|ctx\| async move { vec![(name, value)] })`; `ctx.typed`, `ctx.str(other_arg)` |
 | `ephemeral=True` on every reply | `.ephemeral()` on the command: nobody else sees it run or its answer |
+| Subcommands and subcommand groups | `bot.command("mod ban", ..)`, `bot.command("mod roles add", ..)`; describe the parents with `bot.command_group(path, description, permissions)` |
+| Attachment option | `.attachment(name, description, required)`, narrowed with `.file_types(name, &[".txt", "image/*"])`; read with `ctx.attachment(name)` |
+| `default_member_permissions` | `.default_member_permissions(Permissions::BAN)`, or the third argument of `command_group` for everything under it. `user_command` and `message_command` take the same call |
 | Context menu, User | `bot.user_command(name, \|ix\| ..)`; `ix.target_user()` |
 | Context menu, Message | `bot.message_command(name, \|ix\| ..)`; `ix.message()` |
 | A button that opens a modal | `ix.modal(form)`, or `bot.static_modal(button_id, form)` to open it with no round trip |
@@ -135,7 +144,17 @@ fails at once instead of leaving the member waiting.
 
 In a private command, `ctx.interaction()` is the interaction: answer it with components or a
 form. A public command arrives as the message `/name args` in the chat, so any client can run
-it; `ctx.reply(..)` answers either kind.
+it; `ctx.reply(..)` answers either kind. On a private run you can call it again: each further
+reply reaches the member as a follow-up.
+
+A command with subcommands only holds them, so it takes no options and no handler of its own.
+Attaching a file turns the command private, since the file is for your bot alone: fetch it with
+`bot.download_file(file)`.
+
+Permissions are Vector's own [`Permissions`](../crates/vector-core/src/community/roles.rs) bits
+(`vector_sdk::vector_core::community::roles::Permissions`). Vector hides a command from members
+who lack them, and the SDK refuses them if they type it anyway. A member needs every bit asked
+along the path. A DM asks for none, and there's no per-server override as on Discord.
 
 ## Four patterns, side by side
 
@@ -214,10 +233,11 @@ the bot.
 - **No gateway, token or webhook.** The bot is a key. An interaction reaches it encrypted,
   addressed to it alone, and is never stored on a relay. There is no interaction token: answer
   through `ix`.
-- **One answer per interaction.** Discord's follow-up webhook has no twin. Post a public
-  follow-up with `channel.post`. For slow work, `ix.defer()` first: the member then waits up to
-  15 minutes for your one answer. A private follow-up isn't offered, because the member's
-  client stops listening once answered rather than hold a subscription open.
+- **No Premium buttons.**
+- **Follow-ups are private.** Discord's follow-up webhook has no twin, so post public ones with
+  `channel.post`. For slow work, `ix.defer()` first: the member then waits up to 15 minutes.
+  After a reply, an update or a private answer, Vector keeps listening for `ix.follow_up` for up
+  to 15 minutes, on the member's 8 newest interactions. A form or an Activity launch takes none.
 - **An offline bot misses the click.** Nothing is queued for later. The member sees the click
   fail. A form registered with `bot.static_modal` still opens, since it lives in the manifest;
   its answers need the bot back.
@@ -237,13 +257,12 @@ the bot.
 - **Files in forms stay private.** The member's client encrypts each file and uploads it to
   their own Blossom servers; only your bot gets the key. Up to 10 files, 25 MB each.
 - **Command scope.** There are no guild and global commands: a bot has one manifest, wherever
-  it's used. There's no `default_member_permissions` either; check in the handler with
-  `msg.member()` and `member.permissions()`.
+  it's used.
 
 ## Limits
 
 The same as Discord's: 5 rows of up to 5 buttons, 25 select options, a 100-character
 `custom_id`, 80-character button labels, 10 embeds of up to 6,000 characters, 25 embed fields,
 40 components in a Components V2 layout with 4,000 characters of text, 5 top-level modal
-components. A manifest takes up to 64 commands of up to 8 arguments, 25 static forms, 15 user
-and 15 message commands, and one Activity.
+components. A manifest takes up to 64 commands of up to 8 arguments, 25 subcommands or groups
+under a command, 25 static forms, 15 user and 15 message commands, and one Activity.
