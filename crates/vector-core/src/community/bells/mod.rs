@@ -35,6 +35,19 @@ pub struct Account {
     pub card: Card,
 }
 
+/// Keep `value` under `key`, sealed as everything about a Community is.
+fn keep(key: String, value: &impl serde::Serialize) -> Result<(), String> {
+    let json = serde_json::to_string(value).map_err(|e| e.to_string())?;
+    let _seal = crate::crypto::gate::sealing();
+    set_sql_setting(key, crate::crypto::maybe_encrypt_text(&json)?)
+}
+
+/// What [`keep`] kept, `None` when there is none this device can read.
+fn kept<T: serde::de::DeserializeOwned>(key: String) -> Option<T> {
+    let raw = get_sql_setting(key).ok()??;
+    serde_json::from_str(&crate::crypto::maybe_decrypt_text(&raw)).ok()
+}
+
 struct AccountKey;
 type AccountSlot = tokio::sync::Mutex<Option<(K, Account)>>;
 
@@ -260,6 +273,18 @@ pub fn changed_everywhere() {
         for id in crate::db::community::list_community_ids().unwrap_or_default() {
             changed(&id, false);
         }
+    }
+}
+
+/// [`changed`] for the Community the stored message `id` is in.
+pub fn changed_around(id: &str) {
+    if !started() {
+        return;
+    }
+    let channel = crate::db::events::event_delete_context(id).ok().flatten().map(|(channel, ..)| channel);
+    let community = channel.and_then(|c| crate::db::community::community_id_for_channel(&c).ok().flatten());
+    if let Some(id) = community.and_then(|c| super::id32_from_hex(&c)) {
+        changed(&CommunityId(id), false);
     }
 }
 

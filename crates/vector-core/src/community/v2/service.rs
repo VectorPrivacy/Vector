@@ -7684,10 +7684,9 @@ async fn publish_control_edition_wrap_at<T: Transport + ?Sized>(
 }
 
 /// Say who moderates this Community's push, and go by it here.
-pub(crate) async fn publish_bells(community: &CommunityV2, content: &str) -> Result<(), String> {
-    let transport = crate::community::transport::LiveTransport::with_timeout(std::time::Duration::from_secs(12));
+pub(crate) async fn publish_bells<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, content: &str) -> Result<(), String> {
     let eid = super::derive::bells_locator(community.id());
-    publish_control_edition(&transport, community, vsk::BELLS, &eid, content).await?;
+    publish_control_edition(transport, community, vsk::BELLS, &eid, content).await?;
     let head = crate::db::community::get_edition_head(&crate::simd::hex::bytes_to_hex_32(&community.id().0), &crate::simd::hex::bytes_to_hex_32(&eid))?;
     crate::community::bells::authority::folded(community, content, head.map_or(1, |h| h.0), &me_pk()?).map(drop)
 }
@@ -17767,6 +17766,7 @@ mod tests {
     mod control_sync;
     mod paged_walks;
     mod relay_reads;
+    mod bells;
     mod xdc_state;
     mod xdc_invite;
     mod forum;

@@ -17,7 +17,7 @@ use crate::community::roles::{CommunityRoles, Permissions};
 use crate::community::v2::community::CommunityV2;
 use crate::community::v2::derive::{banlist_locator, bells_locator};
 use crate::community::CommunityId;
-use crate::db::settings::{get_sql_setting, remove_setting, set_sql_setting};
+use crate::db::settings::remove_setting;
 use crate::simd::hex::{bytes_to_hex_32, bytes_to_hex_string, hex_to_bytes_32_checked};
 
 type Bytes = Vec<u8>;
@@ -485,13 +485,11 @@ fn row_key(id: &CommunityId) -> String {
 }
 
 fn read_row(id: &CommunityId) -> Option<Row> {
-    let raw = get_sql_setting(row_key(id)).ok()??;
-    serde_json::from_str(&crate::crypto::maybe_decrypt_text(&raw)).ok()
+    super::kept(row_key(id))
 }
 
 fn write_row(id: &CommunityId, row: &Row) -> Result<(), String> {
-    let json = serde_json::to_string(row).map_err(|e| e.to_string())?;
-    set_sql_setting(row_key(id), crate::crypto::maybe_encrypt_text(&json)?)?;
+    super::keep(row_key(id), row)?;
     kept().lock().unwrap_or_else(|e| e.into_inner()).remove(&id.0);
     Ok(())
 }

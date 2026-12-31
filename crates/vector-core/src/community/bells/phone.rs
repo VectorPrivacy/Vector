@@ -13,7 +13,7 @@ use super::{authority, link, Reading, Which};
 use crate::community::roles::Permissions;
 use crate::community::v2::community::{ChannelV2, CommunityV2};
 use crate::community::CommunityId;
-use crate::db::settings::{get_sql_setting, remove_setting, set_sql_setting};
+use crate::db::settings::remove_setting;
 use crate::notify::{self, NotifyLevel, MUTE_FOREVER, MUTE_OFF};
 use crate::push::Device;
 use crate::simd::hex::{bytes_to_hex_32, bytes_to_hex_string};
@@ -70,16 +70,14 @@ fn rows_key(cid: &str) -> String {
 }
 
 fn read_rows(cid: &str) -> Rows {
-    let raw = get_sql_setting(rows_key(cid)).ok().flatten().unwrap_or_default();
-    serde_json::from_str(&crate::crypto::maybe_decrypt_text(&raw)).unwrap_or_default()
+    super::kept(rows_key(cid)).unwrap_or_default()
 }
 
 fn write_rows(cid: &str, rows: &Rows) -> Result<(), String> {
     if rows.is_empty() {
         return remove_setting(&rows_key(cid)).map(drop);
     }
-    let json = serde_json::to_string(rows).map_err(|e| e.to_string())?;
-    set_sql_setting(rows_key(cid), crate::crypto::maybe_encrypt_text(&json)?)
+    super::keep(rows_key(cid), rows)
 }
 
 struct Pass;

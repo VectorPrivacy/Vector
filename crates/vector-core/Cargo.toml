@@ -21,7 +21,7 @@ features = ["calls", "xdc", "i2p"]
 vector-calls = { path = "../vector-calls", version = "0.3.0" }
 vector-argon2id = { path = "../vector-argon2id", version = "0.1.0" }
 # Sealed push: the wire format and the Web Push encryption a sender does for a recipient's devices.
-vector-push = { path = "../vector-push", version = "0.1.1" }
+vector-push = { path = "../vector-push", version = "0.2.0" }
 # Nostr Protocol. Declared as crates.io versions so the crate is publishable; the
 # workspace `[patch.crates-io]` redirects the shared `nostr` to the zeroize fork for
 # in-workspace builds (so the app keeps secret-key zeroization), while published
@@ -223,6 +223,8 @@ chacha20poly1305 = "0.10.1"
 ml-kem = { version = "0.2", features = ["deterministic"] }
 poly1305 = "0.8"
 tempfile = "3"
+# The pusher itself, which the Community push tests ring.
+vector-push = { path = "../vector-push", version = "0.2.0", features = ["server"] }
 # `test-util` (test-only — NOT in the production tokio features) enables tokio's virtual clock
 # (`start_paused`) so timing-based tests (e.g. the inbox-relays debounce window) resolve
 # deterministically instead of depending on wall-clock margins under parallel CPU load.

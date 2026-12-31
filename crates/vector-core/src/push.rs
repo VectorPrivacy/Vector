@@ -60,6 +60,10 @@ pub async fn adopt(dev: Device) -> Result<(), String> {
     });
     // Mutes and blocks made on another device, or before this one turned push on.
     controls_changed();
+    // A woken phone with no app open keeps nothing else up to date, but its address has to be.
+    if !crate::community::bells::started() {
+        crate::db::spawn_bound(crate::community::bells::phone::refresh_all());
+    }
     Ok(())
 }
 
@@ -180,6 +184,7 @@ pub async fn disable() -> Result<(), String> {
         (old, issued)
     };
     let Some(old) = old else { return Ok(()) };
+    crate::db::spawn_bound(crate::community::bells::phone::withdraw(old.clone()));
     let holders: Vec<String> = issued.into_iter().filter(|(_, i)| i.sent.starts_with(&old.id)).map(|(npub, _)| npub).collect();
     crate::db::spawn_bound(async move {
         let list = TicketList { v: 1, tickets: vec![], revoked: vec![old.id] };
@@ -360,6 +365,7 @@ pub fn controls_changed() {
     if device().is_none() {
         return;
     }
+    crate::community::bells::changed_everywhere();
     crate::db::spawn_bound(async {
         if let Err(e) = reconcile_holds().await {
             crate::log_net_fail!("[Push] holds not updated: {}", e);

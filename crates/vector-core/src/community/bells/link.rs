@@ -32,6 +32,10 @@ fn link() -> Arc<tokio::sync::Mutex<Link>> {
 
 /// The pusher's clock, as well as this device knows it.
 pub async fn now() -> u64 {
+    #[cfg(test)]
+    if let Some(at) = pusher::clock() {
+        return at;
+    }
     crate::clock::now_secs().saturating_add_signed(link().lock().await.ahead)
 }
 
@@ -83,6 +87,10 @@ async fn publish(client: &Client, event: &Event) -> Result<(), String> {
 /// Send `ops`, in as few requests as they fit, and read what the pusher says to each. An op it
 /// never answered is [`Refusal::Later`].
 pub async fn ask(ops: Vec<Op>) -> Result<Vec<Answer>, String> {
+    #[cfg(test)]
+    if let Some(answers) = pusher::answer(&ops) {
+        return Ok(answers);
+    }
     let mut out = Vec::with_capacity(ops.len());
     let mut batch: Vec<Op> = Vec::new();
     let mut size = 0;
@@ -173,6 +181,74 @@ impl Gather {
 
     fn finish(self) -> Vec<Answer> {
         self.done.into_iter().map(|a| a.unwrap_or(Answer::Refused(Refusal::Later))).collect()
+    }
+}
+
+/// The real matcher, in the relays' place.
+#[cfg(test)]
+pub(crate) mod pusher {
+    use super::*;
+    use vector_push::bell::keys::dec;
+    use vector_push::bell::matcher::{Hand, Matcher};
+
+    #[derive(Default)]
+    pub struct Pusher {
+        pub state: Matcher,
+        pub now: u64,
+        /// Every phone rung since it was last looked at.
+        pub rung: Vec<Hand>,
+        /// Requests, and the bytes in them.
+        pub asked: (usize, usize),
+    }
+
+    static PUSHER: std::sync::Mutex<Option<Pusher>> = std::sync::Mutex::new(None);
+
+    pub fn with<R>(f: impl FnOnce(&mut Pusher) -> R) -> R {
+        let mut p = PUSHER.lock().unwrap_or_else(|e| e.into_inner());
+        f(p.as_mut().expect("this test set a pusher up"))
+    }
+
+    /// `None` takes it away.
+    pub fn set(p: Option<Pusher>) {
+        *PUSHER.lock().unwrap_or_else(|e| e.into_inner()) = p;
+    }
+
+    pub fn clock() -> Option<u64> {
+        PUSHER.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|p| p.now)
+    }
+
+    pub fn answer(ops: &[Op]) -> Option<Vec<Answer>> {
+        let mut p = PUSHER.lock().unwrap_or_else(|e| e.into_inner());
+        let p = p.as_mut()?;
+        let sent = enc(ops);
+        p.asked.0 += 1;
+        p.asked.1 += sent.len();
+        let ops: Vec<Op> = dec(&sent).expect("ops survive the wire");
+        Some(ops.into_iter().map(|op| p.one(op).unwrap_or_else(Answer::Refused)).collect())
+    }
+
+    impl Pusher {
+        fn one(&mut self, op: Op) -> Result<Answer, Refusal> {
+            let now = self.now;
+            let board = |(anyone, all)| Answer::Board { anyone, all };
+            Ok(match op {
+                Op::Register(r) => {
+                    let at = r.head.addr();
+                    self.state.register(r, now)?;
+                    board(self.state.board(&[at]))
+                }
+                Op::Ring(r) => {
+                    let hands = self.state.ring(&r, now)?;
+                    self.rung.extend(hands);
+                    board(self.state.board(&Matcher::addresses(&r)))
+                }
+                Op::Move(m) => self.state.move_to(m, now).map(|_| Answer::Done)?,
+                Op::Out(o) => self.state.out(o, now).map(|_| Answer::Done)?,
+                Op::Ask(a) if a.brief => self.state.reach(&a, now).map(|(phones, addrs)| Answer::Reach { phones, addrs })?,
+                Op::Ask(a) => Answer::List { part: 0, parts: 1, list: self.state.list(&a, now)? },
+                Op::Busy(_) => Answer::Done,
+            })
+        }
     }
 }
 

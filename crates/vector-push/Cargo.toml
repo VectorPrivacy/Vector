@@ -1,6 +1,6 @@
 [package]
 name = "vector-push"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 description = "Vector's sealed push notifications: the sender encrypts to the device, a blind pusher forwards."
 license = "MIT"

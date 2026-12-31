@@ -16,11 +16,11 @@ use vector_push::bell::Scope;
 use super::authority::{self, Held, Plan, Staff};
 use super::{link, Account, Reading, Which};
 use crate::community::roles::RoleIndex;
+use crate::community::transport::{LiveTransport, Transport};
 use crate::community::v2::community::CommunityV2;
 use crate::community::v2::guestbook::GuestbookEntry;
 use crate::community::v2::service;
 use crate::community::CommunityId;
-use crate::db::settings::{get_sql_setting, set_sql_setting};
 use crate::simd::hex::{bytes_to_hex_32, hex_to_bytes_32_checked};
 
 /// Bans and departures nobody carried are looked for this often.
@@ -48,12 +48,7 @@ fn done_key(id: &CommunityId) -> String {
 }
 
 fn read_done(id: &CommunityId) -> Done {
-    let raw = get_sql_setting(done_key(id)).ok().flatten().unwrap_or_default();
-    serde_json::from_str(&crate::crypto::maybe_decrypt_text(&raw)).unwrap_or_default()
-}
-
-fn write_done(id: &CommunityId, d: &Done) -> Result<(), String> {
-    set_sql_setting(done_key(id), crate::crypto::maybe_encrypt_text(&serde_json::to_string(d).map_err(|e| e.to_string())?)?)
+    super::kept(done_key(id)).unwrap_or_default()
 }
 
 pub(super) fn forget(id: &CommunityId) {
@@ -105,9 +100,13 @@ pub(super) fn look_again(id: &CommunityId, after: Duration) {
 /// This device kicked `who`: their closed phones stop ringing with the next pass.
 pub(crate) fn kicked(id: &CommunityId, who: &[PublicKey]) {
     if super::started() {
-        turns().lock().unwrap_or_else(|e| e.into_inner()).kicked.entry(id.0).or_default().extend(who.iter().map(|p| p.to_bytes()));
+        note_kicked(id, who);
         super::changed(id, true);
     }
+}
+
+pub(crate) fn note_kicked(id: &CommunityId, who: &[PublicKey]) {
+    turns().lock().unwrap_or_else(|e| e.into_inner()).kicked.entry(id.0).or_default().extend(who.iter().map(|p| p.to_bytes()));
 }
 
 // ── A pass ───────────────────────────────────────────────────────────────────
@@ -131,6 +130,10 @@ struct Running;
 /// See to `id`'s closed phones, where this account moderates it. `mine` when this device made
 /// the change, which makes it the one to carry it through.
 pub async fn run(id: &CommunityId, mine: bool) -> Result<(), String> {
+    run_over(&LiveTransport::with_timeout(Duration::from_secs(12)), id, mine).await
+}
+
+pub(crate) async fn run_over<T: Transport + ?Sized>(transport: &T, id: &CommunityId, mine: bool) -> Result<(), String> {
     let Some(c) = crate::db::community::load_community_v2(id)? else { return Ok(()) };
     let cid = bytes_to_hex_32(&id.0);
     if crate::db::community::get_community_dissolved(&cid).unwrap_or(false) {
@@ -161,7 +164,7 @@ pub async fn run(id: &CommunityId, mine: bool) -> Result<(), String> {
         let turn = 5 + RANK_SECS * rank as u64 + rand::Rng::gen_range(&mut rand::thread_rng(), 0..20);
         if mine || !fill.is_empty() || waited(id, "authority", turn) {
             settled_turn(id, "authority");
-            service::publish_bells(&c, &next.to_content()?).await?;
+            service::publish_bells(transport, &c, &next.to_content()?).await?;
             held = authority::held(id);
             behind = p.behind(&held, &mut done).await?;
         }
@@ -184,7 +187,7 @@ pub async fn run(id: &CommunityId, mine: bool) -> Result<(), String> {
         look_again(id, Duration::from_secs(120));
     }
     if done != before {
-        write_done(id, &done)?;
+        super::keep(done_key(id), &done)?;
     }
     Ok(())
 }
@@ -292,11 +295,18 @@ impl Pass<'_> {
         for b in &mut open {
             let mut behind = HashSet::new();
             let mut kept = Vec::new();
-            for s in std::mem::take(&mut b.from) {
+            let from = std::mem::take(&mut b.from);
+            // Taking a moderator off undoes the links they made.
+            let undone: Vec<K> = from.iter().filter(|s| !b.to.auth.mods.contains(&s.auth.mover)).map(|s| s.addr).collect();
+            for s in from {
                 let Some((n, all)) = phones.next() else { break };
                 // One that already leads here through another needs no link of its own.
                 if n > 0 && !behind.contains(&s.addr) {
-                    behind.extend(all);
+                    if undone.iter().any(|u| all.contains(u)) {
+                        behind.insert(s.addr);
+                    } else {
+                        behind.extend(all);
+                    }
                     kept.push(s);
                 }
             }

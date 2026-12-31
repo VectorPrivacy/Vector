@@ -640,9 +640,11 @@ pub fn set_post_follow(post_id: &str, follow: Option<bool>) -> Result<(), String
     }
     let key = format!("{FOLLOW_KEY}{post_id}");
     match follow {
-        Some(f) => crate::db::settings::set_sql_setting(key, if f { "1" } else { "0" }.to_string()),
-        None => crate::db::settings::remove_setting(&key),
+        Some(f) => crate::db::settings::set_sql_setting(key, if f { "1" } else { "0" }.to_string())?,
+        None => crate::db::settings::remove_setting(&key)?,
     }
+    crate::community::bells::changed_around(post_id);
+    Ok(())
 }
 
 #[cfg(test)]

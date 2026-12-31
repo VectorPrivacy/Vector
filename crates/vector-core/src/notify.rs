@@ -1144,6 +1144,7 @@ mod tests {
             level: Some(NotifyLevel::Mentions),
             mute_until: 1_700_000_000_000,
             suppress_everyone: Some(true),
+            suppress_roles: None,
         };
         assert_eq!(prefs_of(&entry_of(prefs)), prefs);
         // An entry that says nothing must come back as the default, or a sync

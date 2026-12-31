@@ -12,7 +12,7 @@ use crate::rules::{passes, resolve_from, Calls, MessageClass, NotifyLevel, Scope
 /// How many key changes a phone can stay closed through.
 const DEPTH: usize = 100;
 const BANS_PER_MOD: usize = 4_096;
-const LINKS_PER_ADDRESS: usize = 8;
+const LINKS_PER_ADDRESS: usize = 16;
 const DEVICES_PER_OWNER: usize = 16;
 /// Phones at one address before newcomers push each other out.
 const ROOM: usize = 20_000;

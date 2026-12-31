@@ -112,6 +112,11 @@ fn soon(community: CommunityV2, channel: ChannelId, m: Message, as_writer: bool,
     if m.xdc_invite.is_some() || crate::push::pusher().1.is_empty() {
         return;
     }
+    #[cfg(test)]
+    if link::pusher::clock().is_some() {
+        WAITING.lock().unwrap_or_else(|e| e.into_inner()).push((community, channel, m, as_writer, me));
+        return;
+    }
     crate::db::spawn_bound(async move {
         let wait = rand::Rng::gen_range(&mut rand::thread_rng(), 0..JITTER_MS);
         crate::rt::time::sleep(Duration::from_millis(wait)).await;
@@ -119,6 +124,19 @@ fn soon(community: CommunityV2, channel: ChannelId, m: Message, as_writer: bool,
             crate::log_net_fail!("[Bells {}] ringing: {}", &bytes_to_hex_32(&community.id().0)[..8], e);
         }
     });
+}
+
+/// What a test sent and hasn't rung.
+#[cfg(test)]
+static WAITING: std::sync::Mutex<Vec<(CommunityV2, ChannelId, Message, bool, PublicKey)>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(test)]
+pub(crate) async fn ring_waiting() -> Result<(), String> {
+    let waiting = std::mem::take(&mut *WAITING.lock().unwrap_or_else(|e| e.into_inner()));
+    for (c, ch, m, as_writer, me) in waiting {
+        ring(&c, &ch, &m, as_writer, &me).await?;
+    }
+    Ok(())
 }
 
 async fn ring(c: &CommunityV2, channel: &ChannelId, m: &Message, as_writer: bool, me: &PublicKey) -> Result<(), String> {
@@ -137,6 +155,10 @@ async fn ring(c: &CommunityV2, channel: &ChannelId, m: &Message, as_writer: bool
     // A thread's followers are known to the pusher alone.
     if whom.nobody() && m.thread.is_none() && !wants_all(&scope.addr) {
         return Ok(());
+    }
+    // Answering in a thread follows it, which this account's phones say for themselves.
+    if m.thread.is_some() {
+        super::changed(id, false);
     }
     let account = super::account(false).await?;
     let everyone: Vec<secp256k1::SecretKey> = match whom.everyone || !whom.roles.is_empty() {
