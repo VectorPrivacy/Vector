@@ -8,6 +8,7 @@ use std::rc::Rc;
 use crate::kit::Tipped as _;
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Entity, FontWeight, ScrollHandle, SharedString, Window, div, px, svg};
+use vector_core::community::v2::invite::invite_at;
 
 use crate::composer::TextInput;
 use crate::data::Store;
@@ -43,37 +44,15 @@ pub fn go_link(text: &str) -> Option<vector_core::golink::GoLink> {
 /// The invite key (`naddr1…#fragment`) inside any wrapper, as `inviteKey` reads it.
 pub fn invite_key(text: &str) -> Option<String> {
     let lower = text.to_ascii_lowercase();
-    let mut from = 0;
-    while let Some(at) = lower[from..].find("naddr1").map(|i| i + from) {
-        let body = &text[at + 6..];
-        let n = body
+    lower.match_indices("naddr1").find_map(|(at, _)| {
+        let found = invite_at(&text[at..])?;
+        found
+            .naddr
             .bytes()
-            .take_while(|b| b.is_ascii_alphanumeric())
-            .count();
-        if n >= 20
-            && body[..n]
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        {
-            let rest = &body[n..];
-            let hash = rest
-                .bytes()
-                .take_while(|b| *b != b'#' && !b.is_ascii_whitespace())
-                .count();
-            if rest.as_bytes().get(hash) == Some(&b'#') {
-                let frag = &rest[hash + 1..];
-                let m = frag
-                    .bytes()
-                    .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
-                    .count();
-                if m >= 20 {
-                    return Some(format!("naddr1{}#{}", &body[..n], &frag[..m]));
-                }
-            }
-        }
-        from = at + 6;
-    }
-    None
+            .skip(6)
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            .then(|| format!("naddr1{}#{}", &found.naddr[6..], found.fragment))
+    })
 }
 
 /// Each shareable invite link in `text` (any host's `/invite/<naddr>#<key>`, or `vector://invite/`):
@@ -84,21 +63,9 @@ pub fn invite_links(text: &str) -> Vec<(std::ops::Range<usize>, String)> {
     let mut from = 0;
     while let Some(at) = lower[from..].find("naddr1").map(|i| i + from) {
         from = at + 6;
-        let n = lower[at + 6..]
-            .bytes()
-            .take_while(|b| b.is_ascii_alphanumeric())
-            .count();
-        if n < 20 || lower.as_bytes().get(at + 6 + n) != Some(&b'#') {
+        let Some(found) = invite_at(&text[at..]) else {
             continue;
-        }
-        let frag_at = at + 7 + n;
-        let m = text[frag_at..]
-            .bytes()
-            .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
-            .count();
-        if m < 20 {
-            continue;
-        }
+        };
         let token_start = lower[..at]
             .rfind(|ch: char| ch.is_whitespace())
             .map_or(0, |i| i + 1);
@@ -121,15 +88,38 @@ pub fn invite_links(text: &str) -> Vec<(std::ops::Range<usize>, String)> {
             None
         };
         if let Some(start) = start {
-            let end = frag_at + m;
+            let end = at + found.len;
             out.push((
                 start..end,
-                format!("{}#{}", &lower[at..at + 6 + n], &text[frag_at..end]),
+                format!("{}#{}", &lower[at..at + found.naddr.len()], found.fragment),
             ));
             from = end;
         }
     }
     out
+}
+
+/// `text` with what was added to its invite links taken out, for sending.
+pub fn clean_invite_links(text: &str) -> std::borrow::Cow<'_, str> {
+    let mut out = String::new();
+    let mut last = 0;
+    for (span, key) in invite_links(text) {
+        let link = &text[span.clone()];
+        let Some(at) = link.to_ascii_lowercase().find("/invite/naddr1").map(|i| i + "/invite/".len()) else {
+            continue;
+        };
+        if link[at..].eq_ignore_ascii_case(&key) {
+            continue;
+        }
+        out.push_str(&text[last..span.start + at]);
+        out.push_str(&key);
+        last = span.end;
+    }
+    if last == 0 {
+        return text.into();
+    }
+    out.push_str(&text[last..]);
+    out.into()
 }
 
 /// The distinct invite keys a message shows as cards: the first three.
@@ -712,6 +702,44 @@ mod tests {
         );
         assert!(super::invite_links(&format!("bare {key}")).is_empty());
         assert!(super::invite_links(&format!("https://x.io/other/{key}")).is_empty());
+    }
+
+    #[test]
+    fn tracked_invite_links_card_once_and_leave_nothing() {
+        let naddr = "naddr1qvzqqqr4gupzqmjxss3dld622uu8q";
+        let frag = "Zk3pQ9vT2xLm8RbN4cWd7YhJ";
+        let key = format!("{naddr}#{frag}");
+        let clean = super::invite_url(&key);
+        for link in [
+            format!("https://vectorapp.io/invite/{naddr}?fbclid=IwAR0a-b_c#{frag}"),
+            format!("https://vectorapp.io/invite/{naddr}/?utm_source=x&utm_medium=y#{frag}"),
+            format!("https://vectorapp.io/invite/{naddr}#{frag}?fbclid=IwAR0a-b_c"),
+            format!("https://vectorapp.io/invite/{naddr}#{frag}&fbclid=IwAR0a-b_c"),
+            format!("vector://invite/{naddr}?fbclid=IwAR0a-b_c#{frag}"),
+        ] {
+            let text = format!("join {link}. ok?");
+            assert_eq!(super::invite_card_keys(&text), vec![key.clone()], "{link}");
+            assert_eq!(super::replace_invite_links(&text, ""), "join . ok?", "{link}");
+            assert_eq!(super::invite_key(&link), Some(key.clone()), "{link}");
+            let sent = if link.starts_with("vector:") { format!("vector://invite/{key}") } else { clean.clone() };
+            assert_eq!(super::clean_invite_links(&text), format!("join {sent}. ok?"), "{link}");
+        }
+        assert_eq!(
+            super::invite_key(&format!("{naddr}?fbclid=IwAR0a-b_c#{frag}")),
+            Some(key.clone())
+        );
+        let text = format!("is it {clean}? yes");
+        assert_eq!(super::clean_invite_links(&text), text);
+        assert_eq!(super::replace_invite_links(&text, ""), "is it ? yes");
+        for bad in [
+            format!("https://vectorapp.io/invite/?fbclid=x#{frag}"),
+            format!("https://vectorapp.io/invite/{naddr}?fbclid=x"),
+            format!("https://vectorapp.io/invite/{naddr}#?fbclid=x"),
+            format!("https://vectorapp.io/invite/npub1qvzqqqr4gupzqmjxss3dld622uu8q?x=1#{frag}"),
+        ] {
+            assert!(super::invite_links(&bad).is_empty(), "{bad}");
+            assert_eq!(super::invite_key(&bad), None, "{bad}");
+        }
     }
 
     #[test]

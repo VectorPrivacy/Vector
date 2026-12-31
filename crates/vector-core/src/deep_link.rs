@@ -10,6 +10,7 @@
 
 use serde::Serialize;
 
+use crate::community::v2::invite::{split_invite_link, INVITE_URL_BASE};
 use crate::golink::GoLink;
 
 /// Vector Web's own address: a place rides its fragment, which never reaches the server.
@@ -51,10 +52,8 @@ pub fn parse_deep_link(url: &str) -> Option<DeepLinkAction> {
 
     // Invites carry their secret in the fragment, which the path parser strips: the join flow
     // re-parses the whole URL.
-    if let Some((before, frag)) = url.split_once('#') {
-        if !frag.is_empty() && is_invite_locator(before) {
-            return Some(action("community_invite", url));
-        }
+    if let Some(invite) = invite_link(url) {
+        return Some(action("community_invite", invite));
     }
 
     if let Some(path) = url.strip_prefix(WEB_BASE).or_else(|| url.strip_prefix("vector://")) {
@@ -108,16 +107,17 @@ fn settings_id(s: &str) -> bool {
     s.len() <= 32 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// The locator half of an invite link (everything before the `#`).
+/// An invite link in its clean shareable form.
 ///
 /// The bundle coordinate rides as an naddr path segment (`/invite/<naddr>`) and is honoured
 /// from ANY host: the naddr+fragment self-authenticates and the domain is never contacted, so
-/// an Armada-minted link joins natively. Mirrors the frontend's `isCommunityInviteUrl`.
-fn is_invite_locator(before: &str) -> bool {
-    match before.rsplit_once("/invite/") {
-        Some((_, naddr)) => valid_naddr(strip_html_suffix(naddr.trim_end_matches('/'))),
-        None => false,
+/// an Armada-minted link joins natively.
+fn invite_link(url: &str) -> Option<String> {
+    if !url.split_once('#')?.0.contains("/invite/") {
+        return None;
     }
+    let (naddr, fragment) = split_invite_link(url)?;
+    valid_naddr(naddr).then(|| format!("{INVITE_URL_BASE}/{naddr}#{fragment}"))
 }
 
 /// Some link expanders and mobile launchers append `.html` to a URL that looks like a file path.
@@ -223,8 +223,22 @@ mod tests {
         ] {
             let action = parse_deep_link(&url).unwrap_or_else(|| panic!("{url}"));
             assert_eq!(action.action_type, "community_invite");
-            assert_eq!(action.target, url, "join flow re-parses the full URL");
+            assert_eq!(action.target, format!("https://vectorapp.io/invite/{NADDR}#BAHs3q1MZz0aBcDeF"), "{url}");
         }
+    }
+
+    #[test]
+    fn a_tracked_invite_opens_in_its_clean_form() {
+        let clean = format!("https://vectorapp.io/invite/{NADDR}#BAHs3q1MZz0aBcDeF");
+        for url in [
+            format!("vector://invite/{NADDR}?fbclid=IwAR0a-b_c#BAHs3q1MZz0aBcDeF"),
+            format!("https://vectorapp.io/invite/{NADDR}/?utm_source=x&utm_medium=y#BAHs3q1MZz0aBcDeF"),
+            format!("https://vectorapp.io/invite/{NADDR}#BAHs3q1MZz0aBcDeF&fbclid=IwAR0a-b_c"),
+        ] {
+            assert_eq!(opens(&url), Some(("community_invite".into(), clean.clone())), "{url}");
+        }
+        assert_eq!(parse_deep_link(&format!("https://vectorapp.io/invite/{NADDR}#?fbclid=x")), None);
+        assert_eq!(parse_deep_link("https://vectorapp.io/invite/?fbclid=x#BAHs3q1MZz0aBcDeF"), None);
     }
 
     #[test]
