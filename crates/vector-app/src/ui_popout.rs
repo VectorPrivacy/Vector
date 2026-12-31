@@ -395,17 +395,7 @@ impl VectorApp {
         let lyrics_open = media.audio.sheets.get(&item.att).is_some_and(|s| s.open);
         let has_lyrics = tags.as_ref().is_some_and(|t| t.lyrics.is_some());
         let transcript = media.audio.transcripts.get(&item.att);
-        let transcript_icon = match transcript.map(|t| (&t.phase, t.open)) {
-            Some((crate::transcript::Phase::Loading, _)) => "icons/loading.svg",
-            Some((crate::transcript::Phase::Ready { .. }, true)) => "icons/file-minus.svg",
-            _ => "icons/file-plus.svg",
-        };
-        let transcript_tip = match transcript.map(|t| (&t.phase, t.open)) {
-            Some((crate::transcript::Phase::Ready { .. }, true)) => t::popout_transcript_hide(),
-            Some((crate::transcript::Phase::Ready { .. }, false)) => t::popout_transcript_show(),
-            _ => t::popout_transcribe(),
-        };
-        let transcript_lit = transcript.is_some_and(|t| t.open && matches!(t.phase, crate::transcript::Phase::Ready { .. }));
+        let face = crate::transcript::face(transcript, 22., 20., accent, "popout-transcribe".into());
         let action = |key: &'static str, icon: &'static str, tip: SharedString, act: Act, lit: bool| {
             let on = on.clone();
             div()
@@ -425,6 +415,26 @@ impl VectorApp {
                 })
                 .child(svg().path(icon).size(px(20.)).text_color(if lit { accent } else { white_a(0.7) }))
         };
+        let transcribe = {
+            let on = on.clone();
+            div()
+                .id("popout-transcribe")
+                .group("popout-transcribe")
+                .tip(crate::transcript::tip(transcript))
+                .size(px(32.))
+                .flex_none()
+                .rounded(px(8.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(white_a(0.07)))
+                .on_click(move |_, w, cx| {
+                    cx.stop_propagation();
+                    on(Act::Transcribe, w, cx)
+                })
+                .child(face)
+        };
         let is_album_now = album.is_some();
         let actions = div()
             .flex()
@@ -434,7 +444,7 @@ impl VectorApp {
                 d.child(action("popout-songs", "icons/list-music.svg", if self.popout.tracks_open { t::popout_songs_hide() } else { t::popout_songs() }, Act::Songs, self.popout.tracks_open))
             })
             .when(has_lyrics && !compact, |d| d.child(action("popout-lyrics", "icons/align-left.svg", if lyrics_open { t::audio_lyrics_hide() } else { t::audio_lyrics() }, Act::Lyrics, lyrics_open)))
-            .when(transcribable, |d| d.child(action("popout-transcribe", transcript_icon, transcript_tip, Act::Transcribe, transcript_lit)))
+            .when(transcribable, |d| d.child(transcribe))
             .when(item.kind == Kind::Video, |d| {
                 d.child(action(
                     "popout-sound",
@@ -582,7 +592,7 @@ impl VectorApp {
         if let Some(t) = transcript {
             let on = on.clone();
             let translations = self.translations.borrow();
-            let on_tr = on.clone();
+            let (on_tr, on_retry) = (on.clone(), on.clone());
             if let Some(v) = crate::transcript::view(
                 &format!("pop-{}", item.att),
                 t,
@@ -595,6 +605,7 @@ impl VectorApp {
                 &t.pop,
                 Rc::new(move |ms, w, cx| on(Act::SeekTo(ms), w, cx)),
                 Rc::new(move |a, w, cx| on_tr(Act::Translate(a), w, cx)),
+                Rc::new(move |w, cx| on_retry(Act::Transcribe, w, cx)),
             ) {
                 let att = item.att.clone();
                 panels.push(

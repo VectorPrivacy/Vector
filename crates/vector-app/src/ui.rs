@@ -8430,10 +8430,17 @@ impl VectorApp {
             && v.get("done").is_none()
             && let Some(d) = self.settings.as_mut().and_then(|s| s.voice.as_mut()).and_then(|v| v.download.as_mut())
         {
-            let mb = |k: &str| v.get(k).and_then(Value::as_f64).filter(|b| *b > 0.).map(|b| b / (1024. * 1024.));
-            *d = match (mb("downloaded_bytes"), mb("total_bytes")) {
-                (Some(a), Some(b)) => t::progress_mb(a, b).into(),
-                _ => format!("{}%", v.get("progress").and_then(Value::as_f64).unwrap_or(0.).round()),
+            let bytes = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
+            let (mut got, mut total) = (bytes("downloaded_bytes"), bytes("total_bytes"));
+            if v.get("tinyasr").is_some() {
+                (got, total) = crate::transcript::setup_so_far(v.get("fetch").and_then(Value::as_str).unwrap_or_default(), got);
+            }
+            let mb = |b: u64| b as f64 / (1024. * 1024.);
+            *d = if total > 0 {
+                ((got * 100 / total) as u32, t::progress_mb(mb(got), mb(total)).into())
+            } else {
+                let pct = v.get("progress").and_then(Value::as_f64).unwrap_or(0.).round();
+                (pct as u32, format!("{pct}%"))
             };
         }
         let ended = self.media.borrow_mut().audio.on_event(name, &v);
@@ -25451,7 +25458,7 @@ impl VectorApp {
                 if v.download.is_some() || v.current().is_none_or(|m| m.downloaded) {
                     return;
                 }
-                v.download = Some("0%".into());
+                v.download = Some((0, "0%".into()));
                 v.error.clear();
                 let rx = backend::run(backend::transcribe::download(v.selected.to_string()));
                 cx.spawn(async move |this, cx| {

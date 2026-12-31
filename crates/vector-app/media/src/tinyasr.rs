@@ -166,6 +166,12 @@ pub fn cancel_download() {
     CANCELLED.store(true, Ordering::SeqCst);
 }
 
+async fn stopped() {
+    while !CANCELLED.load(Ordering::SeqCst) {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 /// The unpacked file, downloaded first where it isn't here.
 async fn fetch<R: Runtime>(handle: &AppHandle<R>, file: &File, language: Option<&str>) -> Result<PathBuf, String> {
     let dir = dir(handle)?;
@@ -185,7 +191,12 @@ async fn fetch<R: Runtime>(handle: &AppHandle<R>, file: &File, language: Option<
     CANCELLED.store(false, Ordering::SeqCst);
     let part = dir.join(format!("{}.gz.part", file.name));
     let mut about = serde_json::json!({ "tinyasr": true, "fetch": file.name, "language": language });
-    let got = download_to(handle, file, &part, &about).await.and_then(|()| unpack(&part, &path));
+    // Raced, as a connection that stalled has no chunk to notice the press at.
+    let got = tokio::select! {
+        got = download_to(handle, file, &part, &about) => got,
+        () = stopped() => Err("Download cancelled".to_string()),
+    };
+    let got = got.and_then(|()| unpack(&part, &path));
     let _ = std::fs::remove_file(&part);
     // Said whether it landed or not, so nothing keeps spinning.
     about["done"] = true.into();
@@ -211,9 +222,6 @@ async fn download_to<R: Runtime>(handle: &AppHandle<R>, file: &File, part: &Path
                 let mut stream = r.bytes_stream();
                 loop {
                     let Some(chunk) = stream.next().await else { break "the download ended early".to_string() };
-                    if CANCELLED.load(Ordering::SeqCst) {
-                        return Err("Download cancelled".into());
-                    }
                     let chunk = match chunk {
                         Ok(c) => c,
                         Err(e) => break e.to_string(),

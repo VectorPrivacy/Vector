@@ -439,6 +439,13 @@ settings-update-banner = New Vector Update Available ({ $version }). Download No
 settings-voice-translate = Auto-Translate
 settings-voice-transcribe = Auto-Transcribe
 settings-voice-model = Speech Model
+# The two speech models to choose from, each with a line about it.
+settings-voice-fast = Fast
+settings-voice-fast-about = Quick and light, works on any device
+settings-voice-accurate = Most Accurate
+settings-voice-accurate-about = Fewer mistakes in most languages, needs a powerful computer
+# The part of the Fast model every language needs, while it downloads.
+settings-voice-basics = Language Detection
 # $model is the model's name.
 settings-voice-model-low-ram = { $model } (Insufficient RAM)
 # $model is the model's name.
@@ -450,7 +457,7 @@ settings-voice-model-deleted = Model Deleted
 settings-voice-not-downloaded = Model not downloaded
 settings-voice-cancel-download = Cancel Download
 # $size is the model's size, like "142 MB".
-settings-voice-download = Download Model ({ $size })
+settings-voice-download = Download ({ $size })
 
 ## Calls
 
@@ -555,14 +562,14 @@ settings-logs-copied = Copied { $count } log entries to clipboard
 settings-logs-none = No logs to copy!
 # $error is why.
 settings-voice-download-failed = Download failed: { $error }
-settings-voice-languages-none = None yet. Each language downloads the first time a voice message needs it.
-settings-voice-languages-hint = More download by themselves as voice messages need them.
-settings-voice-other = Other Languages
+settings-voice-languages-none = Languages download on their own when you need them.
+settings-voice-languages-hint = New languages download on their own when you need them.
+settings-voice-other = More Languages
 # Languages the main speech model can't hear. $size is the download, such as "264 MB".
-settings-voice-other-detail = Swahili, Catalan, Tagalog and more · { $size }
+settings-voice-other-detail = Adds Swahili, Catalan, Tagalog and others · { $size }
 settings-voice-get = Get
 settings-voice-delete-title = Delete Model?
-settings-voice-delete-tinyasr = This removes TinyASR and every language it has downloaded. They'll download again when needed.
+settings-voice-delete-tinyasr = This removes the Fast model and every language it has downloaded. They'll download again when needed.
 # $model is the model's name.
 settings-voice-delete-text = Are you sure you want to delete the "{ $model }" model? This will free up disk space but you'll need to download it again to use it.
 settings-mic-test-stopped = The microphone test stopped

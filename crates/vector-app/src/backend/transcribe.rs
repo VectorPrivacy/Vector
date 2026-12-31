@@ -133,7 +133,7 @@ pub fn models() -> Vec<Model> {
     #[cfg(not(target_family = "wasm"))]
     let tiny = Some(Model {
         name: tinyasr::NAME,
-        display: "TinyASR",
+        display: crate::kit::interned(&crate::t::settings_voice_fast()),
         size: tinyasr::SIZE_MB,
         ram: tinyasr::RAM_MB,
         downloaded: !fixture && is_downloaded(tinyasr::NAME),
@@ -143,7 +143,7 @@ pub fn models() -> Vec<Model> {
     tiny.into_iter()
         .chain(whisper::MODELS.iter().filter(|m| !replaced(m.name)).map(|m| Model {
             name: m.name,
-            display: m.display_name,
+            display: if m.name == LARGE { crate::kit::interned(&crate::t::settings_voice_accurate()) } else { m.display_name },
             size: m.size,
             ram: m.ram_required,
             downloaded: if fixture {

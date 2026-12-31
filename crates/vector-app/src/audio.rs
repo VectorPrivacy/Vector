@@ -241,7 +241,6 @@ pub enum Act {
     Art,
     Album(AlbumAct),
     Transcribe,
-    CancelDownload,
     /// A transcript section clicked: to this millisecond.
     SeekTo(u64),
     /// A lyric line clicked (play from it), or None: the reader scrolled, so hold the view.
@@ -293,9 +292,6 @@ impl Audio {
     /// from, for the app to keep beside its other translations.
     pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) -> Option<(String, crate::backend::transcribe::Translated)> {
         use crate::transcript::Phase;
-        if self.transcripts.download.as_ref().is_some_and(|d| d.until.is_none()) {
-            self.transcripts.download_done(res.is_ok());
-        }
         let mut translated = None;
         let phase = match res {
             Ok(crate::backend::transcribe::Voice { native: r, translated: t }) => {
@@ -414,7 +410,7 @@ impl Audio {
 
     /// `autoTranscribe`: a fresh voice message from someone else transcribes itself.
     pub fn want_transcript(&mut self, att: &str, input: &AudioInputSpec) {
-        if self.transcripts.get(att).is_some() || self.transcripts.download.is_some() {
+        if self.transcripts.get(att).is_some() || self.transcripts.fetching() {
             return;
         }
         let on = *self.auto_transcribe.get_or_insert_with(|| {
@@ -466,21 +462,16 @@ impl Audio {
             }
             Act::Album(a) => self.album_act(msg, att, input, a),
             Act::Transcribe => {
+                if self.transcripts.get(att).is_some_and(crate::transcript::Transcript::stoppable) {
+                    crate::backend::transcribe::cancel_download();
+                    return None;
+                }
                 self.transcripts.toggle(att)?;
                 let (model, _) = crate::backend::transcribe::choice();
                 if !crate::backend::transcribe::downloaded(&model) {
-                    self.transcripts.download = Some(crate::transcript::Download {
-                        pct: 0,
-                        text: t::audio_model_downloading().into(),
-                        failed: false,
-                        until: None,
-                    });
+                    self.transcripts.expect(att, model != "tinyasr");
                 }
                 Some(Work::Transcribe(att.to_string(), input, Default::default()))
-            }
-            Act::CancelDownload => {
-                crate::backend::transcribe::cancel_download();
-                None
             }
             Act::SeekTo(ms) => {
                 if let Some(t) = self.transcripts.get_mut(att) {
@@ -815,20 +806,26 @@ impl Audio {
     /// An engine event; returns the attachment that just ended.
     pub fn on_event(&mut self, name: &str, v: &serde_json::Value) -> Option<String> {
         if name == "whisper_download_progress" {
-            let pct = v.get("progress").and_then(|p| p.as_f64()).unwrap_or(0.) as u32;
-            crate::captions::model_progress(pct);
+            let pct = v.get("progress").and_then(|p| p.as_f64()).unwrap_or(0.);
+            crate::captions::model_progress(pct as u32);
+            let file = v.get("fetch").and_then(|f| f.as_str()).unwrap_or_default();
+            if v.get("done").is_some() {
+                self.transcripts.fetched(file);
+                return None;
+            }
             // What a transcription fetches for itself partway: TinyASR's files, or the Whisper
             // model for a language it lacks.
-            let own = v.get("tinyasr").is_some() || v.get("fetch").and_then(|f| f.as_str()) == Some("small");
-            let shown = self.transcripts.download.as_ref().is_some_and(|d| d.until.is_none());
-            if v.get("done").is_some() {
-                if shown && own {
-                    self.transcripts.download = None;
-                }
-            } else if shown || (own && self.transcripts.loading()) {
-                let language = v.get("language").and_then(|l| l.as_str()).map(crate::backend::translate::name);
-                self.transcripts.progress(pct, language.as_deref());
-            }
+            let own = v.get("tinyasr").is_some() || file == "small";
+            let bytes = |k: &str| v.get(k).and_then(|b| b.as_u64()).unwrap_or(0);
+            // "French (Français)" without its own name for itself.
+            let language = v.get("language").and_then(|l| l.as_str()).map(crate::backend::translate::name);
+            self.transcripts.progress(own, &crate::transcript::Fetched {
+                file,
+                language: language.as_deref().map(|l| l.split(" (").next().unwrap_or(l)),
+                pct: pct as f32,
+                got: bytes("downloaded_bytes"),
+                total: bytes("total_bytes"),
+            });
             return None;
         }
         let id = v.get("id").and_then(|i| i.as_u64())? as u32;
@@ -2114,9 +2111,6 @@ pub fn view(
     let now_title = chapters.and_then(|ch| ch.get(track_idx.max(0) as usize)).map(|c| split_title(&c.title).0);
     let title = now_title.unwrap_or(title);
     let transcript = transcripts.and_then(|t| t.get(&att.id));
-    let downloading = transcripts
-        .and_then(|t| t.download.as_ref())
-        .filter(|_| transcript.is_some_and(|t| matches!(t.phase, crate::transcript::Phase::Loading)));
     let transcribe_btn = transcripts.map(|_| {
         let on = on.clone();
         crate::transcript::button(&att.id, transcript, accent, Rc::new(move |w, cx| on(Act::Transcribe, w, cx)))
@@ -2139,17 +2133,13 @@ pub fn view(
                 let on = on_tr.clone();
                 Rc::new(move |a, w, cx| on(Act::Translate(a), w, cx))
             },
+            {
+                let on = on_tr.clone();
+                Rc::new(move |w, cx| on(Act::Transcribe, w, cx))
+            },
         )
     });
-    let download = downloading.map(|d| {
-        let on = on.clone();
-        crate::transcript::download_view(d, Rc::new(move |w, cx| on(Act::CancelDownload, w, cx)))
-    });
-    // A narrow card has no room between its buttons: the download takes a row of its own.
-    let (download, below) = if narrow { (None, download) } else { (download, None) };
-    let middle = if let Some(d) = download {
-        div().flex_1().min_w_0().ml(px(10.)).child(d).into_any_element()
-    } else if (att.name.is_empty() || art.is_some()) && chapters.is_none() {
+    let middle = if (att.name.is_empty() || art.is_some()) && chapters.is_none() {
         bars.into_any_element()
     } else {
         div()
@@ -2339,7 +2329,6 @@ pub fn view(
         .child(probe)
         .children(glows(tags, sheet.map_or(0., |s| s.reveal())))
         .child(body)
-        .children(below.map(|d| div().mt(px(8.)).child(d)))
         .children(sheet_el)
         .children(transcript_el)
         .into_any_element()

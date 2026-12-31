@@ -1,6 +1,6 @@
 //! Voice transcription on Whisper (`Transcription.svelte`, `cTranscriber`): one transcript per
-//! attachment, the model downloaded on first use with its progress in the card, and the
-//! sections lit as the audio plays.
+//! attachment, what it needs fetched on first use as one filling ring and a line saying what it
+//! is, and the sections lit as the audio plays.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -13,6 +13,9 @@ use gpui::{
     prelude::*, px, svg,
 };
 
+use crate::kit::Tipped as _;
+use crate::media::Glide;
+use crate::t;
 use crate::theme::*;
 
 /// What a transcription produced; mirrors `whisper::TranscriptionResult`.
@@ -45,9 +48,245 @@ pub enum Phase {
     Error(String),
 }
 
+/// What a transcription is doing before there are words.
+#[derive(Clone, PartialEq, Debug)]
+enum Step {
+    /// The files every language needs.
+    Setup,
+    /// Naming the language, now those are here.
+    Listening,
+    /// A language's file, by its name.
+    Getting(SharedString),
+    /// A model that reads every language.
+    Whole,
+    Writing,
+}
+
+/// The files a first transcription needs, told as one job on one ring however many they are.
+pub struct Making {
+    step: Step,
+    /// The step in words, and since when: it trails `step` so a quick one doesn't flash by.
+    shown: (Step, Instant),
+    /// Where the ring is headed, and the way there.
+    goal: f32,
+    fill: Glide,
+    /// Where the ring stood as this step began.
+    from: f32,
+    /// The file on its way, the bytes of the step's files before it, and its own.
+    file: String,
+    before: u64,
+    got: u64,
+    total: u64,
+    /// How far along the step in words got, while it trails the real one.
+    last: (u64, u64),
+    failed: bool,
+}
+
+/// What [`Step::Setup`] fetches in all, and the share of the ring that is.
+const SETUP_BYTES: u64 = VAD_BYTES + 3_877_996;
+const VAD_BYTES: u64 = 1_936_861;
+const SETUP_SHARE: f32 = 15.;
+/// The shortest a line of it stays up.
+const DWELL: Duration = Duration::from_millis(700);
+/// The arc that turns while there is nothing to measure.
+const TURNING: f32 = 0.25;
+
+/// How much of [`Step::Setup`] is here with `got` of one of its files, and what it comes to.
+pub fn setup_so_far(file: &str, got: u64) -> (u64, u64) {
+    let before = if file == "tinylid.bin" { VAD_BYTES } else { 0 };
+    ((before + got).min(SETUP_BYTES), SETUP_BYTES)
+}
+
+/// A download report as the transcription tells it.
+pub struct Fetched<'a> {
+    pub file: &'a str,
+    /// The language it is for, by name.
+    pub language: Option<&'a str>,
+    pub pct: f32,
+    pub got: u64,
+    pub total: u64,
+}
+
+impl Making {
+    fn new(step: Step) -> Self {
+        let now = Instant::now();
+        Making { shown: (step.clone(), now), step, goal: 0., fill: Glide::still(0., now), from: 0., file: String::new(), before: 0, got: 0, total: 0, last: (0, 0), failed: false }
+    }
+
+    fn fetching(&self) -> bool {
+        !self.failed && matches!(self.step, Step::Setup | Step::Getting(_) | Step::Whole)
+    }
+
+    fn begin(&mut self, step: Step) {
+        if self.step == step {
+            return;
+        }
+        if self.step == self.shown.0 {
+            self.last = self.sizes();
+        }
+        (self.step, self.from) = (step, self.goal);
+        self.file.clear();
+        (self.before, self.got, self.total) = (0, 0, 0);
+    }
+
+    /// The step's bytes so far, and in all.
+    fn sizes(&self) -> (u64, u64) {
+        match self.step {
+            Step::Setup => (self.before + self.got, (self.before + self.total).max(SETUP_BYTES)),
+            _ => (self.got, self.total),
+        }
+    }
+
+    fn report(&mut self, f: &Fetched) {
+        match f.language {
+            Some(l) => self.begin(Step::Getting(l.to_string().into())),
+            None if matches!(self.step, Step::Listening | Step::Writing) => self.begin(Step::Setup),
+            None => {}
+        }
+        if self.file != f.file {
+            self.before += self.total;
+            self.file = f.file.to_string();
+        }
+        (self.got, self.total) = (f.got, f.total);
+        let (got, total) = self.sizes();
+        let share = if total > 0 { got as f32 / total as f32 } else { f.pct / 100. };
+        let ceiling = if self.step == Step::Setup { SETUP_SHARE.max(self.from) } else { 100. };
+        self.head_for(self.from + (ceiling - self.from) * share.clamp(0., 1.));
+    }
+
+    /// The ring only ever fills.
+    fn head_for(&mut self, pct: f32) {
+        self.goal = self.goal.max(pct);
+        self.fill.aim(self.goal, Instant::now());
+    }
+
+    /// A file is in, or was given up on, which the transcription itself will say.
+    fn landed(&mut self, file: &str) {
+        match self.step {
+            Step::Setup if file == "tinylid.bin" => self.begin(Step::Listening),
+            Step::Getting(_) | Step::Whole if self.goal >= 99.5 => self.begin(Step::Writing),
+            _ => {}
+        }
+    }
+
+    /// The same fetch from the start, after one that failed.
+    fn again(&mut self) {
+        let step = self.step.clone();
+        *self = Making { shown: self.shown.clone(), ..Making::new(step) };
+    }
+
+    /// Brings the words up to the step, once the last ones have had their time.
+    fn settle(&mut self) {
+        if self.shown.0 != self.step && self.shown.1.elapsed() >= DWELL {
+            self.shown = (self.step.clone(), Instant::now());
+        }
+    }
+
+    /// How much of the ring is drawn at `now`: what is fetched, then a short turning arc.
+    fn arc(&self) -> impl Fn() -> f32 + 'static {
+        let (fill, resting) = (self.fill, self.shown.0 == Step::Writing);
+        let since = self.shown.1;
+        move || {
+            let full = (fill.at(Instant::now()) / 100.).clamp(0.04, 1.);
+            if !resting {
+                return full;
+            }
+            let x = (since.elapsed().as_secs_f32() / 0.5).min(1.);
+            full + (TURNING - full) * x * x * (3. - 2. * x)
+        }
+    }
+
+    /// `.transcribe-making`: what is happening, over why and how far along.
+    fn line(&self, id: &str, on_retry: Rc<dyn Fn(&mut Window, &mut App)>) -> AnyElement {
+        let (step, since) = &self.shown;
+        let once = matches!(step, Step::Setup | Step::Getting(_) | Step::Whole);
+        let (title, why): (SharedString, SharedString) = if self.failed {
+            (t::transcript_fetch_failed().into(), t::transcript_fetch_failed_why().into())
+        } else {
+            let title = match step {
+                Step::Setup | Step::Whole => t::transcript_setup().into(),
+                Step::Listening => t::transcript_listening().into(),
+                Step::Getting(name) => t::transcript_getting_language(&**name).into(),
+                Step::Writing => t::transcript_writing().into(),
+            };
+            (title, if once { t::transcript_once().into() } else { t::transcript_on_device().into() })
+        };
+        let mb = |b: u64| b as f64 / (1024. * 1024.);
+        let sizes = (once && !self.failed).then(|| if self.step == *step { self.sizes() } else { self.last });
+        let sizes = sizes.filter(|(got, _)| *got > 0).map(|(got, total)| t::progress_mb(mb(got), mb(total)));
+        let fresh = if self.failed { 1. } else { (since.elapsed().as_secs_f32() / 0.25).min(1.) };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .line_height(px(19.))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(READ)
+                            .opacity(fresh)
+                            .truncate()
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(5.))
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(white_a(0.5))
+                            .child(div().min_w_0().truncate().child(why))
+                            .children(sizes.map(|s| {
+                                div()
+                                    .flex()
+                                    .flex_shrink_0()
+                                    .gap(px(5.))
+                                    .font_features(crate::kit::tabular())
+                                    .child("\u{b7}")
+                                    .child(s)
+                            })),
+                    ),
+            )
+            .when(self.failed, |d| {
+                d.child(
+                    div()
+                        .id(SharedString::from(format!("transcribe-retry-{id}")))
+                        .flex_shrink_0()
+                        .px(px(11.))
+                        .py(px(6.))
+                        .rounded(px(8.))
+                        .bg(white_a(0.07))
+                        .text_size(px(12.5))
+                        .line_height(px(16.))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(white_a(0.85))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(white_a(0.12)))
+                        .on_click(move |_, w, cx| {
+                            cx.stop_propagation();
+                            on_retry(w, cx)
+                        })
+                        .child(t::transfer_try_again()),
+                )
+            })
+            .into_any_element()
+    }
+}
+
 pub struct Transcript {
     pub phase: Phase,
     pub open: bool,
+    /// When it was asked for: with several under way, the first is the one being fetched for.
+    asked: Instant,
+    making: Option<Making>,
     /// When `open` last changed, for the slide.
     since: Instant,
     /// Read along in the timeline, the pop-out and the in-game overlay: one each, as a place
@@ -84,6 +323,8 @@ pub struct Follow {
     since: std::cell::Cell<Instant>,
     /// The card's natural height as last laid out here, which the slide runs to.
     height: Rc<std::cell::Cell<f32>>,
+    /// The height the card was at as its contents changed, for it to grow from. 0 slides it open.
+    from: std::cell::Cell<f32>,
 }
 
 impl Default for Follow {
@@ -100,6 +341,7 @@ impl Default for Follow {
             was: Default::default(),
             since: std::cell::Cell::new(Instant::now()),
             height: Default::default(),
+            from: Default::default(),
         }
     }
 }
@@ -181,6 +423,34 @@ fn follow_by(
 }
 
 impl Transcript {
+    fn new() -> Self {
+        let now = Instant::now();
+        Transcript { phase: Phase::Loading, open: false, asked: now, making: None, since: now, chat: Follow::default(), pop: Follow::default(), over: Follow::default() }
+    }
+
+    fn slide(&mut self, open: bool) {
+        (self.open, self.since) = (open, Instant::now());
+        for f in [&self.chat, &self.pop, &self.over] {
+            f.from.set(0.);
+        }
+    }
+
+    /// The card's contents changed: it grows from where it stands.
+    fn morph(&mut self) {
+        (self.open, self.since) = (true, Instant::now());
+        for f in [&self.chat, &self.pop, &self.over] {
+            f.from.set(f.height.get());
+        }
+    }
+
+    /// Whether a press on its button stops a download. Not in the first moment, where it is the
+    /// second half of a double click.
+    pub fn stoppable(&self) -> bool {
+        matches!(self.phase, Phase::Loading)
+            && self.asked.elapsed() > Duration::from_millis(500)
+            && self.making.as_ref().is_some_and(Making::fetching)
+    }
+
     /// 0 shut to 1 open: 0.35s in, 0.25s out, eased.
     pub fn reveal(&self) -> f32 {
         let t = self.since.elapsed().as_secs_f32();
@@ -197,22 +467,12 @@ impl Transcript {
     }
 }
 
-/// The model download, shown in whichever card asked for it.
-pub struct Download {
-    pub pct: u32,
-    pub text: String,
-    pub failed: bool,
-    /// When it should leave the card (after "Ready!" or a failure).
-    pub until: Option<Instant>,
-}
-
 #[derive(Default)]
 pub struct Transcripts {
     by_att: HashMap<String, Transcript>,
     /// The lines a translation was made from, with their timings, where they aren't the
     /// transcript's own (Whisper's English).
     ats: HashMap<String, Vec<Section>>,
-    pub download: Option<Download>,
 }
 
 /// What the app should start: a transcription of `att`.
@@ -230,15 +490,19 @@ impl Transcripts {
         match self.by_att.get_mut(att) {
             Some(t) if matches!(t.phase, Phase::Loading) => None,
             Some(t) if matches!(t.phase, Phase::Ready { .. }) => {
-                t.open = !t.open;
-                t.since = Instant::now();
+                t.slide(!t.open);
                 None
             }
+            // The line that said it failed says it is trying again.
+            Some(t) if t.open && t.making.is_some() => {
+                (t.phase, t.asked) = (Phase::Loading, Instant::now());
+                if let Some(m) = &mut t.making {
+                    m.again();
+                }
+                Some(Job { att: att.to_string() })
+            }
             _ => {
-                self.by_att.insert(
-                    att.to_string(),
-                    Transcript { phase: Phase::Loading, open: false, since: Instant::now(), chat: Follow::default(), pop: Follow::default(), over: Follow::default() },
-                );
+                self.by_att.insert(att.to_string(), Transcript::new());
                 Some(Job { att: att.to_string() })
             }
         }
@@ -261,49 +525,75 @@ impl Transcripts {
     }
 
     pub fn landed(&mut self, att: &str, phase: Phase) {
-        self.by_att.insert(att.to_string(), Transcript { phase, open: true, since: Instant::now(), chat: Follow::default(), pop: Follow::default(), over: Follow::default() });
+        let t = self.by_att.entry(att.to_string()).or_insert_with(Transcript::new);
+        // The reader stopped it: the button offers it again.
+        let stopped = matches!(&phase, Phase::Error(e) if e == CANCELLED);
+        if matches!(phase, Phase::Error(_)) && let Some(m) = &mut t.making {
+            m.failed = !stopped && m.fetching();
+        }
+        if t.making.as_ref().is_some_and(|m| !m.failed && !stopped) {
+            t.making = None;
+        }
+        t.phase = phase;
+        match (stopped, t.open) {
+            (true, true) => t.slide(false),
+            (true, false) => {}
+            (false, true) => t.morph(),
+            (false, false) => t.slide(true),
+        }
     }
 
-    /// The fetch under way, naming the language where it is one language's.
-    pub fn progress(&mut self, pct: u32, language: Option<&str>) {
-        let text = match language {
-            Some(l) => crate::t::transcript_getting(l, pct).to_string(),
-            None => crate::t::transcript_downloading(pct).to_string(),
-        };
-        self.download = Some(Download { pct, text, failed: false, until: None });
+    /// `att` needs a model that isn't here: a `whole` one, or the files every language needs.
+    pub fn expect(&mut self, att: &str, whole: bool) {
+        if let Some(t) = self.by_att.get_mut(att).filter(|t| t.making.is_none()) {
+            t.making = Some(Making::new(if whole { Step::Whole } else { Step::Setup }));
+            t.slide(true);
+        }
     }
 
-    /// Whether a transcription is still being made.
-    pub fn loading(&self) -> bool {
-        self.by_att.values().any(|t| matches!(t.phase, Phase::Loading))
+    /// The transcription a download now is for: the first asked for, as they are made in turn.
+    fn first(&mut self) -> Option<&mut Transcript> {
+        self.by_att.values_mut().filter(|t| matches!(t.phase, Phase::Loading)).min_by_key(|t| t.asked)
     }
 
-    pub fn download_done(&mut self, ok: bool) {
-        self.download = Some(if ok {
-            Download { pct: 100, text: crate::t::transcript_ready().into(), failed: false, until: Some(Instant::now() + Duration::from_secs(1)) }
-        } else {
-            Download {
-                pct: self.download.as_ref().map_or(0, |d| d.pct),
-                text: crate::t::transcript_download_failed().into(),
-                failed: true,
-                until: Some(Instant::now() + Duration::from_secs(3)),
-            }
-        });
+    /// Bytes arrived. `own`: fetched by a transcription, not from Settings.
+    pub fn progress(&mut self, own: bool, f: &Fetched) {
+        let Some(t) = self.first().filter(|t| own || t.making.is_some()) else { return };
+        if t.making.is_none() {
+            t.making = Some(Making::new(f.language.map_or(Step::Setup, |l| Step::Getting(l.to_string().into()))));
+            t.slide(true);
+        }
+        if let Some(m) = &mut t.making {
+            m.report(f);
+        }
+    }
+
+    pub fn fetched(&mut self, file: &str) {
+        if let Some(m) = self.first().and_then(|t| t.making.as_mut()) {
+            m.landed(file);
+        }
+    }
+
+    /// Whether anything is being fetched for a transcription.
+    pub fn fetching(&self) -> bool {
+        self.by_att.values().any(|t| matches!(t.phase, Phase::Loading) && t.making.as_ref().is_some_and(Making::fetching))
     }
 
     /// Whether the card of `att` draws anew each frame.
     pub fn moving(&self, att: &str) -> bool {
-        self.download.is_some() || self.by_att.get(att).is_some_and(Transcript::moving)
+        self.by_att.get(att).is_some_and(Transcript::moving)
     }
 
     /// One frame: true while anything still moves.
     pub fn tick(&mut self) -> bool {
-        if self.download.as_ref().is_some_and(|d| d.until.is_some_and(|u| Instant::now() >= u)) {
-            self.download = None;
+        for m in self.by_att.values_mut().filter_map(|t| t.making.as_mut()) {
+            m.settle();
         }
-        self.download.is_some() || self.by_att.values().any(|t| t.moving())
+        self.by_att.values().any(|t| t.moving())
     }
 }
+
+const CANCELLED: &str = "Download cancelled"; // i18n-exempt: sentinel, never shown
 
 const READ: gpui::Hsla = gpui::Hsla { h: 0., s: 0., l: 1., a: 0.92 };
 const UNREAD: gpui::Hsla = gpui::Hsla { h: 0., s: 0., l: 1., a: 0.45 };
@@ -427,95 +717,71 @@ fn current(ats: &[u64], pos: u64, playing: bool) -> Option<usize> {
     ats.iter().rposition(|&at| pos >= at)
 }
 
+/// What a press on the transcribe button does next.
+pub fn tip(t: Option<&Transcript>) -> SharedString {
+    match t.map(|t| (&t.phase, t.open)) {
+        Some((Phase::Loading, _)) if t.is_some_and(Transcript::stoppable) => t::settings_voice_cancel_download().into(),
+        Some((Phase::Ready { .. }, true)) => t::popout_transcript_hide().into(),
+        Some((Phase::Ready { .. }, false)) => t::popout_transcript_show().into(),
+        _ => t::popout_transcribe().into(),
+    }
+}
+
+/// The transcribe button's face, `size` across: its icon, or while it works the progress ring,
+/// with a cross where a press stops it. `group` is the button's hover group.
+pub fn face(t: Option<&Transcript>, size: f32, icon: f32, accent: gpui::Hsla, group: SharedString) -> AnyElement {
+    let (path, lit) = match t.map(|t| (&t.phase, t.open)) {
+        Some((Phase::Loading, _)) => {
+            let making = t.and_then(|t| t.making.as_ref());
+            let (thick, period) = (2.5, 2.);
+            let ring = match making {
+                Some(m) => crate::attachments::spinner_with(size, thick, period, m.arc(), white_a(0.16), accent),
+                None => crate::attachments::spinner(size, thick, 1.2, TURNING, white_a(0.16), accent),
+            };
+            return div()
+                .relative()
+                .size(px(size))
+                .child(ring)
+                .when(making.is_some_and(Making::fetching), |d| {
+                    d.child(
+                        div().absolute().inset_0().flex().items_center().justify_center().child(
+                            svg().path("icons/x.svg").size(px(size * 0.5)).text_color(white_a(0.45)).group_hover(group, |s| s.text_color(white_a(0.95))),
+                        ),
+                    )
+                })
+                .into_any_element();
+        }
+        Some((Phase::Ready { .. }, true)) => ("icons/file-minus.svg", true),
+        _ => ("icons/file-plus.svg", false),
+    };
+    svg().path(path).size(px(icon)).text_color(if lit { accent } else { white_a(0.7) }).into_any_element()
+}
+
 /// `.audio-transcribe-btn` in its transcript role.
 pub fn button(id: &str, t: Option<&Transcript>, accent: gpui::Hsla, on: Rc<dyn Fn(&mut Window, &mut App)>) -> AnyElement {
-    let (icon, lit, spin) = match t.map(|t| (&t.phase, t.open)) {
-        Some((Phase::Loading, _)) => ("icons/loading.svg", false, true),
-        Some((Phase::Ready { .. }, true)) => ("icons/file-minus.svg", true, false),
-        _ => ("icons/file-plus.svg", false, false),
-    };
-    let glyph = svg().path(icon).size(px(17.)).text_color(if lit { accent } else { white_a(0.7) });
+    let busy = t.is_some_and(|t| matches!(t.phase, Phase::Loading));
+    let still = busy && !t.is_some_and(Transcript::stoppable);
+    let id = SharedString::from(format!("audio-transcribe-{id}"));
     div()
-        .id(SharedString::from(format!("audio-transcribe-{id}")))
+        .id(id.clone())
+        .group(id.clone())
+        .tip(tip(t))
         .size(px(34.))
         .ml(px(10.))
         .flex_shrink_0()
         .rounded(px(8.))
         .border_1()
-        .border_color(c(0x363636))
+        .border_color(if busy { gpui::transparent_black() } else { c(0x363636) })
         .flex()
         .items_center()
         .justify_center()
-        .when(!spin, |d| d.cursor_pointer().hover(|s| s.bg(white_a(0.07))))
+        .when(!still, |d| d.cursor_pointer())
+        .when(!busy, |d| d.hover(|s| s.bg(white_a(0.07))))
         .on_click(move |_, w, cx| {
             cx.stop_propagation();
             on(w, cx)
         })
-        .child(if spin {
-            use gpui::AnimationExt as _;
-            glyph
-                .with_animation(
-                    "transcribe-spin",
-                    gpui::Animation::new(Duration::from_secs(1)).repeat(),
-                    |s, t| s.with_transformation(gpui::Transformation::rotate(gpui::percentage(t))),
-                )
-                .into_any_element()
-        } else {
-            glyph.into_any_element()
-        })
-        .into_any_element()
-}
-
-/// `.transcribe-download`: the model's progress with its Cancel.
-pub fn download_view(d: &Download, on_cancel: Rc<dyn Fn(&mut Window, &mut App)>) -> AnyElement {
-    div()
-        .px(px(10.))
-        .py(px(6.))
-        .rounded(px(8.))
-        .bg(ca(0, 0, 0, 0.25))
-        .child(
-            div()
-                .w_full()
-                .min_w(px(120.))
-                .child(
-                    div()
-                        .text_center()
-                        .text_size(px(12.))
-                        .text_color(c(PRIMARY))
-                        .child(d.text.clone()),
-                )
-                .child(
-                    div().mt(px(4.)).h(px(4.)).w_full().rounded(px(2.)).bg(ca(60, 60, 60, 0.8)).child(
-                        div()
-                            .h_full()
-                            .w(gpui::relative(d.pct.min(100) as f32 / 100.))
-                            .rounded(px(2.))
-                            .bg(if d.failed { c(0xff5e5e) } else { c(PRIMARY) }),
-                    ),
-                )
-                .child(
-                    div().flex().justify_center().child(
-                        div()
-                            .id("cancel-download-inline")
-                            .mt(px(6.))
-                            .px(px(12.))
-                            .py(px(3.))
-                            .text_size(px(11.))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .rounded(px(4.))
-                            .border_1()
-                            .border_color(c(crate::timeline::DANGER))
-                            .text_color(c(crate::timeline::DANGER))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(crate::theme::ta(crate::theme::DANGER, 0.15)))
-                            .on_click(move |_, w, cx| {
-                                cx.stop_propagation();
-                                on_cancel(w, cx)
-                            })
-                            .child(crate::t::dialog_cancel()),
-                    ),
-                ),
-        )
+        .child(face(t, 26., 17., accent, id))
         .into_any_element()
 }
 
@@ -533,14 +799,17 @@ pub fn view(
     follow: &Follow,
     on_seek: Rc<dyn Fn(u64, &mut Window, &mut App)>,
     on_translate: Rc<dyn Fn(crate::translation::Act, &mut Window, &mut App)>,
+    on_retry: Rc<dyn Fn(&mut Window, &mut App)>,
 ) -> Option<AnyElement> {
     let reveal = t.reveal();
-    if reveal <= 0. || matches!(t.phase, Phase::Loading) {
+    if reveal <= 0. {
         return None;
     }
+    if let Some(m) = &t.making {
+        return Some(card(reveal, follow, m.line(id, on_retry)));
+    }
     let body: AnyElement = match &t.phase {
-        // The reader stopped it: the button offers it again.
-        Phase::Error(e) if e == "Download cancelled" => return None, // i18n-exempt: sentinel, never shown
+        Phase::Error(e) if e == CANCELLED => return None,
         Phase::Error(e) => div().text_color(c(0xff5e5e)).child(crate::t::transcript_error(&**e)).into_any_element(),
         Phase::Ready { sections, lang, language } => {
             let named = (!language.is_empty() && language != "en" && !lang.is_empty() && lang != "auto")
@@ -575,7 +844,7 @@ pub fn view(
                 )
             });
             if sections.is_empty() {
-                return Some(card(reveal, &follow.height, div().children(lang_row).child(div().child(crate::t::transcript_none())).into_any_element()));
+                return Some(card(reveal, follow, div().children(lang_row).child(div().child(crate::t::transcript_none())).into_any_element()));
             }
             use crate::inline::{Atom, Kind, Look, Target};
             let src = source(sections);
@@ -679,17 +948,20 @@ pub fn view(
         }
         Phase::Loading => return None,
     };
-    Some(card(reveal, &follow.height, body))
+    Some(card(reveal, follow, body))
 }
 
-fn card(reveal: f32, height: &Rc<std::cell::Cell<f32>>, body: AnyElement) -> AnyElement {
+fn card(reveal: f32, follow: &Follow, body: AnyElement) -> AnyElement {
+    let height = &follow.height;
+    let from = follow.from.get();
+    let grown = from > 0.;
     let probe = height.clone();
     let inner = div()
         .relative()
         .flex_shrink_0()
         .px(px(14.))
         .py(px(12.))
-        .child(body)
+        .child(div().when(grown, |d| d.opacity(reveal)).child(body))
         .child(
             gpui::canvas(
                 move |b, window, _| {
@@ -704,13 +976,13 @@ fn card(reveal: f32, height: &Rc<std::cell::Cell<f32>>, body: AnyElement) -> Any
             .size_full(),
         );
     div()
-        .mt(px(10. * reveal))
+        .mt(px(if grown { 10. } else { 10. * reveal }))
         .rounded(px(10.))
         .bg(ca(0, 0, 0, 0.3))
         .overflow_hidden()
-        .opacity(reveal.max(0.2))
+        .when(!grown, |d| d.opacity(reveal.max(0.2)))
         // The natural height scaled, so the slide ends where the content does and follows it as it grows.
-        .when(reveal < 1., |d| d.h(px(height.get() * reveal)))
+        .when(reveal < 1., |d| d.h(px(from + (height.get() - from) * reveal)))
         .child(inner)
         .into_any_element()
 }
@@ -955,5 +1227,126 @@ mod read_along_tests {
         let at = [0, 400, 1200, 1600];
         assert_eq!(current(&at, 1300, true), Some(2));
         assert_eq!(current(&at, 1300, false), None);
+    }
+}
+
+#[cfg(test)]
+mod making_tests {
+    use super::*;
+
+    fn at<'a>(file: &'a str, language: Option<&'a str>, got: u64, total: u64) -> Fetched<'a> {
+        Fetched { file, language, pct: 100. * got as f32 / total as f32, got, total }
+    }
+
+    fn asked() -> Transcripts {
+        let mut t = Transcripts::default();
+        assert!(t.toggle("a").is_some());
+        t
+    }
+
+    fn making(t: &Transcripts) -> &Making {
+        t.get("a").unwrap().making.as_ref().unwrap()
+    }
+
+    const VAD: u64 = 1_936_861;
+    const LID: u64 = 3_877_996;
+
+    #[test]
+    fn three_files_fill_one_ring_once() {
+        let mut t = asked();
+        let mut last = 0.;
+        let mut go = |t: &mut Transcripts, file: &str, language: Option<&str>, total: u64| {
+            for k in 1..=4 {
+                t.progress(true, &at(file, language, total * k / 4, total));
+                let goal = making(t).goal;
+                assert!(goal >= last && goal <= 100., "{file}: {last} then {goal}");
+                last = goal;
+            }
+            t.fetched(file);
+        };
+        go(&mut t, "silero_vad.onnx", None, VAD);
+        assert_eq!(making(&t).step, Step::Setup);
+        go(&mut t, "tinylid.bin", None, LID);
+        assert_eq!(making(&t).step, Step::Listening);
+        assert!((making(&t).goal - SETUP_SHARE).abs() < 0.01);
+        assert!(!t.fetching());
+        go(&mut t, "fr", Some("French"), 36_000_000);
+        assert_eq!(making(&t).step, Step::Writing);
+        assert_eq!(making(&t).goal, 100.);
+    }
+
+    #[test]
+    fn a_language_alone_has_the_whole_ring() {
+        let mut t = asked();
+        t.progress(true, &at("fr", Some("French"), 10, 100));
+        assert_eq!(making(&t).step, Step::Getting("French".into()));
+        assert!((making(&t).goal - 10.).abs() < 0.01);
+        assert!(t.get("a").unwrap().open);
+    }
+
+    #[test]
+    fn a_download_from_settings_opens_no_card() {
+        let mut t = asked();
+        t.progress(false, &at("large-v3", None, 10, 100));
+        assert!(t.get("a").unwrap().making.is_none());
+        t.expect("a", true);
+        t.progress(false, &at("large-v3", None, 10, 100));
+        assert_eq!(making(&t).step, Step::Whole);
+    }
+
+    #[test]
+    fn a_lost_connection_offers_another_go() {
+        let mut t = asked();
+        t.progress(true, &at("fr", Some("French"), 40, 100));
+        t.fetched("fr");
+        t.landed("a", Phase::Error("timed out".into()));
+        assert!(making(&t).failed && t.get("a").unwrap().open && !t.fetching());
+        assert!(t.toggle("a").is_some());
+        let m = making(&t);
+        assert!(!m.failed && m.goal == 0. && m.step == Step::Getting("French".into()));
+        assert!(t.fetching());
+    }
+
+    #[test]
+    fn stopping_slides_it_shut() {
+        let mut t = asked();
+        t.progress(true, &at("fr", Some("French"), 40, 100));
+        t.landed("a", Phase::Error(CANCELLED.into()));
+        assert!(!t.get("a").unwrap().open && !making(&t).failed);
+        assert!(t.toggle("a").is_some());
+        assert!(t.get("a").unwrap().making.is_none());
+    }
+
+    #[test]
+    fn words_take_the_line_s_place() {
+        let mut t = asked();
+        t.progress(true, &at("fr", Some("French"), 100, 100));
+        t.get("a").unwrap().chat.height.set(61.);
+        t.landed("a", Phase::Ready { sections: Vec::new(), lang: "auto".into(), language: "fr".into() });
+        let t = t.get("a").unwrap();
+        assert!(t.making.is_none() && t.open);
+        assert_eq!(t.chat.from.get(), 61.);
+    }
+
+    #[test]
+    fn the_first_asked_for_is_the_one_told() {
+        let mut t = asked();
+        std::thread::sleep(Duration::from_millis(2));
+        assert!(t.toggle("b").is_some());
+        t.progress(true, &at("fr", Some("French"), 10, 100));
+        assert!(t.get("a").unwrap().making.is_some() && t.get("b").unwrap().making.is_none());
+    }
+
+    #[test]
+    fn nonsense_reports_stay_on_the_ring() {
+        let mut t = asked();
+        for (got, total) in [(0, 0), (u64::MAX / 4, 1), (5, 0), (1, u64::MAX / 4)] {
+            for language in [None, Some("French")] {
+                t.progress(true, &Fetched { file: "x", language, pct: f32::NAN, got, total });
+                t.fetched("x");
+                let goal = making(&t).goal;
+                assert!((0. ..=100.).contains(&goal), "{got}/{total}: {goal}");
+            }
+        }
     }
 }
