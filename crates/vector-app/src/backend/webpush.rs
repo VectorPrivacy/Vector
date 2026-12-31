@@ -115,6 +115,13 @@ pub async fn disable() -> Result<(), String> {
     out
 }
 
+/// The account is leaving this browser: its subscription and what the worker kept go with it.
+pub async fn forget() {
+    let _ = push::disable().await;
+    let _ = settle(call("forget", &[])).await;
+    recheck().await;
+}
+
 /// The unread total on the Home Screen icon.
 pub fn badge(total: u64) {
     call("badge", &[JsValue::from_f64(total as f64)]);

@@ -87,6 +87,12 @@
         keep(null);
     }
 
+    async function forget() {
+        if (supported() === 'ok') await disable();
+        keep(null);
+        await globalThis.caches?.delete(CACHE).catch(() => {});
+    }
+
     // Safari never says when a subscription changes: re-made here when it went missing.
     async function sync() {
         if (supported() !== 'ok') return null;
@@ -135,7 +141,7 @@
     }
 
     globalThis.__vectorPush = {
-        supported, status, enable, disable, sync, badge, launchChat, hooks,
+        supported, status, enable, disable, forget, sync, badge, launchChat, hooks,
         prepare: () => prepared(),
         writeState: (json) => put(STATE_URL, json),
         closeChat: (chat) => closeWhere((d) => d?.chat === chat),

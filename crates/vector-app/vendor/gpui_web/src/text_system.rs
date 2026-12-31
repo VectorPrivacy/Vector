@@ -1,4 +1,4 @@
-use crate::canvas_fallback::{CanvasFontFallback, classify_canvas_fallback};
+use crate::canvas_fallback::CanvasFontFallback;
 use crate::canvas_text::{self, CanvasTextMetrics};
 use crate::glyph_cache::{CanvasGlyph, GlyphCache};
 use crate::run_replacements::{Replacement, apply_replacements, collect_candidates};
@@ -194,7 +194,7 @@ impl WebTextSystem {
             return;
         }
         let mut replacements = Vec::new();
-        for candidate in collect_candidates(text, font_runs, layout) {
+        for candidate in collect_candidates(text, font_runs, layout, self.canvas_font_fallback) {
             if !self.canvas_font_fallback.allows(candidate.is_emoji) {
                 continue;
             }
@@ -328,8 +328,10 @@ impl PlatformTextSystem for WebTextSystem {
         }
         let mut buffer = [0; 4];
         let text = character.encode_utf8(&mut buffer);
-        let color =
-            classify_canvas_fallback(text).is_some_and(|fallback| fallback.emoji_presentation);
+        let color = self
+            .canvas_font_fallback
+            .classify(text)
+            .is_some_and(|fallback| fallback.emoji_presentation);
         match self.register_glyph(font_id, text, color) {
             Ok(glyph_id) => Some(glyph_id),
             Err(error) => {

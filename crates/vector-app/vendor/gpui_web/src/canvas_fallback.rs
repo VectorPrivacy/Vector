@@ -24,6 +24,9 @@ pub enum CanvasFontFallback {
     Emoji,
     /// Also allow approximate independent rendering of eligible horizontal CJK text.
     EmojiAndCjk,
+    /// Every grapheme no loaded font covers, each drawn on its own: scripts that shape across
+    /// graphemes read unjoined, which is still better than boxes.
+    Any,
 }
 
 impl CanvasFontFallback {
@@ -32,8 +35,34 @@ impl CanvasFontFallback {
         match self {
             Self::Disabled => false,
             Self::Emoji => is_emoji,
-            Self::EmojiAndCjk => true,
+            Self::EmojiAndCjk | Self::Any => true,
         }
+    }
+
+    /// [`classify_canvas_fallback`], widened under [`Self::Any`] to any grapheme with something
+    /// to show.
+    #[cfg(any(target_family = "wasm", test))]
+    pub(crate) fn classify(self, grapheme: &str) -> Option<CanvasFallback> {
+        classify_canvas_fallback(grapheme).or_else(|| {
+            let shown = self == Self::Any
+                && !grapheme.is_ascii()
+                && !grapheme.chars().next()?.is_control();
+            shown.then(|| {
+                // An emoji sequence newer than the list above keeps its colour.
+                let color = grapheme.contains('\u{fe0f}')
+                    || grapheme.chars().any(|c| {
+                        matches!(
+                            c.emoji_status(),
+                            EmojiStatus::EmojiPresentation
+                                | EmojiStatus::EmojiPresentationAndModifierBase
+                        )
+                    });
+                CanvasFallback {
+                    is_emoji: color,
+                    emoji_presentation: color,
+                }
+            })
+        })
     }
 }
 
@@ -486,5 +515,19 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["か\u{3099}", "👩🏽‍💻", "漢\u{e0100}"]
         );
+    }
+
+    #[test]
+    fn any_takes_every_grapheme_with_something_to_show() {
+        for grapheme in ["ก", "क्षि", "ω", "（", "～", "①", "ﾊ", "\u{3000}", "ש"] {
+            let found = CanvasFontFallback::Any.classify(grapheme).expect(grapheme);
+            assert!(!found.is_emoji, "{grapheme}");
+        }
+        let flag = CanvasFontFallback::Any.classify("🏳\u{fe0f}\u{200d}🟦").expect("unlisted sequence");
+        assert!(flag.is_emoji && flag.emoji_presentation);
+        for grapheme in ["a", "\u{85}", ""] {
+            assert!(CanvasFontFallback::Any.classify(grapheme).is_none());
+        }
+        assert!(CanvasFontFallback::EmojiAndCjk.classify("ก").is_none());
     }
 }
