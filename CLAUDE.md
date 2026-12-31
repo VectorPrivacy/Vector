@@ -95,7 +95,8 @@ All business logic lives here, fully decoupled from any UI. Any client (GUI, CLI
 - **`rt.rs`** — spawn and timers: tokio natively, the browser event loop on wasm32
 - **`calls/`** — the `vector-calls` crate (wire format, jitter buffer, rate ladder) re-exported; with the `calls` feature, the call session, video track and audio settings, over a `CallPlatform` trait each client implements (endpoint, audio engine, video link)
   - **`spatial`** / **`effects`** (in `vector-calls`) — voices placed in a space: a `Scene` of positions and per-voice
-    effects decides how each sounds and who is near enough to be sent anything; `voice::set_scene_in` places a call's members
+    effect chains (orderable building blocks given as numbers, no presets; clamped, budgeted, loudness-capped) decides how
+    each sounds and who is near enough to be sent anything; `voice::set_scene_in` places a call's members
   - **`calls/voice.rs`** + **`voice/video.rs`** — voice Channel calls (CORD-07 §8): a full iroh mesh per join, presence-bound dialling, moderator directives, and cameras/screens fanned out to whoever watches each; each client supplies a `VoiceMedia` engine (desktop and Android `crates/vector-app/shared/src/calls/voice.rs`, web `crates/vector-app/web/calls.js`). Never hold `links` and `watchers` at once
 
 **`crates/vector-media`** — headless voice for bots and servers: an Opus engine behind core's `VoiceMedia`,

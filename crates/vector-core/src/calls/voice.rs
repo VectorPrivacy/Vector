@@ -1074,7 +1074,8 @@ fn by_endpoint(scene: &Scene, links: impl Iterator<Item = ([u8; 32], [u8; 32])>)
             effects.insert(endpoint, *fx);
         }
     }
-    Scene { listener: scene.listener, near: scene.near, far: scene.far, my_reach: scene.my_reach, unplaced: scene.unplaced, spots, effects, room: scene.room }
+    let &Scene { listener, curve, my_reach, unplaced, room, width, behind, air, .. } = scene;
+    Scene { listener, curve, my_reach, unplaced, spots, effects, room, width, behind, air }
 }
 
 /// Place the call in `channel_hex` in a space, or `None` to leave it. Spots are keyed by each
@@ -1375,14 +1376,14 @@ mod tests {
         scene.spots.insert([1; 32], Spot::Everywhere);
         scene.spots.insert([9; 32], Spot::Everywhere);
         scene.effects.insert([2; 32], Default::default());
-        scene.room = 0.8;
+        scene.room.mix = 0.8;
         // One member on two devices, one with no spot.
         let placed = by_endpoint(&scene, [([11; 32], [1; 32]), ([12; 32], [1; 32]), ([13; 32], [2; 32])].into_iter());
         let mut spots: Vec<[u8; 32]> = placed.spots.keys().copied().collect();
         spots.sort_unstable();
         assert_eq!(spots, [[11; 32], [12; 32]]);
         assert_eq!(placed.effects.keys().collect::<Vec<_>>(), [&[13; 32]]);
-        assert_eq!((placed.unplaced, placed.near, placed.far, placed.room), (Spot::Nowhere, 1.0, 10.0, 0.8));
+        assert_eq!((placed.unplaced, placed.curve, placed.room.mix), (Spot::Nowhere, scene.curve, 0.8));
     }
 
     #[test]
