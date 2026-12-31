@@ -929,6 +929,8 @@ mod tests {
             activity: None,
             commands: vec![
                 CommandSpec {
+                    subcommands: vec![],
+                    default_member_permissions: 0,
                     ephemeral: false,
                     name: "price".into(),
                     description: "Get a coin price".into(),
@@ -942,6 +944,8 @@ mod tests {
                     }],
                 },
                 CommandSpec {
+                    subcommands: vec![],
+                    default_member_permissions: 0,
                     ephemeral: false,
                     name: "say".into(),
                     description: "Echo".into(),
@@ -990,6 +994,8 @@ mod tests {
             menus: vec![],
             activity: None,
             commands: vec![CommandSpec {
+                subcommands: vec![],
+                default_member_permissions: 0,
                 ephemeral: false,
                 name: "listings".into(),
                 description: String::new(),
@@ -1063,6 +1069,8 @@ mod tests {
         use nostr_sdk::prelude::ToBech32;
         let npub = Keys::generate().public_key().to_bech32().unwrap();
         let spec = CommandSpec {
+            subcommands: vec![],
+            default_member_permissions: 0,
             ephemeral: false,
             name: "greet".into(),
             description: String::new(),
@@ -1137,6 +1145,8 @@ mod tests {
             menus: vec![],
             activity: None,
             commands: vec![CommandSpec {
+                subcommands: vec![],
+                default_member_permissions: 0,
                 ephemeral: false,
                 name: "announce".into(),
                 description: "Post an announcement".into(),
