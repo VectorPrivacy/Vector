@@ -2150,6 +2150,7 @@ impl VectorApp {
         if let Some(pct) = std::env::var("VECTOR_REKEY").ok().and_then(|p| p.parse::<f32>().ok()) {
             let mut r = crate::rekey::Rekey::new("Moving to new relays"); // i18n-exempt: fixture
             r.set(pct, Some("Copying history".into())); // i18n-exempt: fixture
+            r.may = Some(if pct < 48. { crate::rekey::May::Cancel } else { crate::rekey::May::Leave });
             app.rekey = Some(r);
         }
         // Fixtures: VECTOR_UPLOAD_ERR=<raw error> shows its upload failure popup.
