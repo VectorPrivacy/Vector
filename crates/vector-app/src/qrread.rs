@@ -13,6 +13,11 @@ use crate::qrlock;
 
 const SHARPEN: f32 = 0.7;
 
+/// Stops of exposure compensation tried in turn while nothing reads.
+const SWEEP: [f32; 4] = [0.0, -1.0, -2.0, -3.0];
+/// Frames that must go unread before the exposure moves: a camera takes a few to follow.
+const PATIENCE: u8 = 3;
+
 /// A search for a damaged code costing more than this earns a rest.
 const BUDGET: Duration = Duration::from_millis(30);
 
@@ -22,24 +27,66 @@ pub struct Reader {
     stack: qrlock::Stack,
     /// No searching for a damaged code before this: on a slow phone it must not run back to back.
     rest: Option<Instant>,
+    exposure: f32,
+    unread: u8,
+    step: u8,
 }
 
 impl Reader {
+    /// The exposure compensation the camera should be at, in stops: below zero while a code may
+    /// be burnt out, as a bright screen in a dark room is.
+    pub fn exposure(&self) -> f32 {
+        self.exposure
+    }
+
+    /// Starts a sweep towards darker while nothing reads and much is pure white beside fine
+    /// detail, and goes back to normal after the darkest step.
+    fn meter(&mut self, grey: &[u8], n: usize) {
+        self.unread += 1;
+        if self.unread < PATIENCE {
+            return;
+        }
+        self.unread = 0;
+        let mut hist = [0usize; 256];
+        for &p in grey {
+            hist[p as usize] += 1;
+        }
+        let burnt: usize = hist[250..].iter().sum();
+        // A plain bright wall is left alone, or the preview would pulse at nothing.
+        let detail = || {
+            let edges: usize = grey.chunks_exact(n).map(|row| row.windows(4).step_by(4).filter(|w| w[0].abs_diff(w[3]) > 20).count()).sum();
+            edges * 200 > grey.len()
+        };
+        if self.exposure < 0.0 || (burnt * 25 > grey.len() && detail()) {
+            self.step = (self.step + 1) % SWEEP.len() as u8;
+            self.exposure = SWEEP[self.step as usize];
+        }
+    }
+
     /// The text of a code in the centre square of a `w` by `h` luma plane: what a viewfinder frames.
     pub fn read(&mut self, luma: &[u8], w: usize, h: usize) -> Option<String> {
         let (grey, n) = centre_square(luma, w, h)?;
-        if let Some(text) = decode(grey.clone(), n) {
+        let found = self.read_square(&grey, n);
+        match found {
+            Some(_) => self.unread = 0,
+            None => self.meter(&grey, n),
+        }
+        found
+    }
+
+    fn read_square(&mut self, grey: &[u8], n: usize) -> Option<String> {
+        if let Some(text) = decode(grey.to_vec(), n) {
             self.stack.clear();
             return Some(text);
         }
         self.turn = (self.turn + 1) % 3;
         let mended = match self.turn {
             // Dim, noisy, washed out, dead pixels.
-            0 => stretch(median(&grey, n)),
+            0 => stretch(median(grey, n)),
             // Dark bands from a flickering backlight.
-            1 => deband(&grey, n),
+            1 => deband(grey, n),
             // Grain and the grid of a screen's own pixels.
-            _ => stretch(median(&smooth(&median(&grey, n), n), n)),
+            _ => stretch(median(&smooth(&median(grey, n), n), n)),
         };
         if let Some(text) = decode(mended.clone(), n) {
             self.stack.clear();
@@ -49,7 +96,7 @@ impl Reader {
             return None;
         }
         let start = Instant::now();
-        let found = self.locked(&grey, mended, n);
+        let found = self.locked(grey, mended, n);
         let spent = start.elapsed();
         self.rest = (found.is_none() && spent > BUDGET).then(|| Instant::now() + spent * 3);
         found
