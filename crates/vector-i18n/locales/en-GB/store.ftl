@@ -222,6 +222,14 @@ store-add-program-hint-mac = Pick a game's app to use the overlay over it
 store-add-program-hint-linux = Pick a game's program, AppImage or .exe to use the overlay over it
 # Tooltip on the bin beside a program in the Library.
 store-program-remove = Remove from Library
+# Title of the dialog that asks what to call a program that was just added.
+store-program-name-title = Name This Program
+# Title of the dialog that renames an added program.
+store-program-rename-title = Rename Program
+# Under either title, above the name field.
+store-program-name-text = This is what Vector and your Playing status call it. Leave it empty to use the program's own name.
+# Keeps the program's own name when it was just added.
+store-program-name-skip = Skip
 # A toast: the file picked isn't a program, or is Vector itself.
 store-program-not-exe = That isn't a program Vector can go over
 # A toast: Play couldn't start the program.
