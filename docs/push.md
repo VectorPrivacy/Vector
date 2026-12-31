@@ -74,5 +74,9 @@ drops what is newest, and serves whoever has asked least.
   who just chose All Messages may miss ordinary ones that long. Mentions always go.
 - A public Channel made private rings a closed phone again only once Vector has been opened.
 - `@here` doesn't ring closed phones.
+- Apple, Google, Mozilla and Windows have room of their own on the way out, and so does any other
+  push service once it has taken 200 pushes. A smaller one shares with whatever strangers make up,
+  so a flood of those slows it down.
+- A moderator can unsettle a Community's push until somebody above them takes the Role away.
 
 The pusher never sees a message, a sender's npub, a Community's name or id, or who asked.

@@ -30,6 +30,8 @@ const MAX_PAST: usize = 3;
 /// authority they registered under.
 const PAST_SECS: u64 = 14 * 86_400;
 const MAX_CONTENT: usize = 36_864;
+/// How far clocks may differ.
+const AHEAD: u64 = 86_400;
 
 /// The permissions that make a moderator of bells: either will do.
 pub const MODERATES: [u64; 2] = [Permissions::BAN, Permissions::MANAGE_CHANNELS];
@@ -85,12 +87,17 @@ impl Everyone {
         }
     }
 
-    /// Whether it was made by somebody who may use it still.
-    fn stands(&self, id: &CommunityId, staff: &Staff) -> bool {
+    /// Whether it was made by somebody who may use it still, and not in days to come.
+    fn stands(&self, id: &CommunityId, staff: &Staff, now: u64) -> bool {
         match (self.key(), self.by()) {
-            (Some(key), Some(by)) => staff.may_say_everyone(&by.card.npub) && by.made(id, &key),
+            (Some(key), Some(by)) => by.at <= now + AHEAD && staff.may_say_everyone(&by.card.npub) && by.made(id, &key),
             _ => true,
         }
+    }
+
+    /// When it was made, for one that [`stands`](Self::stands).
+    fn made_at(&self, id: &CommunityId, staff: &Staff, now: u64) -> u64 {
+        self.by().filter(|_| self.stands(id, staff, now)).map_or(0, |b| b.at)
     }
 }
 
@@ -140,6 +147,15 @@ struct Envelope {
 /// A Community's authority over its bells, read and checked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Authority(Doc);
+
+/// Whether an entry is one a newer Vector writes, which this one can only leave alone.
+fn is_newer(content: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Version {
+        v: u8,
+    }
+    serde_json::from_str::<Version>(content).is_ok_and(|e| e.v > 1)
+}
 
 impl Authority {
     pub fn parse(content: &str) -> Option<Authority> {
@@ -267,7 +283,8 @@ impl Authority {
     /// Whether `self` may follow `held`: a moderator who outranks its author, and was listed,
     /// still is; everyone stands by rank, which is what the pusher goes by; and the @everyone
     /// key is one somebody who may use it made, no older than the last.
-    fn follows(&self, held: &Authority, author: &K, staff: &Staff, id: &CommunityId) -> bool {
+    fn follows(&self, held: &Authority, author: &K, by: &Judge) -> bool {
+        let staff = by.staff;
         let Some(rank) = staff.rank(author) else { return false };
         // The first this device sees has nothing to answer to.
         if *held == Authority::default() {
@@ -277,11 +294,25 @@ impl Authority {
         // One who lost their Role since keeps their place until somebody writes them out.
         let known = self.0.mods.iter().all(|m| staff.rank(m).is_some() || held.lists(m));
         let ranked = self.0.mods == held.0.mods || self.0.mods.iter().filter_map(|m| staff.rank(m)).is_sorted();
-        let at = |a: &Authority| a.0.everyone.by().map_or(0, |b| b.at);
-        let everyone = self.0.everyone == held.0.everyone
-            || self.0.everyone == Everyone::None
-            || (self.0.everyone.stands(id, staff) && at(self) >= at(held));
+        let everyone = self.0.everyone == held.0.everyone || by.takes(&self.0.everyone);
         kept && known && ranked && everyone
+    }
+}
+
+/// What an entry is judged by.
+#[derive(Clone, Copy)]
+struct Judge<'a> {
+    staff: &'a Staff,
+    id: &'a CommunityId,
+    /// When the newest @everyone key this device ever took was made: an older one is one that
+    /// was replaced, whatever was in between.
+    floor: u64,
+    now: u64,
+}
+
+impl Judge<'_> {
+    fn takes(&self, e: &Everyone) -> bool {
+        *e == Everyone::None || (e.stands(self.id, self.staff, self.now) && e.by().is_some_and(|b| b.at >= self.floor))
     }
 }
 
@@ -376,7 +407,54 @@ pub struct Plan<'a> {
     /// The highest moderator who can read a line.
     pub reader_of: &'a dyn Fn(&Which) -> Option<K>,
     pub secret: Secret,
+    /// As [`Held::floor`].
+    pub floor: u64,
     pub now: u64,
+}
+
+impl Plan<'_> {
+    fn judge(&self) -> Judge<'_> {
+        Judge { staff: self.staff, id: self.id, floor: self.floor, now: self.now }
+    }
+}
+
+/// What puts right an entry this device refused: everyone either names who still moderates, so
+/// no two moderators go on undoing each other's, and the newer @everyone key that stands.
+/// [`next`] goes on from it. `None` when it isn't this account's to say.
+pub fn merged(held: &Authority, refused: &Authority, p: &Plan) -> Option<Authority> {
+    let me = p.me.npub;
+    if p.staff.rank(&me).is_none() || !(held.lists(&me) || refused.lists(&me)) {
+        return None;
+    }
+    let mut all = Doc::default();
+    for (a, m) in [refused, held].iter().flat_map(|a| a.0.mods.iter().map(move |m| (a, m))) {
+        if p.staff.rank(m).is_some() && !all.cards.iter().any(|c| c.npub == *m) {
+            all.cards.extend(a.card(m).cloned());
+        }
+    }
+    all.cards.sort_by_key(|c| p.staff.rank(&c.npub));
+    all.cards.truncate(MAX_MODS);
+    all.mods = all.cards.iter().map(|c| c.npub).collect();
+    let place = |k: &K| all.mods.iter().position(|m| m == k).map(|i| i as u8);
+    all.mover = place(&me).unwrap_or(0);
+    // Lines this account can't read stay with whoever filled them.
+    all.movers = p.unreadable.iter().filter_map(|w| Some((w.key(), refused.mover(w).and_then(|m| place(&m)).or_else(|| place(&held.mover(w)?))?))).collect();
+    all.movers.retain(|(_, m)| *m != all.mover);
+    all.movers.sort();
+    let judge = p.judge();
+    let newest = |a: &&Authority| a.0.everyone.made_at(p.id, p.staff, p.now);
+    all.everyone = [held, refused].into_iter().filter(|a| judge.takes(&a.0.everyone)).max_by_key(newest).map(|a| a.0.everyone.clone()).unwrap_or_default();
+    // Phones stand wherever their devices went by.
+    for c in [held.crew(), refused.crew()] {
+        if !c.mods.is_empty() && !all.past.iter().any(|(x, _)| *x == c) {
+            all.past.push((c, p.now + PAST_SECS));
+        }
+    }
+    let older = held.0.past.iter().filter(|(c, until)| *until > p.now && !all.past.iter().any(|(x, _)| x == c)).cloned().collect::<Vec<_>>();
+    all.past.extend(older);
+    all.past.truncate(MAX_PAST);
+    let merged = Authority(all);
+    merged.follows(held, &me, &judge).then_some(merged)
 }
 
 /// The authority that should follow `held`, or `None` when it stands as it is.
@@ -476,7 +554,7 @@ pub fn next(held: &Authority, p: &Plan) -> Result<Option<Authority>, String> {
         next.0.past.truncate(MAX_PAST);
     }
     // One nobody would take is never said: whoever may is next.
-    Ok(next.follows(held, &me, p.staff, p.id).then_some(next))
+    Ok(next.follows(held, &me, &p.judge()).then_some(next))
 }
 
 /// The @everyone key for those who may use it now: the same one while everyone who has it still
@@ -488,7 +566,7 @@ fn everyone_after(old: &Everyone, p: &Plan) -> Result<Everyone, String> {
     let fresh = || match p.staff.may_say_everyone(&me) {
         true => {
             let s = random_secret();
-            let by = Maker::new(p, &public(&s), p.now.max(old.by().map_or(0, |b| b.at)));
+            let by = Maker::new(p, &public(&s), p.now.max(p.floor).max(old.made_at(p.id, p.staff, p.now)));
             hand_out(s.secret_bytes(), holders, by)
         }
         // None, until a moderator who may have it is here to make one.
@@ -499,7 +577,7 @@ fn everyone_after(old: &Everyone, p: &Plan) -> Result<Everyone, String> {
         (Secret::Away, _) => Ok(old.clone()),
         _ => fresh(),
     };
-    if !old.stands(p.id, p.staff) || (p.secret == Secret::Broken && p.staff.may_say_everyone(&me)) {
+    if !old.stands(p.id, p.staff, p.now) || (p.secret == Secret::Broken && p.staff.may_say_everyone(&me)) {
         return fresh();
     }
     match (old, holders) {
@@ -546,6 +624,11 @@ struct Row {
     /// a moderator puts it right.
     #[serde(default)]
     refused: (u64, u64),
+    /// What it says, when it can be read.
+    #[serde(default)]
+    other: String,
+    #[serde(default)]
+    floor: u64,
 }
 
 /// An authority this device goes by.
@@ -556,6 +639,10 @@ pub struct Held {
     pub author: Option<K>,
     /// The Control Plane's newest says something else, and shouldn't.
     pub refused: bool,
+    /// What that is, when it can be read.
+    pub other: Option<Arc<Authority>>,
+    /// When the newest @everyone key this device took was made.
+    pub floor: u64,
 }
 
 struct HeldKey;
@@ -589,6 +676,8 @@ pub fn held(id: &CommunityId) -> Held {
             epoch: r.epoch,
             author: hex_to_bytes_32_checked(&r.author),
             refused: r.refused > (r.epoch, r.version),
+            other: Authority::parse(&r.other).map(Arc::new),
+            floor: r.floor,
         })
         .unwrap_or_default();
     kept().lock().unwrap_or_else(|e| e.into_inner()).insert(id.0, h.clone());
@@ -608,16 +697,19 @@ pub fn folded(community: &CommunityV2, content: &str, version: u64, author: &Pub
     if (epoch, version) < (row.epoch, row.version).max(row.refused) {
         return Ok(false);
     }
+    if is_newer(content) {
+        return Ok(false);
+    }
     let again = row.refused == (epoch, version);
-    let refuse = |why: &str| {
+    let refuse = |why: &str, other: &str| {
         if again {
             return Ok(false);
         }
         crate::log_warn!("[Bells {}] v{version} {why}, so v{} stands", &bytes_to_hex_32(&id.0)[..8], row.version);
-        write_row(id, &Row { refused: (epoch, version), ..row.clone() })?;
+        write_row(id, &Row { refused: (epoch, version), other: other.into(), ..row.clone() })?;
         Ok(true)
     };
-    let Some(new) = Authority::parse(content) else { return refuse("can't be read") };
+    let Some(new) = Authority::parse(content) else { return refuse("can't be read", "") };
     let by = author.to_bytes();
     let staff = Staff::stored(community)?;
     if staff.rank(&by).is_none() {
@@ -625,11 +717,13 @@ pub fn folded(community: &CommunityV2, content: &str, version: u64, author: &Pub
         return Ok(false);
     }
     let old = Authority::parse(&row.content).unwrap_or_default();
-    if row.content != content && !new.follows(&old, &by, &staff, id) {
+    let now = crate::clock::now_secs();
+    if row.content != content && !new.follows(&old, &by, &Judge { staff: &staff, id, floor: row.floor, now }) {
         // Judged again with each fold: the Roster it stands on may come after it.
-        return refuse("isn't its author's to say");
+        return refuse("isn't its author's to say", content);
     }
-    write_row(id, &Row { content: content.into(), version, epoch, author: author.to_hex(), refused: (0, 0) })?;
+    let floor = row.floor.max(new.0.everyone.made_at(id, &staff, now));
+    write_row(id, &Row { content: content.into(), version, epoch, author: author.to_hex(), refused: (0, 0), other: String::new(), floor })?;
     Ok(true)
 }
 
@@ -689,7 +783,11 @@ mod tests {
     const ID: CommunityId = CommunityId([7; 32]);
 
     fn plan_with<'a>(p: &'a Person, card: &'a Card, staff: &'a Staff, secret: Secret) -> Plan<'a> {
-        Plan { id: &ID, me: card, bell: &p.bell, staff, fill: &[], readable: &[Which::Community], unreadable: &[], reader_of: &|_| None, secret, now: 100 }
+        Plan { id: &ID, me: card, bell: &p.bell, staff, fill: &[], readable: &[Which::Community], unreadable: &[], reader_of: &|_| None, secret, floor: 0, now: 100 }
+    }
+
+    fn judge(staff: &Staff) -> Judge<'_> {
+        Judge { staff, id: &ID, floor: 0, now: 100 }
     }
 
     fn say(held: &Authority, p: &Person, staff: &Staff, secret: Secret) -> Option<Authority> {
@@ -731,7 +829,7 @@ mod tests {
         let (o, m, alt) = (person(), person(), person());
         let s = staff(&[&o, &m], None);
         let held = listed(&[&o, &m], &s);
-        assert!(held.follows(&held, &m.npub, &s, &ID));
+        assert!(held.follows(&held, &m.npub, &judge(&s)));
         let with = |mods: Vec<K>| {
             let mut a = held.clone();
             a.0.cards.push(alt.card.clone());
@@ -739,9 +837,9 @@ mod tests {
             a
         };
         for mods in [vec![m.npub, o.npub], vec![m.npub], vec![alt.npub, o.npub, m.npub], vec![o.npub, m.npub, alt.npub]] {
-            assert!(!with(mods).follows(&held, &m.npub, &s, &ID));
+            assert!(!with(mods).follows(&held, &m.npub, &judge(&s)));
         }
-        assert!(with(vec![o.npub]).follows(&held, &o.npub, &s, &ID), "from above, it may");
+        assert!(with(vec![o.npub]).follows(&held, &o.npub, &judge(&s)), "from above, it may");
     }
 
     #[test]
@@ -752,10 +850,10 @@ mod tests {
         for p in [&o, &a, &b] {
             let next = say(&held, p, &now, Secret::Held(open_secret(&held).unwrap())).unwrap();
             assert_eq!(next.mods(), [o.npub, b.npub, a.npub]);
-            assert!(next.follows(&held, &p.npub, &now, &ID));
+            assert!(next.follows(&held, &p.npub, &judge(&now)));
         }
         // Until then the old order stands for whoever only passes it on.
-        assert!(held.follows(&held, &b.npub, &now, &ID));
+        assert!(held.follows(&held, &b.npub, &judge(&now)));
     }
 
     #[test]
@@ -771,8 +869,8 @@ mod tests {
         };
         let mine = random_secret();
         let p = plan_with(&m, &m.card, &s, Secret::None);
-        assert!(!forge(Maker::new(&p, &public(&mine), 100), mine.secret_bytes()).follows(&held, &m.npub, &s, &ID), "made by one who may not");
-        assert!(!forge(held.0.everyone.by().unwrap().clone(), mine.secret_bytes()).follows(&held, &m.npub, &s, &ID), "vouched for another key");
+        assert!(!forge(Maker::new(&p, &public(&mine), 100), mine.secret_bytes()).follows(&held, &m.npub, &judge(&s)), "made by one who may not");
+        assert!(!forge(held.0.everyone.by().unwrap().clone(), mine.secret_bytes()).follows(&held, &m.npub, &judge(&s)), "vouched for another key");
 
         // Passed on by one who may not use it, and taken by a device that missed who made it.
         let extra = person();
@@ -781,7 +879,7 @@ mod tests {
         assert_eq!(passed.0.everyone.key(), Some(key));
         let mut missed = held.clone();
         missed.0.everyone = Everyone::None;
-        assert!(passed.follows(&missed, &m.npub, &grown, &ID));
+        assert!(passed.follows(&missed, &m.npub, &judge(&grown)));
 
         // An older one its maker replaced.
         let later = staff(&[&o, &m], Some(&[&o, &m]));
@@ -791,7 +889,13 @@ mod tests {
         assert_ne!(newer.0.everyone.key(), Some(key), "a wrap that opens to something else is replaced");
         let mut back = newer.clone();
         back.0.everyone = held.0.everyone.clone();
-        assert!(!back.follows(&newer, &m.npub, &later, &ID));
+        let floor = newer.0.everyone.made_at(&ID, &later, 200);
+        let since = |now| Judge { floor, now, ..judge(&later) };
+        assert!(!back.follows(&newer, &m.npub, &since(200)));
+        // Nor by way of no key at all.
+        let mut none = newer.clone();
+        none.0.everyone = Everyone::None;
+        assert!(none.follows(&newer, &m.npub, &since(200)) && !back.follows(&none, &m.npub, &since(200)));
     }
 
     #[test]
@@ -804,6 +908,64 @@ mod tests {
         let gone = staff(&[&m], Some(&[&m]));
         let after = everyone_after(&held.0.everyone, &plan_with(&m, &m.card, &gone, Secret::None)).unwrap();
         assert_ne!(after.key(), held.0.everyone.key(), "its maker may not any more");
-        assert!(after.stands(&ID, &gone));
+        assert!(after.stands(&ID, &gone, 100));
+    }
+
+    #[test]
+    fn a_key_from_the_future_blocks_nobody() {
+        let (o, m, new) = (person(), person(), person());
+        let s = staff(&[&o, &m, &new], None);
+        let held = listed(&[&o, &m], &s);
+        // The first entry somebody new sees is a rogue's, dated for ever.
+        let mut rogue = held.clone();
+        let k = random_secret();
+        rogue.0.everyone = hand_out(k.secret_bytes(), None, Maker::new(&plan_with(&m, &m.card, &s, Secret::None), &public(&k), u64::MAX / 2)).unwrap();
+        assert!(!rogue.follows(&held, &m.npub, &judge(&s)));
+        assert!(rogue.follows(&Authority::default(), &m.npub, &judge(&s)));
+        assert_eq!(rogue.0.everyone.made_at(&ID, &s, 100), 0, "it sets no floor");
+        assert!(held.follows(&rogue, &o.npub, &judge(&s)));
+    }
+
+    /// The Role is taken from one and given back while another's device is away: both go on from
+    /// what they last took, and neither may undo the other for ever.
+    #[test]
+    fn devices_that_saw_different_histories_settle_on_one() {
+        let (o, x, l, m) = (person(), person(), person(), person());
+        let all = staff(&[&o, &x, &l, &m], Some(&[&o, &x, &l]));
+        let v5 = listed(&[&o, &x, &l, &m], &all);
+        let fewer = staff(&[&o, &l, &m], Some(&[&o, &l]));
+        let v6 = say(&v5, &l, &fewer, Secret::None).unwrap();
+        assert!(!v6.lists(&x.npub) && v6.0.everyone.key() != v5.0.everyone.key());
+
+        // Each device: whose, what it holds, its floor.
+        let mut devices = [(&l, v6.clone(), v6.0.everyone.made_at(&ID, &all, 100)), (&m, v5.clone(), v5.0.everyone.made_at(&ID, &all, 100))];
+        let mut said = v6;
+        let mut by = l.npub;
+        let mut entries = 0;
+        for turn in 0..20 {
+            let (p, held, floor) = &mut devices[(turn + 1) % 2];
+            let plan = |secret| Plan { floor: *floor, ..plan_with(p, &p.card, &all, secret) };
+            if said == *held {
+                continue;
+            }
+            if said.follows(held, &by, &Judge { floor: *floor, ..judge(&all) }) {
+                *floor = (*floor).max(said.0.everyone.made_at(&ID, &all, 100));
+                *held = said.clone();
+                continue;
+            }
+            let both = merged(held, &said, &plan(Secret::Away)).unwrap();
+            let next = next(&both, &plan(Secret::Away)).unwrap().unwrap_or(both);
+            (*held, by, said) = (next.clone(), p.npub, next);
+            entries += 1;
+        }
+        assert_eq!(devices[0].1, devices[1].1);
+        assert!(entries <= 2, "{entries}");
+        assert_eq!(said.mods(), [o.npub, x.npub, l.npub, m.npub]);
+        assert!(said.0.past.iter().any(|(c, _)| *c == v5.crew()), "phones are still where they were");
+    }
+
+    #[test]
+    fn a_newer_kind_of_entry_is_left_alone() {
+        assert!(is_newer(r#"{"v":2,"b":"","c":1}"#) && !is_newer(r#"{"v":1,"b":""}"#) && !is_newer("{}"));
     }
 }

@@ -107,22 +107,23 @@ fn a_chain_of_addresses_costs_a_move_or_a_ring_little() {
         at = next;
     }
     assert!(weight(&w.m) - before < 3 * sent);
-    assert!(w.m.behind(&at.addr).len() <= 513);
+    assert!(w.m.behind(&[at.addr, w.s.addr]).len() <= 512 + 16);
 }
 
 #[test]
 fn a_push_address_is_one_host_however_it_is_spelled() {
     use crate::bell::courier::host;
-    for same in ["https://victim.example/x", "https://VICTIM.example/y", "https://victim.example:443/z"] {
-        assert_eq!(host(same).as_deref(), Some("victim.example:443"), "{same}");
+    for same in ["https://victim.example/x", "https://VICTIM.example/y", "https://victim.example:443/z", "https://victim.example:1000/x", "https://victim.example./x"] {
+        assert_eq!(host(same), Some(("victim.example".into(), false)), "{same}");
     }
-    for bad in ["https://victim.example?1/x", "https://victim.example#1/x", "https://me@victim.example/x", "http://victim.example/x", "https://a\\b/x", "https:///x"] {
+    assert!(host("https://web.push.apple.com/x").unwrap().1 && !host("https://web.push.apple.com:1000/x").unwrap().1);
+    for bad in ["https://victim.example?1/x", "https://victim.example#1/x", "https://me@victim.example/x", "http://victim.example/x", "https://a\\b/x", "https:///x", "https://./x"] {
         assert_eq!(host(bad), None, "{bad}");
     }
     let mut w = World::new(1);
     for i in 0..300 {
         w.stranger(&format!("https://victim.example?{i}/x"), T);
-        w.stranger(&format!("https://{}.example/{i}", if i % 2 == 0 { "Victim" } else { "victim" }), T);
+        w.stranger(&format!("https://{}.example:{}/{i}", if i % 2 == 0 { "Victim" } else { "victim" }, 1_000 + i), T);
     }
     let r = w.say(0, all(), "x");
     assert!(w.go(&r).len() <= 5);
@@ -176,4 +177,134 @@ fn a_moderator_given_the_role_back_counts_again() {
     let next = Scope::new(&w.line, &read, None, &Auth { mover: pk(&a), ..both.auth.clone() });
     w.step(&both, &next, &a, true);
     assert_eq!(w.size(&next), 3);
+}
+
+/// Another day's Communities, each with one phone.
+fn long_standing(w: &mut World, n: usize) -> Vec<(World, Scope)> {
+    (0..n)
+        .map(|_| {
+            let other = World::new(0);
+            let r = Phone::new().register(&other.s, T);
+            w.m.register(r, T).unwrap();
+            let s = other.s.clone();
+            (other, s)
+        })
+        .collect()
+}
+
+fn flood(w: &mut World, n: u64, at: u64) {
+    for _ in 0..n {
+        let fake = World::new(0);
+        let r = Phone::new().register(&fake.s, at);
+        let _ = w.m.apply(crate::bell::matcher::Entry::Register(r, at));
+    }
+}
+
+#[test]
+fn goodbyes_from_nobody_leave_no_trace() {
+    let mut w = World::new(5);
+    let s = w.s.clone();
+    let before = weight(&w.m);
+    let fake = World::new(0);
+    for _ in 0..2_000 {
+        let g = Phone::new().leave(&fake.s, T + 5);
+        w.m.register(g, T + 5).unwrap();
+    }
+    assert_eq!(weight(&w.m), before);
+    assert_eq!(w.size(&s), 5);
+
+    // One who was here stays gone when what it said before turns up late.
+    let mut p = Phone::new();
+    let (first, bye) = (p.register(&s, T + 10), p.leave(&s, T + 11));
+    w.m.register(first.clone(), T + 12).unwrap();
+    w.m.register(first.clone(), T + 12).unwrap();
+    w.m.register(bye.clone(), T + 13).unwrap();
+    w.m.register(bye, T + 13).unwrap();
+    assert_eq!(w.m.register(first, T + 14), Err(Refusal::Stale));
+    assert_eq!(w.size(&s), 5);
+}
+
+#[test]
+fn a_flood_takes_no_community_for_having_changed_its_key_today() {
+    let mut w = World::new(0);
+    w.m.set_budget(1_500_000);
+    let olds = long_standing(&mut w, 30);
+    let later = T + 2 * 86_400;
+    let mut moved = vec![];
+    for (o, s) in &olds {
+        let (to, _) = o.next(&o.a);
+        w.now = later;
+        w.step(s, &to, &o.a, true);
+        moved.push(to);
+    }
+    let there: Vec<usize> = moved.iter().map(|s| w.size(s)).collect();
+    flood(&mut w, 4_000, later + 60);
+    assert!(weight(&w.m) < 1_500_000);
+    assert_eq!(moved.iter().map(|s| w.size(s)).collect::<Vec<_>>(), there);
+}
+
+#[test]
+fn a_ban_reaches_past_whatever_was_put_in_front() {
+    let mut w = World::new(4);
+    let (s, a, b) = (w.s.clone(), w.a, w.b);
+    // Junk of the banned one's friend, all linked in ahead of where the phones are.
+    let both = w.led(&w.read.clone(), vec![pk(&a), pk(&b)], &b, w.auth.everyone);
+    let mut n = 0;
+    for i in 0..14u8 {
+        let near = w.led(&w.read.clone(), vec![pk(&b), [i + 1; 32]], &b, w.auth.everyone);
+        for j in 0..5u8 {
+            let far = w.led(&w.read.clone(), vec![pk(&b), [i + 1; 32], [j + 100; 32]], &b, w.auth.everyone);
+            let r = Phone::new().register(&far, T);
+            w.m.register(r, T).unwrap();
+            w.relist(&far, &near, &b, false, vec![]).unwrap();
+            n += 1;
+        }
+        w.relist(&near, &both, &b, false, vec![]).unwrap();
+    }
+    assert_eq!(n, 70);
+    w.relist(&s, &both, &b, false, vec![]).unwrap();
+    assert_eq!(w.size(&s), 4);
+    let read = random();
+    let next = Scope::new(&w.line, &read, None, &Auth { mover: pk(&a), ..both.auth.clone() });
+    w.now = T + 5;
+    w.step(&both, &next, &a, true);
+    assert_eq!(w.size(&s), 0, "the old address rings nobody it took along");
+}
+
+#[test]
+fn one_who_was_taken_off_no_longer_counts_as_behind() {
+    let mut w = World::new(3);
+    let (a, b, rd) = (w.a, w.b, w.read);
+    let both = w.led(&rd, vec![pk(&a), pk(&b)], &b, w.auth.everyone);
+    let own = w.led(&rd, vec![pk(&b)], &b, w.auth.everyone);
+    for i in 0..3 {
+        w.reg(i, &both, T + 1).unwrap();
+    }
+    w.now = T + 5;
+    w.relist(&both, &own, &b, false, vec![]).unwrap();
+    assert!(w.m.behind(&[own.addr]).contains(&both.addr));
+    let one = w.led(&rd, vec![pk(&a)], &a, w.auth.everyone);
+    w.now = T + 10;
+    w.relist(&both, &one, &a, false, vec![]).unwrap();
+    assert!(!w.m.behind(&[own.addr]).contains(&both.addr));
+    assert_eq!((w.size(&own), w.size(&one)), (0, 3));
+}
+
+#[test]
+fn a_service_is_shared_by_everyone_who_uses_it() {
+    let mut w = World::new(0);
+    for i in 0..400 {
+        w.join(Phone::at(&format!("https://ntfy.example/{i}")));
+    }
+    let small = World::new(1);
+    let r = Phone::at("https://ntfy.example/small").register(&small.s, T);
+    w.m.register(r, T).unwrap();
+    let big = w.say(0, all(), "x");
+    w.go(&big);
+    let one = small.say(0, all(), "y");
+    let mut sent = w.go(&one);
+    for t in 1..=3 {
+        sent.extend(w.c.tick(T + t));
+    }
+    assert!(sent.iter().any(|r| r.end().url.ends_with("/small")), "four seconds in, not two hundred");
 }

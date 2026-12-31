@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tokio::sync::{mpsc::UnboundedSender, oneshot};
+use tokio::sync::{mpsc::UnboundedSender, oneshot, OwnedSemaphorePermit, Semaphore};
 use vector_push::bell::courier::{Courier, Ready};
 use vector_push::bell::keys::{enc, Id, K};
 use vector_push::bell::matcher::{Entry, Matcher};
@@ -26,6 +26,8 @@ const LIST_PART: usize = 29_000;
 /// Whole lists served from where the most phones are: a burst, then one per interval.
 const LISTS: f64 = 6.0;
 const LIST_EVERY: f64 = 30.0;
+/// Bytes of lists on their way out at once.
+const LISTS_OUT: usize = 256 << 20;
 /// Rings and whole lists in one request. An app sends one.
 const MAX_HEAVY: usize = 4;
 /// Requests waiting for the thread; past it, those of whoever used it most are dropped.
@@ -49,8 +51,15 @@ pub struct Stats {
     pub waiting: AtomicU64,
 }
 
+/// What a request is answered, and the room its lists take until they are sent.
+#[derive(Default)]
+pub struct Reply {
+    pub answers: Vec<Answers>,
+    pub room: Option<OwnedSemaphorePermit>,
+}
+
 pub enum Job {
-    Handle(Vec<Op>, oneshot::Sender<Vec<Answers>>),
+    Handle(Vec<Op>, oneshot::Sender<Reply>),
     /// How a push service took a push.
     Took { url: String, ok: bool },
     /// The push service says this phone is gone.
@@ -75,6 +84,7 @@ pub struct Bells {
     ready: UnboundedSender<Ready>,
     stats: Arc<Stats>,
     lists: HashMap<K, (f64, Instant)>,
+    lists_out: Arc<Semaphore>,
     /// Seconds of the thread each address used lately: whoever used least goes first.
     spent: HashMap<K, (f64, Instant)>,
 }
@@ -82,14 +92,14 @@ pub struct Bells {
 /// A request waiting its turn, and the addresses it would look at.
 struct Waiting {
     ops: Vec<Op>,
-    reply: oneshot::Sender<Vec<Answers>>,
+    reply: oneshot::Sender<Reply>,
     at: Vec<K>,
 }
 
 impl Bells {
     pub fn open(dir: &Path, rest: K, ready: UnboundedSender<Ready>, stats: Arc<Stats>) -> std::io::Result<Self> {
         let (store, state) = Store::open(dir, rest)?;
-        let b = Bells { state, courier: Courier::default(), store, ready, stats, lists: HashMap::new(), spent: HashMap::new() };
+        let b = Bells { state, courier: Courier::default(), store, ready, stats, lists: HashMap::new(), lists_out: Arc::new(Semaphore::new(LISTS_OUT)), spent: HashMap::new() };
         b.count();
         Ok(b)
     }
@@ -151,21 +161,9 @@ impl Bells {
     fn looks_at(&self, ops: &[Op]) -> Vec<K> {
         let mut at: Vec<K> = vec![];
         for op in ops.iter().take(MAX_OPS) {
-            match op {
-                Op::Register(r) => at.push(r.head.addr()),
-                Op::Ring(r) => at.extend(Matcher::addresses(r)),
-                Op::Move(m) => at.extend([m.head.addr(), m.to.addr()]),
-                Op::Out(o) => at.push(o.head.addr()),
-                Op::Ask(a) => at.push(a.head.addr()),
-                Op::Busy(_) => {}
-            }
+            at.extend(names(op));
         }
-        at.sort_unstable();
-        at.dedup();
-        let mut all: Vec<K> = at.iter().flat_map(|a| self.state.behind(a)).map(|(a, _)| a).chain(at.iter().copied()).collect();
-        all.sort_unstable();
-        all.dedup();
-        all
+        self.state.behind(&at)
     }
 
     /// Take these in, handle as many as fit a slice of time, make that durable, then answer.
@@ -196,10 +194,11 @@ impl Bells {
         let mut left = std::mem::take(waiting).into_iter();
         for w in left.by_ref().take(BATCH) {
             let t = Instant::now();
-            let done = self.handle(w.ops, now);
+            let (done, used) = self.handle(w.ops, now);
             replies.push((w.reply, done));
             let took = t.elapsed().as_secs_f64();
-            for a in w.at {
+            // Only addresses it proved to be at: anyone can name another's.
+            for a in self.state.behind(&used) {
                 let before = self.spent(&a);
                 self.spent.insert(a, (before + took, Instant::now()));
             }
@@ -212,16 +211,16 @@ impl Bells {
             let _ = self.keep(Entry::Forget(dev));
         }
         self.store.sync();
-        for (reply, mut answers) in replies {
+        for (reply, mut done) in replies {
             // Nothing that isn't on disk is called done: the sender tries again.
             if self.store.broken {
-                for (_, a) in answers.iter_mut().flat_map(|a| &mut a.answers) {
+                for (_, a) in done.answers.iter_mut().flat_map(|a| &mut a.answers) {
                     if matches!(a, Answer::Done | Answer::Board { .. }) {
                         *a = Answer::Refused(Refusal::Later);
                     }
                 }
             }
-            let _ = reply.send(answers);
+            let _ = reply.send(done);
         }
     }
 
@@ -235,9 +234,12 @@ impl Bells {
         done
     }
 
-    fn handle(&mut self, ops: Vec<Op>, now: u64) -> Vec<Answers> {
+    /// The answers, and the addresses of what was granted.
+    fn handle(&mut self, ops: Vec<Op>, now: u64) -> (Reply, Vec<K>) {
         let mut small = vec![];
         let mut lists = vec![];
+        let mut used = vec![];
+        let mut room: Option<OwnedSemaphorePermit> = None;
         let mut heavy = 0;
         for (i, op) in ops.into_iter().take(MAX_OPS).enumerate() {
             let i = i as u16;
@@ -246,16 +248,27 @@ impl Bells {
                 small.push((i, Answer::Refused(Refusal::Later)));
                 continue;
             }
+            let named = names(&op);
             let done = match op {
                 Op::Ask(a) if !a.brief => {
                     match self.list(&a, now) {
-                        Ok(parts) => lists.extend(parts.into_iter().map(|p| Answers { now, answers: vec![(i, p)] })),
+                        Ok((parts, held)) => {
+                            used.extend(named);
+                            lists.extend(parts.into_iter().map(|p| Answers { now, answers: vec![(i, p)] }));
+                            match &mut room {
+                                Some(r) => r.merge(held),
+                                None => room = Some(held),
+                            }
+                        }
                         Err(no) => small.push((i, Answer::Refused(no))),
                     }
                     continue;
                 }
                 op => self.one(op, now),
             };
+            if done.is_ok() {
+                used.extend(named);
+            }
             small.push((i, done.unwrap_or_else(|no| {
                 self.stats.refused.fetch_add(1, Relaxed);
                 Answer::Refused(no)
@@ -264,7 +277,7 @@ impl Bells {
         if !small.is_empty() {
             lists.insert(0, Answers { now, answers: small });
         }
-        lists
+        (Reply { answers: lists, room }, used)
     }
 
     fn one(&mut self, op: Op, now: u64) -> Result<Answer, Refusal> {
@@ -303,18 +316,31 @@ impl Bells {
 
     /// A list is far bigger than what asks for it, so there are few of the same phones, by
     /// whichever address they are asked for.
-    fn list(&mut self, a: &Ask, now: u64) -> Result<Vec<Answer>, Refusal> {
-        self.state.may_ask(a, now)?;
-        let asked = a.head.addr();
-        let most = self.state.behind(&asked).into_iter().max_by_key(|(_, n)| *n).map_or(asked, |(a, _)| a);
+    fn list(&mut self, a: &Ask, now: u64) -> Result<(Vec<Answer>, OwnedSemaphorePermit), Refusal> {
+        let asked = self.state.may_ask(a, now)?;
+        let most = self.state.behind(&[asked]).into_iter().max_by_key(|a| self.state.phones(a)).unwrap_or(asked);
         let (left, at) = self.lists.entry(most).or_insert((LISTS, Instant::now()));
         *left = (*left + at.elapsed().as_secs_f64() / LIST_EVERY).min(LISTS);
         *at = Instant::now();
         if *left < 1.0 {
             return Err(Refusal::Later);
         }
+        let parts = parts(self.state.list(a, now)?);
+        let room = self.lists_out.clone().try_acquire_many_owned((parts.len() * LIST_PART).min(LISTS_OUT) as u32).map_err(|_| Refusal::Later)?;
         *left -= 1.0;
-        Ok(parts(self.state.list(a, now)?))
+        Ok((parts, room))
+    }
+}
+
+/// The addresses an operation is about.
+fn names(op: &Op) -> Vec<K> {
+    match op {
+        Op::Register(r) => vec![r.head.addr()],
+        Op::Ring(r) => Matcher::addresses(r),
+        Op::Move(m) => vec![m.head.addr(), m.to.addr()],
+        Op::Out(o) => vec![o.head.addr()],
+        Op::Ask(a) => vec![a.head.addr()],
+        Op::Busy(_) => vec![],
     }
 }
 
@@ -360,7 +386,7 @@ mod tests {
     fn ask(b: &mut Bells, ops: Vec<Op>, now: u64) -> Vec<Answers> {
         let (tx, mut rx) = oneshot::channel();
         b.batch(vec![Job::Handle(ops, tx)], &mut vec![], now);
-        rx.try_recv().unwrap()
+        rx.try_recv().unwrap().answers
     }
 
     #[test]
@@ -460,6 +486,23 @@ mod tests {
             b.batch(vec![], &mut waiting, T);
         }
         assert!(hear.iter_mut().all(|h| h.try_recv().is_ok()));
+    }
+
+    #[test]
+    fn nobody_is_charged_for_a_request_that_only_names_them() {
+        let (mut b, _rx, _) = open("named");
+        let (mine, theirs) = (TestLine::new(), TestLine::new());
+        for i in 0..50 {
+            ask(&mut b, vec![Op::Register(mine.register(i))], T);
+        }
+        ask(&mut b, vec![Op::Register(theirs.register(1))], T);
+        b.spent.clear();
+        let mut forged = member::ask(&theirs.scope, &theirs.moderator, true, T);
+        forged.sig = vec![0; 64];
+        let got = ask(&mut b, vec![Op::Ring(mine.everyone(0, T)), Op::Ask(forged)], T);
+        assert_eq!(got[0].answers[1].1, Answer::Refused(Refusal::NotMod));
+        assert!(b.spent(&mine.scope.addr) > 0.0);
+        assert_eq!(b.spent(&theirs.scope.addr), 0.0);
     }
 
     #[test]

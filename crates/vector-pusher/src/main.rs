@@ -34,7 +34,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::StreamExt;
 use nostr_sdk::prelude::*;
-use vector_push::bell::{courier::Ready, wire, Op};
+use vector_push::bell::{courier::{Pool, Ready}, wire, Op};
 
 use deliver::Try;
 use vector_push::{request, ticket, vapid, webpush, Incoming, Request, HOLD_FOREVER};
@@ -48,11 +48,17 @@ const MAX_TTL: u32 = 7 * 24 * 3600;
 /// Deliveries talking to push services at once; the rest wait their turn.
 const IN_FLIGHT: usize = 256;
 /// The same for bells, so a message to thousands never holds up a DM: to the services nearly
-/// every phone uses, and to all others.
+/// every phone uses, to others that have been taking pushes, and to those nobody knows.
 const BELLS_IN_FLIGHT: usize = 512;
-const OTHERS_IN_FLIGHT: usize = 256;
-/// What one address may have in flight of the second.
-const OTHERS_EACH: usize = 32;
+const PROVEN_IN_FLIGHT: usize = 128;
+const UNTRIED_IN_FLIGHT: usize = 256;
+/// What one push service may have in flight of the last two.
+const PROVEN_EACH: usize = 32;
+const UNTRIED_EACH: usize = 8;
+/// A push service nobody has seen working is waited for this long.
+const UNTRIED_WAIT: Duration = Duration::from_secs(5);
+/// Long lists being published at once.
+const LISTS_AT_ONCE: usize = 4;
 /// Bells waiting out a push service's "slow down".
 const RESTING: usize = 20_000;
 /// How long a push service keeps a bell for a phone that is off.
@@ -97,9 +103,10 @@ struct Pusher {
     bell_stats: Arc<bells::Stats>,
     bell_pending: AtomicUsize,
     resting: AtomicUsize,
-    /// To the services nearly every phone uses, and to all others.
+    lists: tokio::sync::Semaphore,
     known: deliver::Turns,
-    others: deliver::Turns,
+    proven: deliver::Turns,
+    untried: deliver::Turns,
 }
 
 /// One push to one address.
@@ -108,6 +115,8 @@ struct Push<'a> {
     vapid: &'a str,
     body: &'a [u8],
     ttl: u32,
+    /// How long to wait for an answer, when not as long as for any other.
+    wait: Option<Duration>,
 }
 
 /// What one try at a push service came to.
@@ -116,6 +125,8 @@ enum Outcome {
     Gone,
     /// Worth another try, after the service's own wait if it named one.
     Retry(Option<u64>),
+    /// No answer at all, which is worth another try too.
+    Silent,
     Failed(String),
 }
 
@@ -160,7 +171,9 @@ async fn main() {
         bell_pending: AtomicUsize::new(0),
         resting: AtomicUsize::new(0),
         known: deliver::Turns::new(BELLS_IN_FLIGHT),
-        others: deliver::Turns::new(OTHERS_EACH),
+        proven: deliver::Turns::new(PROVEN_EACH),
+        untried: deliver::Turns::new(UNTRIED_EACH),
+        lists: tokio::sync::Semaphore::new(LISTS_AT_ONCE),
     });
     pusher.deliver(due);
 
@@ -271,7 +284,7 @@ impl Pusher {
                 tokio::time::sleep(Duration::from_secs(wait)).await;
             }
             let Ok(_slot) = self.slots.acquire().await else { return };
-            let tried = self.attempt(&Push { endpoint: &cap.endpoint, vapid: &cap.vapid, body: &body, ttl }).await;
+            let tried = self.attempt(&Push { endpoint: &cap.endpoint, vapid: &cap.vapid, body: &body, ttl, wait: None }).await;
             drop(_slot);
             match tried {
                 Outcome::Delivered => {
@@ -283,6 +296,8 @@ impl Pusher {
                     self.stats.gone.fetch_add(1, Ordering::Relaxed);
                     return;
                 }
+                Outcome::Silent if started.elapsed().as_secs() >= u64::from(ttl) => break,
+                Outcome::Silent => {}
                 Outcome::Retry(asked) => {
                     // The service named its own wait: take it, then let the loop's own wait stack on top.
                     if let Some(secs) = asked {
@@ -312,9 +327,13 @@ impl Pusher {
             self.stats.overflow.fetch_add(1, Ordering::Relaxed);
             return;
         }
-        let answers = rx.await.unwrap_or_default();
+        let done = rx.await.unwrap_or_default();
         self.bell_pending.fetch_sub(1, Ordering::Relaxed);
-        for a in answers {
+        let _one = match &done.room {
+            Some(_) => self.lists.acquire().await.ok(),
+            None => None,
+        };
+        for a in done.answers {
             if let Ok(event) = wire::answer(&self.keys, &from, &a) {
                 let _ = self.client.send_event(&event).await;
             }
@@ -329,39 +348,50 @@ impl Pusher {
                 me.queue(Try { ready: r, tries: 0 });
             }
         });
-        for i in 0..BELLS_IN_FLIGHT + OTHERS_IN_FLIGHT {
+        let pools = [(Pool::Known, BELLS_IN_FLIGHT), (Pool::Proven, PROVEN_IN_FLIGHT), (Pool::Untried, UNTRIED_IN_FLIGHT)];
+        for pool in pools.into_iter().flat_map(|(p, n)| std::iter::repeat_n(p, n)) {
             let me = self.clone();
             tokio::spawn(async move {
-                let turns = if i < BELLS_IN_FLIGHT { &me.known } else { &me.others };
+                let turns = me.turns(pool);
                 loop {
                     let t = turns.next().await;
-                    let home = t.ready.hand.home;
-                    me.push_bell(t).await;
-                    turns.done(&home);
+                    let beside = t.ready.beside;
+                    let silent = me.push_bell(t).await;
+                    turns.done(&beside, silent && pool != Pool::Known);
                 }
             });
         }
     }
 
+    fn turns(&self, pool: Pool) -> &deliver::Turns {
+        match pool {
+            Pool::Known => &self.known,
+            Pool::Proven => &self.proven,
+            Pool::Untried => &self.untried,
+        }
+    }
+
     fn queue(&self, t: Try) {
-        let turns = if t.ready.known { &self.known } else { &self.others };
-        if !turns.push(t) {
+        if !self.turns(t.ready.pool).push(t) {
             self.bell_stats.failed.fetch_add(1, Ordering::Relaxed);
         }
     }
 
-    async fn push_bell(self: &Arc<Self>, t: Try) {
+    /// Whether its service never answered.
+    async fn push_bell(self: &Arc<Self>, t: Try) -> bool {
         let r = &t.ready;
         let end = r.end();
         let tell = |job| self.bells.as_ref().is_some_and(|b| b.send(job).is_ok());
         if !r.usable() {
             tell(bells::Job::Gone(r.hand.dev));
-            return;
+            return false;
         }
+        let wait = (r.pool == Pool::Untried).then_some(UNTRIED_WAIT);
         let tried = match r.body() {
-            Ok(body) => self.attempt(&Push { endpoint: &end.url, vapid: &end.vapid, body: &body, ttl: BELL_TTL }).await,
+            Ok(body) => self.attempt(&Push { endpoint: &end.url, vapid: &end.vapid, body: &body, ttl: BELL_TTL, wait }).await,
             Err(e) => Outcome::Failed(e.to_string()),
         };
+        let silent = matches!(tried, Outcome::Silent);
         match tried {
             Outcome::Delivered => {
                 self.bell_stats.pushed.fetch_add(1, Ordering::Relaxed);
@@ -371,12 +401,15 @@ impl Pusher {
                 self.bell_stats.gone.fetch_add(1, Ordering::Relaxed);
                 tell(bells::Job::Gone(r.hand.dev));
             }
-            Outcome::Retry(asked) => {
-                tell(bells::Job::Took { url: end.url.clone(), ok: false });
+            Outcome::Retry(_) | Outcome::Silent => {
+                if silent {
+                    tell(bells::Job::Took { url: end.url.clone(), ok: false });
+                }
+                let asked = if let Outcome::Retry(a) = tried { a } else { None };
                 let wait = RETRY_AFTER.get(t.tries).map(|w| w + asked.unwrap_or(0).min(MAX_RETRY_WAIT));
                 let (Some(wait), true) = (wait, self.resting.load(Ordering::Relaxed) < RESTING) else {
                     self.bell_stats.failed.fetch_add(1, Ordering::Relaxed);
-                    return;
+                    return silent;
                 };
                 self.resting.fetch_add(1, Ordering::Relaxed);
                 let me = self.clone();
@@ -389,6 +422,7 @@ impl Pusher {
             }
             Outcome::Failed(_) => drop(self.bell_stats.failed.fetch_add(1, Ordering::Relaxed)),
         }
+        silent
     }
 
     async fn attempt(&self, push: &Push<'_>) -> Outcome {
@@ -399,7 +433,7 @@ impl Pusher {
             Ok(a) => a,
             Err(e) => return Outcome::Failed(e.to_string()),
         };
-        let sent = self
+        let mut req = self
             .http
             .post(sink().unwrap_or(push.endpoint))
             .header("TTL", push.ttl.to_string())
@@ -407,16 +441,17 @@ impl Pusher {
             .header("Content-Encoding", "aes128gcm")
             .header("Content-Type", "application/octet-stream")
             .header("Authorization", auth)
-            .body(push.body.to_vec())
-            .send()
-            .await;
-        match sent {
+            .body(push.body.to_vec());
+        if let Some(wait) = push.wait {
+            req = req.timeout(wait);
+        }
+        match req.send().await {
             Ok(r) => {
                 let status = r.status().as_u16();
                 let asked = r.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<u64>().ok());
                 outcome(status, asked)
             }
-            Err(e) if e.is_timeout() || e.is_connect() || e.is_request() => Outcome::Retry(None),
+            Err(e) if e.is_timeout() || e.is_connect() || e.is_request() => Outcome::Silent,
             Err(e) => Outcome::Failed(e.without_url().to_string()),
         }
     }

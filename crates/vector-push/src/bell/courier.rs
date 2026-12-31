@@ -12,25 +12,40 @@ use crate::rules::MessageClass;
 const MENTIONS: usize = 4;
 /// Channels per line waiting at once.
 const CHANNELS: usize = 8;
-const QUEUE_PER_HOST: usize = 10_000;
+/// Pushes waiting for one push service, from one address and from all.
+const EACH_PER_HOST: usize = 10_000;
+const QUEUE_PER_HOST: usize = 20_000;
+/// Pushes a service has taken before it counts as one that works, and the most it is given
+/// credit for.
+const PROVEN: u32 = 200;
+const MOST_PROVEN: u32 = 100_000;
 /// Hosts nobody has heard of, before the longest idle are forgotten.
 const HOSTS: usize = 4_096;
 const HOST_REST: u64 = 600;
-const KNOWN: [&str; 3] = ["web.push.apple.com:443", "fcm.googleapis.com:443", "updates.push.services.mozilla.com:443"];
+const KNOWN: [&str; 3] = ["web.push.apple.com", "fcm.googleapis.com", "updates.push.services.mozilla.com"];
 
-/// `host:port` of a push address, one spelling for each. `None` for one no push service hands out.
-pub fn host(url: &str) -> Option<String> {
+/// The machine a push address names, one spelling for each and whatever the port, and whether
+/// it is a service nearly every phone uses. `None` for one no push service hands out.
+pub fn host(url: &str) -> Option<(String, bool)> {
     let plain = |b: u8| b.is_ascii_alphanumeric() || b".-:[]".contains(&b);
     if !crate::vapid::origin(url)?.bytes().skip(8).all(plain) {
         return None;
     }
     let u = url::Url::parse(url).ok()?;
-    Some(format!("{}:{}", u.host_str()?, u.port_or_known_default()?))
+    let name = u.host_str()?.trim_end_matches('.');
+    let known = u.port_or_known_default()? == 443 && (KNOWN.contains(&name) || name.ends_with(".notify.windows.com"));
+    (!name.is_empty()).then(|| (name.to_string(), known))
 }
 
-/// Whether a push address is one of the services nearly every phone uses, by [`host`].
-fn known(host: &str) -> bool {
-    KNOWN.contains(&host) || host.ends_with(".notify.windows.com:443")
+/// Who a push waits beside on its way out, so a service that never answers takes up the room of
+/// its own kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pool {
+    /// One of the services nearly every phone uses.
+    Known,
+    /// Another that has been taking pushes.
+    Proven,
+    Untried,
 }
 
 struct Bucket {
@@ -84,7 +99,51 @@ struct Host {
     good: u32,
     bad: u32,
     until: u64,
-    queue: VecDeque<Ready>,
+    queue: Queue,
+}
+
+/// What waits for one push service, everyone's address in turn.
+#[derive(Default)]
+struct Queue {
+    waits: HashMap<K, VecDeque<Ready>>,
+    order: VecDeque<K>,
+    len: usize,
+}
+
+impl Queue {
+    fn push(&mut self, r: Ready) {
+        let home = r.hand.home;
+        let mine = self.waits.get(&home).map_or(0, VecDeque::len);
+        // Somebody with nothing waiting finds room beside those who filled it.
+        let most = if mine == 0 { 2 * QUEUE_PER_HOST } else { QUEUE_PER_HOST };
+        if mine >= EACH_PER_HOST || self.len >= most {
+            return;
+        }
+        self.waits.entry(home).or_default().push_back(r);
+        self.len += 1;
+        if mine == 0 {
+            self.order.push_back(home);
+        }
+    }
+
+    fn pop(&mut self) -> Option<Ready> {
+        let home = self.order.pop_front()?;
+        let waits = self.waits.get_mut(&home)?;
+        let r = waits.pop_front()?;
+        self.len -= 1;
+        if waits.is_empty() {
+            self.waits.remove(&home);
+        } else {
+            self.order.push_back(home);
+        }
+        Some(r)
+    }
+}
+
+impl Host {
+    fn pool(&self) -> Pool {
+        if self.good >= PROVEN { Pool::Proven } else { Pool::Untried }
+    }
 }
 
 struct Wait {
@@ -107,8 +166,9 @@ pub struct Ready {
     pub hand: Hand,
     /// How many more messages this one stands for.
     pub more: u32,
-    /// Bound for one of the services nearly every phone uses.
-    pub known: bool,
+    pub pool: Pool,
+    /// Whose queue it stands in: its address's at a service everyone uses, its service's otherwise.
+    pub beside: K,
 }
 
 impl Ready {
@@ -193,7 +253,7 @@ impl Courier {
             let clear = self.lines.get(&(phone, lane)).is_none_or(|l| l.waits.is_empty());
             let bucket = self.buckets.entry((phone, lane)).or_insert(Bucket { left: burst, at: now });
             if clear && bucket.take(burst, every, now) {
-                sent.extend(self.pace_host(Ready { hand: o, more: 0, known: false }, now));
+                sent.extend(self.pace_host(o, 0, now));
             } else {
                 self.lines.entry((phone, lane)).or_default().merge(lane, o);
             }
@@ -216,14 +276,15 @@ impl Courier {
                 let w = l.waits.remove(i);
                 l.turn += 1;
                 l.turns.insert(w.hint, l.turn);
-                sent.extend(self.pace_host(Ready { hand: w.hand, more: w.more, known: false }, now));
+                sent.extend(self.pace_host(w.hand, w.more, now));
             }
         }
-        let hosts: Vec<String> = self.hosts.iter().filter(|h| !h.1.queue.is_empty()).map(|h| h.0.clone()).collect();
+        let hosts: Vec<String> = self.hosts.iter().filter(|h| h.1.queue.len > 0).map(|h| h.0.clone()).collect();
         for name in hosts {
             let Some(host) = self.hosts.get_mut(&name) else { continue };
-            while !host.queue.is_empty() && host.until <= now && host.bucket.take(host.rate.max(5.0), 1.0 / host.rate, now) {
-                sent.extend(host.queue.pop_front());
+            while host.queue.len > 0 && host.until <= now && host.bucket.take(host.rate.max(5.0), 1.0 / host.rate, now) {
+                let pool = host.pool();
+                sent.extend(host.queue.pop().map(|r| Ready { pool, ..r }));
             }
         }
         self.lines.retain(|_, l| !l.waits.is_empty());
@@ -236,7 +297,7 @@ impl Courier {
     /// Pushes waiting for their phone or its push service: while there are none, no push address
     /// is left in memory.
     pub fn waiting(&self) -> usize {
-        self.lines.values().map(|l| l.waits.len()).sum::<usize>() + self.hosts.values().map(|h| h.queue.len()).sum::<usize>()
+        self.lines.values().map(|l| l.waits.len()).sum::<usize>() + self.hosts.values().map(|h| h.queue.len).sum::<usize>()
     }
 
     /// Phones to forget: nothing can be pushed to what they registered.
@@ -245,48 +306,48 @@ impl Courier {
     }
 
     /// Whether any push may go now, or waits.
-    fn pace_host(&mut self, r: Ready, now: u64) -> Option<Ready> {
-        let Some(name) = host(&r.hand.end.url) else {
-            self.dead.push(r.hand.dev);
+    fn pace_host(&mut self, hand: Hand, more: u32, now: u64) -> Option<Ready> {
+        let Some((name, known)) = host(&hand.end.url) else {
+            self.dead.push(hand.dev);
             return None;
         };
-        if known(&name) {
-            return Some(Ready { known: true, ..r });
+        if known {
+            return Some(Ready { beside: hand.home, hand, more, pool: Pool::Known });
         }
+        let r = Ready { hand, more, pool: Pool::Untried, beside: h("beside", &[&self.boot, name.as_bytes()]) };
         if self.hosts.len() >= HOSTS && !self.hosts.contains_key(&name) {
             // Made-up hosts can't keep a real one out: the longest idle gives way.
-            let idle = self.hosts.iter().filter(|h| h.1.queue.is_empty()).min_by_key(|h| h.1.bucket.at).map(|h| h.0.clone())?;
+            let idle = self.hosts.iter().filter(|h| h.1.queue.len == 0).min_by_key(|h| h.1.bucket.at).map(|h| h.0.clone())?;
             self.hosts.remove(&idle);
         }
-        let fresh = || Host { bucket: Bucket { left: 5.0, at: now }, rate: 2.0, good: 0, bad: 0, until: 0, queue: VecDeque::new() };
+        let fresh = || Host { bucket: Bucket { left: 5.0, at: now }, rate: 2.0, good: 0, bad: 0, until: 0, queue: Queue::default() };
         let host = self.hosts.entry(name).or_insert_with(fresh);
         if host.until > now {
             return None;
         }
-        if host.queue.is_empty() && host.bucket.take(host.rate.max(5.0), 1.0 / host.rate, now) {
-            return Some(r);
+        if host.queue.len == 0 && host.bucket.take(host.rate.max(5.0), 1.0 / host.rate, now) {
+            return Some(Ready { pool: host.pool(), ..r });
         }
-        if host.queue.len() < QUEUE_PER_HOST {
-            host.queue.push_back(r);
-        }
+        host.queue.push(r);
         None
     }
 
-    /// How a push service took a push: `false` when it was down, slow or asked for less, never
-    /// for a push it refused. One that keeps failing is left alone for ten minutes.
+    /// How a push service took a push: `false` only when it never answered, as an answer can be
+    /// the doing of whoever made up the phone. One that stays silent is left alone for ten minutes.
     pub fn outcome(&mut self, url: &str, ok: bool, now: u64) {
-        let Some(h) = host(url).and_then(|n| self.hosts.get_mut(&n)) else { return };
+        let Some(h) = host(url).and_then(|(n, _)| self.hosts.get_mut(&n)) else { return };
         if ok {
-            h.good += 1;
+            h.good = (h.good + 1).min(MOST_PROVEN);
             h.bad = 0;
             if h.good % 10 == 0 {
                 h.rate = (h.rate * 2.0).min(200.0);
             }
         } else {
             h.bad += 1;
+            h.good /= 2;
             if h.bad >= 5 {
                 (h.until, h.bad, h.rate) = (now + HOST_REST, 0, 2.0);
-                h.queue.clear();
+                h.queue = Queue::default();
             }
         }
     }

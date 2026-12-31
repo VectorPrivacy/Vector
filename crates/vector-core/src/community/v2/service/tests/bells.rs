@@ -635,3 +635,17 @@ async fn an_entry_nobody_can_read_is_put_right_by_a_moderator() {
     assert!(!w.auth().refused);
     assert_eq!(w.say(&w.owner, "@everyone").await, names(&[&a]));
 }
+
+#[tokio::test]
+async fn a_browser_is_told_of_everyone_blocked_member_or_not() {
+    use nostr_sdk::prelude::ToBech32;
+    let w = World::new().await;
+    w.bed.swap_to(&w.owner);
+    mark_hydrated(Pref::Presence);
+    let stranger = Keys::generate().public_key();
+    let mut p = crate::profile::Profile::new();
+    p.flags.set_blocked(true);
+    crate::state::STATE.lock().await.insert_or_replace_profile(&stranger.to_bech32().unwrap(), p);
+    let told = phone::worker_state().await;
+    assert_eq!(told["communities"][w.id.to_hex()]["quiet"], serde_json::json!([stranger.to_hex()]));
+}

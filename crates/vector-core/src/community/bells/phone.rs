@@ -568,6 +568,13 @@ pub async fn worker_state() -> serde_json::Value {
     let (Some(dev), Ok(account)) = (crate::push::device(), super::account(true).await) else { return serde_json::Value::Null };
     let gate = notify::StreamGate::load();
     let (mut lines, mut communities) = (Vec::new(), serde_json::Map::new());
+    // Members or not: somebody who left can still ring a Community whose key they kept.
+    let hushed: Vec<String> = {
+        let state = crate::state::STATE.lock().await;
+        let blocked = state.profiles.iter().filter(|p| p.flags.is_blocked()).filter_map(|p| state.interner.resolve(p.id));
+        let muted = state.chats.iter().filter(|c| c.id.starts_with("npub1") && notify::muted_for_chat(c)).map(|c| c.id.as_str());
+        blocked.chain(muted).filter_map(|n| PublicKey::parse(n).ok()).map(|p| p.to_hex()).collect()
+    };
     for (id, rows) in every_row() {
         let Ok(Some(c)) = crate::db::community::load_community_v2(&id) else { continue };
         let cid = bytes_to_hex_32(&id.0);
@@ -599,12 +606,10 @@ pub async fn worker_state() -> serde_json::Value {
         // Whose pushes it words as nobody's.
         let mut quiet: HashSet<String> = crate::db::community::get_community_banlist(&cid).unwrap_or_default().into_iter().collect();
         quiet.extend(crate::community::v2::service::community_timeouts(&c).unwrap_or_default().keys().map(|m| m.to_hex()));
+        quiet.extend(hushed.iter().cloned());
         let state = crate::state::STATE.lock().await;
         for m in members {
             let Ok(npub) = m.to_bech32();
-            if notify::quiet_sender(&state, &npub) {
-                quiet.insert(m.to_hex());
-            }
             let name = notify::sender_in(&state, &gate, &npub, "", nicks.remove(&m)).name;
             if !name.is_empty() && names.len() < MAX_NAMES {
                 names.insert(m.to_hex(), name.into());

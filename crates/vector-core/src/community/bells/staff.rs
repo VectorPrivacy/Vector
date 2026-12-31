@@ -13,7 +13,7 @@ use vector_push::bell::member::{self, Member};
 use vector_push::bell::wire::{slot, Answer, List, Op, Refusal};
 use vector_push::bell::Scope;
 
-use super::authority::{self, Held, Plan, Staff};
+use super::authority::{self, Held, Plan, Secret, Staff};
 use super::{link, Account, Reading, Which};
 use crate::community::roles::RoleIndex;
 use crate::community::transport::{LiveTransport, Transport};
@@ -270,11 +270,33 @@ impl Pass<'_> {
             let hex = w.channel().map(bytes_to_hex_32)?;
             staff.ranked().iter().find(|m| held.authority.has_card(m) && roster.is_entitled(owner.as_deref(), &bytes_to_hex_32(m), &hex, &[], &[])).copied()
         };
+        let unreadable = unreadable(self.c);
+        let plan = |secret, fill| Plan {
+            id: self.c.id(),
+            me: &self.account.card,
+            bell: &self.account.bell,
+            staff,
+            fill,
+            readable: &readable,
+            unreadable: &unreadable,
+            reader_of: &reader_of,
+            secret,
+            floor: held.floor,
+            now: self.now,
+        };
+        if let Some(other) = held.other.as_ref().filter(|_| held.refused) {
+            let both = authority::merged(&held.authority, other, &plan(Secret::Away, fill));
+            if let Some(both) = both {
+                let secret = both.everyone_secret(&self.me).await;
+                return Ok(Some(authority::next(&both, &plan(secret, &readable))?.unwrap_or(both)));
+            }
+            // One of those either names will.
+            if held.authority.mods().iter().chain(other.mods()).any(|m| staff.rank(m).is_some()) {
+                return Ok(None);
+            }
+        }
         let secret = held.authority.everyone_secret(&self.me).await;
-        let next = authority::next(
-            &held.authority,
-            &Plan { id: self.c.id(), me: &self.account.card, bell: &self.account.bell, staff, fill, readable: &readable, unreadable: &unreadable(self.c), reader_of: &reader_of, secret, now: self.now },
-        )?;
+        let next = authority::next(&held.authority, &plan(secret, fill))?;
         if next.is_some() || held.authority.is_unset() {
             return Ok(next);
         }
