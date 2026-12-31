@@ -570,8 +570,6 @@ settings-update-downloading = Lastar ned…
 settings-update-checking = Ser etter oppdateringar…
 
 settings-update-card-ready = { $version } er klar
-settings-update-card-hint = Start på nytt for å bruke den nye versjonen.
-settings-update-card-notes = Nytt i denne versjonen
 
 settings-update-no-newer = Ingen nyare versjon enno. Du får tilbod om den offisielle så snart han er ute.
 

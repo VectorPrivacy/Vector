@@ -485,6 +485,10 @@ pub struct VectorApp {
     /// This build's bundle in the release found, when it can replace itself.
     update_asset: Option<backend::install::Asset>,
     release_checks: bool,
+    /// The found version whose Updates section has been shown this run.
+    update_seen: Option<String>,
+    /// The phone navbar's update dot: its pulse, and whether something is stepping it.
+    update_pulse: (std::rc::Rc<std::cell::Cell<f32>>, std::rc::Rc<std::cell::Cell<bool>>),
     /// The verified bundle, waiting on Restart Now.
     update_bundle: Option<std::path::PathBuf>,
     /// A volume change waits on its throttle.
@@ -1582,6 +1586,8 @@ impl VectorApp {
             update_url: None,
             update_asset: None,
             release_checks: false,
+            update_seen: None,
+            update_pulse: Default::default(),
             update_bundle: None,
             audio_save_pending: false,
             call: crate::call::Call::at(Self::saved_pill_pos()),
@@ -2151,14 +2157,15 @@ impl VectorApp {
         if std::env::var("VECTOR_START").is_ok() {
             app.toggle_start(window, cx);
         }
-        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|ready|installing shows what a check found.
+        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|verifying|ready|installing shows what a check found.
         match std::env::var("VECTOR_UPDATES").as_deref() {
             Ok("latest") => app.set_updates(|u| u.latest = true),
-            Ok(phase @ ("avail" | "downloading" | "ready" | "installing")) => app.set_updates(|u| {
+            Ok(phase @ ("avail" | "downloading" | "verifying" | "ready" | "installing")) => app.set_updates(|u| {
                 use crate::settings::UpdPhase;
                 u.phase = match phase {
                     "avail" => UpdPhase::Available,
                     "downloading" => UpdPhase::Downloading(42),
+                    "verifying" => UpdPhase::Downloading(100),
                     "ready" => UpdPhase::Ready,
                     _ => UpdPhase::Installing,
                 };
@@ -3227,7 +3234,7 @@ impl VectorApp {
                 self.store.borrow_mut().ensure_dm(&me);
                 self.open_chat(me.into(), window, cx);
             }
-            "settings" => self.open_settings("appearance", window, cx),
+            "settings" => self.open_settings_home(window, cx),
             "miniapps" => self.show_nexus(None, window, cx),
             "switch" if self.switcher.is_some() => self.close_switcher(cx),
             "switch" => {
@@ -3752,6 +3759,7 @@ impl VectorApp {
                         Ok(None) if !silent => {
                             this.set_updates(|u| {
                                 u.phase = UpdPhase::NoUpdates;
+                                u.found = None;
                                 u.latest = true;
                             });
                             Some((UpdPhase::NoUpdates, 3000))
@@ -3812,6 +3820,12 @@ impl VectorApp {
         let mut fresh = Self::base(Store::live(), true, window, cx);
         fresh.screen = Screen::Booting(web_time::Instant::now());
         fresh.release_checks = self.release_checks;
+        // A found update belongs to the install, not the account.
+        fresh.updates = self.updates.clone();
+        fresh.update_url = self.update_url.take();
+        fresh.update_asset = self.update_asset.take();
+        fresh.update_bundle = self.update_bundle.take();
+        fresh.update_seen = self.update_seen.take();
         *self = fresh;
         self.probe(window, cx);
         cx.notify();
@@ -11027,7 +11041,8 @@ impl VectorApp {
 impl VectorApp {
     /// `.chrome-update`: a find is announced in the title strip until it is acted on.
     fn update_banner(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        if cfg!(target_os = "android") {
+        // Phone width has the navbar's dot, and no room for the words.
+        if cfg!(target_os = "android") || self.is_slim {
             return None;
         }
         let version = match (&self.updates.phase, &self.updates.found) {
@@ -23152,7 +23167,7 @@ impl VectorApp {
             net: Default::default(),
             book: Default::default(),
             slim: self.is_slim,
-            slim_open: None,
+            slim_open: (cat == "updates").then_some(cat),
             narrow: false,
             phone: false,
             slim_geo: Default::default(),
@@ -23236,7 +23251,35 @@ impl VectorApp {
             self.load_languages(false, cx);
         }
         self.mark_settings_seen(None);
+        if cat == "updates" {
+            self.mark_update_seen();
+        }
         cx.notify();
+    }
+
+    /// Settings opened with no page in mind: a phone goes to an update it hasn't shown yet.
+    fn open_settings_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cat = if self.is_slim && self.update_unseen() { "updates" } else { "appearance" };
+        self.open_settings(cat, window, cx);
+    }
+
+    /// The version of an update still waiting on the user.
+    fn update_pending(&self) -> Option<&str> {
+        use crate::settings::UpdPhase;
+        match (&self.updates.phase, &self.updates.found) {
+            (UpdPhase::Available | UpdPhase::Ready, Some((v, _))) => Some(v),
+            _ => None,
+        }
+    }
+
+    fn update_unseen(&self) -> bool {
+        self.update_pending().is_some_and(|v| self.update_seen.as_deref() != Some(v))
+    }
+
+    fn mark_update_seen(&mut self) {
+        if let Some(v) = self.update_pending() {
+            self.update_seen = Some(v.to_owned());
+        }
     }
 
     /// `renderBlossomInfo`: what is held paints first, then the document, then the stats it moved.
@@ -24989,6 +25032,9 @@ impl VectorApp {
                         s.cat = id;
                         s.tab = crate::settings::keys_tab();
                         self.mark_settings_seen(None);
+                        if id == "updates" {
+                            self.mark_update_seen();
+                        }
                     }
                 } else if let Some(i) = s.slim_shut.iter().position(|x| *x == id) {
                     s.slim_shut.remove(i);
@@ -25550,14 +25596,6 @@ impl VectorApp {
                 }
             }
             Act::RestartUpdate => self.restart_update(cx),
-            Act::UpdateNotes => {
-                // Without notes of its own, the release's page has them.
-                if self.updates.found.as_ref().is_some_and(|f| !f.1.is_empty()) {
-                    self.set_updates(|u| u.notes_open = !u.notes_open);
-                } else if let Some(url) = self.update_url.clone() {
-                    self.open_web(&url, cx);
-                }
-            }
             Act::OverRestart(over) => self.set_updates(|u| u.over_restart = over),
             Act::Volume(key, v) => {
                 if let Some(a) = s.audio.as_mut() {
@@ -28860,6 +28898,42 @@ mod tests {
         cx.run_until_parked();
         escape(&mut cx);
         assert!(!open(&mut cx), "the field that held the focus left the page");
+    }
+
+    #[gpui::test]
+    fn a_phone_goes_to_a_waiting_update_once(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(400.), px(800.)));
+        let found = |a: &mut VectorApp, v: &str| {
+            a.updates.phase = crate::settings::UpdPhase::Available;
+            a.updates.found = Some((v.into(), String::new()));
+        };
+        let open = |app: &gpui::Entity<VectorApp>, cx: &mut gpui::VisualTestContext| {
+            app.update_in(cx, |a, window, cx| {
+                a.settings = None;
+                a.open_settings_home(window, cx);
+                let s = a.settings.as_ref().unwrap();
+                (s.cat, s.slim_open)
+            })
+        };
+        app.update_in(&mut cx, |a, _, cx| {
+            found(a, "v9.9.9");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(app.read_with(&cx, |a, _| a.is_slim && a.update_unseen()));
+        assert_eq!(open(&app, &mut cx), ("updates", Some("updates")));
+        cx.run_until_parked();
+        assert!(!app.read_with(&cx, |a, _| a.update_unseen()));
+        assert_eq!(open(&app, &mut cx), ("appearance", None));
+        // A newer find is news again.
+        app.update_in(&mut cx, |a, _, _| found(a, "v10.0.0"));
+        assert_eq!(open(&app, &mut cx), ("updates", Some("updates")));
     }
 
     // The test window's `start_window_move` panics, so this also fails if the press reaches the strip.

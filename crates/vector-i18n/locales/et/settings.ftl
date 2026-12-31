@@ -570,8 +570,6 @@ settings-update-downloading = Allalaadimine…
 settings-update-checking = Uuenduste otsimine…
 
 settings-update-card-ready = { $version } on valmis
-settings-update-card-hint = Rakendamiseks taaskäivita Vector.
-settings-update-card-notes = Mis on uut
 
 settings-update-no-newer = Uuemat versiooni veel pole. Pakume sulle ametlikku versiooni kohe, kui see ilmub.
 

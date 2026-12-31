@@ -565,8 +565,6 @@ settings-update-downloading = Ana saukewa...
 settings-update-checking = Ana duba sabuntawa...
 
 settings-update-card-ready = { $version } ta shirya
-settings-update-card-hint = Sake kunnawa don aiwatarwa.
-settings-update-card-notes = Me Ya Sabu
 
 settings-update-no-newer = Babu sabon ginin tukuna. Za a ba ka ginin hukuma da zarar an fitar da shi.
 

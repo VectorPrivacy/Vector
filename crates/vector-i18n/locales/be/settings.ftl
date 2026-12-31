@@ -572,8 +572,6 @@ settings-update-downloading = Спампоўванне…
 settings-update-checking = Праверка абнаўленняў…
 
 settings-update-card-ready = { $version } гатовая
-settings-update-card-hint = Перазапусціце Vector, каб яго ўжыць.
-settings-update-card-notes = Што новага
 
 settings-update-no-newer = Навейшай зборкі пакуль няма. Як толькі выйдзе афіцыйная, мы прапануем яе вам.
 

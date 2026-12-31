@@ -571,8 +571,6 @@ settings-update-downloading = Преузимање...
 settings-update-checking = Проверавамо да ли има ажурирања...
 
 settings-update-card-ready = { $version } је спремна
-settings-update-card-hint = Поново покрени Vector да се примени.
-settings-update-card-notes = Шта је ново
 
 settings-update-no-newer = Још нема новије верзије. Званичну верзију добијаш чим изађе.
 

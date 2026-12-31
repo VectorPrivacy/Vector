@@ -185,7 +185,7 @@ impl VectorApp {
                 let act = if self.call.incoming() { crate::call::Act::Reject } else { crate::call::Act::Hangup };
                 self.on_call(act, window, cx);
             }
-            Action::OpenSettings => self.open_settings("appearance", window, cx),
+            Action::OpenSettings => self.open_settings_home(window, cx),
             Action::CheatSheet => {
                 let open = !self.keys.borrow().sheet;
                 self.keys.borrow_mut().sheet = open;

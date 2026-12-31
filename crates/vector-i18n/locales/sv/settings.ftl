@@ -565,8 +565,6 @@ settings-update-downloading = Laddar ner...
 settings-update-checking = Söker efter uppdateringar...
 
 settings-update-card-ready = { $version } är klar
-settings-update-card-hint = Starta om Vector för att använda den.
-settings-update-card-notes = Nyheter
 
 settings-update-no-newer = Det finns ingen nyare version än. Du får den färdiga versionen så fort den släpps.
 

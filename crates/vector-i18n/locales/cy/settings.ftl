@@ -570,8 +570,6 @@ settings-update-downloading = Wrthi’n lawrlwytho…
 settings-update-checking = Wrthi’n chwilio am ddiweddariadau…
 
 settings-update-card-ready = Mae { $version } yn barod
-settings-update-card-hint = Ailgychwynnwch i’w osod.
-settings-update-card-notes = Beth sy’n newydd
 
 settings-update-no-newer = Does dim fersiwn mwy newydd eto. Cewch gynnig y fersiwn swyddogol cyn gynted ag y bydd allan.
 

@@ -570,8 +570,6 @@ settings-update-downloading = Descargando…
 settings-update-checking = Buscando actualizacións…
 
 settings-update-card-ready = { $version } está lista
-settings-update-card-hint = Reinicia para aplicala.
-settings-update-card-notes = Novidades
 
 settings-update-no-newer = Aínda non hai ningunha versión máis nova. En canto saia a oficial, poderás instalala.
 

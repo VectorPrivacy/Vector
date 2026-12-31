@@ -855,7 +855,6 @@ pub enum Act {
     SecAdvanced,
     CheckUpdates,
     RestartUpdate,
-    UpdateNotes,
     OverRestart(bool),
     Beta(bool),
     /// `mic` or `speaker`, 0..1, while a slider moves.
@@ -4426,7 +4425,6 @@ pub struct Updates {
     pub beta: bool,
     /// What the system installer wants of the user, while it holds the update.
     pub note: Option<String>,
-    pub notes_open: bool,
     pub over_restart: bool,
 }
 
@@ -4461,15 +4459,177 @@ fn upd_card(lead: Option<(&str, gpui::Hsla)>, rest: &str) -> AnyElement {
         .into_any_element()
 }
 
+impl Updates {
+    /// An update was found and isn't installed yet: the phone keeps it in a card of its own.
+    pub(crate) fn waiting(&self) -> bool {
+        self.found.is_some() && self.phase != UpdPhase::NoUpdates
+    }
+}
+
+/// One slot for the whole update, the same size from the button through the download and
+/// verification to the restart, so nothing around it moves.
+fn update_slot(u: &Updates, on: &OnAct) -> AnyElement {
+    let android = cfg!(target_os = "android");
+    let store = crate::backend::install::store();
+    let button = |label: SharedString, glyph: Option<AnyElement>, act: fn() -> Act| {
+        div()
+            .id("update-btn")
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(8.))
+            .rounded(px(10.))
+            .bg(c(PRIMARY))
+            .cursor_pointer()
+            .hover(|d| d.opacity(0.88))
+            .on_click(click(on, act))
+            .text_size(px(16.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(c(BADGE_INK))
+            .children(glyph)
+            .child(label)
+    };
+    let progress = |mark: AnyElement, title: SharedString, pct: Option<u8>| {
+        div()
+            .size_full()
+            .px(px(14.))
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(white_a(0.1))
+            .text_size(px(15.))
+            .text_color(c(0xffffff))
+            .child(mark)
+            .child(div().flex_1().min_w_0().truncate().child(title))
+            .children(pct.map(|p| div().flex_shrink_0().text_color(white_a(0.6)).child(t::percent(p))))
+            .into_any_element()
+    };
+    let busy = || crate::attachments::spinner(24., 3., 0.9, 0.25, white_a(0.15), c(PRIMARY));
+    let slot = match u.phase {
+        // All of it is in: the signature check and the write come before Ready.
+        UpdPhase::Downloading(pct) if pct >= 100 => progress(busy(), t::file_stage_verifying(), None),
+        UpdPhase::Downloading(pct) => progress(crate::attachments::ring(24., Some(pct as f32)), t::settings_update_downloading(), Some(pct)),
+        // Android only reads the APK's certificate here; the system installs it.
+        UpdPhase::Installing if android => progress(busy(), t::file_stage_verifying(), None),
+        UpdPhase::Installing => progress(busy(), t::store_installing(), None),
+        UpdPhase::Checking => progress(busy(), t::settings_update_checking(), None),
+        UpdPhase::Ready => {
+            let turned = crate::kit::turn("restart-glyph", u.over_restart, std::f32::consts::PI, 0.45, crate::kit::css_ease());
+            let glyph = svg().path("icons/refresh.svg").size(px(16.)).flex_shrink_0().text_color(c(BADGE_INK)).with_transformation(turned);
+            let hovered = on.clone();
+            let label = if android { t::settings_update_install() } else { t::settings_update_restart() };
+            button(label, Some(glyph.into_any_element()), || Act::RestartUpdate)
+                .on_hover(move |over, window, cx| hovered(Act::OverRestart(*over), window, cx))
+                .into_any_element()
+        }
+        UpdPhase::Available => {
+            let label = match store {
+                Some(store) => t::settings_update_via(store),
+                None if android => t::settings_update_download_install(),
+                None => t::settings_update_download(),
+            };
+            button(label, None, || Act::CheckUpdates).into_any_element()
+        }
+        _ => button(t::settings_update_check(), None, || Act::CheckUpdates).into_any_element(),
+    };
+    let under: Option<(SharedString, gpui::Hsla)> = match &u.phase {
+        UpdPhase::Error(e) => Some((e.clone().into(), c(0xff5252))),
+        UpdPhase::Ready => u.note.clone().map(|t| (t.into(), white_a(0.6))),
+        _ => None,
+    };
+    div()
+        .w_full()
+        .max_w(px(420.))
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(div().h(px(48.)).child(slot))
+        .children(under.map(|(text, color)| div().text_size(px(13.)).line_height(px(18.)).text_color(color).child(text)))
+        .into_any_element()
+}
+
+/// What the found release changes, shown the same way at every step.
+fn update_notes(u: &Updates) -> Option<gpui::Div> {
+    let (version, notes) = u.found.clone().filter(|f| !f.1.is_empty())?;
+    Some(
+        div()
+            .w_full()
+            .max_w(px(420.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(c(0xf6f6f6)).child(t::settings_update_whats_new()))
+            .child(
+                div()
+                    .id(SharedString::from(format!("changelog-{version}")))
+                    .max_h(px(220.))
+                    .overflow_y_scroll()
+                    .p(px(14.))
+                    .rounded(px(8.))
+                    .bg(ca(0, 0, 0, 0.3))
+                    .border_1()
+                    .border_color(crate::theme::ta(crate::theme::ACCENT, 0.2))
+                    .text_size(px(14.))
+                    .line_height(px(21.))
+                    .text_color(white_a(0.8))
+                    .child(notes),
+            ),
+    )
+}
+
+/// The phone's update card, opened.
+pub(crate) fn update_sheet(s: &Settings, on: &OnAct) -> AnyElement {
+    let u = &s.updates;
+    let store = crate::backend::install::store();
+    let current = crate::backend::updates::Version::current();
+    let beta = u.beta;
+    div()
+        .px(px(16.))
+        .pb(px(14.))
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(update_slot(u, on))
+        .children(update_notes(u))
+        .child(
+            div()
+                .pt(px(10.))
+                .border_t_1()
+                .border_color(white_a(0.08))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .gap(px(12.))
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .text_color(white_a(0.6))
+                        .child(t::settings_update_current())
+                        .child(current.display()),
+                )
+                .when(store.is_none() && crate::flatpak::beta_branch().is_none(), |d| {
+                    d.child(div().mb(px(-10.)).child(toggle_row(
+                        "beta",
+                        t::settings_update_beta(),
+                        Some(Box::new(click(on, || Act::Help("beta")))),
+                        toggle("tg-beta", beta, s.flipped.contains("beta"), click(on, move || Act::Beta(!beta))),
+                        false,
+                    )))
+                }),
+        )
+        .into_any_element()
+}
+
 /// `Updates.svelte`: the version and its standing, what a check found, the one action.
 fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
     let u = &s.updates;
     let current = crate::backend::updates::Version::current();
-    let found = if matches!(u.phase, UpdPhase::Available | UpdPhase::Downloading(_)) {
-        u.found.as_ref()
-    } else {
-        None
-    };
+    let found = u.found.as_ref().filter(|_| u.waiting());
     let standing = if found.is_some() {
         "outdated"
     } else if current.preview.is_some() {
@@ -4522,7 +4682,7 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
         .items_start()
         .child(div().w_full().child(version_row));
     col = match standing {
-        "outdated" if u.phase == UpdPhase::Available => col.child(upd_card(None, &t::settings_update_outdated(found.map(|f| f.0.as_str()).unwrap_or("")))),
+        "outdated" => col.child(upd_card(None, &t::settings_update_outdated(found.map(|f| f.0.as_str()).unwrap_or("")))),
         "latest" => col.child(upd_card(Some((&t::settings_update_latest(), c(ACCENT))), &t::settings_update_latest_more())),
         "preview" => col.child(upd_card(
             Some((&t::settings_update_preview(), c(crate::timeline::DANGER))),
@@ -4530,47 +4690,8 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
         )),
         _ => col,
     };
-    if let Some((_, notes)) = found.filter(|f| u.phase == UpdPhase::Available && !f.1.is_empty()) {
-        col = col.child(
-            div()
-                .w_full()
-                .flex()
-                .justify_center()
-                // The card's 16px margin collapses into this 20.
-                .mt(px(4.))
-                .mb(px(20.))
-                .child(
-                    div()
-                        .w_full()
-                        .max_w(px(400.))
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .mb(px(10.))
-                                .text_size(px(16.))
-                                .line_height(px(24.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(c(0xf6f6f6))
-                                .child(t::settings_update_whats_new()),
-                        )
-                        .child(
-                            div()
-                                .id("changelog")
-                                .max_h(px(200.))
-                                .overflow_y_scroll()
-                                .p(px(15.))
-                                .rounded(px(8.))
-                                .bg(ca(0, 0, 0, 0.3))
-                                .border_1()
-                                .border_color(crate::theme::ta(crate::theme::ACCENT, 0.2))
-                                .text_size(px(14.))
-                                .line_height(px(22.4))
-                                .text_color(white_a(0.8))
-                                .child(notes.clone()),
-                        ),
-                ),
-        );
+    if found.is_some() {
+        col = col.child(update_slot(u, on)).children(update_notes(u).map(|d| d.mt(px(16.)).mb(px(16.))));
     }
     let beta = u.beta;
     let store = crate::backend::install::store();
@@ -4590,18 +4711,11 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
             false,
         )),
     ));
-    let android = cfg!(target_os = "android");
     let (label, enabled) = match u.phase {
         UpdPhase::Checking => (t::settings_update_button_checking(), false),
-        UpdPhase::Available => match store {
-            Some(store) => (t::settings_update_via(store), true),
-            None if android => (t::settings_update_download_install(), true),
-            None => (t::settings_update_download(), true),
-        },
         _ => (t::settings_update_check(), true),
     };
-    let carded = matches!(u.phase, UpdPhase::Downloading(_) | UpdPhase::Ready | UpdPhase::Installing);
-    col = col.when(!carded, |col| col.child(
+    col = col.when(found.is_none(), |col| col.child(
         div()
             .id("check-updates-btn")
             .h(px(37.))
@@ -4622,6 +4736,7 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
             }),
     ));
     let status = match &u.phase {
+        _ if found.is_some() => None,
         UpdPhase::Checking => Some((t::settings_update_checking(), white_a(0.8))),
         UpdPhase::Error(e) => Some((e.clone().into(), c(0xff5252))),
         UpdPhase::NoUpdates if current.preview.is_some() => Some((t::settings_update_no_newer(), c(ACCENT))),
@@ -4638,139 +4753,7 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .child(text),
         );
     }
-    if carded {
-        col = col.child(update_card(u, on));
-    }
     col.into_any_element()
-}
-
-/// One card for the whole update: the ring fills as it downloads, then offers the restart.
-fn update_card(u: &Updates, on: &OnAct) -> AnyElement {
-    let (version, notes) = u.found.clone().unwrap_or_default();
-    let version = if version.is_empty() { env!("CARGO_PKG_VERSION").into() } else { version };
-    let android = cfg!(target_os = "android");
-    let ready = u.phase == UpdPhase::Ready;
-    let (mark, title, under): (AnyElement, SharedString, Option<SharedString>) = match u.phase {
-        UpdPhase::Downloading(pct) => (
-            crate::attachments::ring(24., Some(pct as f32)),
-            t::settings_update_downloading(),
-            Some(t::percent(pct)),
-        ),
-        UpdPhase::Installing => (
-            crate::attachments::spinner(24., 3., 0.9, 0.25, white_a(0.15), c(PRIMARY)),
-            t::store_installing(),
-            None,
-        ),
-        _ => (
-            svg().path("ui/upd-arrow.svg").size(px(20.)).text_color(c(PRIMARY)).into_any_element(),
-            t::settings_update_card_ready(&version),
-            u.note.clone().map(Into::into).or_else(|| (!android).then(t::settings_update_card_hint)),
-        ),
-    };
-    let head = div()
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .child(
-            div()
-                .size(px(42.))
-                .flex_shrink_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(11.))
-                .border_1()
-                .border_color(white_a(0.1))
-                .child(mark),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .text_size(px(15.))
-                        .line_height(px(21.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(c(0xffffff))
-                        .child(title),
-                )
-                .children(under.map(|under| div().text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.6)).child(under))),
-        );
-    let whats_new = div()
-        .id("update-notes-btn")
-        .cursor_pointer()
-        .text_size(px(13.))
-        .line_height(px(18.))
-        .text_color(white_a(0.65))
-        .hover(|d| d.text_color(c(0xffffff)))
-        .on_click(click(on, || Act::UpdateNotes))
-        .child(t::settings_update_card_notes());
-    let turned = crate::kit::turn("restart-glyph", u.over_restart, std::f32::consts::PI, 0.45, crate::kit::css_ease());
-    let hovered = on.clone();
-    let restart = div()
-        .id("restart-update-btn")
-        .h(px(36.))
-        .px(px(16.))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .rounded_full()
-        .bg(c(PRIMARY))
-        .cursor_pointer()
-        .hover(|d| d.opacity(0.88))
-        .on_hover(move |over, window, cx| hovered(Act::OverRestart(*over), window, cx))
-        .on_click(click(on, || Act::RestartUpdate))
-        .text_size(px(14.))
-        .line_height(px(18.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(c(BADGE_INK))
-        .child(svg().path("icons/refresh.svg").size(px(14.)).flex_shrink_0().text_color(c(BADGE_INK)).with_transformation(turned))
-        .child(if android { t::settings_update_install() } else { t::settings_update_restart() });
-    div()
-        .w_full()
-        .max_w(px(420.))
-        .mt(px(10.))
-        .mb(px(15.))
-        .p(px(16.))
-        .flex()
-        .flex_col()
-        .rounded(px(12.))
-        .border_1()
-        .border_color(c(0x2c2c2c))
-        .bg(white_a(0.03))
-        .child(head)
-        .child(
-            // Held at the button's height, so the card keeps its size as the download lands.
-            div()
-                .mt(px(14.))
-                .pt(px(12.))
-                .h(px(49.))
-                .border_t_1()
-                .border_color(white_a(0.08))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(12.))
-                .child(whats_new)
-                .when(ready, |d| d.child(restart)),
-        )
-        .when(u.notes_open && !notes.is_empty(), |d| {
-            d.child(
-                div()
-                    .id("update-notes")
-                    .mt(px(12.))
-                    .max_h(px(200.))
-                    .overflow_y_scroll()
-                    .text_size(px(13.))
-                    .line_height(px(20.))
-                    .text_color(white_a(0.8))
-                    .child(notes),
-            )
-        })
-        .into_any_element()
 }
 
 pub struct VoiceView {
