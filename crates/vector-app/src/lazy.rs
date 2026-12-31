@@ -19,20 +19,7 @@ thread_local! {
 
 /// Where a slot stands in what `scroll` moves, kept from frame to frame.
 #[derive(Clone, Default)]
-pub struct Place(Rc<Stood>);
-
-#[derive(Default)]
-struct Stood {
-    at: Cell<Option<(Pixels, Pixels)>>,
-    /// How many frames it has stood there, up to more than any slot waits.
-    frames: Cell<u8>,
-    /// A [`LazyTall`]'s child has given it its height.
-    measured: Cell<bool>,
-}
-
-/// A page opens over a few frames, while it fades in: the upper half of the window, the lower,
-/// then what lies ahead. One frame of it all is a visible hitch on a slow phone.
-const OPENING: f32 = 0.5;
+pub struct Place(Rc<Cell<Option<(Pixels, Pixels)>>>);
 
 impl Place {
     /// Whether the slot is close enough to the screen to need its child. Until it has been drawn,
@@ -42,35 +29,22 @@ impl Place {
             return true;
         }
         let (at, view) = (scroll.offset().y, scroll.bounds());
-        let Some((top, bottom)) = self.0.at.get() else {
+        let Some((top, bottom)) = self.0.get() else {
             let tall = f32::from(view.size.height);
-            return least + f32::from(at) < OPENING * if tall > 0. { tall } else { UNSEEN };
+            return least + f32::from(at) < NEAR + if tall > 0. { tall } else { UNSEEN };
         };
         bottom + at > view.top() - px(NEAR) && top + at < view.bottom() + px(NEAR)
     }
 }
 
 impl Place {
-    /// [`Self::near`] for a [`lazy_tall`] block, built first on the page's frame `turn`, which
-    /// says how tall it is.
-    pub fn near_tall(&self, scroll: &ScrollHandle, turn: u8) -> bool {
-        let measured = self.0.measured.get();
-        READING.get() || (measured && self.near(scroll, 0.)) || (!measured && self.0.frames.get() >= turn)
-    }
-
-    /// Notes where the slot stands, returning how many frames it had stood there.
-    fn stand(&self, at: Pixels, bounds: &Bounds<Pixels>) -> u8 {
-        self.0.at.set(Some((bounds.top() - at, bounds.bottom() - at)));
-        self.0.frames.replace(self.0.frames.get().saturating_add(1))
-    }
-
     /// Of `lines` of `pitch` each in the slot, those near the screen: with any it isn't known
     /// for, `unseen`'s worth.
     pub fn lines(&self, scroll: &ScrollHandle, lines: usize, pitch: f32, unseen: f32) -> std::ops::Range<usize> {
         if READING.get() {
             return 0..lines;
         }
-        let (top, tall) = match self.0.at.get() {
+        let (top, tall) = match self.0.get() {
             Some((top, _)) => (f32::from(scroll.bounds().top() - scroll.offset().y - top) - NEAR, f32::from(scroll.bounds().size.height) + 2. * NEAR),
             None => (0., unseen),
         };
@@ -133,12 +107,16 @@ impl Element for Lazy {
         // A screen reader reads what is off screen too.
         let read = window.a11y_connected();
         READING.set(read);
-        let stood = self.place.as_ref().map_or(u8::MAX, |(place, scroll)| place.stand(scroll.offset().y, &bounds));
+        let mut first = false;
+        if let Some((place, scroll)) = &self.place {
+            let at = scroll.offset().y;
+            first = place.0.replace(Some((bounds.top() - at, bounds.bottom() - at))).is_none();
+        }
         if !view.dilate(px(AHEAD)).intersects(&bounds) && !read {
             return false;
         }
-        let turn = if bounds.top() < view.size.height * OPENING { 0 } else { 1 + !view.intersects(&bounds) as u8 };
-        let later = stood < turn && !read;
+        // A page's opening frame draws only what it shows, and the next what lies ahead.
+        let later = first && !read && !view.intersects(&bounds);
         let Some(child) = self.child.as_mut().filter(|_| !later) else {
             // Only what the scroller itself shows: `near` measures from there, so the next frame
             // is sure to build it.
@@ -162,7 +140,7 @@ impl Element for Lazy {
 }
 
 /// `child`, of whatever height, built only near the screen: away from it, a gap as tall as it
-/// last was. Ask [`Place::near_tall`] whether to build it.
+/// last was. Until it has been, [`Place::near`] must be asked with a `least` of 0.
 pub fn lazy_tall(style: StyleRefinement, place: Place, scroll: ScrollHandle, child: Option<AnyElement>) -> LazyTall {
     LazyTall { style, place, scroll, child }
 }
@@ -190,7 +168,7 @@ impl Element for LazyTall {
         let mut style = Style::default();
         style.refine(&self.style);
         let Some(child) = &mut self.child else {
-            let (top, bottom) = self.place.0.at.get().unwrap_or_default();
+            let (top, bottom) = self.place.0.get().unwrap_or_default();
             style.size.height = (bottom - top).into();
             return (window.request_layout(style, [], cx), ());
         };
@@ -201,11 +179,11 @@ impl Element for LazyTall {
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
         let read = window.a11y_connected();
         READING.set(read);
-        self.place.stand(self.scroll.offset().y, &bounds);
+        let at = self.scroll.offset().y;
+        self.place.0.set(Some((bounds.top() - at, bounds.bottom() - at)));
         if let Some(child) = &mut self.child {
-            self.place.0.measured.set(true);
             child.prepaint(window, cx);
-        } else if read || !self.place.0.measured.get() || window.content_mask().bounds.intersects(&bounds) {
+        } else if read || window.content_mask().bounds.intersects(&bounds) {
             let owner = window.current_view();
             window.on_next_frame(move |_, cx| cx.notify(owner));
         }

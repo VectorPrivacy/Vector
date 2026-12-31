@@ -1955,7 +1955,7 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
     let tools: Vec<&MarketplaceApp> = newest.iter().copied().filter(|a| !is_game(a)).collect();
     let d = n.device;
     let mut out = Vec::new();
-    out.push(tall_block(n, "spot", 0., 0, || spotlight(n, &n.spotlight(), on)));
+    out.push(tall_block(n, "spot", 0., || spotlight(n, &n.spotlight(), on)));
     let mut picks: Vec<(&'static str, SharedString, &str, &str, Vec<&MarketplaceApp>)> = Vec::new();
     if d.pad {
         picks.push(("pad", t::store_shelf_controller(), "gamepad", "controller", games.iter().copied().filter(|a| controls_of(a).pad).collect()));
@@ -1981,7 +1981,7 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
         out.push(shelf(n, out.len(), "together", &t::store_shelf_together(), None, Some(Act::Show(View::Category("multiplayer".into()))), unplayed(&together), on));
     }
     let gap = if n.narrow { 30. } else { 36. };
-    out.push(tall_block(n, "arrivals", gap, 2, || {
+    out.push(tall_block(n, "arrivals", gap, || {
         let arrivals: Vec<AnyElement> = newest.iter().take(6).enumerate().map(|(i, a)| row(n, a, i, None, on, "new")).collect();
         let block = div()
             .child(
@@ -2002,15 +2002,14 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
         let more = (tools.len() > 6).then(|| Act::Show(View::Category("app".into())));
         out.push(shelf(n, out.len(), "tools", &t::store_apps_tools(), None, more, unplayed(&tools), on));
     }
-    out.push(tall_block(n, "cats", gap, 3, || categories(n, &fit, &newest, width, on)));
+    out.push(tall_block(n, "cats", gap, || categories(n, &fit, &newest, width, on)));
     out
 }
 
-/// A block of the page whose height only its drawing tells, built near the screen, and first on the
-/// page's frame `turn`.
-fn tall_block(n: &Nexus, key: &str, gap: f32, turn: u8, build: impl FnOnce() -> Option<AnyElement>) -> AnyElement {
+/// A block of the page whose height only its drawing tells, built near the screen.
+fn tall_block(n: &Nexus, key: &str, gap: f32, build: impl FnOnce() -> Option<AnyElement>) -> AnyElement {
     let place = n.place("block", key);
-    let child = place.near_tall(&n.scroll, turn).then(build);
+    let child = place.near(&n.scroll, 0.).then(build);
     if matches!(child, Some(None)) {
         return div().into_any_element();
     }
