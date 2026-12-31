@@ -1592,8 +1592,8 @@ fn save_bar(m: &CommSettings, on: &OnAct, cx: &App) -> Option<AnyElement> {
     });
     Some(
         div()
+            .debug_selector(|| "cs-bar".into())
             .absolute()
-            .bottom(px(22.))
             .left_0()
             .right_0()
             .flex()
@@ -1652,7 +1652,7 @@ fn save_bar(m: &CommSettings, on: &OnAct, cx: &App) -> Option<AnyElement> {
             .with_animation("cs-bar-in", gpui::Animation::new(std::time::Duration::from_millis(320)), |d, t| {
                 let rise = crate::kit::bezier(0.22, 1., 0.36, 1.)(t);
                 let fade = crate::kit::bezier(0.25, 0.1, 0.25, 1.)((t * 1.6).min(1.));
-                d.relative().top(px(78. * (1. - rise))).opacity(fade)
+                d.bottom(px(22. - 78. * (1. - rise))).opacity(fade)
             })
             .into_any_element(),
     )
@@ -1781,6 +1781,8 @@ pub fn view(m: &CommSettings, store: &Store, compact: bool, on: &OnAct, cx: &App
         .flex_1()
         .min_w_0()
         .h_full()
+        // Under the phone sheet's tabs it takes what they leave, so the save bar stays in view.
+        .when(compact, |d| d.min_h_0())
         .relative()
         .flex()
         .flex_col()
