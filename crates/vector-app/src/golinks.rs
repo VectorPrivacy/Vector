@@ -19,7 +19,7 @@ pub fn pill(store: &Store, url: &str, here: Option<&str>, look: &Look) -> Option
         go(store, &link, here)
     } else if let Some(path) = place_path(url) {
         let (icon, names) = place_names(store, &path);
-        let mut parts = vec![icon];
+        let mut parts = vec![Part::Icon(icon)];
         for (i, n) in names.iter().enumerate() {
             if i > 0 {
                 parts.push(sep());
@@ -51,9 +51,13 @@ pub fn pill(store: &Store, url: &str, here: Option<&str>, look: &Look) -> Option
     }))
 }
 
-/// A channel link as the message box draws it. Only a channel this account can open is named;
-/// anything else stays the link it is.
+/// A place or channel link as the message box draws it. Only a channel this account can open is
+/// named; anything else stays the link it is.
 pub fn composer_label(store: &Store, url: &str, here: Option<&str>) -> Option<LinkLabel> {
+    if let Some(path) = place_path(url) {
+        let (icon, names) = place_names(store, &path);
+        return Some(LinkLabel { text: names.join(" › "), icon: Some(icon) });
+    }
     let GoLink::Channel { community, channel } = GoLink::parse_url(url)? else { return None };
     let com = store.community(&community)?;
     let ch = com.channel(&channel).filter(|ch| ch.visible())?;
@@ -239,7 +243,7 @@ fn place_path(url: &str) -> Option<String> {
     }
 }
 
-fn place_names(store: &Store, path: &str) -> (Part, Vec<String>) {
+fn place_names(store: &Store, path: &str) -> (&'static str, Vec<String>) {
     let mut it = path.split('/');
     let kind = it.next().unwrap_or("");
     let (first, second) = (it.next(), it.next());
@@ -247,26 +251,24 @@ fn place_names(store: &Store, path: &str) -> (Part, Vec<String>) {
         "nexus" => {
             let names = match first {
                 Some(id) => {
-                    let name = store
-                        .fixture_market
-                        .iter()
-                        .find(|a| a.id == id)
-                        .map(|a| a.name.clone())
+                    let name = crate::backend::market::find(id)
+                        .or_else(|| store.fixture_market.iter().find(|a| a.id == id).cloned())
+                        .map(|a| a.name)
                         .unwrap_or_else(|| id.to_string());
                     vec![t::store_title().into(), name]
                 }
                 None => vec![t::store_title().into()],
             };
-            (Part::Icon("icons/nexus.svg"), names)
+            ("icons/nexus.svg", names)
         }
-        "requests" => (Part::Icon("icons/mail.svg"), vec![t::chats_tab_requests().into()]),
+        "requests" => ("icons/mail.svg", vec![t::chats_tab_requests().into()]),
         _ => {
             let cats = crate::settings::categories(&crate::settings::Offers {
                 voice: true,
                 routing: true,
                 updates: true,
             });
-            let icon = Part::Icon("icons/settings.svg");
+            let icon = "icons/settings.svg";
             let first = first.unwrap_or("");
             let direct = cats.iter().find(|c| c.id == first);
             let cat = direct.or_else(|| {
@@ -292,6 +294,19 @@ mod tests {
     use super::composer_label;
     use crate::data::Store;
     use vector_core::golink::GoLink;
+
+    #[test]
+    fn the_message_box_names_places_in_the_app() {
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let label = |url: &str| composer_label(&store, url, None).map(|l| (l.text, l.icon));
+        let settings = crate::t::settings_title().to_string();
+        assert_eq!(label("https://vectorapp.io/go#settings"), Some((settings, Some("icons/settings.svg"))));
+        let (text, icon) = label("https://vectorapp.io/go#settings/updates/updates").unwrap();
+        assert!(text.contains(" › ") && !text.contains("http"), "{text}");
+        assert_eq!(icon, Some("icons/settings.svg"));
+        assert_eq!(label("https://vectorapp.io/go#requests").unwrap().1, Some("icons/mail.svg"));
+        assert_eq!(label("https://vectorapp.io/settings/privacy"), None);
+    }
 
     #[test]
     fn the_message_box_names_only_channels_this_account_can_open() {
