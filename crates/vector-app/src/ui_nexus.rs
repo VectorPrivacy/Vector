@@ -747,8 +747,8 @@ impl VectorApp {
         let count = n.spotlight().len();
         n.swipe.animate(window);
         if count > 1 && !n.spot_held && n.spot_since.elapsed().as_secs_f32() >= 7. {
-            // A finger on the card waits the turn out, and the clock starts over.
-            if !n.swipe.held(window) {
+            // A finger on the card, or a card scrolled away, waits the turn out, and the clock starts over.
+            if n.swipe.seen() && !n.swipe.held(window) {
                 n.swipe.rest();
                 n.spot = (n.spot + 1) % count;
             }
@@ -761,7 +761,12 @@ impl VectorApp {
             n.spot_armed = Some(n.spot_since);
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(wait).await;
-                this.update(cx, |_, cx| cx.notify()).ok();
+                this.update(cx, |this, cx| {
+                    if this.nexus.as_ref().is_some_and(|n| n.swipe.seen()) {
+                        cx.notify();
+                    }
+                })
+                .ok();
             })
             .detach();
         }
