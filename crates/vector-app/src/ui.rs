@@ -28627,6 +28627,8 @@ impl VectorApp {
     fn start_idle_watch(cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
+                // Off the main thread: Linux asks the desktop over a socket.
+                let system = cx.background_executor().spawn(async { crate::presence::system_idle_secs() }).await;
                 let Ok(()) = this.update(cx, |this, cx| {
                     crate::presence::set_live(this.live);
                     if !this.live {
@@ -28636,7 +28638,7 @@ impl VectorApp {
                     crate::listening::start();
                     crate::steam::start();
                     let active = this.window_active;
-                    let idle = crate::presence::idle(this.last_input, active);
+                    let idle = crate::presence::idle(system, crate::presence::pad_idle_secs(), this.last_input.elapsed().as_secs_f64(), active);
                     if idle != this.idle {
                         this.idle = idle;
                         crate::presence::send("set_idle", move || vector_core::presence::set_idle(idle));
