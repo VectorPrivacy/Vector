@@ -9474,6 +9474,7 @@ impl VectorApp {
             }
         };
         let text = crate::untrack::text(&text);
+        let text = crate::newchat::clean_invite_links(&text);
         let text = crate::mentions::resolve(&text, &std::mem::take(&mut self.tracked));
         self.sync_mentions(cx);
         let mode = std::mem::replace(&mut self.mode, Mode::Normal);

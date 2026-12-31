@@ -496,18 +496,73 @@ pub fn build_invite_url(
     Ok(format!("{}{INVITE_PATH}{naddr}#{fragment}", base.trim_end_matches('/')))
 }
 
+// Apps that pass links on add tracking parameters (`?fbclid=…`), on either side of the `#`.
+// Nothing in an naddr or a fragment can be `?` or `&`, so whatever follows one is dropped.
+
+fn fragment_len(s: &str) -> usize {
+    s.bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')).count()
+}
+
+/// The naddr and fragment of an invite link or bare `<naddr>#<fragment>`, without what was
+/// added around them. Neither half is validated beyond being there.
+pub fn split_invite_link(input: &str) -> Option<(&str, &str)> {
+    let (locator, fragment) = input.trim().split_once('#')?;
+    // A full URL carries the naddr after `/invite/`; the bare form IS the naddr.
+    let naddr = match locator.find(INVITE_PATH) {
+        Some(i) => &locator[i + INVITE_PATH.len()..],
+        None => locator.trim_start_matches("nostr:"),
+    };
+    let naddr = naddr.split(['?', '&']).next().unwrap_or_default().trim_end_matches('/');
+    // Some link expanders and mobile launchers append `.html` to what looks like a file path.
+    let naddr = naddr.strip_suffix(".html").unwrap_or(naddr);
+    let fragment = &fragment[..fragment_len(fragment)];
+    (!naddr.is_empty() && !fragment.is_empty()).then_some((naddr, fragment))
+}
+
+/// An invite key found in running text.
+pub struct FoundInvite<'a> {
+    pub naddr: &'a str,
+    pub fragment: &'a str,
+    /// Bytes it covers, any added parameters included.
+    pub len: usize,
+}
+
+/// The invite key starting at `text`'s `naddr1` (the caller finds it, in whichever case).
+pub fn invite_at(text: &str) -> Option<FoundInvite<'_>> {
+    const HRP: usize = "naddr1".len();
+    let body = text.get(HRP..)?.bytes().take_while(u8::is_ascii_alphanumeric).count();
+    if body < 20 {
+        return None;
+    }
+    let naddr = &text[..HRP + body];
+    let mut rest = &text[naddr.len()..];
+    rest = rest.strip_prefix(".html").unwrap_or(rest).trim_start_matches('/');
+    if rest.starts_with(['?', '&']) {
+        rest = &rest[rest.find(|c: char| c == '#' || c.is_whitespace() || "<>\"".contains(c))?..];
+    }
+    let rest = rest.strip_prefix('#')?;
+    let n = fragment_len(rest);
+    if n < 20 {
+        return None;
+    }
+    let (fragment, after) = rest.split_at(n);
+    Some(FoundInvite { naddr, fragment, len: text.len() - after.len() + trailing_params(after) })
+}
+
+/// Length of the parameters appended after a fragment, leaving the sentence's punctuation.
+fn trailing_params(s: &str) -> usize {
+    let mut b = s.bytes();
+    if !matches!(b.next(), Some(b'?' | b'&')) || !b.next().is_some_and(|c| c.is_ascii_alphanumeric() || c == b'_') {
+        return 0;
+    }
+    let run = s.bytes().take_while(|c| c.is_ascii_alphanumeric() || b"-_.~%+=&?/:,!".contains(c)).count();
+    s[..run].trim_end_matches(['.', ',', ':', '!', '?', '~']).len()
+}
+
 /// Parse a full URL (`…/invite/<naddr>#<fragment>`) or the domain-agnostic bare
 /// form (`<naddr>#<fragment>`) into its coordinate author + fragment secrets.
 pub fn parse_invite_link(input: &str) -> Result<ParsedInviteLink, InviteError> {
-    let (locator, fragment) = input.trim().split_once('#').ok_or(InviteError::BadLink("no fragment"))?;
-    if fragment.is_empty() {
-        return Err(InviteError::BadLink("empty fragment"));
-    }
-    // A full URL carries the naddr after `/invite/`; the bare form IS the naddr.
-    let naddr = match locator.find(INVITE_PATH) {
-        Some(i) => locator[i + INVITE_PATH.len()..].trim_end_matches('/'),
-        None => locator.trim_start_matches("nostr:"),
-    };
+    let (naddr, fragment) = split_invite_link(input).ok_or(InviteError::BadLink("no naddr or fragment"))?;
     let link_signer = signer_from_naddr(naddr)?;
     let (token, bootstrap_relays) = decode_fragment(fragment)?;
     Ok(ParsedInviteLink { link_signer, token, bootstrap_relays, naddr: naddr.to_string() })
@@ -991,6 +1046,37 @@ mod tests {
 
     fn hex(bytes: &[u8; 32]) -> String {
         crate::simd::hex::bytes_to_hex_32(bytes)
+    }
+
+    #[test]
+    fn tracking_parameters_are_ignored_on_either_side_of_the_fragment() {
+        let signer = Keys::generate().public_key();
+        let token = [7u8; TOKEN_LEN];
+        let url = build_invite_url("https://vectorapp.io", &signer, &token, &stock_relays()).unwrap();
+        let (naddr, frag) = split_invite_link(&url).unwrap();
+        for dirty in [
+            format!("https://vectorapp.io/invite/{naddr}?fbclid=IwAR0a-b_c#{frag}"),
+            format!("https://vectorapp.io/invite/{naddr}/?utm_source=x&utm_medium=y#{frag}"),
+            format!("https://vectorapp.io/invite/{naddr}&fbclid=IwAR0a-b_c#{frag}"),
+            format!("https://vectorapp.io/invite/{naddr}#{frag}?fbclid=IwAR0a-b_c"),
+            format!("https://vectorapp.io/invite/{naddr}#{frag}&fbclid=IwAR0a-b_c"),
+            format!("https://vectorapp.io/invite/{naddr}.html?fbclid=IwAR0a-b_c#{frag}"),
+            format!("{naddr}?fbclid=IwAR0a-b_c#{frag}"),
+            format!("vector://invite/{naddr}?fbclid=IwAR0a-b_c#{frag}"),
+        ] {
+            let parsed = parse_invite_link(&dirty).expect(&dirty);
+            assert_eq!((parsed.naddr.as_str(), parsed.link_signer, parsed.token), (naddr, signer, token), "{dirty}");
+            assert_eq!(split_invite_link(&dirty), Some((naddr, frag)), "{dirty}");
+        }
+        let npub = signer.to_bech32().unwrap();
+        for bad in [
+            format!("https://vectorapp.io/invite/?fbclid=x#{frag}"),
+            format!("https://vectorapp.io/invite/{naddr}?fbclid=x"),
+            format!("https://vectorapp.io/invite/{naddr}#?fbclid=x"),
+            format!("https://vectorapp.io/invite/{npub}?fbclid=x#{frag}"),
+        ] {
+            assert!(parse_invite_link(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
