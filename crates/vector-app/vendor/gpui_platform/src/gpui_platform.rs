@@ -43,9 +43,11 @@ pub fn linux(allowed_modes: gpui::WindowingModes) -> gpui::Application {
 
 #[cfg(target_family = "wasm")]
 pub fn application_with_web_backend(backend_preference: WebBackendPreference) -> gpui::Application {
-    let platform = Rc::new(gpui_web::WebPlatform::new_with_backend(
+    let platform = Rc::new(gpui_web::WebPlatform::new_with_backend_and_font_fallback(
         true,
         backend_preference,
+        // The page has no system fonts to load: the browser draws what the bundled ones lack.
+        gpui_web::CanvasFontFallback::Any,
     ));
     gpui::Application::with_platform(platform)
 }

@@ -16,7 +16,7 @@ const ACCOUNT_MARK: &str = ".account";
 
 fn store(app_data: &Path) -> Result<Connection, String> {
     let conn = Connection::open(app_data.join(STORE)).map_err(|e| format!("web file store: {e}"))?;
-    conn.execute_batch("CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, data BLOB NOT NULL)")
+    conn.execute_batch("PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, data BLOB NOT NULL)")
         .map_err(|e| format!("web file store: {e}"))?;
     Ok(conn)
 }
@@ -64,6 +64,24 @@ pub fn remove_tree(app_data: &Path, dir: &Path) -> Result<(), String> {
 /// Whether a database exists, without creating it.
 pub fn db_exists(path: &Path) -> bool {
     Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).is_ok()
+}
+
+/// Delete a database from the default VFS, where the browser's databases live.
+pub fn delete_db(path: &Path) -> Result<(), String> {
+    if !db_exists(path) {
+        return Ok(());
+    }
+    let name = std::ffi::CString::new(key(path)).map_err(|e| e.to_string())?;
+    // SAFETY: the default VFS is registered for the life of the page and copies the name.
+    let code = unsafe {
+        let vfs = rusqlite::ffi::sqlite3_vfs_find(std::ptr::null());
+        let delete = vfs.as_ref().and_then(|v| v.xDelete).ok_or("no database store")?; // i18n-exempt: developer error
+        delete(vfs, name.as_ptr(), 0)
+    };
+    match code {
+        rusqlite::ffi::SQLITE_OK => Ok(()),
+        code => Err(format!("database delete failed: {code}")), // i18n-exempt: developer error
+    }
 }
 
 pub fn register_account(app_data: &Path, npub: &str) -> Result<(), String> {
