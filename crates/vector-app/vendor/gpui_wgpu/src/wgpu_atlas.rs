@@ -331,7 +331,9 @@ impl WgpuAtlasTextures {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage: if cfg!(test) { wgpu::TextureUsages::COPY_SRC } else { wgpu::TextureUsages::empty() }
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -686,6 +688,82 @@ mod tests {
         assert_eq!(second_tile.texture_id, first_tile.texture_id);
         assert_ne!(second_generation, first_generation);
         Ok(())
+    }
+
+    /// Tiles of every size, plain and bordered, some removed, sent over several frames: each must
+    /// still hold its own texels.
+    #[test]
+    fn tiles_sent_together_keep_their_texels() -> anyhow::Result<()> {
+        let (device, queue) = test_device_and_queue()?;
+        let atlas = WgpuAtlas::new(device.clone(), queue.clone(), wgpu::TextureFormat::Bgra8Unorm);
+        let mut seed = 7u32;
+        let mut next = |n: u32| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 16) % n
+        };
+        let mut live: Vec<(AtlasKey, AtlasTile, usize, Vec<u8>)> = Vec::new();
+        for id in 0..900 {
+            let side = if next(12) == 0 { 250 } else { 22 };
+            let size = Size { width: DevicePixels(1 + next(side) as i32), height: DevicePixels(1 + next(side) as i32) };
+            let bytes: Vec<u8> = (0..size.width.0 * size.height.0 * 4).map(|_| next(256) as u8).collect();
+            let key = AtlasKey::Image(RenderImageParams { image_id: ImageId(id), frame_index: 0 });
+            let mut build = || Ok(Some((size, Cow::Borrowed(&bytes[..]))));
+            let (tile, pad, held) = if next(2) == 0 {
+                (atlas.get_or_insert_with(key.clone(), &mut build)?, 0, bytes.clone())
+            } else {
+                let mut held = Vec::new();
+                edge_padded_into(&mut held, &bytes, size, 4);
+                (atlas.get_or_insert_padded_with(key.clone(), &mut build)?, 1, held)
+            };
+            live.push((key, tile.context("no tile")?, pad, held));
+            if next(5) == 0 {
+                let (key, ..) = live.swap_remove(next(live.len() as u32) as usize);
+                atlas.remove(&key);
+            }
+            if next(60) == 0 {
+                queue.submit(atlas.take_uploads());
+            }
+        }
+        queue.submit(atlas.take_uploads());
+
+        let lock = atlas.0.lock();
+        let mut pages = std::collections::HashMap::new();
+        for (_, tile, pad, held) in &live {
+            let texture = &lock.backend.storage.get(tile.texture_id).context("no page")?.texture;
+            let page = pages.entry(tile.texture_id.index).or_insert_with(|| read_back(&device, &queue, texture));
+            // `bounds` is inside the border.
+            let (x, y) = (tile.bounds.origin.x.0 as usize - pad, tile.bounds.origin.y.0 as usize - pad);
+            let row = (tile.bounds.size.width.0 as usize + 2 * pad) * 4;
+            assert_eq!(row * (tile.bounds.size.height.0 as usize + 2 * pad), held.len());
+            for (i, want) in held.chunks_exact(row).enumerate() {
+                let at = ((y + i) * texture.width() as usize + x) * 4;
+                assert_eq!(&page[at..at + row], want, "{tile:?} row {i}");
+            }
+        }
+        Ok(())
+    }
+
+    fn read_back(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {
+        let row = texture.width() * 4;
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: (row * texture.height()) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None },
+            },
+            texture.size(),
+        );
+        queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |r| r.expect("mapped"));
+        device.poll(wgpu::PollType::wait_indefinitely()).expect("polled");
+        buffer.slice(..).get_mapped_range().expect("mapped").to_vec()
     }
 
     #[test]
