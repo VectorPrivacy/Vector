@@ -18,6 +18,7 @@ const W_CORNER: f32 = 0.0334829185968739;
 const W_CENTER: f32 = 1.0 - 4.0 * (W_SIDE + W_CORNER);
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 fn compute_pixel_channel(
     dc_factor: f32,
     gap: f32,
@@ -43,7 +44,31 @@ fn compute_pixel_channel(
     (mc, sm, gap.max(abs((mc - sm) / dc_factor)))
 }
 
-// TODO(veluca): consider SIMDfying this.
+/// Vector's own: one interior row of a 4:4:4 picture in a shape the compiler vectorises. The
+/// arithmetic is [`compute_pixel_channel`]'s, operation for operation, so the output is the same.
+/// `rows` hold one sample more than `out` on each side.
+#[inline(always)]
+fn smooth_row_444(lf_factors: [f32; 3], rows: [[&[f32]; 3]; 3], out: [&mut [f32]; 3]) {
+    let [out_0, out_1, out_2] = out;
+    let n = out_0.len();
+    let (out_1, out_2) = (&mut out_1[..n], &mut out_2[..n]);
+    let rows = rows.map(|channel| channel.map(|row| &row[..n + 2]));
+    for i in 0..n {
+        let mut gap = 0.5;
+        let mut centre = [0.0; 3];
+        let mut smooth = [0.0; 3];
+        for c in 0..3 {
+            let [top, mid, bottom] = rows[c];
+            let (mc, sm, wider) =
+                compute_pixel_channel(lf_factors[c], gap, i, i + 1, i + 2, top, mid, bottom);
+            (centre[c], smooth[c], gap) = (mc, sm, wider);
+        }
+        let factor = (3.0 - 4.0 * gap).max(0.0);
+        out_0[i] = (smooth[0] - centre[0]) * factor + centre[0];
+        out_1[i] = (smooth[1] - centre[1]) * factor + centre[1];
+        out_2[i] = (smooth[2] - centre[2]) * factor + centre[2];
+    }
+}
 pub fn adaptive_lf_smoothing(
     lf_factors: [f32; 3],
     frame_header: &FrameHeader,
@@ -71,58 +96,27 @@ pub fn adaptive_lf_smoothing(
         let mut out_ref_2 = splitter2.borrow_typed_rect::<f32>(r);
 
         if frame_header.is444() {
+            // The picture's outer samples are left as they are.
+            let left = r.origin.0.max(1);
+            let right = (r.origin.0 + r.size.0).min(xsize - 1);
             for ly in 0..r.size.1 {
                 let gy = r.origin.1 + ly;
-                let row_0 = out_ref_0.typed_row_mut::<f32>(ly);
-                let row_1 = out_ref_1.typed_row_mut::<f32>(ly);
-                let row_2 = out_ref_2.typed_row_mut::<f32>(ly);
-
-                for lx in 0..r.size.0 {
-                    let gx = r.origin.0 + lx;
-
-                    if gy == 0 || gy == ysize - 1 || gx == 0 || gx == xsize - 1 {
-                        row_0[lx] = lf_image[0].row(gy)[gx];
-                        row_1[lx] = lf_image[1].row(gy)[gx];
-                        row_2[lx] = lf_image[2].row(gy)[gx];
-                        continue;
-                    }
-
-                    let gap = 0.5;
-                    let (mc_x, sm_x, gap) = compute_pixel_channel(
-                        lf_factors[0],
-                        gap,
-                        gx - 1,
-                        gx,
-                        gx + 1,
-                        lf_image[0].row(gy - 1),
-                        lf_image[0].row(gy),
-                        lf_image[0].row(gy + 1),
-                    );
-                    let (mc_y, sm_y, gap) = compute_pixel_channel(
-                        lf_factors[1],
-                        gap,
-                        gx - 1,
-                        gx,
-                        gx + 1,
-                        lf_image[1].row(gy - 1),
-                        lf_image[1].row(gy),
-                        lf_image[1].row(gy + 1),
-                    );
-                    let (mc_b, sm_b, gap) = compute_pixel_channel(
-                        lf_factors[2],
-                        gap,
-                        gx - 1,
-                        gx,
-                        gx + 1,
-                        lf_image[2].row(gy - 1),
-                        lf_image[2].row(gy),
-                        lf_image[2].row(gy + 1),
-                    );
-                    let factor = (3.0 - 4.0 * gap).max(0.0);
-                    row_0[lx] = (sm_x - mc_x) * factor + mc_x;
-                    row_1[lx] = (sm_y - mc_y) * factor + mc_y;
-                    row_2[lx] = (sm_b - mc_b) * factor + mc_b;
+                let mut out = [
+                    out_ref_0.typed_row_mut::<f32>(ly),
+                    out_ref_1.typed_row_mut::<f32>(ly),
+                    out_ref_2.typed_row_mut::<f32>(ly),
+                ];
+                for (c, row) in out.iter_mut().enumerate() {
+                    row[..r.size.0].copy_from_slice(&lf_image[c].row(gy)[r.origin.0..][..r.size.0]);
                 }
+                if gy == 0 || gy == ysize - 1 || left >= right {
+                    continue;
+                }
+                let rows = std::array::from_fn(|c| {
+                    [gy - 1, gy, gy + 1].map(|y| &lf_image[c].row(y)[left - 1..right + 1])
+                });
+                let out = out.map(|row| &mut row[left - r.origin.0..right - r.origin.0]);
+                smooth_row_444(lf_factors, rows, out);
             }
         } else {
             let group_dim = frame_header.group_dim();
