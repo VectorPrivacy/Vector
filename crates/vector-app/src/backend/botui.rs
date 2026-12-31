@@ -34,7 +34,7 @@ pub async fn press(p: Press) -> Outcome {
     let Ok(bot) = nostr_sdk::prelude::PublicKey::parse(&p.bot) else { return Outcome::Failed(None) };
     // A form in the bot's manifest opens at once; only its answers go to the bot.
     if p.kind == InteractionKind::Component
-        && p.component_type == 2
+        && matches!(p.component_type, 2 | 26)
         && let Some(form) = vector_core::bot_interface::stored_modal(&bot.to_hex(), &p.custom_id)
     {
         return Outcome::Modal(form);

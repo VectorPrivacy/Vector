@@ -22,7 +22,7 @@ if [ -z "${PGO_BIN:-}" ]; then
   (cd "$app" && FFMPEG_DIR="${FFMPEG_DIR:-$here/../../native-deps/ffmpeg/$triple}" RUSTC_WRAPPER="$work/names" \
     CARGO_TARGET_DIR="$work/target" CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
     RUSTFLAGS="-Cprofile-generate=$work/raw" cargo build --release --locked --target $triple \
-    --no-default-features --features devctl,video-static --bin vector-app)
+    --no-default-features --features whisper,devctl,video-static --bin vector-app)
   PGO_BIN=$work/target/$triple/release/vector-app
 fi
 vector=$PGO_BIN

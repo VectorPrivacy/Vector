@@ -39,7 +39,7 @@ use std::sync::Arc;
 pub use vector_core::components::interaction::{Choice, FailReason, Field, FieldValue, FileRef, InteractionKind};
 pub use vector_core::components::{
     Button, ButtonStyle, ChoiceOption, Component, Components, DefaultKind, DefaultValue, Embed, EmbedAuthor, EmbedField,
-    EmbedFooter, Emoji, EntityKind, EntitySelect, GalleryItem, Modal, SelectOption, Spacing, StringSelect, TextInput,
+    EmbedFooter, Emoji, EntityKind, EntitySelect, GalleryItem, MenuGroup, MenuItem, MenuItemStyle, Modal, CollapsibleItem, SelectOption, Spacing, StringSelect, TextInput, ThumbnailSize,
     TextInputStyle, Wire, FLAG_COMPONENTS_V2,
 };
 
@@ -182,6 +182,14 @@ impl Interaction {
     /// Whether a modal's checkbox was ticked.
     pub fn checked(&self, custom_id: &str) -> bool {
         self.fields().iter().any(|f| &*f.custom_id == custom_id && f.value == FieldValue::Checked(true))
+    }
+
+    /// The colour a form's picker sent, `0xRRGGBB`; `None` when an optional one was left unset.
+    pub fn color(&self, custom_id: &str) -> Option<u32> {
+        self.fields().iter().find(|f| &*f.custom_id == custom_id).and_then(|f| match f.value {
+            FieldValue::Color(c) => Some(c),
+            _ => None,
+        })
     }
 
     /// The files attached to a form's file upload, already checked against it. Fetch one with

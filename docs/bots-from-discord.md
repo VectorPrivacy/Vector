@@ -77,6 +77,9 @@ wire Vector sends a compact binary form, about a third the size of the JSON.
 | User, Role, Mentionable, Channel selects | `EntitySelect::users(id)`, `::roles`, `::mentionables`, `::channels` |
 | Section, Text Display, Thumbnail | `Component::section([texts], accessory)`, `Component::text(md)`, `Component::thumbnail(url)` |
 | Media Gallery, Separator, Container | `Component::gallery(urls)`, `Component::separator(divider, spacing)`, `Component::container([..], accent)` |
+| Thumbnail `size` | `Component::thumbnail_sized(url, ThumbnailSize::Small)` |
+| Overflow menu (needs Components V2) | `Component::overflow([MenuGroup::new([MenuItem::new(id, label), MenuItem::danger(id, label), MenuItem::link(url, label)])])`; a click arrives like a button's |
+| Collapsible | `Component::collapsible([CollapsibleItem::new(label, [..]).description(..).expanded(true)])` |
 
 A user select answers with hex public keys, a role select with Role ids, a channel select with
 Channel ids, in `ix.values()`.
@@ -92,6 +95,7 @@ Channel ids, in `ix.values()`.
 | Checkbox Group | `.input(label, Component::checkboxes(id, options, min, max))` |
 | Checkbox | `.input(label, Component::checkbox(id, default))` |
 | File Upload | `.input(label, Component::file_upload(id, min, max, &[".pdf", "image/*"]))` |
+| Color Picker | `.input(label, Component::color_picker(id, Some(0x5865F2), required))`; read with `ix.color(id)` |
 | Text Display in a modal | `.text(markdown)` |
 | Submitted values | `ix.text(id)`, `ix.picked(id)`, `ix.checked(id)`, `ix.files(id)` |
 
@@ -214,6 +218,8 @@ the bot.
 - **No gateway, token or webhook.** The bot is a key. An interaction reaches it encrypted,
   addressed to it alone, and is never stored on a relay. There is no interaction token: answer
   through `ix`.
+- **No Premium buttons, subcommands or attachment options.** Name commands separately, and take
+  files through a File Upload in a modal.
 - **One answer per interaction.** Discord's follow-up webhook has no twin. Post a public
   follow-up with `channel.post`. For slow work, `ix.defer()` first: the member then waits up to
   15 minutes for your one answer. A private follow-up isn't offered, because the member's

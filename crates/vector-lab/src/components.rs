@@ -39,6 +39,19 @@ fn release() -> PostOptions {
         .row([Button::primary("survey:open", "Survey").into()])
 }
 
+/// The components that need a Components V2 layout: a menu and a collapsible.
+fn newer() -> PostOptions {
+    PostOptions::default().ui(
+        Components::new()
+            .push(Component::section([Component::text("Team settings")], Component::overflow([MenuGroup::new([
+                MenuItem::new("team:theme", "Colours"),
+                MenuItem::danger("team:wipe", "Wipe"),
+            ])
+            .label("Actions")])))
+            .push(Component::collapsible([CollapsibleItem::new("More", [Component::row([Button::secondary("team:more", "Details").into()])])])),
+    )
+}
+
 async fn answer(ix: Interaction) {
     let r = match ix.custom_id() {
         "yes" => {
@@ -55,6 +68,14 @@ async fn answer(ix: Interaction) {
         }
         "fb" => ix.reply(&format!("Thanks, {}", ix.text("name").unwrap_or("?")), PostOptions::default()).await.map(|_| ()),
         "pick" => ix.ephemeral(&format!("Region {}", ix.values().join(",")), None).await,
+        "team:theme" => {
+            let form = Modal::new("team", "Team")
+                .input("Accent", Component::color_picker("accent", Some(0x5865F2), true))
+                .input("Banner", Component::color_picker("banner", None, false));
+            ix.modal(form).await
+        }
+        "team" => ix.ephemeral(&format!("Accent {:06X}, banner {:?}", ix.color("accent").unwrap_or(0), ix.color("banner")), None).await,
+        "team:wipe" | "team:more" => ix.ephemeral(ix.custom_id(), None).await,
         "upload" => {
             let got: Vec<String> = ix.files("doc").iter().map(|f| format!("{} {}", f.name, f.size)).collect();
             ix.ephemeral(&format!("Got {}", got.join(", ")), None).await
@@ -125,6 +146,11 @@ async fn host(lab: Lab) {
 
     let sent = bot.dm(member.as_str()).post("Release 0.6", release()).await;
     checks.check("post components in a DM", sent.is_ok(), crate::outcome(&sent));
+    let extra = bot.dm(member.as_str()).post("", newer()).await;
+    checks.check("post a menu and a collapsible in a DM", extra.is_ok(), crate::outcome(&extra));
+    if let Ok(id) = &extra {
+        lab.put("dm-newer", id);
+    }
     if let Ok(id) = &sent {
         lab.put("dm-msg", id);
     }
@@ -304,6 +330,30 @@ async fn member(lab: Lab) {
         lat.push(ms);
         checks.check("a click on it replaces it", matches!(last(&a), Some(R::Ephemeral { content, replace: true, .. }) if &**content == "Undone"), describe(&a));
     }
+
+    // A menu item, a button inside a collapsible, and a form with colours.
+    let newer_msg = lab.wait("dm-newer", 300).await.expect("the bot's second DM");
+    let got = held(&newer_msg, 120, |m| m.components.is_some()).await;
+    checks.check("the menu and collapsible arrive", got.is_some_and(|m| m.components.is_some_and(|w| w.tree().interactive().len() == 3)), "three controls");
+    let mut wipe = dm.on(K::Component, "team:wipe", Some(&newer_msg));
+    wipe.component_type = 26;
+    let (a, ms) = dm.send(wipe).await;
+    lat.push(ms);
+    checks.check("a menu item answers", matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "team:wipe"), describe(&a));
+    let mut more = dm.on(K::Component, "team:more", Some(&newer_msg));
+    more.component_type = 2;
+    let (a, _) = dm.send(more).await;
+    checks.check("a button inside a collapsible answers", matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "team:more"), describe(&a));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let mut theme = dm.on(K::Component, "team:theme", Some(&newer_msg));
+    theme.component_type = 26;
+    let (a, _) = dm.send(theme).await;
+    checks.check("a menu item opens a form with colour pickers", matches!(last(&a), Some(R::Modal(m)) if &*m.custom_id == "team"), describe(&a));
+    let mut colours = dm.on(K::ModalSubmit, "team", None);
+    colours.fields = vec![interaction::Field { custom_id: "accent".into(), value: interaction::FieldValue::Color(0x57F287) }];
+    let (a, _) = dm.send(colours).await;
+    checks.check("the colour reaches the bot", matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "Accent 57F287, banner None"), describe(&a));
+    tokio::time::sleep(Duration::from_secs(5)).await;
 
     // A form, then its answers.
     let mut form = dm.on(K::Component, "form", Some(&msg));

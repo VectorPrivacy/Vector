@@ -20,7 +20,8 @@ Linux needs a handful of development packages first: [docs/building.md](../../do
 Video attachments decode through FFmpeg (the default `video` feature): the system's
 (`libavcodec-dev libavformat-dev libavutil-dev libswresample-dev clang`), or the desktop
 client's selective static build with `FFMPEG_DIR` set and `--features video-static`.
-`--no-default-features` draws every clip as a file.
+`--no-default-features` draws every clip as a file, and also leaves out `whisper` (speech to text and
+High Quality translation).
 The Android Gradle build makes that static FFmpeg itself, one per ABI, and decodes anything past
 480p on the phone's hardware decoder.
 

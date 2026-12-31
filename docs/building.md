@@ -17,12 +17,12 @@ cargo run --release
 
 Arch: `pacman -S base-devel cmake clang nasm openssl alsa-lib libxkbcommon-x11 wayland vulkan-icd-loader vulkan-headers shaderc spirv-headers ffmpeg fontconfig gtk3 webkit2gtk-4.1`.
 
-- `glslc` and the SPIR-V headers build Whisper's Vulkan backend (x86-64 only). Ubuntu 22.04 has no
-  `glslc` package: use LunarG's Vulkan SDK, as `desktop.yaml` does.
+- `glslc` and the SPIR-V headers build Whisper's Vulkan backend (x86-64 only, default `whisper`
+  feature). Ubuntu 22.04 has no `glslc` package: use LunarG's Vulkan SDK, as `desktop.yaml` does.
 - The `libav*` and `libswresample` packages are for the default `video` feature, linked against the
   system's FFmpeg.
-- `--no-default-features` leaves out video, Tor and I2P, and then needs no FFmpeg. Whisper is still
-  built.
+- `--no-default-features` leaves out Whisper, video, Tor and I2P, and then needs no FFmpeg, `glslc`
+  or SPIR-V headers. Add back what you want with `--features`, e.g. `--features whisper,tor`.
 
 ## macOS and Windows
 

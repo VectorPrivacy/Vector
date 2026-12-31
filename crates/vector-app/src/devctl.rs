@@ -641,6 +641,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             }
         }
         // hy:<from>:<to>:<text>: a Hy-MT3 translation through its service on this device's engine, then the idle unload.
+        #[cfg(hy)]
         "hy" => {
             let mut p = rest.splitn(3, ':').map(str::to_string);
             if let (Some(from), Some(to), Some(text), Some(dir)) = (p.next(), p.next(), p.next(), std::env::var_os("VECTOR_TRANSLATION_DIR")) {
