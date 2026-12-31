@@ -25,13 +25,14 @@ pub struct Swipe {
     base: f32,
     samples: VecDeque<(Instant, f32)>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
+    seen: Rc<Cell<bool>>,
     /// The slide on screen was swiped in, so it has no entrance to play.
     pub arrived: bool,
 }
 
 impl Default for Swipe {
     fn default() -> Self {
-        Self { drag: Drag::default(), off: Eased::at(0.), base: 0., samples: VecDeque::new(), bounds: Rc::default(), arrived: false }
+        Self { drag: Drag::default(), off: Eased::at(0.), base: 0., samples: VecDeque::new(), bounds: Rc::default(), seen: Rc::new(Cell::new(true)), arrived: false }
     }
 }
 
@@ -95,6 +96,12 @@ impl Swipe {
         self.drag.dragging() || window.touch_position().is_some_and(|at| self.bounds.get().contains(&at))
     }
 
+    /// Whether any of the card was in view when last laid out. Turning it unseen would redraw the
+    /// page for nobody.
+    pub fn seen(&self) -> bool {
+        self.seen.get()
+    }
+
     /// Drop any offset, as the slide changes some other way.
     pub fn rest(&mut self) {
         self.off = Eased::at(0.);
@@ -113,12 +120,16 @@ impl Swipe {
     pub fn frame(&self, id: &'static str, card: impl Fn(Option<bool>) -> AnyElement) -> gpui::Stateful<gpui::Div> {
         let off = self.off.value();
         let span = self.span();
-        let bounds = self.bounds.clone();
+        let (bounds, seen) = (self.bounds.clone(), self.seen.clone());
+        let measure = move |b: Bounds<Pixels>, window: &mut Window, _: &mut gpui::App| {
+            bounds.set(b);
+            seen.set(b.intersects(&window.content_mask().bounds));
+        };
         div()
             .id(id)
             .relative()
             .when(off != 0., |d| d.overflow_hidden())
-            .child(gpui::canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
+            .child(gpui::canvas(measure, |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             .child(div().id("card").relative().when(off != 0., |d| d.left(px(off * span))).child(card(None)))
             .when(off != 0., |d| {
                 let next = off < 0.;

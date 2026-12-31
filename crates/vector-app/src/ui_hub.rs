@@ -543,8 +543,8 @@ impl VectorApp {
         let slides = h.slides().len();
         h.swipe.animate(window);
         if slides > 1 && h.spot_due() && !h.welcome && !crate::motion::reduced() {
-            // A finger on the card waits the turn out, and the clock starts over.
-            if !h.swipe.held(window) {
+            // A finger on the card, or a card scrolled away, waits the turn out, and the clock starts over.
+            if h.swipe.seen() && !h.swipe.held(window) {
                 h.swipe.rest();
                 h.spot = (h.spot + 1) % slides;
             }
@@ -557,7 +557,7 @@ impl VectorApp {
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(left + std::time::Duration::from_millis(20)).await;
                 this.update(cx, |this, cx| {
-                    if this.hub.as_ref().is_some_and(|h| h.spot_turned == at) {
+                    if this.hub.as_ref().is_some_and(|h| h.spot_turned == at && h.swipe.seen()) {
                         cx.notify();
                     }
                 })
