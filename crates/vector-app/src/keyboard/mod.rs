@@ -635,6 +635,11 @@ pub fn cramped(window: &Window) -> bool {
     ime > px(0.) && window.viewport_size().height - ime < px(400.)
 }
 
+/// A keyboard has left a chat room for little more than its message box, as on a phone held sideways.
+pub fn tight(window: &Window) -> bool {
+    window.insets().ime.bottom > px(0.) && crate::kit::safe_size(window).height < px(240.)
+}
+
 /// Under a PIN or password: the way to the keyboard for someone not signed in yet.
 pub fn offer(focus: FocusHandle, what: Field, window: &Window) -> Option<gpui::AnyElement> {
     use gpui::prelude::*;
