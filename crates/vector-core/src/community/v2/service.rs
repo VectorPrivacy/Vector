@@ -785,7 +785,10 @@ pub async fn send_webxdc_signal<T: Transport + ?Sized>(
 ) -> Result<(), String> {
     let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
     let at_ms = now_ms();
-    let content = crate::webxdc::peer_signal_content(topic_id, node_addr);
+    let content = match (node_addr, crate::party_ads::mine(topic_id)) {
+        (Some(addr), Some(voice)) => crate::webxdc::peer_signal_content_voice(topic_id, addr, &voice),
+        _ => crate::webxdc::peer_signal_content(topic_id, node_addr),
+    };
     let rumor = chat::build_webxdc_rumor(author_pk, channel_id, epoch, &content, vec![], at_ms);
     publish_chat(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await.map(|_| ())
 }

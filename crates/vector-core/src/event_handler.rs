@@ -1293,11 +1293,15 @@ pub async fn commit_prepared_event(
                 RumorProcessingResult::XdcInfo { event_id, app_id, body, sender_npub, is_mine: from_me, at_ms, expiration } => {
                     commit_xdc_info(&contact, &event_id, &app_id, &body, sender_npub, from_me, at_ms, expiration, is_new, &wrapper_event_id, wrapper_event_id_bytes, wrapper_created_at, handler).await
                 }
-                RumorProcessingResult::WebxdcPeerAdvertisement { event_id, topic_id, node_addr, sender_npub, created_at } => {
+                RumorProcessingResult::WebxdcPeerAdvertisement { event_id, topic_id, node_addr, voice, sender_npub, created_at } => {
+                    if let Some(voice) = voice {
+                        crate::party_ads::note(&contact, &sender_npub, &topic_id, &voice, created_at);
+                    }
                     handler.on_webxdc_signal(&contact, &sender_npub, &topic_id, Some(&node_addr), &event_id, created_at);
                     false
                 }
                 RumorProcessingResult::WebxdcPeerLeft { event_id, topic_id, sender_npub, created_at } => {
+                    crate::party_ads::gone(&contact, &sender_npub, &topic_id);
                     handler.on_webxdc_signal(&contact, &sender_npub, &topic_id, None, &event_id, created_at);
                     false
                 }
