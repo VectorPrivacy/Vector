@@ -71,7 +71,7 @@ use uuid::Uuid;
 pub(crate) mod a11y;
 mod prompts;
 
-pub use a11y::A11ySubtreeBuilder;
+pub use a11y::{A11ySubtreeBuilder, a11y_building};
 
 use self::a11y::A11y;
 use self::a11y::ROOT_NODE_ID;

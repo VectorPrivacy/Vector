@@ -1111,4 +1111,30 @@ mod read_aloud_tests {
         let (built, _) = gpui::draw_stats::keyed_take();
         assert!(built >= 1, "no tree was built after the frames that went without one");
     }
+
+    #[gpui::test]
+    fn only_tree_frames_build_far_slots(cx: &mut gpui::TestAppContext) {
+        struct Page(Vec<bool>);
+        impl Render for Page {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                // Never drawn and far down the page: near only to a screen reader.
+                self.0.push(crate::lazy::Place::default().near(&gpui::ScrollHandle::new(), 5000.));
+                div().size_full()
+            }
+        }
+        let (page, cx) = cx.add_window_view(|_, _| Page(Vec::new()));
+        cx.update(|window, _| window.force_a11y_active());
+        cx.run_until_parked();
+        let frame = |cx: &mut gpui::VisualTestContext| {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            page.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+            page.update(cx, |page, _| page.0.last().copied())
+        };
+        frame(cx);
+        assert_eq!(frame(cx), Some(false), "a frame between trees built a far slot");
+        cx.executor().advance_clock(Duration::from_millis(150));
+        cx.run_until_parked();
+        assert_eq!(page.update(cx, |page, _| page.0.last().copied()), Some(true), "the tree went without it");
+    }
 }
