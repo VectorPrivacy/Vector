@@ -185,6 +185,18 @@ fn serve_files() {
 /// Fixtures need nothing started on the web.
 pub fn fixture_runtime() {}
 
+/// With no account left, what this browser kept for any of them goes too.
+pub async fn forget_last_account() {
+    if let Ok(data) = vector_core::db::get_app_data_dir() {
+        vector_core::webfiles::remove(&data.join("cache")).await;
+        super::images::store::forget_all();
+    }
+    vector_core::webfiles::remove(&vector_core::db::get_download_dir()).await;
+    if let Some(store) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = store.remove_item("vector-web"); // i18n-exempt: storage key
+    }
+}
+
 /// The flag vectorapp.io/go's probe reads: this browser has signed in to Vector Web.
 pub fn mark_signed_in() {
     use wasm_bindgen::JsCast;

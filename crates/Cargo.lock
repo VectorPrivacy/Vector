@@ -8109,7 +8109,7 @@ dependencies = [
 
 [[package]]
 name = "vector-calls"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "hound",
@@ -8129,7 +8129,7 @@ dependencies = [
 
 [[package]]
 name = "vector-core"
-version = "0.13.1"
+version = "0.14.0"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -8249,7 +8249,7 @@ dependencies = [
 
 [[package]]
 name = "vector-media"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -8262,7 +8262,7 @@ dependencies = [
 
 [[package]]
 name = "vector-push"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -8302,7 +8302,7 @@ dependencies = [
 
 [[package]]
 name = "vector_sdk"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "nostr-sdk",
  "serde",

@@ -2595,9 +2595,11 @@ impl VectorCore {
             }));
             named.sort();
             named.dedup();
+            let index = crate::community::roles::RoleIndex::of(&roster);
+            let banned: std::collections::HashSet<&str> = banned.iter().map(String::as_str).collect();
             let members = named
                 .into_iter()
-                .filter(|m| !banned.contains(m) && Some(m) != owner_hex.as_ref() && roster.is_entitled(owner_hex.as_deref(), m, &chan_hex, &[], &[]))
+                .filter(|m| !banned.contains(m.as_str()) && Some(m) != owner_hex.as_ref() && index.is_entitled(owner_hex.as_deref(), m, &chan_hex, &[], &[]))
                 .filter_map(|m| PublicKey::from_hex(&m).ok().and_then(|pk| pk.to_bech32().ok()))
                 .collect();
             (roles, members)
@@ -4805,6 +4807,12 @@ impl VectorCore {
         crate::community::v2::service::move_relays(&transport, &v2, relays).await.map_err(VectorError::Other)
     }
 
+    /// Call off the relay move this community has running. `false` once it was announced, or if
+    /// none runs.
+    pub fn cancel_community_relay_move(&self, community_id: &str) -> bool {
+        matches!(Self::load_held(community_id), Ok(Some(v2)) if crate::community::v2::service::cancel_relay_move(v2.id()))
+    }
+
     /// A v2 community's Audit Log, newest first: who changed what, and when. Any member can read
     /// the chain it comes from; showing it is for the owner and View Audit Log holders.
     pub async fn community_audit_log(&self, community_id: &str) -> Result<crate::community::v2::service::AuditLog> {
@@ -4995,12 +5003,20 @@ impl VectorCore {
                 let mut candidates: std::collections::BTreeSet<PublicKey> =
                     crate::community::v2::service::stored_memberlist(&v2).unwrap_or_default().into_iter().collect();
                 candidates.extend(roster.grants.iter().filter_map(|g| PublicKey::from_hex(&g.member).ok()));
+                let index = crate::community::roles::RoleIndex::of(&roster);
+                let banned: std::collections::HashSet<&str> = banned.iter().map(String::as_str).collect();
+                let candidates: Vec<(String, String)> = candidates
+                    .iter()
+                    .map(|pk| (pk.to_hex(), pk))
+                    .filter(|(hex, _)| !banned.contains(hex.as_str()))
+                    .filter_map(|(hex, pk)| Some((hex, pk.to_bech32().ok()?)))
+                    .collect();
                 for ch in v2.channels.iter().filter(|c| c.private) {
                     let chan = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
                     let npubs: Vec<String> = candidates
                         .iter()
-                        .filter(|pk| !banned.contains(&pk.to_hex()) && roster.is_entitled(owner_hex.as_deref(), &pk.to_hex(), &chan, &[], &[]))
-                        .filter_map(|pk| pk.to_bech32().ok())
+                        .filter(|(hex, _)| index.is_entitled(owner_hex.as_deref(), hex, &chan, &[], &[]))
+                        .map(|(_, npub)| npub.clone())
                         .collect();
                     readers.insert(chan, npubs.into());
                 }

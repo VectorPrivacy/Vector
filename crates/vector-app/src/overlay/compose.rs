@@ -407,6 +407,20 @@ impl Overlay {
                 o.exit_command_form(true, window, cx);
                 o.send(text, cx);
             }
+            crate::cmdform::Event::Refused(why) => {
+                let why = why.clone();
+                if let Some(a) = app().and_then(|a| a.upgrade()) {
+                    a.update(cx, |a, cx| a.show_toast(&why, cx));
+                }
+            }
+            crate::cmdform::Event::Run { args, files } => {
+                let (args, files) = (args.clone(), files.clone());
+                let Some((chat, cmd)) = o.compose.form.as_ref().map(|f| (f.read(cx).chat.clone(), f.read(cx).cmd.clone())) else { return };
+                o.exit_command_form(false, window, cx);
+                if let Some(a) = app().and_then(|a| a.upgrade()) {
+                    a.update(cx, |a, cx| a.run_private_command_in(chat, cmd.bot, cmd.name, args, files, cx));
+                }
+            }
         })
         .detach();
         self.close_picker(window, cx);
@@ -481,7 +495,7 @@ impl Overlay {
             Route::Text(t) => (t, None),
             Route::Bot(bot) => (text, Some(bot)),
             Route::Private { bot, name, args } => {
-                a.update(cx, |a, cx| a.run_private_command_in(chat, bot, name, args, cx));
+                a.update(cx, |a, cx| a.run_private_command_in(chat, bot, name, args, Vec::new(), cx));
                 self.composer.update(cx, |c, cx| c.set_text("", cx));
                 return cx.notify();
             }

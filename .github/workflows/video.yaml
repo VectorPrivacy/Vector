@@ -105,4 +105,4 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_LTO: 'false'
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
-        run: cargo test --release --locked --no-default-features --features video-static --lib -- --include-ignored --nocapture --test-threads=1 video
+        run: cargo test --release --locked --no-default-features --features whisper,video-static --lib -- --include-ignored --nocapture --test-threads=1 video

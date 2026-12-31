@@ -1,12 +1,13 @@
 //! New Message (`community/CreateCommunity.svelte` in chat mode, with `people/ContactPicker`):
 //! pick one person you have written to, or paste an npub, and start the chat.
 
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::kit::Tipped as _;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Entity, FontWeight, SharedString, Window, div, px, svg};
+use gpui::{AnyElement, App, Entity, FontWeight, ScrollHandle, SharedString, Window, div, px, svg};
 
 use crate::composer::TextInput;
 use crate::data::Store;
@@ -21,6 +22,7 @@ pub struct NewChat {
     /// Who is listable: the people this account has written with.
     pub contacts: Option<HashSet<String>>,
     pub joining: bool,
+    pub scroll: ScrollHandle,
 }
 
 /// A pasted invite as it resolves.
@@ -276,15 +278,7 @@ fn rows(n: &NewChat, store: &Store, filter: &str) -> Vec<String> {
         .map(|(id, _)| id.as_str())
         .filter(|id| !out.iter().any(|o| o == id))
         .collect();
-    contacts.sort_by(|a, b| {
-        let (sa, sb) = (
-            n.picked.as_deref() == Some(*a),
-            n.picked.as_deref() == Some(*b),
-        );
-        sb.cmp(&sa)
-            .then_with(|| activity(b).cmp(&activity(a)))
-            .then_with(|| display(store, a).cmp(&display(store, b)))
-    });
+    contacts.sort_by_cached_key(|id| (n.picked.as_deref() != Some(*id), Reverse(activity(id)), display(store, id)));
     out.extend(contacts.into_iter().map(String::from));
     out
 }
@@ -350,39 +344,40 @@ pub fn view(
         }
         empty.into_any_element()
     } else {
-        div()
-            .children(list.into_iter().map(|npub| {
-                let picked = n.picked.as_ref() == Some(&npub);
-                let on = on.clone();
-                let id = npub.clone();
-                div()
-                    .id(SharedString::from(format!("pick-{npub}")))
-                    .h(px(35.))
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(6.))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(ca(255, 255, 255, 0.085)))
-                    .on_click(move |_, w, cx| on(Act::Toggle(id.clone()), w, cx))
-                    .child(
-                        div()
-                            .mr(px(10.))
-                            .child(crate::ui::avatar(store, &npub, 25.)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(14.))
-                            .line_height(px(24.))
-                            .text_color(c(0xf7f4f4))
-                            .child(display(store, &npub)),
-                    )
-                    .child(radio(picked))
-            }))
-            .into_any_element()
+        crate::nearview::rows("new-chat", &n.scroll, list.len(), 35., |i| {
+            let npub = list[i].clone();
+            let picked = n.picked.as_ref() == Some(&npub);
+            let on = on.clone();
+            let id = npub.clone();
+            div()
+                .id(SharedString::from(format!("pick-{npub}")))
+                .h(px(35.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .rounded(px(6.))
+                .cursor_pointer()
+                .hover(|s| s.bg(ca(255, 255, 255, 0.085)))
+                .on_click(move |_, w, cx| on(Act::Toggle(id.clone()), w, cx))
+                .child(
+                    div()
+                        .mr(px(10.))
+                        .child(crate::ui::avatar(store, &npub, 25.)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(14.))
+                        .line_height(px(24.))
+                        .text_color(c(0xf7f4f4))
+                        .child(display(store, &npub)),
+                )
+                .child(radio(picked))
+                .into_any_element()
+        })
+        .into_any_element()
     };
     let ready = n.picked.is_some();
     let button = |id: &'static str, label: SharedString| {
@@ -520,6 +515,7 @@ pub fn view(
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
+                            .track_scroll(&n.scroll)
                             .p(px(6.))
                             .child(body),
                     ),

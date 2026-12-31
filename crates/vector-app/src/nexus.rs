@@ -138,8 +138,8 @@ pub struct Nexus {
     pub now_ms: i64,
     /// The spotlight turn a wake is already set for.
     pub spot_armed: Option<Instant>,
-    /// Play with Friends: the app going out, and the chat search.
-    pub picker: Option<(String, Entity<TextInput>)>,
+    /// Play with Friends, while its chat picker is open.
+    pub picker: Option<ChatPicker>,
     /// The open page's permission toggles: its app id, then `(id, label, description, granted)` rows.
     pub perms: Option<(String, Result<Vec<(String, String, String, bool)>, String>)>,
     /// This account's npub: its own listings can be edited.
@@ -264,6 +264,31 @@ fn in_category(app: &MarketplaceApp, cat: &str) -> bool {
         "controller" => controls_of(app).pad,
         "keyboard" => controls_of(app).keys,
         _ => app.categories.iter().any(|c| c == cat),
+    }
+}
+
+pub struct ChatPicker {
+    /// The app going out.
+    pub app: String,
+    pub search: Entity<TextInput>,
+    /// Who it can go to, newest first, as the picker opened: rows hold still under the pointer.
+    pub chats: Vec<PickChat>,
+    /// Those of `chats` the search matches.
+    pub shown: Vec<usize>,
+    pub scroll: gpui::UniformListScrollHandle,
+}
+
+pub struct PickChat {
+    pub id: String,
+    pub community: Option<String>,
+    /// Name and second line, lowercased, for the search.
+    pub find: String,
+}
+
+impl ChatPicker {
+    pub fn filter(&mut self, typed: &str) {
+        let q = typed.trim().to_lowercase();
+        self.shown = (0..self.chats.len()).filter(|&i| q.is_empty() || self.chats[i].find.contains(&q)).collect();
     }
 }
 

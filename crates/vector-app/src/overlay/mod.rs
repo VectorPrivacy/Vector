@@ -692,6 +692,8 @@ pub struct Overlay {
     pub(crate) invited: HashSet<String>,
     pub(crate) public: bool,
     pub(crate) focus: FocusHandle,
+    /// Just opened: the composer, if this frame draws one, takes the keyboard.
+    pub(crate) take_composer: bool,
     pub(crate) stage: crate::voice::StageView,
     /// The Voice tab has a picture to show, as of the last render.
     watching: bool,
@@ -819,6 +821,7 @@ impl Overlay {
             invited: HashSet::new(),
             public,
             focus: cx.focus_handle(),
+            take_composer: false,
             stage: crate::voice::StageView::boxed(),
             watching: false,
             chat_list: gpui::ListState::new(0, gpui::ListAlignment::Bottom, px(400.)),
@@ -945,6 +948,8 @@ impl Overlay {
             self.toasts.clear();
             window.focus(&self.focus, cx);
         }
+        // A phone's would raise its keyboard over the chat.
+        self.take_composer = open && !self.phone();
         // A host may hide the window as it shuts, and a hidden window renders nothing.
         self.sync_backdrop();
         if let Some(h) = self.host.clone() {
@@ -1759,7 +1764,9 @@ impl Overlay {
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         self.area = area(window);
         self.sync_backdrop();
-        let typing = self.open && !self.focus.is_focused(window) && window.focused(cx).is_some();
+        // An empty composer holds no one's typing: the capture shortcuts still capture.
+        let idle = self.composer.focus_handle(cx).is_focused(window) && self.composer.read(cx).text().is_empty();
+        let typing = self.open && !idle && !self.focus.is_focused(window) && window.focused(cx).is_some();
         if typing != self.typing_sent.replace(typing)
             && let Some(host) = &self.host
         {
@@ -1782,6 +1789,7 @@ impl Overlay {
         let hub = (k < 1. && (open || t < 1.)).then(|| self.hub(tier, &on, window, cx));
         let hub = hub.map(|h| if k > 0. { gpui::zoom(h).scale(1. - 0.03 * k).opacity(1. - k).into_any_element() } else { h });
         let hud = self.hud(tier, &on, window, cx);
+        self.take_composer = false;
         // Editing, the hub fades out beneath the editor; leaving, it returns over it.
         let (under, over) = if self.editing { (hub, Some(hud)) } else { (Some(hud), hub) };
         // The app's shared parts (tiles, rows, chips) ask for frames through the easing flag.
@@ -1913,9 +1921,9 @@ pub(crate) fn keycap(label: impl Into<SharedString>) -> gpui::Div {
         .child(label)
 }
 
-/// Whether the summon shortcut reaches the overlay: keys that don't are never offered.
+/// Whether what [`hotkey_caps`] names reaches the overlay: keys that don't are never offered.
 pub(crate) fn summon_works() -> bool {
-    crate::programs::key_trouble(&hotkey()).is_none()
+    !crate::pad::summon_hint().is_empty() || crate::programs::key_trouble(&hotkey()).is_none()
 }
 
 /// The hotkey as keycaps.

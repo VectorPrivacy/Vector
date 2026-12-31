@@ -435,6 +435,9 @@ impl Host for LinuxHost {
             if open { o.insert(self.label.clone()) } else { o.remove(&self.label) }
         });
         report_front(&self.label);
+        if crate::programs::is_program(&self.label) {
+            crate::programs::set_opened(&self.label, open);
+        }
         send(&ToHost::OverlayInput { label: self.label.clone(), open });
     }
 

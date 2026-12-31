@@ -204,6 +204,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                     .audio
                     .tags_read(&att.id)
                     .map_or(att.name.is_empty(), |music| crate::transcript::supported(att, true, music));
+                let transcribable = transcribable && crate::backend::transcribe::AVAILABLE;
                 if transcribable && !m.mine && m.at + 60_000 > vector_core::clock::now_ms() {
                     media.audio.want_transcript(&att.id, &input);
                 }

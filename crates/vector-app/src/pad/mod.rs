@@ -88,6 +88,11 @@ impl Pad {
         Pad { kind: Kind::None, share: false, ..*self } != Pad::default()
     }
 
+    /// Whether a button, stick or trigger moved: plugging one in isn't input.
+    pub fn used_since(&self, was: &Pad) -> bool {
+        (self.buttons, self.left, self.right, self.lt, self.rt) != (was.buttons, was.left, was.right, was.lt, was.rt)
+    }
+
     pub fn merge(&mut self, other: &Pad) {
         if self.kind == Kind::None {
             self.kind = other.kind;

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px, svg};
-use vector_core::components::{ButtonStyle, Component, Components, Embed, Emoji, EntityKind, Spacing, Wire};
+use vector_core::components::{ButtonStyle, CollapsibleItem, Component, Components, Embed, Emoji, EntityKind, MenuGroup, MenuItemStyle, Spacing, ThumbnailSize, Wire};
 use vector_core::types::Message;
 
 use crate::inline::{Look, OnClick};
@@ -31,6 +31,8 @@ pub enum BotAct {
     /// An option of the open dropdown: sent at once from a single pick, toggled in a multiple one.
     MenuPick(String),
     MenuDone,
+    /// A collapsible's row opened or closed, on this screen alone.
+    Fold { eph: Option<String>, row: Box<str> },
     /// Load the message's pictures straight from their hosts.
     LoadPictures,
     Dismiss(String),
@@ -73,6 +75,8 @@ pub struct State {
     pub menu: Option<(String, Box<str>, Vec<String>)>,
     /// Numbers private commands awaiting their answer.
     pub runs: u64,
+    /// Collapsible rows the member turned from how they arrived, by message (or private answer).
+    pub folds: HashSet<(String, Box<str>)>,
 }
 
 impl State {
@@ -81,6 +85,7 @@ impl State {
         self.ephemeral.clear();
         self.failed.clear();
         self.menu = None;
+        self.folds.clear();
     }
 }
 
@@ -112,6 +117,7 @@ pub fn snippet(wire: &Wire) -> Option<String> {
         match c {
             Component::TextDisplay { content, .. } => Some(content),
             Component::Container { components, .. } | Component::Section { components, .. } => components.iter().find_map(text),
+            Component::Collapsible { items, .. } => items.first().map(|i| &*i.label),
             _ => None,
         }
     }
@@ -660,6 +666,149 @@ fn select(spot: &Spot, key: &str, comp: &Component) -> AnyElement {
     div().w_full().max_w(px(400.)).flex().flex_col().child(head).child(list.w_full()).into_any_element()
 }
 
+/// Below this the message column counts as a phone's.
+const NARROW: f32 = 500.;
+
+fn thumb_side(size: ThumbnailSize, narrow: bool) -> f32 {
+    match size {
+        ThumbnailSize::LargeResponsive if narrow => 64.,
+        ThumbnailSize::LargeResponsive | ThumbnailSize::Large => THUMB,
+        ThumbnailSize::MediumResponsive if narrow => 44.,
+        ThumbnailSize::MediumResponsive | ThumbnailSize::Medium => 64.,
+        ThumbnailSize::Small => 44.,
+    }
+}
+
+fn collapsible(spot: &Spot, key: &str, items: &[CollapsibleItem]) -> AnyElement {
+    let target = spot.eph.unwrap_or(spot.msg);
+    let mut card = div().flex().flex_col().w_full().rounded(px(8.)).overflow_hidden().bg(white_a(0.04)).border_1().border_color(white_a(0.06));
+    for (i, item) in items.iter().enumerate() {
+        let row: Box<str> = format!("{key}.f{i}").into();
+        let turned = spot.ctx.bot.folds.iter().any(|(m, r)| m == target && *r == row);
+        let open = item.expanded != turned;
+        let head = div()
+            .id(spot.key(&row))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(12.))
+            .py(px(8.))
+            .cursor_pointer()
+            .hover(|d| d.bg(white_a(0.05)))
+            .on_click(spot.act(BotAct::Fold { eph: spot.eph.map(str::to_string), row: row.clone() }))
+            .child(svg().path(if open { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" }).size(px(14.)).flex_shrink_0().text_color(white_a(0.6)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_w_0()
+                    .child(div().truncate().font_weight(FontWeight::SEMIBOLD).text_size(px(14.)).text_color(c(TEXT)).child(item.label.to_string()))
+                    .children(item.description.as_ref().map(|d| div().line_clamp(2).text_size(px(12.)).text_color(white_a(0.5)).child(d.to_string()))),
+            );
+        card = card.child(
+            div()
+                .flex()
+                .flex_col()
+                .when(i > 0, |d| d.border_t_1().border_color(white_a(0.06)))
+                .child(head)
+                .when(open, |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .px(px(12.))
+                            .pt(px(4.))
+                            .pb(px(12.))
+                            .children(item.components.iter().enumerate().map(|(j, c)| component(spot, &format!("{row}.{j}"), c))),
+                    )
+                }),
+        );
+    }
+    card.into_any_element()
+}
+
+/// The key an open overflow menu goes by: it has no `custom_id`, and no real one holds a NUL.
+fn overflow_key(key: &str) -> Box<str> {
+    format!("\0{key}").into()
+}
+
+fn overflow(spot: &Spot, key: &str, groups: &[MenuGroup]) -> AnyElement {
+    let target = spot.eph.unwrap_or(spot.msg);
+    let id = overflow_key(key);
+    let open = spot.ctx.bot.menu.as_ref().is_some_and(|(t, i, _)| t == target && *i == id);
+    let waiting = groups.iter().flat_map(|g| &g.items).any(|i| i.custom_id().is_some_and(|c| spot.pending(c)));
+    let head = div()
+        .id(spot.key(key))
+        .h(px(32.))
+        .w(px(36.))
+        .flex_shrink_0()
+        .rounded(px(8.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(white_a(0.1))
+        .cursor_pointer()
+        .hover(|d| d.bg(white_a(0.16)))
+        .on_click(spot.act(BotAct::Menu { eph: spot.eph.map(str::to_string), custom_id: id }))
+        .map(|d| match waiting {
+            true => d.child(div().size(px(12.)).child(crate::attachments::spinner(12., 1.5, 0.8, 0.25, white_a(0.15), c(TEXT)))),
+            false => d.child(svg().path("ui/menu-dots.svg").size(px(16.)).text_color(c(TEXT))),
+        });
+    if !open {
+        return head.into_any_element();
+    }
+    let mut list = div().mt(px(4.)).w(px(260.)).p(px(4.)).rounded(px(8.)).bg(c(0x1a1a1a)).border_1().border_color(white_a(0.1)).flex().flex_col();
+    for (g, group) in groups.iter().enumerate() {
+        if g > 0 {
+            list = list.child(div().my(px(4.)).h(px(1.)).bg(white_a(0.1)));
+        }
+        list = list.children(group.label.as_ref().map(|l| div().px(px(10.)).py(px(4.)).truncate().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(white_a(0.45)).child(l.to_string())));
+        for (i, item) in group.items.iter().enumerate() {
+            let Component::MenuItem(item) = item else { continue };
+            let link = item.style == MenuItemStyle::Link;
+            let fg = if item.style == MenuItemStyle::Danger { c(DANGER) } else { c(TEXT) };
+            let off = item.disabled || spot.ctx.held || item.custom_id.as_deref().is_some_and(|c| spot.pending(c));
+            let mut row = div()
+                .id(spot.key(&format!("{key}.g{g}i{i}")))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .px(px(10.))
+                .py(px(7.))
+                .rounded(px(6.))
+                .children(item.emoji.as_ref().and_then(|e| emoji(spot, e, 18.)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().truncate().text_size(px(14.)).text_color(fg).child(item.label.to_string()))
+                        .children(item.description.as_ref().map(|d| div().truncate().text_size(px(12.)).text_color(white_a(0.5)).child(d.to_string()))),
+                )
+                .when(link, |d| d.child(svg().path("ui/external-link.svg").size(px(13.)).text_color(white_a(0.6))));
+            if off {
+                row = row.opacity(0.5);
+            } else if let Some(url) = item.url.as_deref().filter(|_| link) {
+                row = row.cursor_pointer().hover(|d| d.bg(white_a(0.08))).tip(crate::t::bot_link(url.to_string())).on_click(spot.act(BotAct::Link(url.to_string())));
+            } else if let Some(cid) = item.custom_id.as_deref() {
+                let press = BotAct::Press { eph: spot.eph.map(str::to_string), custom_id: cid.into(), component_type: 26, values: Vec::new() };
+                row = row.cursor_pointer().hover(|d| d.bg(white_a(0.08))).on_click(spot.act(press));
+            }
+            list = list.child(row);
+        }
+    }
+    // Floats over what follows, so opening it moves nothing.
+    let float = gpui::anchored()
+        .anchor(if gpui::layout_rtl() { gpui::Anchor::TopLeft } else { gpui::Anchor::TopRight })
+        .snap_to_window_with_margin(px(8.))
+        .child(list.occlude().shadow_lg());
+    let corner = div().absolute().top(px(32.));
+    let corner = if gpui::layout_rtl() { corner.left_0() } else { corner.right_0() };
+    div().relative().flex_shrink_0().child(head).child(corner.child(gpui::deferred(float))).into_any_element()
+}
+
 /// A menu that isn't open: its placeholder, or what is picked by default.
 fn closed_menu(spot: &Spot, key: &str, label: String, disabled: bool) -> gpui::Stateful<gpui::Div> {
     div()
@@ -732,7 +881,12 @@ fn component(spot: &Spot, key: &str, comp: &Component) -> AnyElement {
             )
             .child(div().flex_shrink_0().child(component(spot, &format!("{key}.a"), accessory)))
             .into_any_element(),
-        Component::Thumbnail { url, .. } => picture(spot, url, THUMB, THUMB, 8.).unwrap_or_else(|| div().into_any_element()),
+        Component::Thumbnail { url, size, .. } => {
+            let side = thumb_side(*size, spot.ctx.content_w > 0. && spot.ctx.content_w < NARROW);
+            picture(spot, url, side, side, 8.).unwrap_or_else(|| div().into_any_element())
+        }
+        Component::Collapsible { items, .. } => collapsible(spot, key, items),
+        Component::OverflowMenu { groups, .. } => overflow(spot, key, groups),
         Component::MediaGallery { items, .. } => {
             let n = items.len().max(1);
             let side = if n == 1 { EMBED_W - 40. } else { (EMBED_W - 40.) / 2. - 4. };

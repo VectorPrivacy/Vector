@@ -278,7 +278,7 @@ impl Log {
 }
 
 /// The secret a member's `public` entry made the session's, if any.
-fn public_secret(topic: &str) -> Option<[u8; 32]> {
+pub(crate) fn public_secret(topic: &str) -> Option<[u8; 32]> {
     store::controls(topic, "public").ok()?.into_iter().find_map(|c| match c.control {
         Control::Public { secret } => crate::simd::hex::hex_string_to_bytes_checked(&secret)?.try_into().ok(),
         _ => None,

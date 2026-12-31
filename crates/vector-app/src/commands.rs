@@ -24,6 +24,8 @@ pub enum ArgType {
     Choice,
     Color,
     Language,
+    /// A bot's attachment option.
+    File,
 }
 
 #[derive(Clone, Debug)]
@@ -35,6 +37,8 @@ pub struct Arg {
     pub choices: Vec<String>,
     /// The bot suggests values as the member types.
     pub autocomplete: bool,
+    /// What a file argument takes; none takes any.
+    pub file_types: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,6 +61,8 @@ pub struct Cmd {
     pub aliases: &'static [&'static str],
     /// The bot runs it privately: neither the command nor its answer shows in the chat.
     pub private: bool,
+    /// Community permission bits it asks of a member.
+    pub permissions: u64,
 }
 
 impl Cmd {
@@ -70,7 +76,7 @@ impl Cmd {
 }
 
 fn arg(name: &str, kind: ArgType, required: bool, description: String) -> Arg {
-    Arg { name: name.into(), kind, required, description, choices: Vec::new(), autocomplete: false }
+    Arg { name: name.into(), kind, required, description, choices: Vec::new(), autocomplete: false, file_types: Vec::new() }
 }
 
 /// Commands built into Vector, listed after every bot's; a bot declaring the same name wins.
@@ -84,6 +90,7 @@ pub fn system_commands(effects: bool) -> Vec<Cmd> {
         builtin: Some(builtin),
         aliases,
         private: false,
+        permissions: 0,
     };
     let ws = format!("{w}s");
     let text = || arg("text", ArgType::String, true, t::command_text_arg(w).into());
@@ -157,18 +164,20 @@ fn builtin_text(b: Builtin, rest: &str) -> Option<String> {
 /// A bot's command set, as a manifest declares it.
 pub fn bot_commands(bot: &str, specs: &[vector_core::bot_interface::CommandSpec]) -> Vec<Cmd> {
     use vector_core::bot_interface::ArgType as T;
-    specs
-        .iter()
-        .map(|c| Cmd {
+    vector_core::bot_interface::leaves(specs)
+        .into_iter()
+        .map(|leaf| Cmd {
             bot: bot.into(),
-            name: c.name.clone(),
-            description: crate::kit::one_line(&c.description).into_owned(),
-            args: c
+            name: leaf.path,
+            description: crate::kit::one_line(&leaf.spec.description).into_owned(),
+            args: leaf
+                .spec
                 .args
                 .iter()
                 .map(|a| Arg {
                     name: a.name.clone(),
                     kind: match a.arg_type {
+                        _ if a.attachment => ArgType::File,
                         T::String => ArgType::String,
                         T::Int => ArgType::Int,
                         T::Number => ArgType::Number,
@@ -180,11 +189,13 @@ pub fn bot_commands(bot: &str, specs: &[vector_core::bot_interface::CommandSpec]
                     description: crate::kit::one_line(&a.description).into_owned(),
                     choices: a.choices.clone(),
                     autocomplete: a.autocomplete,
+                    file_types: a.file_types.clone(),
                 })
                 .collect(),
             builtin: None,
             aliases: &[],
-            private: c.ephemeral,
+            private: leaf.spec.ephemeral,
+            permissions: leaf.permissions,
         })
         .collect()
 }
@@ -259,7 +270,7 @@ pub fn arg_error(a: &Arg, v: &str) -> Option<SharedString> {
         ArgType::User => (!v.starts_with("npub1") || v.len() > 70).then(|| t::command_arg_user(n)),
         ArgType::Choice => (!a.choices.iter().any(|c| c == v)).then(|| t::command_arg_choice(a.choices.join(", "), n)),
         ArgType::Color => vector_core::text_color::hex(v).is_none().then(|| t::command_arg_colour(textcolor::color_word(), n)),
-        ArgType::String | ArgType::Language => None,
+        ArgType::String | ArgType::Language | ArgType::File => None,
     };
     bad
 }
@@ -292,7 +303,8 @@ pub fn translate_words(draft: &str) -> &str {
 
 fn validate(cmd: &Cmd, parsed: &[(String, String)]) -> Option<String> {
     for a in &cmd.args {
-        match parsed.iter().find(|(n, _)| *n == a.name) {
+        // Typed words can't attach a file.
+        match parsed.iter().find(|(n, _)| *n == a.name && a.kind != ArgType::File) {
             None if a.required => return Some(t::command_arg_missing(a.name.as_str()).into()),
             None => {}
             Some((_, v)) => {
@@ -375,6 +387,7 @@ pub struct MenuCmd {
     pub bot: String,
     pub name: String,
     pub target: vector_core::bot_interface::MenuTarget,
+    pub permissions: u64,
 }
 
 /// One bot's entry as `get_chat_commands` answers it.
@@ -386,7 +399,7 @@ pub fn bot_entry(b: &serde_json::Value) -> Option<(Vec<Cmd>, Vec<MenuCmd>)> {
 }
 
 pub fn bot_menus(bot: &str, menus: &[vector_core::bot_interface::MenuCommand]) -> Vec<MenuCmd> {
-    menus.iter().map(|m| MenuCmd { bot: bot.into(), name: m.name.clone(), target: m.target }).collect()
+    menus.iter().map(|m| MenuCmd { bot: bot.into(), name: m.name.clone(), target: m.target, permissions: m.default_member_permissions }).collect()
 }
 
 #[derive(Default)]
@@ -450,6 +463,24 @@ impl Picker {
             .cloned()
     }
 
+    /// The command `rest` (a draft past its `/`) names, a subcommand's words taken together,
+    /// and what follows the name.
+    fn named<'t>(&self, ctx: &Ctx, rest: &'t str) -> Option<(Cmd, &'t str)> {
+        let mut words = Vec::new();
+        let mut ends = Vec::new();
+        let mut at = 0;
+        while words.len() < 3 {
+            let Some(Ok((word, next))) = next_token(rest, at) else { break };
+            words.push(word);
+            ends.push(next);
+            at = next;
+        }
+        (1..=words.len()).rev().find_map(|n| {
+            let name = if n == 1 { words[0].clone() } else { words[..n].join(" ").to_lowercase() };
+            self.resolve(ctx, &name).map(|c| (c, &rest[ends[n - 1]..]))
+        })
+    }
+
     /// Whether `/name` runs Vector's own command here.
     pub fn system_owns(&self, ctx: &Ctx, name: &str) -> bool {
         self.resolve(ctx, name).is_some_and(|c| c.is_system())
@@ -476,21 +507,27 @@ impl Picker {
         if self.suppressed.as_deref().is_some_and(|s| s != text) {
             self.suppressed = None;
         }
-        let Some(end) = text.find(char::is_whitespace) else {
+        if !text.contains(char::is_whitespace) {
             self.active = 0;
             return self.render(ctx, &text[1..]);
-        };
-        let name = &text[1..end];
-        match self.resolve(ctx, name) {
+        }
+        let typed = text[1..].to_lowercase();
+        let named = self.named(ctx, &text[1..]).filter(|(_, after)| !after.is_empty());
+        if named.is_none() && ctx.all().iter().any(|c| c.name.starts_with(&typed)) {
+            self.active = 0;
+            return self.render(ctx, &text[1..]);
+        }
+        let after = named.as_ref().map_or("", |(_, after)| *after);
+        match named.map(|(c, _)| c) {
             Some(c) if c.builtin == Some(Builtin::Time) => self.close(),
             // Past its arguments the draft is a message: the panel steps aside so the chat shows
             // and `:`, `@` and the rest suggest as usual.
-            Some(c) if c.builtin == Some(Builtin::Translate) && let Some(to) = translate_target(&text[end..], ctx.languages) => {
+            Some(c) if c.builtin == Some(Builtin::Translate) && let Some(to) = translate_target(after, ctx.languages) => {
                 self.translating = Some(to);
                 self.close();
             }
-            Some(c) if c.is_system() && writes_message(&c, &text[end..]) => self.close(),
-            Some(c) if self.suppressed.as_deref() != Some(text) => self.hint(c, &text[end..], ctx.languages),
+            Some(c) if c.is_system() && writes_message(&c, after) => self.close(),
+            Some(c) if self.suppressed.as_deref() != Some(text) => self.hint(c, after, ctx.languages),
             _ => self.close(),
         }
     }
@@ -680,16 +717,16 @@ impl Picker {
         if rest.starts_with('"') {
             return Route::Plain;
         }
-        let Some(Ok((name, next))) = next_token(rest, 0) else { return Route::Plain };
+        let Some(Ok((name, _))) = next_token(rest, 0) else { return Route::Plain };
         if name.is_empty() {
             return Route::Plain;
         }
-        let Some(cmd) = self.resolve(ctx, &name) else {
+        let Some((cmd, after)) = self.named(ctx, rest) else {
             // A bot's private command must not leave as public text just because its list has not arrived:
             // an answer that isn't fresh is only what was stored, with the relays still being asked.
             return if ctx.loading || ctx.snapshot.is_none_or(|s| !s.fresh) { Route::Unsettled } else { Route::Plain };
         };
-        let after = &rest[next..];
+        let name = cmd.name.clone();
         if cmd.builtin == Some(Builtin::Translate) {
             return self.route_translate(ctx, &cmd, after);
         }
@@ -725,7 +762,8 @@ impl Picker {
         self.armed = None;
         self.close();
         if cmd.private {
-            return Route::Private { bot: cmd.bot, name: cmd.name, args: parsed };
+            let args = parsed.into_iter().filter(|(n, _)| !cmd.args.iter().any(|a| a.kind == ArgType::File && a.name == *n)).collect();
+            return Route::Private { bot: cmd.bot, name: cmd.name, args };
         }
         Route::Bot(cmd.bot)
     }
@@ -1224,8 +1262,8 @@ mod tests {
         assert_eq!(
             menus,
             [
-                MenuCmd { bot: "npub1bot".into(), name: "Count words".into(), target: MenuTarget::Message },
-                MenuCmd { bot: "npub1bot".into(), name: "Wave".into(), target: MenuTarget::User },
+                MenuCmd { bot: "npub1bot".into(), name: "Count words".into(), target: MenuTarget::Message, permissions: 0 },
+                MenuCmd { bot: "npub1bot".into(), name: "Wave".into(), target: MenuTarget::User, permissions: 0 },
             ]
         );
         let (_, none) = bot_entry(&serde_json::json!({ "bot": "npub1bot", "commands": [] })).unwrap();
@@ -1260,6 +1298,7 @@ mod tests {
             builtin: None,
             aliases: &[],
             private: false,
+            permissions: 0,
         };
         let got = parse_args(&cmd, r#" "a \"b\"" rest of it "#).unwrap();
         assert_eq!(got, vec![("who".into(), "a \"b\"".into()), ("what".into(), "rest of it".into())]);

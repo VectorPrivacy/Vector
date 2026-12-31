@@ -10,17 +10,10 @@
     if (!AC || !ipc) return;
     var proto = AudioNode.prototype;
     var connect = proto.connect, disconnect = proto.disconnect;
+    var Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     var on = false;
     var mics = [];
     var heard = [];
-    var nextId = 1;
-
-    function entry(ctx) {
-        for (var i = 0; i < heard.length; i++) if (heard[i].ctx === ctx) return heard[i];
-        var e = { id: nextId++, ctx: ctx, srcs: new Set(), tap: null };
-        heard.push(e);
-        return e;
-    }
 
     function micLive() {
         for (var i = mics.length - 1; i >= 0; i--) {
@@ -59,32 +52,37 @@
         return node;
     }
 
-    function feed(e, node) {
-        try { connect.call(node, tap(e)); } catch (_) {}
+    function feed(e) { try { connect.call(e.bus, tap(e)); } catch (_) {} }
+
+    // What a page sends to the speakers passes through one node of ours, which is what gets
+    // tapped: keeping the page's own nodes instead would keep every finished sound alive.
+    function entry(ctx) {
+        for (var i = 0; i < heard.length; i++) if (heard[i].ctx === ctx) return heard[i];
+        var e = { id: heard.length + 1, ctx: ctx, bus: ctx.createGain(), tap: null };
+        connect.call(e.bus, ctx.destination);
+        heard.push(e);
+        if (on) feed(e);
+        return e;
+    }
+
+    function through(args) {
+        var dest = args[0];
+        if (!(dest instanceof AudioDestinationNode) || (Offline && dest.context instanceof Offline)) return false;
+        args[0] = entry(dest.context).bus;
+        return true;
     }
 
     proto.connect = function (dest) {
-        var r = connect.apply(this, arguments);
-        try {
-            if (dest instanceof AudioDestinationNode) {
-                var e = entry(this.context);
-                e.srcs.add(this);
-                if (on) feed(e, this);
-            }
-        } catch (_) {}
-        return r;
+        var args = Array.prototype.slice.call(arguments);
+        if (!through(args)) return connect.apply(this, args);
+        connect.apply(this, args);
+        return dest;
     };
 
-    proto.disconnect = function (dest) {
-        var r = disconnect.apply(this, arguments);
-        try {
-            var e = heard.find(function (h) { return h.ctx === this.context; }, this);
-            if (e && e.tap !== this && (arguments.length === 0 || dest instanceof AudioDestinationNode)) {
-                e.srcs.delete(this);
-                if (e.tap && arguments.length > 0) disconnect.call(this, e.tap);
-            }
-        } catch (_) {}
-        return r;
+    proto.disconnect = function () {
+        var args = Array.prototype.slice.call(arguments);
+        if (args.length) through(args);
+        return disconnect.apply(this, args);
     };
 
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
@@ -122,9 +120,9 @@
         on: function (v) {
             on = !!v;
             heard.forEach(function (e) {
-                if (on) e.srcs.forEach(function (n) { feed(e, n); });
+                if (on) feed(e);
                 else if (e.tap) {
-                    e.srcs.forEach(function (n) { try { disconnect.call(n, e.tap); } catch (_) {} });
+                    try { disconnect.call(e.bus, e.tap); } catch (_) {}
                     try { disconnect.call(e.tap); } catch (_) {}
                     e.tap = null;
                 }

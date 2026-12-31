@@ -1,6 +1,6 @@
 [package]
 name = "vector-core"
-version = "0.13.1"
+version = "0.14.0"
 edition = "2021"
 description = "Core library for Vector: the single source of truth for all Vector clients, SDKs and interfaces."
 license = "MIT"
@@ -18,10 +18,10 @@ features = ["calls", "xdc", "i2p"]
 [dependencies]
 # Calls: the platform-free half, re-exported as `vector_core::calls` so every client
 # (the app, the CLI, bots) gets it the way it gets sending and profiles.
-vector-calls = { path = "../vector-calls", version = "0.2.0" }
+vector-calls = { path = "../vector-calls", version = "0.3.0" }
 vector-argon2id = { path = "../vector-argon2id", version = "0.1.0" }
 # Sealed push: the wire format and the Web Push encryption a sender does for a recipient's devices.
-vector-push = { path = "../vector-push", version = "0.1.0" }
+vector-push = { path = "../vector-push", version = "0.1.1" }
 # Nostr Protocol. Declared as crates.io versions so the crate is publishable; the
 # workspace `[patch.crates-io]` redirects the shared `nostr` to the zeroize fork for
 # in-workspace builds (so the app keeps secret-key zeroization), while published

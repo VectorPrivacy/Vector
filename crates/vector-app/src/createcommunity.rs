@@ -388,11 +388,7 @@ pub fn listed(
         );
     }
     let activity = |id: &str| store.chat(id).map(crate::data::last_activity).unwrap_or(0);
-    people.sort_by(|a, b| {
-        activity(b)
-            .cmp(&activity(a))
-            .then_with(|| store.name(a).cmp(&store.name(b)))
-    });
+    people.sort_by_cached_key(|id| (std::cmp::Reverse(activity(id)), store.name(id)));
     let mut extra: Vec<String> = picked
         .iter()
         .filter(|n| !people.contains(n) && matches(n))

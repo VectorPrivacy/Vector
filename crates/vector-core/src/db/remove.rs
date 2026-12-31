@@ -91,10 +91,21 @@ pub(super) fn pending(app_data: &Path, npub: &str) -> bool {
     note(app_data, npub).exists()
 }
 
+/// Remove `npub`'s database and records from the browser. Its loose files are
+/// [`crate::webfiles`]' to remove, which only answers asynchronously.
+#[cfg(target_arch = "wasm32")]
+pub fn remove_account_files(npub: &str) -> Result<(), String> {
+    let dir = super::account_dir(npub)?;
+    close_within(&dir);
+    super::webfs::delete_db(&dir.join("vector.db"))?;
+    super::webfs::remove_tree(super::get_app_data_dir()?, &dir)
+}
+
 /// Remove everything `npub` keeps in its account directory. Blocks while holders let go.
 ///
 /// Succeeds once the account is gone for good: files that cannot be deleted now are noted and go
 /// at a later [`finish_removals`], and until then the account is not listed or opened.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn remove_account_files(npub: &str) -> Result<(), String> {
     let dir = super::account_dir(npub)?;
     close_within(&dir);

@@ -43,8 +43,28 @@ fn leaderboard() -> serde_json::Value {
     json!({"flags":32768,"components":[{"type":17,"accent_color":5876403,"components":inner}]})
 }
 
+/// Every component Discord added after Components V2, in one layout.
+fn newer() -> serde_json::Value {
+    json!({"flags":32768,"components":[
+        {"type":9,"components":[{"type":10,"content":"Anthony broke a rule"}],
+         "accessory":{"type":11,"size":4,"media":{"url":"https://example.com/a.png"}}},
+        {"type":1,"components":[
+            {"type":2,"style":1,"label":"Mute","custom_id":"mute"},
+            {"type":25,"groups":[
+                {"label":"More","components":[
+                    {"type":26,"custom_id":"kick","label":"Kick"},
+                    {"type":26,"custom_id":"ban","label":"Ban","style":2,"description":"For good","emoji":{"name":"🔨"}}]},
+                {"components":[{"type":26,"label":"History","style":3,"url":"https://example.com/h"}]}]}]},
+        {"type":17,"components":[
+            {"type":24,"items":[
+                {"label":"New","expanded":true,"components":[{"type":10,"content":"Two heroes"}]},
+                {"label":"Fixes","description":"Small ones","components":[
+                    {"type":10,"content":"Cows can't stack"},
+                    {"type":1,"components":[{"type":2,"style":2,"label":"Details","custom_id":"details"}]}]}]}]}]})
+}
+
 fn samples() -> Vec<(&'static str, serde_json::Value)> {
-    vec![("confirm", confirm()), ("embed", embed_buttons()), ("picker", picker()), ("leaderboard", leaderboard())]
+    vec![("confirm", confirm()), ("embed", embed_buttons()), ("picker", picker()), ("leaderboard", leaderboard()), ("newer", newer())]
 }
 
 #[test]
@@ -149,6 +169,67 @@ fn discord_rules_are_enforced() {
     assert!(bad(json!({"components":[{"type":1,"components":six}]})).contains("action row"));
     assert!(bad(json!({"components":[{"type":1,"components":[{"type":4,"custom_id":"t","style":1}]}]})).contains("modal"));
     assert!(bad(json!({"embeds":[{"title":"x".repeat(257)}]})).contains("title"));
+}
+
+#[test]
+fn a_click_reaches_inside_menus_and_collapsibles() {
+    use super::bot::check_component;
+    use interaction::FailReason;
+    let tree = Components::from_discord_json(&newer()).unwrap();
+    let click = |id: &str, kind: u8| {
+        let mut ix = Interaction::new(InteractionKind::Component, id);
+        ix.component_type = kind;
+        ix
+    };
+    assert_eq!(check_component(&tree, &click("ban", 26)), Ok(()));
+    assert_eq!(check_component(&tree, &click("details", 2)), Ok(()), "a button in a closed collapsible");
+    assert_eq!(check_component(&tree, &click("ban", 2)), Err(FailReason::Invalid));
+    let off = Components::new().push(Component::row([Component::overflow([MenuGroup::new([MenuItem::new("x", "X").disabled(true)])])]));
+    assert_eq!(check_component(&off, &click("x", 26)), Err(FailReason::Gone));
+}
+
+#[test]
+fn newer_component_rules_are_enforced() {
+    let bad = |c: Components| Wire::encode(&c).unwrap_err();
+    let item = |i: usize| MenuItem::new(format!("i{i}"), "Item");
+    let menu = |n: usize| Component::overflow([MenuGroup::new((0..n).map(item))]);
+    assert!(Wire::encode(&Components::new().push(Component::row([menu(8)]))).is_ok());
+    assert!(bad(Components::new().push(Component::row([menu(9)]))).contains("overflow"));
+    assert!(bad(Components::new().row([menu(1)])).contains("V2"));
+    assert!(bad(Components::new().push(menu(1))).contains("top-level"));
+    let mixed = Component::row([menu(1), StringSelect::new("s").option("a", "a").into()]);
+    assert!(bad(Components::new().push(mixed)).contains("action row"));
+    let shut = |c: Component| Components::new().push(Component::collapsible([CollapsibleItem::new("L", [c])]));
+    assert!(bad(shut(Component::collapsible([CollapsibleItem::new("L", [Component::text("x")])]))).contains("collapsible"));
+    assert!(bad(shut(Component::container([Component::text("x")], None))).contains("collapsible"));
+    assert!(bad(Components::new().push(Component::collapsible([CollapsibleItem::new("L", [])]))).contains("component"));
+    assert!(bad(Components::new().push(Component::color_picker("c", None, true))).contains("top-level"));
+    let forty = Components { v2: true, embeds: Vec::new(), components: (0..40).map(|i| Component::text(format!("{i}"))).collect() };
+    assert!(Wire::encode(&forty).is_ok(), "bounded by the total alone");
+}
+
+#[test]
+fn a_form_takes_a_colour() {
+    use super::bot::check_modal;
+    use interaction::{FailReason, Field, FieldValue};
+    let modal = Modal::new("team", "Team")
+        .input("Accent", Component::color_picker("accent", Some(0x5865F2), true))
+        .input("Banner", Component::color_picker("banner", None, false));
+    assert!(validate_modal(&modal).is_ok());
+    assert_eq!(Modal::from_discord_json(&modal.to_discord_json()).unwrap(), modal);
+    let resp = Response::Modal(modal.clone());
+    assert_eq!(Response::decode(&resp.encode(&[1; 16])).unwrap().1, resp);
+    let submit = |fields: &[(&str, u32)]| {
+        let mut ix = Interaction::new(InteractionKind::ModalSubmit, "team");
+        ix.fields = fields.iter().map(|(k, v)| Field { custom_id: (*k).into(), value: FieldValue::Color(*v) }).collect();
+        ix
+    };
+    assert_eq!(check_modal(&modal, &submit(&[("accent", 0)])), Ok(()), "black is a colour, and the banner is optional");
+    assert_eq!(check_modal(&modal, &submit(&[("banner", 1)])), Err(FailReason::Invalid), "a required colour is missing");
+    assert_eq!(check_modal(&modal, &submit(&[("accent", 0x100_0000)])), Err(FailReason::Invalid));
+    let mut ix = submit(&[("accent", 0x57F287)]);
+    ix.request_id = rand::random();
+    assert_eq!(Interaction::decode(&ix.encode()).unwrap(), ix);
 }
 
 #[test]

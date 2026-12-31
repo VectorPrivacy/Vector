@@ -9,6 +9,8 @@ use vector_media::whisper;
 #[cfg(not(target_family = "wasm"))]
 use vector_media::tinyasr;
 
+pub const AVAILABLE: bool = true;
+
 /// The model fixtures and Vector Web start on.
 const DEFAULT_MODEL: &str = if cfg!(target_family = "wasm") { "small" } else { "tinyasr" };
 /// The Whisper model that hears the languages TinyASR lacks.
