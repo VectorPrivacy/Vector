@@ -1254,6 +1254,9 @@ impl Overlay {
     /// Waiting files sit over the field as tiles; `/` lists commands above it; a command with
     /// arguments trades the field for its pills.
     fn composer_bar(&mut self, chat: &str, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if std::mem::take(&mut self.take_composer) {
+            window.focus(&self.composer.focus_handle(cx), cx);
+        }
         let (reply, reply_h) = self.reply_bar(chat, on, window, cx);
         let trayed = self.tray_open(window);
         let tray = self.staged_tray(window, cx).filter(|_| trayed > 0.);
