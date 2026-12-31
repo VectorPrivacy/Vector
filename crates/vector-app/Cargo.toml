@@ -28,7 +28,10 @@ harness = false
 required-features = ["bench"]
 
 [features]
-default = ["video", "tor", "i2p"]
+default = ["whisper", "video", "tor", "i2p"]
+# On-device speech to text, and High Quality translation (Hy-MT), which runs on whisper.cpp's ggml.
+# Native only: Vector Web transcribes in the page's workers without it, and ggml has no wasm build.
+whisper = ["vector-media/whisper", "vector-translate/hy", "dep:sysinfo"]
 # Measuring only: every allocation recorded with its stack; `dev:dhat` writes dhat-heap.json.
 dhat-heap = ["dep:dhat", "devctl"]
 # Measuring only: vector.log names the code holding each large block, every minute at first.
@@ -125,15 +128,13 @@ dom_query = "0.28"
 # The clock: std natively, the browser's on Vector Web, where std's panics.
 web-time = "1"
 # Calls, devices and the audio engine: the desktop client's own modules (media/).
-vector-media = { package = "vector-app-media", path = "media" }
+vector-media = { package = "vector-app-media", path = "media", default-features = false }
 tauri = { package = "vector-tauri-shim", path = "tauri-shim" }
 
 # Native only: the browser build gets these from the page (Vector Web).
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-# Hy-MT runs on whisper.cpp's ggml, which has no wasm32-unknown-unknown build.
-vector-translate = { path = "../vector-translate", features = ["hy"] }
 tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
-sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"], optional = true }
 dirs = "6"
 sha2 = "0.10"
 memmap2 = "0.9"

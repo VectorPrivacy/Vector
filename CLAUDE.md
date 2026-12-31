@@ -342,5 +342,7 @@ Key crates: `gpui` (vendored fork), `nostr-sdk` 0.45, `tokio`, `rusqlite` 0.41, 
 - **macOS**: floor is 12 (Monterey); `MACOSX_DEPLOYMENT_TARGET` lives in `crates/vector-app/.cargo/config.toml`. Metal GPU for Whisper. Ad-hoc signed, not notarised.
 - **Linux**: Vulkan and `libxkbcommon-x11` are loaded at runtime, never linked, so a package installs without them.
 - **Android**: API 26+. Vulkan GPU disabled for Whisper (device freeze).
-- **Features** (`vector-app`): `video` (FFmpeg), `tor` and `i2p` are on by default; `--no-default-features` leaves
-  all three out. Whisper is always built (`vector-app-media`'s default feature).
+- **Features** (`vector-app`): `whisper`, `video` (FFmpeg), `tor` and `i2p` are on by default. CI and release
+  builds pass `--no-default-features` and name each one, so a new default feature must be added there too.
+  `whisper` covers speech to text and Hy-MT translation (all of whisper.cpp); in code gate on the `speech` and
+  `hy` cfgs from `build.rs`, as Vector Web transcribes without the feature.

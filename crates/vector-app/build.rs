@@ -31,8 +31,22 @@ fn stamp_commit() {
     }
 }
 
+/// `speech`: this build transcribes. `hy`: it has Hy-MT, on whisper.cpp's ggml.
+fn speech_cfgs() {
+    println!("cargo:rustc-check-cfg=cfg(speech, hy)");
+    let whisper = std::env::var_os("CARGO_FEATURE_WHISPER").is_some();
+    let wasm = std::env::var("CARGO_CFG_TARGET_FAMILY").is_ok_and(|f| f.split(',').any(|f| f == "wasm"));
+    if whisper || wasm {
+        println!("cargo:rustc-cfg=speech");
+    }
+    if whisper && !wasm {
+        println!("cargo:rustc-cfg=hy");
+    }
+}
+
 fn main() {
     stamp_commit();
+    speech_cfgs();
     // ScreenCaptureKit arrives in macOS 12.3: weakly linked, 12.0-12.2 open without native screen audio.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rustc-link-arg=-Wl,-weak_framework,ScreenCaptureKit");
