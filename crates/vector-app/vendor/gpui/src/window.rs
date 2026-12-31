@@ -5439,7 +5439,19 @@ impl Window {
         self.invalidator.set_phase(DrawPhase::Prepaint);
         self.tooltip_bounds.take();
 
-        self.a11y.sync_active_flag();
+        if let Some(wait) = self.a11y.pace(cx.background_executor().now()) {
+            let timer = cx.background_executor().timer(wait);
+            self.spawn(cx, async move |cx| {
+                timer.await;
+                cx.update(|window, cx| {
+                    if window.a11y.settle(cx.background_executor().now()) {
+                        window.refresh();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
         if self.a11y.is_active() {
             self.a11y.begin_frame();
         }
@@ -11107,6 +11119,12 @@ impl Window {
     /// See the [accessibility guide](crate::_accessibility) for an overview.
     pub fn is_a11y_active(&self) -> bool {
         self.a11y.is_active()
+    }
+
+    /// Whether an assistive technology is connected. Unlike [`Self::is_a11y_active`], it holds
+    /// through the frames that build no tree: use it for what the window draws.
+    pub fn a11y_connected(&self) -> bool {
+        self.a11y.is_connected()
     }
 
     /// Build the accessibility tree from the next frame on as if assistive technology had
