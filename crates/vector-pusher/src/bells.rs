@@ -27,10 +27,10 @@ const LIST_PART: usize = 29_000;
 const LISTS: f64 = 6.0;
 const LIST_EVERY: f64 = 30.0;
 /// Bytes of lists on their way out at once: of long ones, and of the rest.
-const LISTS_OUT: usize = 128 << 20;
-/// Parts in a long list, and how many of those one address's phones have on their way.
-const LONG: usize = 128;
-const LONG_EACH: usize = 2;
+const LONG_OUT: usize = 256 << 20;
+const LISTS_OUT: usize = 64 << 20;
+/// Parts past which a list is long: of the same phones, one of those goes at a time.
+pub const LONG: usize = 8;
 /// Rings and whole lists in one request. An app sends one.
 const MAX_HEAVY: usize = 4;
 /// Requests waiting for the thread; past it, those of whoever used it most are dropped.
@@ -94,7 +94,7 @@ pub struct Bells {
     lists_out: Arc<Semaphore>,
     long_out: Arc<Semaphore>,
     /// Long lists on their way, by whose phones they are.
-    long: HashMap<K, Vec<Weak<()>>>,
+    long: HashMap<K, Weak<()>>,
     /// Seconds of the thread each address used lately: whoever used least goes first.
     spent: HashMap<K, (f64, Instant)>,
 }
@@ -109,7 +109,7 @@ struct Waiting {
 impl Bells {
     pub fn open(dir: &Path, rest: K, budget: Option<usize>, ready: UnboundedSender<Ready>, stats: Arc<Stats>) -> std::io::Result<Self> {
         let (store, state) = Store::open(dir, rest, budget)?;
-        let b = Bells { state, courier: Courier::default(), store, ready, stats, lists: HashMap::new(), lists_out: Arc::new(Semaphore::new(LISTS_OUT)), long_out: Arc::new(Semaphore::new(LISTS_OUT)), long: HashMap::new(), spent: HashMap::new() };
+        let b = Bells { state, courier: Courier::default(), store, ready, stats, lists: HashMap::new(), lists_out: Arc::new(Semaphore::new(LISTS_OUT)), long_out: Arc::new(Semaphore::new(LONG_OUT)), long: HashMap::new(), spent: HashMap::new() };
         b.count();
         Ok(b)
     }
@@ -337,21 +337,18 @@ impl Bells {
         }
         let parts = parts(self.state.list(a, now)?);
         let is_long = parts.len() > LONG;
-        let out = if is_long { &self.long_out } else { &self.lists_out };
+        let (out, all) = if is_long { (&self.long_out, LONG_OUT) } else { (&self.lists_out, LISTS_OUT) };
         if is_long {
-            self.long.retain(|_, l| {
-                l.retain(|w| w.strong_count() > 0);
-                !l.is_empty()
-            });
-            if self.long.get(&most).is_some_and(|l| l.len() >= LONG_EACH) {
+            self.long.retain(|_, l| l.strong_count() > 0);
+            if self.long.contains_key(&most) {
                 return Err(Refusal::Later);
             }
         }
-        let bytes = out.clone().try_acquire_many_owned((parts.len() * LIST_PART).min(LISTS_OUT) as u32).map_err(|_| Refusal::Later)?;
+        let bytes = out.clone().try_acquire_many_owned((parts.len() * LIST_PART).min(all) as u32).map_err(|_| Refusal::Later)?;
         *left -= 1.0;
         let long = is_long.then(|| Arc::new(()));
         if let Some(l) = &long {
-            self.long.entry(most).or_default().push(Arc::downgrade(l));
+            self.long.insert(most, Arc::downgrade(l));
         }
         Ok((parts, Room { _bytes: bytes, _long: long }))
     }
@@ -545,7 +542,7 @@ mod tests {
         let (mut b, _rx, _) = open("long");
         let (big, small) = (TestLine::new(), TestLine::new());
         ask(&mut b, vec![Op::Register(small.register(1))], T);
-        for i in 0..7_000u32 {
+        for i in 0..1_000u32 {
             let mut r = big.register(i % 50);
             let own = vector_push::bell::keys::random_secret();
             (r.owner, r.dev) = (x_only(&public(&own)), cut(&h("d", &[&i.to_be_bytes()])));
@@ -560,11 +557,11 @@ mod tests {
             b.batch(vec![Job::Handle(vec![Op::Ask(a)], tx)], &mut vec![], T);
             rx.try_recv().unwrap()
         };
-        let mut held: Vec<Reply> = (0..LONG_EACH as u64).map(|i| list(&big, T + i)).collect();
-        assert!(held.iter().all(|r| r.answers.len() > LONG));
+        let held = list(&big, T);
+        assert!(held.answers.len() > LONG);
         assert_eq!(list(&big, T + 5).answers[0].answers[0].1, Answer::Refused(Refusal::Later));
         assert!(!list(&small, T).room.is_empty());
-        held.pop();
+        drop(held);
         assert!(list(&big, T + 6).answers.len() > LONG, "room again once one is out");
     }
 }

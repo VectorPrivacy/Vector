@@ -675,6 +675,21 @@ async fn a_demotion_waits_for_no_allowance() {
     }
 }
 
+/// What this device changed stays its own to finish, however the first try went.
+#[tokio::test]
+async fn a_kick_the_pusher_missed_is_carried_once_it_is_back() {
+    let w = World::new().await;
+    let a = w.join().await;
+    assert_eq!(w.say(&w.owner, "@everyone").await, names(&[&a]));
+    w.open(&w.owner).await;
+    staff::note_kicked(&w.id, &[a.keys.public_key()]);
+    pusher::with(|p| p.away = true);
+    let _ = staff::run_over(&w.bed.relay, &w.id, true).await;
+    pusher::with(|p| p.away = false);
+    w.settle(false).await;
+    assert!(w.say(&w.owner, "@everyone").await.is_empty());
+}
+
 #[tokio::test]
 async fn a_device_repeats_itself_only_so_often() {
     let w = World::new().await;

@@ -5,10 +5,10 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
 use tokio::sync::Notify;
-use vector_push::bell::courier::Ready;
+use vector_push::bell::courier::{shares, Ready};
 use vector_push::bell::keys::K;
 
-/// Pushes waiting in one queue, and bytes of them in all. Past that the longest queue is cut.
+/// Pushes waiting in one queue, and bytes of them in all. Past that the longest are cut.
 const EACH: usize = 40_000;
 const ALL: usize = 256 << 20;
 /// Silences in a row before what waits for the same service is given up.
@@ -34,15 +34,20 @@ fn weigh(w: &VecDeque<Try>) -> usize {
 }
 
 impl Queue {
-    /// Give up half of the longest queue. `false` when that is `key`'s own.
-    fn cut_longest(&mut self, key: &K) -> bool {
-        let Some((longest, w)) = self.waits.iter_mut().max_by_key(|(_, w)| w.len()) else { return false };
-        if longest == key || w.len() < 2 {
-            return false;
+    fn cut_longest(&mut self, most: usize) {
+        for (k, keeps) in shares(self.waits.iter().map(|(k, w)| (weigh(w), *k)).collect(), most) {
+            let Some(w) = self.waits.get_mut(&k) else { continue };
+            let mut left = weigh(w);
+            while left > keeps {
+                let Some(t) = w.pop_back() else { break };
+                let size = t.ready.hand.weight();
+                (left, self.bytes) = (left - size, self.bytes - size);
+            }
+            if w.is_empty() {
+                self.waits.remove(&k);
+            }
         }
-        let cut = w.split_off(w.len() / 2);
-        self.bytes -= weigh(&cut);
-        true
+        self.order.retain(|k| self.waits.contains_key(k));
     }
 }
 
@@ -72,8 +77,11 @@ impl Turns {
             let mut q = self.queue.lock().unwrap();
             let q = &mut *q;
             let size = t.ready.hand.weight();
-            if q.waits.get(&key).is_some_and(|w| w.len() >= EACH) || (q.bytes + size > self.all && !q.cut_longest(&key)) {
+            if q.waits.get(&key).is_some_and(|w| w.len() >= EACH) {
                 return false;
+            }
+            if q.bytes + size > self.all {
+                q.cut_longest(self.all / 4 * 3);
             }
             let waits = q.waits.entry(key).or_default();
             waits.push_back(t);
@@ -186,12 +194,14 @@ mod tests {
         let mut t = Turns::new(8);
         let (big, small) = (pushes(20), pushes(2));
         t.all = 20 * big[0].ready.hand.weight();
-        let b = small[0].ready.beside;
         assert!(big.into_iter().all(|x| t.push(x)));
         assert!(small.into_iter().all(|x| t.push(x)));
         assert!(pushes(3).into_iter().all(|x| t.push(x)));
         let q = t.queue.lock().unwrap();
-        assert_eq!((q.waits[&b].len(), q.waits.values().map(|w| w.len()).max()), (2, Some(10)));
+        let mut left: Vec<usize> = q.waits.values().map(|w| w.len()).collect();
+        left.sort_unstable();
+        assert!(left[..2] == [2, 3] && (10..=15).contains(&left[2]), "{left:?}");
+        assert!(q.bytes <= t.all);
         assert_eq!(q.bytes, q.waits.values().map(weigh).sum::<usize>());
     }
 
@@ -215,5 +225,24 @@ mod tests {
         assert_eq!(t.queue.lock().unwrap().bytes, 0);
         t.push(pushes(1).remove(0));
         assert!(t.take().is_some(), "nobody else's are");
+    }
+
+    #[test]
+    fn a_full_house_of_short_queues_is_cut_once_in_a_while() {
+        let mut t = Turns::new(8);
+        let one = pushes(1).remove(0);
+        let size = one.ready.hand.weight();
+        t.all = 4_000 * size;
+        let mut cuts = 0;
+        for i in 0..20_000u64 {
+            let mut r = one.ready.clone();
+            r.beside = vector_push::bell::keys::h("b", &[&i.to_be_bytes()]);
+            let before = t.queue.lock().unwrap().bytes;
+            assert!(t.push(Try { ready: r, tries: 0 }));
+            let q = t.queue.lock().unwrap();
+            assert!(q.bytes <= t.all && q.order.len() == q.waits.len());
+            cuts += usize::from(q.bytes < before);
+        }
+        assert!(cuts <= 17, "{cuts}");
     }
 }

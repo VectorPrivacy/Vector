@@ -46,6 +46,9 @@ struct Done {
     bans: Option<K>,
     mods: Vec<K>,
     swept: u64,
+    /// When `settled` began: the pusher may have lost a move since.
+    #[serde(default)]
+    looked: u64,
 }
 
 fn done_key(id: &CommunityId) -> String {
@@ -73,6 +76,10 @@ struct Turn {
     /// When each Community is next looked at.
     waking: HashMap<[u8; 32], web_time::Instant>,
     kicked: HashMap<[u8; 32], HashSet<K>>,
+    /// Where this device made a change that isn't carried through yet.
+    mine: HashSet<[u8; 32]>,
+    /// Passes in a row that something failed in.
+    failed: HashMap<[u8; 32], u32>,
 }
 
 fn turns() -> Arc<std::sync::Mutex<Turn>> {
@@ -88,6 +95,33 @@ fn waited(id: &CommunityId, job: &str, secs: u64) -> bool {
     }
     look_again(id, left);
     false
+}
+
+/// Whether a change here is this device's to finish, `mine` or one an earlier pass couldn't.
+fn owes(id: &CommunityId, mine: bool) -> bool {
+    let t = turns();
+    let mut t = t.lock().unwrap_or_else(|e| e.into_inner());
+    if mine {
+        t.mine.insert(id.0);
+    }
+    t.mine.contains(&id.0)
+}
+
+/// How a pass went. One that failed is tried again, less and less often.
+fn passed(id: &CommunityId, whole: bool) {
+    let wait = {
+        let t = turns();
+        let mut t = t.lock().unwrap_or_else(|e| e.into_inner());
+        if whole {
+            t.mine.remove(&id.0);
+            t.failed.remove(&id.0);
+            return;
+        }
+        let n = t.failed.entry(id.0).or_default();
+        *n += 1;
+        Duration::from_secs(60 << (*n - 1).min(6))
+    };
+    look_again(id, wait);
 }
 
 fn settled_turn(id: &CommunityId, job: &str) {
@@ -167,12 +201,26 @@ pub(crate) async fn run_over<T: Transport + ?Sized>(transport: &T, id: &Communit
     let Some(rank) = staff.rank(&me) else { return Ok(()) };
     let running = crate::db::current_session().scoped::<Running, tokio::sync::Mutex<()>>();
     let _one = running.lock().await;
+    let went = pass(transport, &c, &staff, me, rank, owes(id, mine)).await;
+    passed(id, matches!(went, Ok(true)));
+    went.map(drop)
+}
+
+/// Returns whether everything in it worked.
+async fn pass<T: Transport + ?Sized>(transport: &T, c: &CommunityV2, staff: &Staff, me: K, rank: usize, mine: bool) -> Result<bool, String> {
+    let id = c.id();
+    let cid = bytes_to_hex_32(&id.0);
+    let mut whole = true;
     let account = super::account(true).await?;
-    let p = Pass { c: &c, account: &account, me, now: link::now().await };
+    let p = Pass { c, account: &account, me, now: link::now().await };
 
     let mut held = authority::held(id);
     let before = read_done(id);
     let mut done = before.clone();
+    if p.now >= done.looked + SWEEP_SECS {
+        done.settled.clear();
+        done.looked = p.now;
+    }
     let mut behind = p.behind(&held, &mut done).await?;
     let mut fill = Vec::new();
     for b in &behind {
@@ -182,7 +230,7 @@ pub(crate) async fn run_over<T: Transport + ?Sized>(transport: &T, id: &Communit
             settled_turn(id, &job);
         }
     }
-    if let Some(next) = p.should_say(&held, &staff, &fill).await? {
+    if let Some(next) = p.should_say(&held, staff, &fill).await? {
         // The highest moderator goes first; the rest find it done.
         let turn = 5 + RANK_SECS * rank as u64 + rand::Rng::gen_range(&mut rand::thread_rng(), 0..20);
         let goes = mine || !fill.is_empty() || waited(id, "authority", turn);
@@ -190,7 +238,7 @@ pub(crate) async fn run_over<T: Transport + ?Sized>(transport: &T, id: &Communit
         let owed = mine || held.authority.mods().iter().any(|m| staff.rank(m).is_none());
         if goes && (owed || may_say(id, held.refused)) {
             settled_turn(id, "authority");
-            service::publish_bells(transport, &c, &next.to_content()?).await?;
+            service::publish_bells(transport, c, &next.to_content()?).await?;
             held = authority::held(id);
             behind = p.behind(&held, &mut done).await?;
         }
@@ -204,18 +252,18 @@ pub(crate) async fn run_over<T: Transport + ?Sized>(transport: &T, id: &Communit
             }
             Err(e) => {
                 crate::log_net_fail!("[Bells {}] bringing phones along: {}", &cid[..8], e);
-                look_again(id, Duration::from_secs(60));
+                whole = false;
             }
         }
     }
     if let Err(e) = p.sweep_if_due(&held, &mut done, mine).await {
         crate::log_net_fail!("[Bells {}] carrying bans: {}", &cid[..8], e);
-        look_again(id, Duration::from_secs(120));
+        whole = false;
     }
     if done != before {
         super::keep(done_key(id), &done)?;
     }
-    Ok(())
+    Ok(whole)
 }
 
 /// The lines of private Channels this device has no key for.

@@ -456,18 +456,60 @@ fn heavy_addresses_go_before_todays_phones() {
     assert_eq!((left(&w, &olds), left(&w, &news)), ((250, 50), (500, 100)));
 }
 
+/// As little as a phone can be.
+fn slight(s: &Scope, now: u64) -> Register {
+    let own = random_secret();
+    let mut r = Register { head: s.head(), owner: pk(&own), dev: random(), seq: now * 1000, wants_all: false, gone: false, prefs: vec![], card: vec![], reg_sig: vec![], own_sig: vec![] };
+    forge(&mut r, &s.reg, &own);
+    r
+}
+
 #[test]
-fn many_small_words_take_few_of_an_honest_list() {
+fn small_junk_outlasts_nobody() {
     let mut w = World::new(0);
     w.m.set_budget(3_000_000);
     let now = T + 3 * 86_400;
-    let olds = busy_places(&mut w, 100, 20, now);
-    for _ in 0..6_000 {
-        let f = World::new(0);
-        apply(&mut w, Entry::Register(Phone::new().register(&f.s, now), now));
-        apply(&mut w, Entry::Out(member::out(&f.s, &f.a, vec![random()], Some(true), now), now));
+    let real = busy_places(&mut w, 100, 20, now);
+    let junk: Vec<_> = (0..6_000)
+        .map(|_| {
+            let f = World::new(0);
+            apply(&mut w, Entry::Register(slight(&f.s, now), now));
+            apply(&mut w, Entry::Out(member::out(&f.s, &f.a, vec![random()], Some(true), now), now));
+            let s = f.s.clone();
+            (f, s)
+        })
+        .collect();
+    let (real, junk) = (left(&w, &real), left(&w, &junk));
+    assert!(junk.0 < 5_000 && junk.1 < 5_000, "full: {junk:?}");
+    // Of 500 phones and 100 lists: as large a part as of the junk, give or take luck.
+    assert!(real.0 as f64 / 500.0 > junk.0 as f64 / 6_000.0 * 0.6, "{real:?} {junk:?}");
+    assert!(real.1 as f64 / 2_000.0 > junk.1 as f64 / 6_000.0 * 0.5, "{real:?} {junk:?}");
+}
+
+#[test]
+fn what_is_kept_costs_about_what_was_sent() {
+    let mut w = World::new(0);
+    let f = World::new(0);
+    let (mut tags, now) = (vec![], T);
+    for _ in 0..300 {
+        let r = slight(&f.s, now);
+        tags.push(slot(&r.owner));
+        apply(&mut w, Entry::Register(r, now));
     }
-    assert!(left(&w, &olds).1 > 1_000, "{:?}", left(&w, &olds));
+    let to = f.led(&f.read, vec![pk(&f.a)], &f.a, [1; 32]);
+    let mut m = member::relist(&f.s, &to, &f.a, false, vec![], now);
+    (m.eph, m.keep) = (public(&random_secret()).serialize().to_vec(), Some(tags.iter().map(|t| (*t, vec![])).collect()));
+    m.sig = sign(&f.a, &m.digest());
+    assert_eq!(w.m.move_to(m.clone(), now), Err(Refusal::Full), "copies of nothing");
+    m.keep = Some(tags.iter().map(|t| (*t, vec![7; 60])).collect());
+    m.sig = sign(&f.a, &m.digest());
+    let (sent, before) = (enc(&m).len(), w.m.weighs());
+    w.m.move_to(m, now).unwrap();
+    assert!(w.m.weighs() - before < 3 * sent);
+    let o = member::out(&to, &f.a, (0..1_000).map(|_| random()).collect(), Some(true), now);
+    let (sent, before) = (enc(&o).len(), w.m.weighs());
+    w.m.out(o, now).unwrap();
+    assert!(w.m.weighs() - before < 6 * sent);
 }
 
 #[test]

@@ -155,13 +155,12 @@ impl Queue {
         for w in self.waits.values_mut() {
             w.retain(|(d, _)| d != door);
         }
-        self.waits.retain(|_, w| !w.is_empty());
-        self.order.retain(|k| self.waits.contains_key(k));
-        self.len = self.waits.values().map(VecDeque::len).sum();
+        self.settle();
     }
 
-    fn drop_homes(&mut self, homes: &HashSet<K>) {
-        self.waits.retain(|k, _| !homes.contains(k));
+    /// After some of what waited was taken out.
+    fn settle(&mut self) {
+        self.waits.retain(|_, w| !w.is_empty());
         self.order.retain(|k| self.waits.contains_key(k));
         self.len = self.waits.values().map(VecDeque::len).sum();
     }
@@ -247,6 +246,31 @@ impl Ready {
         let msg = super::member::message(&self.hand.end.origin, &self.hand.hint, self.more, &self.note())?;
         crate::webpush::encrypt(&self.hand.end.p256dh, &self.hand.end.auth, &msg)
     }
+}
+
+/// Too much waits: what each of the biggest may keep, so the whole comes to `most` and nobody
+/// below their level loses anything.
+pub fn shares(mut sizes: Vec<(usize, K)>, most: usize) -> HashMap<K, usize> {
+    let mut all: usize = sizes.iter().map(|s| s.0).sum();
+    sizes.sort_unstable();
+    let (mut room, mut n) = (most, sizes.len());
+    let mut level = usize::MAX;
+    for (size, _) in &sizes {
+        if *size > room / n {
+            level = room / n;
+            break;
+        }
+        (room, n) = (room - size, n - 1);
+    }
+    let mut out = HashMap::new();
+    for (size, k) in sizes.into_iter().rev() {
+        if all <= most || size <= level {
+            break;
+        }
+        all -= size - level;
+        out.insert(k, level);
+    }
+    out
 }
 
 type Phone = (K, Lane);
@@ -371,7 +395,7 @@ impl Courier {
         self.lines.values().map(|l| l.waits.len()).sum::<usize>() + self.hosts.values().map(|h| h.queue.len).sum::<usize>()
     }
 
-    /// Whoever has the most waiting gives it up, until the rest fits.
+    /// Whoever has the most waiting gives some up, until the rest fits.
     fn lighten(&mut self) {
         if self.counted + self.added <= self.most {
             return;
@@ -383,21 +407,27 @@ impl Courier {
             *by.entry(h.home).or_default() += h.weight();
         }
         (self.counted, self.added) = (by.values().sum(), 0);
-        if self.counted <= self.most / 4 * 3 {
+        let mut most = shares(by.into_iter().map(|(k, n)| (n, k)).collect(), self.most / 4 * 3);
+        if most.is_empty() {
             return;
         }
-        let mut order: Vec<(usize, K)> = by.into_iter().map(|(k, n)| (n, k)).collect();
-        order.sort_unstable();
-        let mut out = HashSet::new();
-        while let Some((n, home)) = order.pop().filter(|_| self.counted > self.most / 4 * 3) {
-            self.counted -= n;
-            out.insert(home);
-        }
+        let mut stays = |h: &Hand| {
+            let Some(left) = most.get_mut(&h.home) else { return true };
+            let weight = h.weight();
+            let stays = *left >= weight;
+            if stays {
+                *left -= weight;
+            } else {
+                self.counted = self.counted.saturating_sub(weight);
+            }
+            stays
+        };
         for l in self.lines.values_mut() {
-            l.waits.retain(|w| !out.contains(&w.hand.home));
+            l.waits.retain(|w| stays(&w.hand));
         }
         for h in self.hosts.values_mut() {
-            h.queue.drop_homes(&out);
+            h.queue.waits.values_mut().for_each(|w| w.retain(|(_, r)| stays(&r.hand)));
+            h.queue.settle();
         }
     }
 
