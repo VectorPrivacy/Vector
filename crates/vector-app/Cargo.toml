@@ -95,7 +95,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 fast-thumbhash = "0.2"
 qrcodegen = "1.8"
 # Reading QR codes off the camera.
-rqrr = { version = "0.11", default-features = false }
+rxing = { version = "0.9", default-features = false, features = ["decoders", "qrcode", "encoding_rs"] }
 # The desktop client's image codecs, compiled from its sources (src/simd.rs, src/shared.rs).
 gif = "0.14"
 rayon = "1.11.0"

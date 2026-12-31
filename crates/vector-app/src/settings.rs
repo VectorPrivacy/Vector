@@ -1380,9 +1380,10 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
             .filter(|r| needle.is_empty() || r.name.to_lowercase().contains(&needle) || r.english_name.to_lowercase().contains(&needle) || r.tag.to_lowercase().contains(&needle))
             .collect()
     };
-    // Installed first, then the downloads; the built-in language leads either way.
+    // The built-in languages lead, then the installed ones, then the downloads.
+    let built_in = |tag: &str| tag == vector_i18n::BUILT_IN || crate::lang::is_built_in(tag);
     if l.open {
-        rows.sort_by_key(|r| (r.tag != vector_i18n::BUILT_IN, r.size.is_some()));
+        rows.sort_by_key(|r| (r.tag != vector_i18n::BUILT_IN, !built_in(&r.tag), r.size.is_some()));
     }
     let none = l.open && rows.is_empty();
     for row in rows {
@@ -1393,7 +1394,7 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
         let size = row.size.map(|n| crate::media::format_bytes_with(n as f64, 0, false));
         let detail: SharedString = if let Some(p) = busy {
             t::language_downloading(p / 10)
-        } else if row.tag == vector_i18n::BUILT_IN {
+        } else if built_in(&row.tag) {
             t::language_built_in()
         } else {
             match (english, size) {

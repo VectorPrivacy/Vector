@@ -224,6 +224,7 @@ mod preview;
 mod profile;
 mod programs;
 mod qr;
+mod qrread;
 mod recorder;
 mod roles;
 mod security;
