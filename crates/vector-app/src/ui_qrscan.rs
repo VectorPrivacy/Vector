@@ -20,8 +20,6 @@ use crate::theme::*;
 
 /// Decoding is the costly half: a few reads a second find a code as fast as a hand holds still.
 const DECODE_EVERY: Duration = Duration::from_millis(100);
-/// The square handed to the decoder, at most this many pixels a side.
-const DECODE_SIDE: usize = 640;
 /// The preview's width: enough for a phone-sized window without painting a full frame.
 const PREVIEW_W: usize = 960;
 const NUDGE_GAP: Duration = Duration::from_secs(3);
@@ -40,23 +38,6 @@ enum Out {
     Lost,
 }
 
-/// The centre square of the luma plane, at most `DECODE_SIDE` a side: what the viewfinder frames.
-fn read_qr(pic: &callvideo::yuv::I420) -> Option<String> {
-    let side = pic.w.min(pic.h);
-    if side == 0 {
-        return None;
-    }
-    let (x0, y0) = ((pic.w - side) / 2, (pic.h - side) / 2);
-    let n = side.min(DECODE_SIDE);
-    let y = &pic.data[..pic.w * pic.h];
-    let mut grey = rqrr::PreparedImage::prepare_from_greyscale(n, n, |x, yy| {
-        let sx = x0 + x * side / n;
-        let sy = y0 + yy * side / n;
-        y[sy * pic.w + sx]
-    });
-    grey.detect_grids().into_iter().find_map(|g| g.decode().ok().map(|(_, text)| text))
-}
-
 fn preview(pic: &callvideo::yuv::I420) -> Option<Arc<RenderImage>> {
     let pic = if pic.w > PREVIEW_W { pic.scale(PREVIEW_W, pic.h * PREVIEW_W / pic.w) } else { pic.clone() };
     let (yp, u, v) = pic.planes();
@@ -66,7 +47,7 @@ fn preview(pic: &callvideo::yuv::I420) -> Option<Arc<RenderImage>> {
 }
 
 /// Shows a frame and reads it for a code. False once there is nothing more to scan.
-fn scan(got: In, last: &mut Instant, out: &UnboundedSender<Out>) -> bool {
+fn scan(got: In, reader: &mut crate::qrread::Reader, last: &mut Instant, out: &UnboundedSender<Out>) -> bool {
     match got {
         In::Frame { pic, .. } => {
             if let Some(image) = preview(&pic)
@@ -76,7 +57,7 @@ fn scan(got: In, last: &mut Instant, out: &UnboundedSender<Out>) -> bool {
             }
             if last.elapsed() >= DECODE_EVERY {
                 *last = Instant::now();
-                if let Some(text) = read_qr(&pic) {
+                if let Some(text) = reader.read(&pic.data[..pic.w * pic.h], pic.w, pic.h) {
                     let _ = out.unbounded_send(Out::Read(text.trim().to_string()));
                 }
             }
@@ -94,6 +75,7 @@ fn scan(got: In, last: &mut Instant, out: &UnboundedSender<Out>) -> bool {
 #[cfg(not(target_family = "wasm"))]
 fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
     let mut last = Instant::now() - DECODE_EVERY;
+    let mut reader = crate::qrread::Reader::default();
     loop {
         let mut newest = match rx.recv() {
             Ok(m) => m,
@@ -106,7 +88,7 @@ fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
                 Err(TryRecvError::Disconnected) => return,
             }
         }
-        if !scan(newest, &mut last, &out) {
+        if !scan(newest, &mut reader, &mut last, &out) {
             return;
         }
     }
@@ -116,6 +98,7 @@ fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
 #[cfg(target_family = "wasm")]
 async fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
     let mut last = Instant::now() - DECODE_EVERY;
+    let mut reader = crate::qrread::Reader::default();
     while !out.is_closed() {
         callvideo::pause(66).await;
         let mut newest = None;
@@ -126,7 +109,7 @@ async fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
                 Err(TryRecvError::Disconnected) => return,
             }
         }
-        if newest.is_some_and(|got| !scan(got, &mut last, &out)) {
+        if newest.is_some_and(|got| !scan(got, &mut reader, &mut last, &out)) {
             return;
         }
     }
@@ -329,32 +312,5 @@ impl VectorApp {
                 );
         // Over the transfer card that can open it.
         Some(gpui::deferred(view).with_priority(12).into_any_element())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_a_code_off_a_frame() {
-        let text = "vector transfer code: 7-orbit-lemon-stage";
-        let qr = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).unwrap();
-        let (w, h, cell) = (1280usize, 720usize, 12usize);
-        let mut pic = callvideo::yuv::I420::new(w, h);
-        pic.data[..w * h].fill(235);
-        let n = qr.size() as usize;
-        let (x0, y0) = ((w - n * cell) / 2, (h - n * cell) / 2);
-        for my in 0..n {
-            for mx in 0..n {
-                if qr.get_module(mx as i32, my as i32) {
-                    for dy in 0..cell {
-                        let row = (y0 + my * cell + dy) * w + x0 + mx * cell;
-                        pic.data[row..row + cell].fill(16);
-                    }
-                }
-            }
-        }
-        assert_eq!(read_qr(&pic).as_deref(), Some(text));
     }
 }
