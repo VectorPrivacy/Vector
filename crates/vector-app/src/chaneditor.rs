@@ -1361,6 +1361,7 @@ fn save_bar(m: &ChannelEditor, on: &OnAct, cx: &App) -> Option<AnyElement> {
     let live = !m.busy && dirty;
     Some(
         div()
+            .debug_selector(|| "ce-bar".into())
             .absolute()
             .bottom(px(22.))
             .left_0()
@@ -1537,6 +1538,8 @@ pub fn view(m: &ChannelEditor, store: &Store, vw: f32, on: &OnAct, cx: &App) -> 
         .flex_1()
         .min_w_0()
         .h_full()
+        // Under the phone sheet's tabs it takes what they leave, so the save bar stays in view.
+        .when(compact, |d| d.min_h_0())
         .relative()
         .flex()
         .flex_col()

@@ -29303,6 +29303,46 @@ mod tests {
         }
     }
 
+    #[gpui::test]
+    fn a_phones_save_bars_stand_clear_of_the_floor(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let com = store.communities.iter().find(|c| c.channels.iter().any(|ch| !ch.is_voice())).unwrap();
+        let (id, channel) = (com.community_id.clone(), com.channels.iter().find(|ch| !ch.is_voice()).unwrap().channel_id.clone());
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        let bar = |cx: &mut gpui::VisualTestContext, name: &'static str| {
+            cx.run_until_parked();
+            cx.executor().advance_clock(std::time::Duration::from_millis(400));
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            cx.debug_bounds(name).expect("a change shows the save bar")
+        };
+        for (w, h) in [(411., 860.), (1100., 700.)] {
+            cx.simulate_resize(gpui::size(px(w), px(h)));
+            for section in ["overview", "relays"] {
+                app.update_in(&mut cx, |a, window, cx| {
+                    a.open_comm_settings(id.to_string(), section, window, cx);
+                    a.comm_settings.as_mut().unwrap().relays.push("wss://another.example".into());
+                    cx.notify();
+                });
+                let at = bar(&mut cx, "cs-bar");
+                assert!(at.bottom() <= px(h - 20.), "{w} {section}: {at:?}");
+                app.update(&mut cx, |a, _| a.comm_settings = None);
+            }
+            app.update_in(&mut cx, |a, window, cx| {
+                a.open_channel_editor(id.to_string(), channel.to_string(), false, window, cx);
+                a.channel_editor.as_mut().unwrap().error = Some("no".into());
+                cx.notify();
+            });
+            let at = bar(&mut cx, "ce-bar");
+            assert!(at.bottom() <= px(h - 20.), "{w} channel: {at:?}");
+            app.update(&mut cx, |a, _| a.channel_editor = None);
+        }
+    }
+
     // The test window's `start_window_move` panics, so this also fails if the press reaches the strip.
     #[cfg(not(any(target_os = "android", target_family = "wasm")))]
     #[gpui::test]
