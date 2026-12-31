@@ -105,7 +105,7 @@ impl Element for Lazy {
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> bool {
         let view = Bounds { origin: Point::default(), size: window.viewport_size() };
         // A screen reader reads what is off screen too.
-        let read = window.is_a11y_active();
+        let read = window.a11y_connected();
         READING.set(read);
         let mut first = false;
         if let Some((place, scroll)) = &self.place {
@@ -177,7 +177,7 @@ impl Element for LazyTall {
     }
 
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
-        let read = window.is_a11y_active();
+        let read = window.a11y_connected();
         READING.set(read);
         let at = self.scroll.offset().y;
         self.place.0.set(Some((bounds.top() - at, bounds.bottom() - at)));

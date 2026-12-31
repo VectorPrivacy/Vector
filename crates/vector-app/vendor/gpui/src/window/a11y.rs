@@ -106,6 +106,7 @@ use crate::{App, Bounds, FocusId, Pixels, SharedString, Window};
 use accesskit::{Action, NodeId, TreeUpdate};
 use collections::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
+use std::time::Duration;
 use std::hash::{Hash, Hasher};
 use std::sync::{
     Arc,
@@ -118,6 +119,9 @@ pub(crate) const ROOT_NODE_ID: NodeId = NodeId(0);
 /// A listener for an accessibility action on a specific node.
 pub(crate) type A11yActionListener =
     Box<dyn FnMut(Option<&accesskit::ActionData>, &mut Window, &mut App) + 'static>;
+
+/// The least time between two accessibility trees.
+const TREE_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Per-window accessibility state.
 ///
@@ -145,6 +149,9 @@ pub(crate) struct A11y {
     /// At the end of the frame, we re-call [`Self::sync_active_flag`] to
     /// determine whether we should actually send the finished [`TreeUpdate`].
     active_this_frame: bool,
+    /// When the last tree was built, and whether a frame since went without one.
+    last_tree: Option<scheduler::Instant>,
+    owed: bool,
     pub(crate) nodes: A11yNodeBuilder,
     pub(crate) focus_ids: FxHashMap<NodeId, FocusId>,
     pub(crate) node_bounds: FxHashMap<NodeId, Bounds<Pixels>>,
@@ -173,6 +180,8 @@ impl A11y {
             force_disabled,
             active_flag,
             active_this_frame: false,
+            last_tree: None,
+            owed: false,
             nodes: A11yNodeBuilder::new(),
             focus_ids: FxHashMap::default(),
             node_bounds: FxHashMap::default(),
@@ -211,6 +220,38 @@ impl A11y {
     /// for more commentary.
     pub(crate) fn sync_active_flag(&mut self) {
         self.active_this_frame = self.is_enabled() && self.active_flag.load(Ordering::SeqCst);
+    }
+
+    /// Whether an assistive technology is connected, whether or not this frame builds a tree.
+    pub(crate) fn is_connected(&self) -> bool {
+        self.is_enabled() && self.active_flag.load(Ordering::SeqCst)
+    }
+
+    /// Called as a frame starts. Building a tree replays nothing, so while frames come quickly
+    /// only one in [`TREE_INTERVAL`] builds it. Returns how long until a skipped frame's tree is
+    /// due, where one has to be asked for.
+    pub(crate) fn pace(&mut self, now: scheduler::Instant) -> Option<Duration> {
+        self.sync_active_flag();
+        if !self.active_this_frame {
+            return None;
+        }
+        let since = self.last_tree.map(|at| now.saturating_duration_since(at));
+        match since.filter(|since| *since < TREE_INTERVAL) {
+            Some(since) => {
+                self.active_this_frame = false;
+                (!std::mem::replace(&mut self.owed, true)).then(|| TREE_INTERVAL - since)
+            }
+            None => {
+                self.last_tree = Some(now);
+                None
+            }
+        }
+    }
+
+    /// Whether a frame still goes unreported once the wait [`Self::pace`] asked for is over.
+    pub(crate) fn settle(&mut self, now: scheduler::Instant) -> bool {
+        self.owed = false;
+        self.is_connected() && self.last_tree.is_none_or(|at| now.saturating_duration_since(at) >= TREE_INTERVAL)
     }
 
     pub(crate) fn is_enabled(&self) -> bool {
