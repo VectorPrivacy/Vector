@@ -320,6 +320,7 @@ pub fn start(at_desk: bool) {
         loop {
             busy::note_phone(None);
             changed_everywhere();
+            phone::finish_leaving().await;
             crate::rt::time::sleep(phone::CHECK_EVERY).await;
         }
     });

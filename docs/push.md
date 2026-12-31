@@ -32,6 +32,10 @@ a name.
 **Moderating.** A ban or a new moderator changes the address. The one moderator an address names
 links it to the one before, so closed phones come along; where the secret changed too, the new body
 key is wrapped to each phone that stays. Bans count while the moderator who made them is listed.
+A ban in a public Community changes no key, so somebody banned can still ring there with an app
+that ignores it. Every phone checks for itself before it shows a push: an author who is banned,
+timed out or blocked, or a Channel it can't see, stays silent (a browser, which must show something,
+says only "New message").
 Demoting somebody undoes their links, and the next moderator makes them again.
 
 **Who moderates** is one Control Plane entry, a Vector extension:
@@ -41,7 +45,7 @@ Demoting somebody undoes their links, and the next moderator makes them again.
 | `vsk` | `19` |
 | `eid` | `HKDF(community_id, "vector/bells", community_id)` |
 | Written by | anyone with Ban Members or Manage Channels |
-| Content | `{"v":1,"b":<base64url postcard>}`: each moderator's card (npub, bell key, signature), who is listed by rank, who fills each line, the @everyone key (open, or wrapped to its holders), and up to 3 earlier authorities for 14 days |
+| Content | `{"v":1,"b":<base64url postcard>}`: each moderator's card (npub, bell key, signature), who is listed by rank, who fills each line, the @everyone key (open, or wrapped to its holders) with its maker's signature, and up to 3 earlier authorities for 14 days |
 
 Clients that don't know it carry it like any other entry. A Community whose moderators all run such
 clients has an unset authority: phones register and ring, and lapse at the next ban until reopened.
@@ -57,8 +61,18 @@ they stand for. Mentions have a line of their own and never wait behind them.
 | | |
 | --- | --- |
 | Running as written | Nothing it keeps: settings and push addresses are open only while a message is handled |
-| Its disk, stolen | Without the key file, nothing. With it, that anonymous registrations exist |
+| Its disk, stolen | Without the key file, nothing. With it, how many phones, moderators and bans each unnamed line has, and registration times close enough to suggest which are one phone's |
 | Disk, key file and a member's keys | Which npub in that member's Communities has which push address |
 | Hacked and logging, or a curious operator | Which anonymous phones ring together, and the same phone across Communities; with a member's keys, the row above |
 
-It never sees a message, a sender's npub, a Community's name or id, or who asked.
+Whoever floods it with made-up Communities pushes out their own first: it keeps to a memory budget,
+drops what is newest, and serves whoever has asked least.
+
+## Known limits
+
+- A sender's app remembers for 10 minutes that nobody on a line wants every message, so somebody
+  who just chose All Messages may miss ordinary ones that long. Mentions always go.
+- A public Channel made private rings a closed phone again only once Vector has been opened.
+- `@here` doesn't ring closed phones.
+
+The pusher never sees a message, a sender's npub, a Community's name or id, or who asked.

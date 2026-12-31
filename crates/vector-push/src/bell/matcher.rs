@@ -1,7 +1,8 @@
 //! Who rings. Everything kept is locked: an address is a hash, a registration's settings and
 //! push address open only with the key a ring carries, and only while it is handled.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,16 @@ const DEVICES_PER_OWNER: usize = 16;
 const ROOM: usize = 20_000;
 const DAY: u64 = 86_400;
 const KEEP: u64 = 90 * DAY;
+/// Addresses one is followed back through, and those a change of key closes behind it.
+const WALK: usize = 512;
+const CLOSE: usize = 64;
+/// The most the state may weigh, about what it takes in memory.
+const BUDGET: usize = 2 << 30;
+/// A sealed key, and the most a body leaves room for in a push.
+const SEALED_KEY: usize = 64;
+const MAX_BODY: usize = 1_500;
+/// Distinct blocked entries one ring is checked against. The phone checks again.
+const BLOCKED: usize = 50_000;
 
 type Refused<T> = Result<T, Refusal>;
 
@@ -75,10 +86,21 @@ struct Room {
     no_everyone: bool,
     /// Moderators taken off the list since: nothing they lead out of here counts, before or after.
     fired: HashSet<K>,
+    born: u64,
     touched: u64,
 }
 
 impl Room {
+    fn new(now: u64) -> Room {
+        Room { born: now, ..Default::default() }
+    }
+
+    /// About what it takes in memory, its phones aside.
+    fn weight(&self) -> usize {
+        let wraps: usize = self.links.iter().map(|l| l.keep.as_ref().map_or(0, HashMap::len)).sum();
+        400 + 40 * self.phones.len() + 200 * self.links.len() + 220 * wraps + 90 * self.says.len() + 32 * self.cut.len() + 40 * (self.mods.len() + self.fired.len())
+    }
+
     fn crew(&self) -> HashSet<K> {
         self.mods.iter().copied().collect()
     }
@@ -129,7 +151,11 @@ pub struct Hand {
     pub class: MessageClass,
     pub hint: Tag,
     pub chan: Tag,
+    /// Without its body, which every phone of the ring shares.
     pub note: Note,
+    pub body: Arc<[u8]>,
+    /// Where it registered: whose pushes these are, for taking turns.
+    pub home: K,
 }
 
 /// The state a pusher keeps, and everything that changes it.
@@ -143,11 +169,17 @@ pub struct Matcher {
     /// Decides who gives way in a flood, so whoever sends one can't choose.
     lot: K,
     room: usize,
+    budget: usize,
+    /// What the state weighed when last looked at, and at most what it has gained since.
+    weighed: usize,
+    gained: usize,
+    #[serde(skip)]
+    sweep_at: usize,
 }
 
 impl Default for Matcher {
     fn default() -> Self {
-        Matcher { rooms: HashMap::new(), regs: HashMap::new(), top: HashMap::new(), seen: HashMap::new(), lot: crate::random(), room: ROOM }
+        Matcher { rooms: HashMap::new(), regs: HashMap::new(), top: HashMap::new(), seen: HashMap::new(), lot: crate::random(), room: ROOM, budget: BUDGET, weighed: 0, gained: 0, sweep_at: 0 }
     }
 }
 
@@ -188,8 +220,9 @@ impl Matcher {
     /// the same way, since the first answer may have been lost.
     fn again(&mut self, d: &K, now: u64) -> bool {
         let live = |t: &u64| *t + 2 * FRESH_SECS > now;
-        if self.seen.len() > 100_000 {
+        if self.seen.len() > self.sweep_at.max(100_000) {
             self.seen.retain(|_, t| live(t));
+            self.sweep_at = 2 * self.seen.len();
         }
         self.seen.get(d).is_some_and(live)
     }
@@ -218,7 +251,7 @@ impl Matcher {
         if !verify(&r.owner, &m, &r.own_sig) {
             return Err(Refusal::NotYours);
         }
-        if r.prefs.len() > 2 * MAX_PREFS || r.card.len() > 1024 {
+        if r.prefs.len() > MAX_SEALED_PREFS || r.card.len() > 512 {
             return Err(Refusal::Full);
         }
         if self.rooms.get(&addr).and_then(|x| x.say(&slot(&r.owner), &x.crew())).is_some_and(|s| s.kind == BAN) {
@@ -241,7 +274,8 @@ impl Matcher {
             return Ok(());
         }
         self.make_room(&addr, &m, now);
-        let x = self.rooms.entry(addr).or_default();
+        self.gained += 640 + r.prefs.len() + r.card.len();
+        let x = self.rooms.entry(addr).or_insert_with(|| Room::new(now));
         x.phones.insert(r.dev);
         x.touched = now;
         let reg = Reg { owner: r.owner, seq: r.seq, first, home: addr, wants_all: r.wants_all, prefs: r.prefs, card: r.card };
@@ -303,7 +337,7 @@ impl Matcher {
         let (mut i, mut seen) = (0, vec![]);
         while i < stops.len() {
             let (room, lock, depth) = (stops[i].room, stops[i].lock, stops[i].depth);
-            if depth < DEPTH {
+            if depth < DEPTH && stops.len() < WALK {
                 let named = room.links.iter().filter(|l| l.keep.is_some());
                 for l in named.chain(room.links.iter().filter(|l| l.keep.is_none())) {
                     let Some(from) = self.rooms.get(&l.from) else { continue };
@@ -350,6 +384,14 @@ impl Matcher {
             return Ok(());
         }
         fresh(m.at, now)?;
+        let key = |b: &Bytes| b.len() <= SEALED_KEY;
+        let sound = match &m.keep {
+            None => m.eph.is_empty(),
+            Some(k) => (m.eph.len() == 33 || k.is_empty()) && key(&m.eph) && k.len() <= MOVE_CHUNK && k.iter().all(|(_, w)| key(w)),
+        };
+        if !sound || !key(&m.lock) || !key(&m.cards) || m.fire.len() > MAX_MODS {
+            return Err(Refusal::Full);
+        }
         if !is_mod(&m.mods, &m.mover, &m.head.crew, &m.by, &d, &m.sig) {
             return Err(Refusal::NotMod);
         }
@@ -362,7 +404,7 @@ impl Matcher {
             return Err(Refusal::NotMod);
         }
         let keep: Option<Wraps> = m.keep.map(|k| k.into_iter().map(|(t, w)| (t, (m.eph.clone(), w))).collect());
-        let target = self.rooms.entry(to).or_default();
+        let target = self.rooms.entry(to).or_insert_with(|| Room::new(now));
         let old = target.links.iter().position(|l| l.from == a && l.keep.is_some() == keep.is_some());
         if old.is_none() && target.links.len() >= LINKS_PER_ADDRESS {
             return Err(Refusal::Full);
@@ -370,6 +412,12 @@ impl Matcher {
         target.touched = now;
         target.mods = m.to_mods.clone();
         target.mover = m.by;
+        // Listed again by somebody above them.
+        if !target.fired.contains(&m.by) {
+            let below: HashSet<&K> = m.to_mods.iter().skip_while(|k| **k != m.by).collect();
+            target.fired.retain(|k| !below.contains(k));
+        }
+        self.gained += 1_000 + 220 * keep.as_ref().map_or(0, HashMap::len) + 90 * m.out.len();
         for o in m.out.iter().take(BANS_PER_MOD) {
             target.says.insert((*o, m.by), Say { at: m.at, kind: BAN });
         }
@@ -381,16 +429,22 @@ impl Matcher {
         let fire: Vec<K> = m.fire.iter().filter(|k| rank(k) > rank(&m.by)).copied().collect();
         // What a move shuts out, it shuts out at every address behind it that opens with the same
         // secret; who it takes off, everywhere behind it.
-        let (mut back, mut done) = (vec![(a, true)], HashSet::new());
-        while let Some((k, same)) = back.pop() {
-            if k == to || !done.insert((k, same)) {
+        let (mut back, mut done, mut closed) = (VecDeque::from([(a, true)]), HashSet::new(), 0);
+        while let Some((k, same)) = back.pop_front() {
+            if k == to || done.len() >= 2 * WALK || !done.insert((k, same)) {
                 continue;
             }
             let Some(x) = self.rooms.get_mut(&k) else { continue };
+            closed += usize::from(same);
+            let same = same && closed <= CLOSE;
+            self.gained += 40 * fire.len();
             x.fired.extend(&fire);
             if same && m.cut {
                 match &keep {
-                    Some(k) => x.cut.extend(k.keys().map(|t| (*t, m.at))),
+                    Some(k) => {
+                        self.gained += 32 * k.len();
+                        x.cut.extend(k.keys().map(|t| (*t, m.at)));
+                    }
                     None => x.cut_all = m.at,
                 }
             }
@@ -430,6 +484,7 @@ impl Matcher {
             return Err(Refusal::NotMod);
         }
         r.mods = o.mods;
+        self.gained += 90 * o.who.len();
         let kind = match o.bar {
             None => KICK,
             Some(true) => BAN,
@@ -482,7 +537,7 @@ impl Matcher {
     }
 
     /// Signed by a moderator, so strangers can't count a Community.
-    fn may_ask(&self, a: &Ask, now: u64) -> Refused<K> {
+    pub fn may_ask(&self, a: &Ask, now: u64) -> Refused<K> {
         fresh(a.at, now)?;
         let at = a.head.addr();
         if !is_mod(&a.mods, &a.mover, &a.head.crew, &a.by, &a.digest(), &a.sig) || self.rooms.get(&at).is_some_and(|r| r.fired.contains(&a.by)) {
@@ -533,6 +588,9 @@ impl Matcher {
             return Err(Refusal::Nobody);
         }
         fresh(r.at, now)?;
+        if r.body.len() > MAX_BODY {
+            return Err(Refusal::Full);
+        }
         let once = h("ring", &[&r.reg, &r.id]);
         if self.again(&once, now) {
             return Err(Refusal::Repeat);
@@ -547,6 +605,7 @@ impl Matcher {
         let mut touched = HashSet::new();
         let mut newer: Vec<(&Room, HashSet<K>)> = vec![];
         let (mut out, mut anyone) = (vec![], false);
+        let body: Arc<[u8]> = r.body.as_slice().into();
         for (i, a) in at.iter().enumerate() {
             let Some(room) = self.rooms.get(a) else { continue };
             let (phones, all) = self.at(a, Some(r.lock));
@@ -560,17 +619,17 @@ impl Matcher {
                 }
                 let Some(p) = s.lock.and_then(|k| Prefs::open(&k, &s.reg.prefs)) else { continue };
                 had.insert(s.dev);
-                for b in &p.blocked {
+                for b in p.blocked.iter().take(BLOCKED.saturating_sub(wrote.len())) {
                     wrote.entry(*b).or_insert_with(|| author_hash(b, &r.author.0) == r.author.1);
                 }
-                let Some(class) = rings(&p, r, people.contains(&p.me), everyone_ok, |b| wrote[b], now as i64 * 1000) else { continue };
+                let Some(class) = rings(&p, r, people.contains(&p.me), everyone_ok, |b| wrote.get(b).is_some_and(|w| *w), now as i64 * 1000) else { continue };
                 let why = match class {
                     MessageClass::Everyone => 0,
                     MessageClass::Mention => 1,
                     MessageClass::Normal => 2,
                 };
-                let note = Note { id: r.id, at: r.at, wrap: s.wrap.cloned(), why, body: r.body.clone() };
-                out.push(Hand { dev: s.dev, end: p.end, class, hint: p.hint, chan: r.chan, note });
+                let note = Note { id: r.id, at: r.at, wrap: s.wrap.cloned(), why, body: vec![] };
+                out.push(Hand { dev: s.dev, end: p.end, class, hint: p.hint, chan: r.chan, note, body: body.clone(), home: s.reg.home });
             }
             newer.push((room, room.crew()));
         }
@@ -586,8 +645,60 @@ impl Matcher {
         Ok(out)
     }
 
-    pub fn knows(&self, dev: &Id) -> bool {
-        self.regs.contains_key(dev)
+    /// The most the state may weigh, in bytes.
+    pub fn set_budget(&mut self, bytes: usize) {
+        self.budget = bytes;
+    }
+
+    fn weigh(&self) -> usize {
+        self.rooms.values().map(Room::weight).sum::<usize>() + self.regs.values().map(|r| 300 + r.prefs.len() + r.card.len()).sum::<usize>() + 48 * (self.top.len() + self.seen.len())
+    }
+
+    /// Keep within the budget. A flood of made-up addresses pushes out the last day's, itself
+    /// above all, and only one that lasts reaches further back, into the newer half.
+    fn lighten(&mut self, now: u64) {
+        if self.weighed + self.gained <= self.budget {
+            return;
+        }
+        (self.weighed, self.gained) = (self.weigh(), 0);
+        if self.weighed <= self.budget / 20 * 19 {
+            return;
+        }
+        let mut rooms: Vec<(u64, K)> = self.rooms.iter().map(|(a, r)| (r.born, *a)).collect();
+        rooms.sort_unstable();
+        let older = rooms.partition_point(|(born, _)| born + DAY <= now);
+        let lot = h("light", &[&self.lot, &now.to_be_bytes(), &(self.weighed as u64).to_be_bytes()]);
+        let mut draw = |mut from: Vec<(u64, K)>| {
+            from.sort_by_cached_key(|(_, a)| h("lot", &[&lot, a]));
+            for (_, a) in from {
+                if self.weighed <= self.budget / 10 * 9 {
+                    break;
+                }
+                let Some(r) = self.rooms.remove(&a) else { continue };
+                self.weighed = self.weighed.saturating_sub(r.weight());
+                for d in &r.phones {
+                    if let Some(x) = self.regs.remove(d) {
+                        self.weighed = self.weighed.saturating_sub(300 + x.prefs.len() + x.card.len());
+                    }
+                }
+            }
+        };
+        let recent = rooms.split_off(older);
+        draw(recent);
+        draw(rooms.split_off(rooms.len() / 2));
+    }
+
+    /// Every address a request here would look at, nearest first, and how many phones are there.
+    pub fn behind(&self, a: &K) -> Vec<(K, usize)> {
+        let (mut all, mut i) = (vec![*a], 0);
+        let mut had = HashSet::from([*a]);
+        while i < all.len() && all.len() < WALK {
+            if let Some(r) = self.rooms.get(&all[i]) {
+                all.extend(r.links.iter().map(|l| l.from).filter(|k| had.insert(*k)));
+            }
+            i += 1;
+        }
+        all.into_iter().filter_map(|a| Some((a, self.rooms.get(&a)?.phones.len()))).collect()
     }
 
     /// Addresses, then phones.
@@ -609,6 +720,10 @@ impl Matcher {
     /// Make a change, now or from the journal. Everything here lands the same way twice, eviction
     /// included. The second half says whether it must be written down.
     pub fn apply(&mut self, e: Entry) -> (Refused<()>, bool) {
+        let at = match &e {
+            Entry::Register(_, now) | Entry::Move(_, now) | Entry::Out(_, now) => *now,
+            Entry::Forget(_) | Entry::Rang(..) | Entry::Tidy(_) => 0,
+        };
         let done = match e {
             Entry::Register(r, now) => self.register(r, now),
             Entry::Move(m, now) => self.move_to(m, now),
@@ -633,6 +748,9 @@ impl Matcher {
                 Ok(())
             }
         };
+        if at > 0 {
+            self.lighten(at);
+        }
         // A full allowance still took what fitted.
         let kept = matches!(done, Ok(()) | Err(Refusal::Full));
         (done, kept)

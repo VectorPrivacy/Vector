@@ -55,13 +55,13 @@ fn nobody_can_pose_as_someone_else() {
     let mut w = World::new(4);
     let b = w.at(1);
     let theirs = Card { npub: w.p[0].id(), ..w.p[3].card() };
-    let say = Saying { chan: w.chan(), thread: None, whom: to(&[b]), id: random(), at: T, kind: SAID_TEXT, text: "i am them" };
+    let say = Saying { chan: w.chan(), thread: None, whom: to(&[b]), ring: random(), id: random(), at: T, kind: SAID_TEXT, text: "i am them" };
     let f = member::ring(&w.p[3].bell, &theirs, &w.s, &[], &w.ring, &[], say);
     let o = w.go(&f);
     assert!(w.rang(1, &o) && w.got(1, &o).is_none(), "the generic line, not their name");
 
     // Another member's real card, with words its bell key didn't sign.
-    let say = Saying { chan: w.chan(), thread: None, whom: to(&[b]), id: random(), at: T, kind: SAID_TEXT, text: "i am them" };
+    let say = Saying { chan: w.chan(), thread: None, whom: to(&[b]), ring: random(), id: random(), at: T, kind: SAID_TEXT, text: "i am them" };
     let f = member::ring(&w.p[3].bell, &w.p[0].card(), &w.s, &[], &w.ring, &[], say);
     let o = w.go(&f);
     assert!(w.got(1, &o).is_none());
@@ -115,7 +115,7 @@ fn a_push_opens_with_what_a_closed_phone_holds() {
         let l = &w.p[1].lines[&w.line];
         assert_eq!((hint, more_), (l.hint, more));
         let h = member::read(&w.p[1].bell, &Kept { line: w.line, body: l.body }, more_, &note).unwrap();
-        assert_eq!((h.text.as_str(), h.npub, h.chan, h.id, h.more), ("hey, ça va?", w.p[0].id(), w.chan(), r.id, more));
+        assert_eq!((h.text.as_str(), h.npub, h.chan, h.more), ("hey, ça va?", w.p[0].id(), w.chan(), more));
     }
 }
 
@@ -223,7 +223,7 @@ fn announcement_channels_ring_readers_and_only_for_posters() {
     }
     assert_eq!(w.size(&w.s), 3, "a second line leaves the Community's registration alone");
     let said = |w: &World, i: usize, s: &Scope, k: &secp256k1::SecretKey| {
-        let say = Saying { chan: line.channel("news"), thread: None, whom: all(), id: random(), at: T, kind: SAID_TEXT, text: "news" };
+        let say = Saying { chan: line.channel("news"), thread: None, whom: all(), ring: random(), id: random(), at: T, kind: SAID_TEXT, text: "news" };
         member::ring(&w.p[i].bell, &w.p[i].card(), s, &[], k, &[w.every], say)
     };
     let o = w.go(&said(&w, 0, &a, &Scope::ring_secret(&read, Some(&post))));

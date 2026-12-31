@@ -124,10 +124,18 @@ impl World {
     async fn hears(&self, a: &Actor) -> Option<ring::Heard> {
         self.bed.swap_to(a);
         mark_hydrated(Pref::Presence);
+        match self.makes_of(a).await? {
+            ring::Push::Heard(h) => Some(h),
+            _ => None,
+        }
+    }
+
+    async fn makes_of(&self, a: &Actor) -> Option<ring::Push> {
         let mine = names(&[a]).remove(0);
         let hand = pusher::with(|p| p.rung.iter().find(|h| h.end.url.ends_with(&mine)).cloned())?;
-        let message = vector_push::bell::member::message(&hand.end.origin, &hand.hint, 0, &hand.note).unwrap();
-        ring::receive(&message).await
+        let note = vector_push::bell::wire::Note { body: hand.body.to_vec(), ..hand.note.clone() };
+        let message = vector_push::bell::member::message(&hand.end.origin, &hand.hint, 0, &note).unwrap();
+        Some(ring::receive(&message).await)
     }
 
     fn auth(&self) -> authority::Held {
@@ -507,6 +515,7 @@ async fn random_settings_ring_a_closed_phone_exactly_when_the_open_app_would() {
             log.push(format!("{} {rung:?} thread {:?} follow {:?} reply {:?} blocks {:?} comm {:?} ch {:?}", names(&[reader])[0], msg.thread, msg.thread.as_deref().and_then(crate::community::forum::post_follow), msg.replied_to, blocks.get(&npub(reader)), notify::prefs(&w.id.to_hex()), notify::prefs(&hex(&ch))));
             if rung.is_some() {
                 want.extend(names(&[reader]));
+                assert!(matches!(w.makes_of(reader).await, None | Some(ring::Push::Heard(_))), "round {round}: rung, then hushed: {}", log.last().unwrap());
             }
         }
         want.sort();
@@ -563,4 +572,66 @@ async fn an_ordinary_message_asks_nothing_where_nobody_wants_them_all() {
         send(text).await;
     }
     assert_eq!((asked(), w.rung()), (2, [names(&[&b]), names(&[&b])].concat()));
+}
+
+#[tokio::test]
+async fn a_phone_goes_by_what_it_knows_of_whoever_signed() {
+    use nostr_sdk::prelude::ToBech32;
+    let w = World::new().await;
+    let (a, b) = (w.join().await, w.join().await);
+    let call = at(&b);
+    assert_eq!(w.say(&a, &call).await, names(&[&b]));
+    assert!(w.hears(&b).await.is_some());
+
+    // Blocked a moment ago: the pusher doesn't know yet.
+    let mut p = crate::profile::Profile::new();
+    p.flags.set_blocked(true);
+    crate::state::STATE.lock().await.insert_or_replace_profile(&a.keys.public_key().to_bech32().unwrap(), p);
+    assert_eq!(w.makes_of(&b).await, Some(ring::Push::Unwanted));
+    crate::state::STATE.lock().await.insert_or_replace_profile(&a.keys.public_key().to_bech32().unwrap(), crate::profile::Profile::new());
+    assert!(matches!(w.makes_of(&b).await, Some(ring::Push::Heard(_))));
+
+    // Banned, by a list this phone has seen.
+    crate::db::community::set_community_banlist(&w.id.to_hex(), &[a.keys.public_key().to_hex()], 99).unwrap();
+    assert_eq!(w.makes_of(&b).await, Some(ring::Push::Unwanted));
+}
+
+#[tokio::test]
+async fn leaving_with_the_pusher_out_of_reach_is_said_once_it_is_back() {
+    let w = World::new().await;
+    let (a, b) = (w.join().await, w.join().await);
+    w.bed.swap_to(&a);
+    pusher::with(|p| p.away = true);
+    crate::db::community::delete_community(&w.id.to_hex()).unwrap();
+    // `left` tells it in the background.
+    for _ in 0..50 {
+        crate::rt::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    pusher::with(|p| p.away = false);
+    assert_eq!(w.say(&w.owner, "@everyone").await, names(&[&a, &b]), "it was never told");
+    w.bed.swap_to(&a);
+    mark_hydrated(Pref::Presence);
+    assert_eq!(w.makes_of(&a).await, Some(ring::Push::Unwanted), "and shows nothing meanwhile");
+    phone::finish_leaving().await;
+    assert_eq!(w.say(&w.owner, "@everyone").await, names(&[&b]));
+    w.bed.swap_to(&a);
+    assert!(crate::db::settings::settings_under("bells_left:").is_empty());
+}
+
+#[tokio::test]
+async fn an_entry_nobody_can_read_is_put_right_by_a_moderator() {
+    let w = World::new().await;
+    let a = w.join().await;
+    w.bed.swap_to(&w.owner);
+    let stands = w.auth().authority;
+    let me = w.owner.keys.public_key();
+    let c = held(&w.id);
+    assert!(authority::folded(&c, "{}", 900, &me).unwrap());
+    assert!(w.auth().refused && w.auth().authority == stands, "the last good one stays in force");
+    assert!(!authority::folded(&c, "{}", 900, &me).unwrap(), "said once");
+    assert!(!authority::folded(&c, &stands.to_content().unwrap(), 899, &me).unwrap(), "nor does an older one undo that");
+    // Seen again once it can be judged: the Roster behind it came late.
+    assert!(authority::folded(&c, &stands.to_content().unwrap(), 900, &me).unwrap());
+    assert!(!w.auth().refused);
+    assert_eq!(w.say(&w.owner, "@everyone").await, names(&[&a]));
 }

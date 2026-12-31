@@ -65,6 +65,7 @@ impl TestLine {
             chan: [1; 8],
             thread: None,
             whom: Whom { everyone: true, ..Default::default() },
+            ring: cut(&random_secret().secret_bytes()),
             id: cut(&random_secret().secret_bytes()),
             at: now,
             kind: SAID_TEXT,

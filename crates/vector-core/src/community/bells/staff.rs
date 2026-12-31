@@ -29,6 +29,8 @@ const SWEEP_SECS: u64 = 7 * 86_400;
 /// down waits, so one steps in.
 const ABSENT_SECS: u64 = 120;
 const RANK_SECS: u64 = 60;
+/// How long until a line this account can't see all of is looked at again.
+const UNSURE: Duration = Duration::from_secs(6 * 3600);
 /// Slots in one request to put people out.
 const OUT_CHUNK: usize = 2_500;
 
@@ -62,7 +64,8 @@ struct Turns;
 struct Turn {
     /// When this device first saw each job waiting.
     since: HashMap<([u8; 32], String), web_time::Instant>,
-    waking: HashSet<[u8; 32]>,
+    /// When each Community is next looked at.
+    waking: HashMap<[u8; 32], web_time::Instant>,
     kicked: HashMap<[u8; 32], HashSet<K>>,
 }
 
@@ -86,13 +89,27 @@ fn settled_turn(id: &CommunityId, job: &str) {
 }
 
 pub(super) fn look_again(id: &CommunityId, after: Duration) {
-    if !turns().lock().unwrap_or_else(|e| e.into_inner()).waking.insert(id.0) {
-        return;
+    let due = web_time::Instant::now() + after;
+    {
+        let t = turns();
+        let mut t = t.lock().unwrap_or_else(|e| e.into_inner());
+        if t.waking.get(&id.0).is_some_and(|at| *at <= due) {
+            return;
+        }
+        t.waking.insert(id.0, due);
     }
     let id = *id;
     crate::db::spawn_bound(async move {
         crate::rt::time::sleep(after + Duration::from_secs(1)).await;
-        turns().lock().unwrap_or_else(|e| e.into_inner()).waking.remove(&id.0);
+        {
+            let t = turns();
+            let mut t = t.lock().unwrap_or_else(|e| e.into_inner());
+            // Something sooner took its place.
+            if t.waking.get(&id.0) != Some(&due) {
+                return;
+            }
+            t.waking.remove(&id.0);
+        }
         super::changed(&id, false);
     });
 }
@@ -253,10 +270,10 @@ impl Pass<'_> {
             let hex = w.channel().map(bytes_to_hex_32)?;
             staff.ranked().iter().find(|m| held.authority.has_card(m) && roster.is_entitled(owner.as_deref(), &bytes_to_hex_32(m), &hex, &[], &[])).copied()
         };
-        let secret = held.authority.everyone_secret(&self.me).await.map(|s| s.secret_bytes());
+        let secret = held.authority.everyone_secret(&self.me).await;
         let next = authority::next(
             &held.authority,
-            &Plan { me: &self.account.card, staff, fill, readable: &readable, unreadable: &unreadable(self.c), reader_of: &reader_of, secret, now: self.now },
+            &Plan { id: self.c.id(), me: &self.account.card, bell: &self.account.bell, staff, fill, readable: &readable, unreadable: &unreadable(self.c), reader_of: &reader_of, secret, now: self.now },
         )?;
         if next.is_some() || held.authority.is_unset() {
             return Ok(next);
@@ -286,9 +303,13 @@ impl Pass<'_> {
             from.retain(|s| had.insert(s.addr));
             open.push(Behind { which: r.which, to, from });
         }
+        let mut unsure = HashSet::new();
         let reach = self.reach(open.iter().map(|b| self.brief(&b.which, &b.to)).collect()).await?;
-        for (b, (_, there)) in open.iter_mut().zip(reach) {
-            b.from.retain(|s| !there.contains(&s.addr));
+        for (b, r) in open.iter_mut().zip(reach) {
+            match r {
+                Some((_, there)) => b.from.retain(|s| !there.contains(&s.addr)),
+                None => drop(unsure.insert(b.which)),
+            }
         }
         let phones = self.reach(open.iter().flat_map(|b| b.from.iter().map(|s| self.brief(&b.which, s))).collect()).await?;
         let mut phones = phones.into_iter();
@@ -299,7 +320,11 @@ impl Pass<'_> {
             // Taking a moderator off undoes the links they made.
             let undone: Vec<K> = from.iter().filter(|s| !b.to.auth.mods.contains(&s.auth.mover)).map(|s| s.addr).collect();
             for s in from {
-                let Some((n, all)) = phones.next() else { break };
+                let Some(r) = phones.next() else { break };
+                let Some((n, all)) = r else {
+                    unsure.insert(b.which);
+                    continue;
+                };
                 // One that already leads here through another needs no link of its own.
                 if n > 0 && !behind.contains(&s.addr) {
                     if undone.iter().any(|u| all.contains(u)) {
@@ -312,11 +337,14 @@ impl Pass<'_> {
             }
             b.from = kept;
         }
-        for b in open.iter().filter(|b| b.from.is_empty()) {
+        for b in open.iter().filter(|b| b.from.is_empty() && !unsure.contains(&b.which)) {
             done.settled.insert(b.which.key(), b.to.addr);
             settled_turn(id, &format!("line {}", b.which.key()));
         }
         open.retain(|b| !b.from.is_empty());
+        if !unsure.is_empty() {
+            look_again(id, UNSURE);
+        }
         Ok(open)
     }
 
@@ -324,8 +352,9 @@ impl Pass<'_> {
         Op::Ask(member::ask(at, &self.hand(which), true, self.now))
     }
 
-    /// Phones at each address, and every address they come through. Nothing there is none.
-    async fn reach(&self, asks: Vec<Op>) -> Result<Vec<(u32, HashSet<K>)>, String> {
+    /// Phones at each address, and every address they come through. Nothing there is none;
+    /// `None` is an address whose word for this account is that somebody took it off.
+    async fn reach(&self, asks: Vec<Op>) -> Result<Vec<Option<(u32, HashSet<K>)>>, String> {
         if asks.is_empty() {
             return Ok(vec![]);
         }
@@ -333,9 +362,9 @@ impl Pass<'_> {
         answers
             .into_iter()
             .map(|a| match a {
-                Answer::Reach { phones, addrs } => Ok((phones, addrs.into_iter().collect())),
-                // Somebody took this account off the list since: not ours to bring.
-                Answer::Refused(Refusal::Nowhere | Refusal::NotMod) => Ok((0, HashSet::new())),
+                Answer::Reach { phones, addrs } => Ok(Some((phones, addrs.into_iter().collect()))),
+                Answer::Refused(Refusal::Nowhere) => Ok(Some((0, HashSet::new()))),
+                Answer::Refused(Refusal::NotMod) => Ok(None),
                 a => Err(format!("the pusher said {a:?}")),
             })
             .collect()

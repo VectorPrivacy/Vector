@@ -22,6 +22,7 @@ One process, no open ports, outbound HTTPS and WebSocket only. Everything it nee
 | `PUSHER_HOLDS_FILE` | `holds.json` | Held DM tickets: random ids and times |
 | `PUSHER_BELLS_DIR` | `bells` | Communities' registrations, sealed |
 | `PUSHER_REST_KEY_FILE` | `bells.key` | What seals them. Made on first run, mode 0600 |
+| `PUSHER_BELLS_MB` | `2048` | Memory they may take. Past it, the newest Communities are dropped first, so set it below what the machine has |
 
 ## Upgrading from a build without Communities
 

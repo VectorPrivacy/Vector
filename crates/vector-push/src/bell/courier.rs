@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::keys::*;
 use super::matcher::Hand;
-use super::wire::Endpoint;
+use super::wire::{Endpoint, Note};
 use crate::rules::MessageClass;
 
 /// Waiting mentions per line that keep their words; the rest are counted.
@@ -16,7 +16,22 @@ const QUEUE_PER_HOST: usize = 10_000;
 /// Hosts nobody has heard of, before the longest idle are forgotten.
 const HOSTS: usize = 4_096;
 const HOST_REST: u64 = 600;
-const KNOWN: [&str; 3] = ["https://web.push.apple.com", "https://fcm.googleapis.com", "https://updates.push.services.mozilla.com"];
+const KNOWN: [&str; 3] = ["web.push.apple.com:443", "fcm.googleapis.com:443", "updates.push.services.mozilla.com:443"];
+
+/// `host:port` of a push address, one spelling for each. `None` for one no push service hands out.
+pub fn host(url: &str) -> Option<String> {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b".-:[]".contains(&b);
+    if !crate::vapid::origin(url)?.bytes().skip(8).all(plain) {
+        return None;
+    }
+    let u = url::Url::parse(url).ok()?;
+    Some(format!("{}:{}", u.host_str()?, u.port_or_known_default()?))
+}
+
+/// Whether a push address is one of the services nearly every phone uses, by [`host`].
+fn known(host: &str) -> bool {
+    KNOWN.contains(&host) || host.ends_with(".notify.windows.com:443")
+}
 
 struct Bucket {
     left: f64,
@@ -92,6 +107,8 @@ pub struct Ready {
     pub hand: Hand,
     /// How many more messages this one stands for.
     pub more: u32,
+    /// Bound for one of the services nearly every phone uses.
+    pub known: bool,
 }
 
 impl Ready {
@@ -99,9 +116,19 @@ impl Ready {
         &self.hand.end
     }
 
+    pub fn note(&self) -> Note {
+        Note { body: self.hand.body.to_vec(), ..self.hand.note.clone() }
+    }
+
+    /// Whether what this phone registered can be pushed to at all.
+    pub fn usable(&self) -> bool {
+        let end = self.end();
+        crate::vapid::parse(&end.vapid).is_ok() && p256::PublicKey::from_sec1_bytes(&end.p256dh).is_ok()
+    }
+
     /// The encrypted body for the push service.
     pub fn body(&self) -> crate::Result<Bytes> {
-        let msg = super::member::message(&self.hand.end.origin, &self.hand.hint, self.more, &self.hand.note)?;
+        let msg = super::member::message(&self.hand.end.origin, &self.hand.hint, self.more, &self.note())?;
         crate::webpush::encrypt(&self.hand.end.p256dh, &self.hand.end.auth, &msg)
     }
 }
@@ -115,19 +142,23 @@ pub struct Courier {
     lines: HashMap<Phone, Waiting>,
     hosts: HashMap<String, Host>,
     busy: HashMap<Id, u64>,
+    busy_sweep: usize,
+    /// Phones whose push address can't be one, until [`dead`](Self::dead) takes them.
+    dead: Vec<Id>,
 }
 
 impl Default for Courier {
     fn default() -> Self {
-        Courier { boot: crate::random(), buckets: HashMap::new(), lines: HashMap::new(), hosts: HashMap::new(), busy: HashMap::new() }
+        Courier { boot: crate::random(), buckets: HashMap::new(), lines: HashMap::new(), hosts: HashMap::new(), busy: HashMap::new(), busy_sweep: 0, dead: vec![] }
     }
 }
 
 impl Courier {
     /// Another of the account's devices is in use: its phones ring for mentions alone until then.
     pub fn hold(&mut self, busy: Id, until: u64, now: u64) {
-        if self.busy.len() > 100_000 {
+        if self.busy.len() > self.busy_sweep.max(100_000) {
             self.busy.retain(|_, t| *t > now);
+            self.busy_sweep = 2 * self.busy.len();
         }
         if until > now {
             self.busy.insert(busy, until.min(now + 3600));
@@ -162,7 +193,7 @@ impl Courier {
             let clear = self.lines.get(&(phone, lane)).is_none_or(|l| l.waits.is_empty());
             let bucket = self.buckets.entry((phone, lane)).or_insert(Bucket { left: burst, at: now });
             if clear && bucket.take(burst, every, now) {
-                sent.extend(self.pace_host(Ready { hand: o, more: 0 }, now));
+                sent.extend(self.pace_host(Ready { hand: o, more: 0, known: false }, now));
             } else {
                 self.lines.entry((phone, lane)).or_default().merge(lane, o);
             }
@@ -185,7 +216,7 @@ impl Courier {
                 let w = l.waits.remove(i);
                 l.turn += 1;
                 l.turns.insert(w.hint, l.turn);
-                sent.extend(self.pace_host(Ready { hand: w.hand, more: w.more }, now));
+                sent.extend(self.pace_host(Ready { hand: w.hand, more: w.more, known: false }, now));
             }
         }
         let hosts: Vec<String> = self.hosts.iter().filter(|h| !h.1.queue.is_empty()).map(|h| h.0.clone()).collect();
@@ -208,17 +239,24 @@ impl Courier {
         self.lines.values().map(|l| l.waits.len()).sum::<usize>() + self.hosts.values().map(|h| h.queue.len()).sum::<usize>()
     }
 
+    /// Phones to forget: nothing can be pushed to what they registered.
+    pub fn dead(&mut self) -> Vec<Id> {
+        std::mem::take(&mut self.dead)
+    }
+
     /// Whether any push may go now, or waits.
     fn pace_host(&mut self, r: Ready, now: u64) -> Option<Ready> {
-        let name = crate::vapid::origin(&r.hand.end.url)?.to_string();
-        if KNOWN.contains(&name.as_str()) {
-            return Some(r);
+        let Some(name) = host(&r.hand.end.url) else {
+            self.dead.push(r.hand.dev);
+            return None;
+        };
+        if known(&name) {
+            return Some(Ready { known: true, ..r });
         }
         if self.hosts.len() >= HOSTS && !self.hosts.contains_key(&name) {
-            self.hosts.retain(|_, h| !h.queue.is_empty() || h.until > now || now.saturating_sub(h.bucket.at) < HOST_REST);
-            if self.hosts.len() >= HOSTS {
-                return None;
-            }
+            // Made-up hosts can't keep a real one out: the longest idle gives way.
+            let idle = self.hosts.iter().filter(|h| h.1.queue.is_empty()).min_by_key(|h| h.1.bucket.at).map(|h| h.0.clone())?;
+            self.hosts.remove(&idle);
         }
         let fresh = || Host { bucket: Bucket { left: 5.0, at: now }, rate: 2.0, good: 0, bad: 0, until: 0, queue: VecDeque::new() };
         let host = self.hosts.entry(name).or_insert_with(fresh);
@@ -234,9 +272,10 @@ impl Courier {
         None
     }
 
-    /// How a push service took a push. One that keeps failing is left alone for ten minutes.
+    /// How a push service took a push: `false` when it was down, slow or asked for less, never
+    /// for a push it refused. One that keeps failing is left alone for ten minutes.
     pub fn outcome(&mut self, url: &str, ok: bool, now: u64) {
-        let Some(h) = crate::vapid::origin(url).and_then(|n| self.hosts.get_mut(n)) else { return };
+        let Some(h) = host(url).and_then(|n| self.hosts.get_mut(&n)) else { return };
         if ok {
             h.good += 1;
             h.bad = 0;

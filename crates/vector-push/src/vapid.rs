@@ -21,7 +21,7 @@ pub fn public_key(secret_b64: &str) -> Result<String> {
     Ok(b64url(secret.public_key().to_sec1_point(false).as_bytes()))
 }
 
-fn parse(secret_b64: &str) -> Result<SecretKey> {
+pub(crate) fn parse(secret_b64: &str) -> Result<SecretKey> {
     SecretKey::from_slice(&unb64url(secret_b64)?).map_err(|_| Error::Key("bad VAPID key"))
 }
 

@@ -52,3 +52,11 @@ test('worded as the app does, privacy included', async () => {
     assert.deepEqual(await at({ privacy: 'hide_all' }), ['Vector', 'You received a message']);
     assert.equal((await describe(v.known, state())).chat, 'd'.repeat(64));
 });
+
+test('nothing from somebody this account is not to hear', async () => {
+    const s = state();
+    s.bells.communities[C].quiet = [v.npub];
+    assert.equal(await describe(v.known, s), null);
+    s.bells.communities[C].quiet = ['e'.repeat(64)];
+    assert.ok(await describe(v.known, s));
+});

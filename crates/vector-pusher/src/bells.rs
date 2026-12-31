@@ -23,11 +23,17 @@ const MAX_OPS: usize = 32;
 const BATCH: usize = 256;
 /// Bytes of a [`List`] per answer, so its event stays under the 64 KB relays take.
 const LIST_PART: usize = 29_000;
-/// Whole lists one address is served: a burst, then one per interval.
-const LISTS: f64 = 10.0;
-const LIST_EVERY: f64 = 20.0;
-/// Phones kept at most, so a flood can't fill the disk.
-const MAX_PHONES: usize = 1_000_000;
+/// Whole lists served from where the most phones are: a burst, then one per interval.
+const LISTS: f64 = 6.0;
+const LIST_EVERY: f64 = 30.0;
+/// Rings and whole lists in one request. An app sends one.
+const MAX_HEAVY: usize = 4;
+/// Requests waiting for the thread; past it, those of whoever used it most are dropped.
+const BACKLOG: usize = 4_096;
+/// How long the thread works before it looks at what else came in.
+const SLICE: Duration = Duration::from_millis(50);
+/// Time spent on an address counts half as much after this many seconds.
+const HALF_LIFE: f64 = 10.0;
 const TIDY_EVERY: Duration = Duration::from_secs(3600);
 
 #[derive(Default)]
@@ -52,9 +58,12 @@ pub enum Job {
 }
 
 /// `ready` takes pushes to encrypt and send.
-pub fn start(dir: PathBuf, rest: K, ready: UnboundedSender<Ready>, stats: Arc<Stats>) -> std::io::Result<Sender<Job>> {
+pub fn start(dir: PathBuf, rest: K, budget: Option<usize>, ready: UnboundedSender<Ready>, stats: Arc<Stats>) -> std::io::Result<Sender<Job>> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let bells = Bells::open(&dir, rest, ready, stats)?;
+    let mut bells = Bells::open(&dir, rest, ready, stats)?;
+    if let Some(bytes) = budget {
+        bells.state.set_budget(bytes);
+    }
     std::thread::Builder::new().name("bells".into()).spawn(move || bells.run(rx))?;
     Ok(tx)
 }
@@ -66,12 +75,21 @@ pub struct Bells {
     ready: UnboundedSender<Ready>,
     stats: Arc<Stats>,
     lists: HashMap<K, (f64, Instant)>,
+    /// Seconds of the thread each address used lately: whoever used least goes first.
+    spent: HashMap<K, (f64, Instant)>,
+}
+
+/// A request waiting its turn, and the addresses it would look at.
+struct Waiting {
+    ops: Vec<Op>,
+    reply: oneshot::Sender<Vec<Answers>>,
+    at: Vec<K>,
 }
 
 impl Bells {
     pub fn open(dir: &Path, rest: K, ready: UnboundedSender<Ready>, stats: Arc<Stats>) -> std::io::Result<Self> {
         let (store, state) = Store::open(dir, rest)?;
-        let b = Bells { state, courier: Courier::default(), store, ready, stats, lists: HashMap::new() };
+        let b = Bells { state, courier: Courier::default(), store, ready, stats, lists: HashMap::new(), spent: HashMap::new() };
         b.count();
         Ok(b)
     }
@@ -79,17 +97,19 @@ impl Bells {
     fn run(mut self, rx: Receiver<Job>) {
         let mut ticked = Instant::now();
         let mut tidied = Instant::now();
+        let mut waiting = vec![];
         loop {
+            let patience = if waiting.is_empty() { Duration::from_secs(1).saturating_sub(ticked.elapsed()) } else { Duration::ZERO };
             let mut jobs = vec![];
-            match rx.recv_timeout(Duration::from_secs(1).saturating_sub(ticked.elapsed())) {
+            match rx.recv_timeout(patience) {
                 Ok(j) => {
                     jobs.push(j);
-                    jobs.extend(rx.try_iter().take(BATCH - 1));
+                    jobs.extend(rx.try_iter().take(BACKLOG));
                 }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
-            self.batch(jobs, unix_now());
+            self.batch(jobs, &mut waiting, unix_now());
             if ticked.elapsed() >= Duration::from_secs(1) {
                 ticked = Instant::now();
                 let due = self.courier.tick(unix_now());
@@ -100,6 +120,7 @@ impl Bells {
                 tidied = Instant::now();
                 let _ = self.keep(Entry::Tidy(unix_now()));
                 self.lists.retain(|_, (_, at)| at.elapsed().as_secs_f64() < LISTS * LIST_EVERY);
+                self.spent.retain(|_, (_, at)| at.elapsed().as_secs_f64() < 10.0 * HALF_LIFE);
             }
             if self.store.wants_snapshot() {
                 if let Err(e) = self.store.snapshot(&self.state) {
@@ -122,14 +143,40 @@ impl Bells {
         }
     }
 
-    /// Handle these, then make them durable, then answer.
-    pub fn batch(&mut self, jobs: Vec<Job>, now: u64) {
+    fn spent(&self, at: &K) -> f64 {
+        self.spent.get(at).map_or(0.0, |(s, t)| s * 0.5f64.powf(t.elapsed().as_secs_f64() / HALF_LIFE))
+    }
+
+    /// Every address these would look at.
+    fn looks_at(&self, ops: &[Op]) -> Vec<K> {
+        let mut at: Vec<K> = vec![];
+        for op in ops.iter().take(MAX_OPS) {
+            match op {
+                Op::Register(r) => at.push(r.head.addr()),
+                Op::Ring(r) => at.extend(Matcher::addresses(r)),
+                Op::Move(m) => at.extend([m.head.addr(), m.to.addr()]),
+                Op::Out(o) => at.push(o.head.addr()),
+                Op::Ask(a) => at.push(a.head.addr()),
+                Op::Busy(_) => {}
+            }
+        }
+        at.sort_unstable();
+        at.dedup();
+        let mut all: Vec<K> = at.iter().flat_map(|a| self.state.behind(a)).map(|(a, _)| a).chain(at.iter().copied()).collect();
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
+
+    /// Take these in, handle as many as fit a slice of time, make that durable, then answer.
+    /// The rest stay in `waiting`.
+    fn batch(&mut self, jobs: Vec<Job>, waiting: &mut Vec<Waiting>, now: u64) {
         let mut replies = vec![];
         for j in jobs {
             match j {
                 Job::Handle(ops, reply) => {
-                    let done = self.handle(ops, now);
-                    replies.push((reply, done));
+                    let at = self.looks_at(&ops);
+                    waiting.push(Waiting { ops, reply, at });
                 }
                 Job::Took { url, ok } => self.courier.outcome(&url, ok, now),
                 Job::Gone(dev) => {
@@ -137,6 +184,32 @@ impl Bells {
                     let _ = self.keep(Entry::Forget(dev));
                 }
             }
+        }
+        if waiting.len() > 1 {
+            let most = |w: &Waiting| w.at.iter().map(|a| self.spent(a)).fold(0.0, f64::max);
+            let mut order: Vec<(f64, Waiting)> = waiting.drain(..).map(|w| (most(&w), w)).collect();
+            order.sort_by(|a, b| a.0.total_cmp(&b.0));
+            order.truncate(BACKLOG);
+            waiting.extend(order.into_iter().map(|(_, w)| w));
+        }
+        let started = Instant::now();
+        let mut left = std::mem::take(waiting).into_iter();
+        for w in left.by_ref().take(BATCH) {
+            let t = Instant::now();
+            let done = self.handle(w.ops, now);
+            replies.push((w.reply, done));
+            let took = t.elapsed().as_secs_f64();
+            for a in w.at {
+                let before = self.spent(&a);
+                self.spent.insert(a, (before + took, Instant::now()));
+            }
+            if started.elapsed() >= SLICE {
+                break;
+            }
+        }
+        waiting.extend(left);
+        for dev in self.courier.dead() {
+            let _ = self.keep(Entry::Forget(dev));
         }
         self.store.sync();
         for (reply, mut answers) in replies {
@@ -165,8 +238,14 @@ impl Bells {
     fn handle(&mut self, ops: Vec<Op>, now: u64) -> Vec<Answers> {
         let mut small = vec![];
         let mut lists = vec![];
+        let mut heavy = 0;
         for (i, op) in ops.into_iter().take(MAX_OPS).enumerate() {
             let i = i as u16;
+            heavy += usize::from(matches!(&op, Op::Ring(_)) || matches!(&op, Op::Ask(a) if !a.brief));
+            if heavy > MAX_HEAVY && matches!(op, Op::Ring(_) | Op::Ask(_)) {
+                small.push((i, Answer::Refused(Refusal::Later)));
+                continue;
+            }
             let done = match op {
                 Op::Ask(a) if !a.brief => {
                     match self.list(&a, now) {
@@ -192,9 +271,6 @@ impl Bells {
         match op {
             Op::Register(r) => {
                 self.stats.registers.fetch_add(1, Relaxed);
-                if !r.gone && self.state.counts().1 >= MAX_PHONES && !self.state.knows(&r.dev) {
-                    return Err(Refusal::Later);
-                }
                 let at = r.head.addr();
                 self.keep(Entry::Register(r, now))?;
                 let (anyone, all) = self.state.board(&[at]);
@@ -225,17 +301,20 @@ impl Bells {
         }
     }
 
-    /// A list is far bigger than what asks for it, so each address gets few.
+    /// A list is far bigger than what asks for it, so there are few of the same phones, by
+    /// whichever address they are asked for.
     fn list(&mut self, a: &Ask, now: u64) -> Result<Vec<Answer>, Refusal> {
-        let whole = self.state.list(a, now)?;
-        let (left, at) = self.lists.entry(a.head.addr()).or_insert((LISTS, Instant::now()));
+        self.state.may_ask(a, now)?;
+        let asked = a.head.addr();
+        let most = self.state.behind(&asked).into_iter().max_by_key(|(_, n)| *n).map_or(asked, |(a, _)| a);
+        let (left, at) = self.lists.entry(most).or_insert((LISTS, Instant::now()));
         *left = (*left + at.elapsed().as_secs_f64() / LIST_EVERY).min(LISTS);
         *at = Instant::now();
         if *left < 1.0 {
             return Err(Refusal::Later);
         }
         *left -= 1.0;
-        Ok(parts(whole))
+        Ok(parts(self.state.list(a, now)?))
     }
 }
 
@@ -280,7 +359,7 @@ mod tests {
 
     fn ask(b: &mut Bells, ops: Vec<Op>, now: u64) -> Vec<Answers> {
         let (tx, mut rx) = oneshot::channel();
-        b.batch(vec![Job::Handle(ops, tx)], now);
+        b.batch(vec![Job::Handle(ops, tx)], &mut vec![], now);
         rx.try_recv().unwrap()
     }
 
@@ -350,7 +429,46 @@ mod tests {
         let r = line.register(1);
         let dev = r.dev;
         ask(&mut b, vec![Op::Register(r)], T);
-        b.batch(vec![Job::Gone(dev)], T);
+        b.batch(vec![Job::Gone(dev)], &mut vec![], T);
         assert_eq!(b.state.counts().1, 0);
+    }
+
+    #[test]
+    fn whoever_used_the_thread_most_waits_longest() {
+        let (mut b, _rx, _) = open("turns");
+        let (big, small) = (TestLine::new(), TestLine::new());
+        for i in 0..200 {
+            ask(&mut b, vec![Op::Register(big.register(i))], T);
+        }
+        ask(&mut b, vec![Op::Register(small.register(1))], T);
+        ask(&mut b, vec![Op::Ring(big.everyone(0, T))], T);
+        // A link of its own to the same phones is no fresh start.
+        assert!(b.looks_at(&[Op::Ring(big.everyone(0, T))]).iter().any(|a| b.spent(a) > 0.0));
+
+        let mut jobs = vec![];
+        let mut hear = vec![];
+        for line in std::iter::repeat_n(&big, 80).chain([&small]) {
+            let (tx, rx) = oneshot::channel();
+            jobs.push(Job::Handle(vec![Op::Ring(line.everyone(0, T))], tx));
+            hear.push(rx);
+        }
+        let mut waiting = vec![];
+        b.batch(jobs, &mut waiting, T);
+        assert!(hear.pop().unwrap().try_recv().is_ok(), "the small one went first");
+        assert!(!waiting.is_empty(), "one slice doesn't fit them all");
+        while !waiting.is_empty() {
+            b.batch(vec![], &mut waiting, T);
+        }
+        assert!(hear.iter_mut().all(|h| h.try_recv().is_ok()));
+    }
+
+    #[test]
+    fn one_request_rings_only_so_often() {
+        let (mut b, _rx, _) = open("heavy");
+        let line = TestLine::new();
+        ask(&mut b, vec![Op::Register(line.register(1))], T);
+        let got = ask(&mut b, (0..MAX_OPS).map(|_| Op::Ring(line.everyone(0, T))).collect(), T);
+        let later = got[0].answers.iter().filter(|(_, a)| *a == Answer::Refused(Refusal::Later)).count();
+        assert_eq!(later, MAX_OPS - MAX_HEAVY);
     }
 }

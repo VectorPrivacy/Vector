@@ -38,6 +38,8 @@ pub struct Saying<'a> {
     pub chan: Tag,
     pub thread: Option<Tag>,
     pub whom: Whom,
+    /// Random, and kept when the same message is tried again.
+    pub ring: Id,
     /// The first 16 bytes of the message's id.
     pub id: Id,
     pub at: u64,
@@ -54,6 +56,7 @@ pub fn ring(bell: &Bell, card: &Card, scope: &Scope, older: &[Auth], secret: &Se
         chan: s.chan,
         everyone: s.whom.everyone,
         at: s.at,
+        ring: s.ring,
         id: s.id,
         kind: s.kind,
         text: clip(s.text, MAX_TEXT),
@@ -66,7 +69,7 @@ pub fn ring(bell: &Bell, card: &Card, scope: &Scope, older: &[Auth], secret: &Se
         reg: x_only(&public(&scope.reg)),
         ring: scope.ring,
         auths,
-        id: s.id,
+        id: s.ring,
         at: s.at,
         lock: scope.lock,
         chan: s.chan,
@@ -242,8 +245,7 @@ pub(super) fn read_with(bell: &SecretKey, kept: &Kept, more: u32, note: &Note) -
         None => kept.body,
     };
     let s: Said = dec(&open(&body, &note.body)?)?;
-    // The pusher refuses an id twice, so words tied to their id and time can't ring again later.
-    if s.line != cut::<8>(&kept.line.0) || s.id != note.id || s.at != note.at {
+    if s.line != cut::<8>(&kept.line.0) || s.ring != note.id || s.at != note.at {
         return None;
     }
     if !s.card.valid() || !verify(&x_only(&s.card.key()?), &s.digest(), &s.sig) {

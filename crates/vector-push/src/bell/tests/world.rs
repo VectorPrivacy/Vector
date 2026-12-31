@@ -111,7 +111,7 @@ impl Phone {
 
     pub fn read(&self, line: &Line, r: &Ready) -> Option<Heard> {
         let l = self.lines.get(line).filter(|l| l.hint == r.hand.hint)?;
-        member::read(&self.bell, &Kept { line: *line, body: l.body }, r.more, &r.hand.note)
+        member::read(&self.bell, &Kept { line: *line, body: l.body }, r.more, &r.note())
     }
 }
 
@@ -197,7 +197,7 @@ impl World {
     }
 
     pub fn say_from(&self, i: usize, s: &Scope, read: &K, older: &[Auth], whom: Whom, text: &str) -> Ring {
-        let saying = Saying { chan: self.chan(), thread: None, whom, id: random(), at: self.now, kind: SAID_TEXT, text };
+        let saying = Saying { chan: self.chan(), thread: None, whom, ring: random(), id: random(), at: self.now, kind: SAID_TEXT, text };
         let p = &self.p[i];
         member::ring(&p.bell, &p.card, s, older, &Scope::ring_secret(read, None), &[self.every], saying)
     }

@@ -18,8 +18,10 @@
 //! - `PUSHER_BELLS_DIR`: where bells are kept, sealed. Default `bells`.
 //! - `PUSHER_REST_KEY_FILE`: the hex key they are sealed with, created (0600) on first run.
 //!   Default `bells.key`. Kept on another disk, a copy of the first shows nothing.
+//! - `PUSHER_BELLS_MB`: the most memory those take. Default 2048.
 
 mod bells;
+mod deliver;
 mod net;
 mod store;
 #[cfg(test)]
@@ -33,6 +35,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use futures_util::StreamExt;
 use nostr_sdk::prelude::*;
 use vector_push::bell::{courier::Ready, wire, Op};
+
+use deliver::Try;
 use vector_push::{request, ticket, vapid, webpush, Incoming, Request, HOLD_FOREVER};
 
 /// A contact may wake a device about this often: a burst, then one per interval.
@@ -43,12 +47,20 @@ const GONE_FOR: Duration = Duration::from_secs(3600);
 const MAX_TTL: u32 = 7 * 24 * 3600;
 /// Deliveries talking to push services at once; the rest wait their turn.
 const IN_FLIGHT: usize = 256;
-/// The same for bells, so a message to thousands never holds up a DM.
+/// The same for bells, so a message to thousands never holds up a DM: to the services nearly
+/// every phone uses, and to all others.
 const BELLS_IN_FLIGHT: usize = 512;
+const OTHERS_IN_FLIGHT: usize = 256;
+/// What one address may have in flight of the second.
+const OTHERS_EACH: usize = 32;
+/// Bells waiting out a push service's "slow down".
+const RESTING: usize = 20_000;
 /// How long a push service keeps a bell for a phone that is off.
 const BELL_TTL: u32 = 2 * 24 * 3600;
 /// Requests waiting or in flight before new ones are dropped, so a flood can't grow memory.
 const QUEUE_LIMIT: usize = 20_000;
+/// The same for requests about Communities, counted apart so they never crowd out a DM.
+const BELL_LIMIT: usize = 4_096;
 /// Waits before each retry of a push the service couldn't take yet ("slow down", or a 5xx).
 const RETRY_AFTER: [u64; 3] = [2, 10, 30];
 /// A service's own Retry-After is honoured up to this.
@@ -83,7 +95,11 @@ struct Pusher {
     client: Client,
     bells: Option<std::sync::mpsc::Sender<bells::Job>>,
     bell_stats: Arc<bells::Stats>,
-    bell_slots: Arc<tokio::sync::Semaphore>,
+    bell_pending: AtomicUsize,
+    resting: AtomicUsize,
+    /// To the services nearly every phone uses, and to all others.
+    known: deliver::Turns,
+    others: deliver::Turns,
 }
 
 /// One push to one address.
@@ -116,11 +132,12 @@ async fn main() {
 
     let bells_dir = std::env::var("PUSHER_BELLS_DIR").unwrap_or_else(|_| "bells".into());
     let rest_file = std::env::var("PUSHER_REST_KEY_FILE").unwrap_or_else(|_| "bells.key".into());
+    let budget = std::env::var("PUSHER_BELLS_MB").ok().and_then(|v| v.parse::<usize>().ok()).map(|mb| mb << 20);
     let (ready, due) = tokio::sync::mpsc::unbounded_channel();
     let bell_stats = Arc::new(bells::Stats::default());
     // DMs go on ringing whatever is wrong with the disk.
     let bells = load_rest_key(&rest_file)
-        .and_then(|rest| bells::start(bells_dir.into(), rest, ready, bell_stats.clone()))
+        .and_then(|rest| bells::start(bells_dir.into(), rest, budget, ready, bell_stats.clone()))
         .inspect_err(|e| eprintln!("bells are off: {e}"))
         .ok();
 
@@ -140,9 +157,12 @@ async fn main() {
         client: client.clone(),
         bells,
         bell_stats,
-        bell_slots: Arc::new(tokio::sync::Semaphore::new(BELLS_IN_FLIGHT)),
+        bell_pending: AtomicUsize::new(0),
+        resting: AtomicUsize::new(0),
+        known: deliver::Turns::new(BELLS_IN_FLIGHT),
+        others: deliver::Turns::new(OTHERS_EACH),
     });
-    tokio::spawn(pusher.clone().deliver(due));
+    pusher.deliver(due);
 
     for relay in &relays {
         if let Err(e) = client.add_relay(relay.as_str()).await {
@@ -287,60 +307,88 @@ impl Pusher {
     async fn bell(&self, from: PublicKey, ops: Vec<Op>) {
         let Some(bells) = &self.bells else { return };
         let (tx, rx) = tokio::sync::oneshot::channel();
-        if bells.send(bells::Job::Handle(ops, tx)).is_err() {
+        if self.bell_pending.fetch_add(1, Ordering::Relaxed) >= BELL_LIMIT || bells.send(bells::Job::Handle(ops, tx)).is_err() {
+            self.bell_pending.fetch_sub(1, Ordering::Relaxed);
+            self.stats.overflow.fetch_add(1, Ordering::Relaxed);
             return;
         }
-        for a in rx.await.unwrap_or_default() {
+        let answers = rx.await.unwrap_or_default();
+        self.bell_pending.fetch_sub(1, Ordering::Relaxed);
+        for a in answers {
             if let Ok(event) = wire::answer(&self.keys, &from, &a) {
                 let _ = self.client.send_event(&event).await;
             }
         }
     }
 
-    /// Encrypt and send pushes as they fall due, as many at once as there are slots.
-    async fn deliver(self: Arc<Self>, mut due: tokio::sync::mpsc::UnboundedReceiver<Ready>) {
-        while let Some(r) = due.recv().await {
-            let Ok(slot) = self.bell_slots.clone().acquire_owned().await else { return };
+    /// Encrypt and send bells as they fall due, everyone's turn coming round.
+    fn deliver(self: &Arc<Self>, mut due: tokio::sync::mpsc::UnboundedReceiver<Ready>) {
+        let me = self.clone();
+        tokio::spawn(async move {
+            while let Some(r) = due.recv().await {
+                me.queue(Try { ready: r, tries: 0 });
+            }
+        });
+        for i in 0..BELLS_IN_FLIGHT + OTHERS_IN_FLIGHT {
             let me = self.clone();
             tokio::spawn(async move {
-                me.push_bell(r).await;
-                drop(slot);
+                let turns = if i < BELLS_IN_FLIGHT { &me.known } else { &me.others };
+                loop {
+                    let t = turns.next().await;
+                    let home = t.ready.hand.home;
+                    me.push_bell(t).await;
+                    turns.done(&home);
+                }
             });
         }
     }
 
-    async fn push_bell(&self, r: Ready) {
-        let end = r.end();
-        let Ok(body) = r.body() else {
+    fn queue(&self, t: Try) {
+        let turns = if t.ready.known { &self.known } else { &self.others };
+        if !turns.push(t) {
             self.bell_stats.failed.fetch_add(1, Ordering::Relaxed);
-            return;
-        };
-        let tell = |job| self.bells.as_ref().is_some_and(|b| b.send(job).is_ok());
-        for wait in std::iter::once(0).chain(RETRY_AFTER) {
-            tokio::time::sleep(Duration::from_secs(wait)).await;
-            let push = Push { endpoint: &end.url, vapid: &end.vapid, body: &body, ttl: BELL_TTL };
-            match self.attempt(&push).await {
-                Outcome::Delivered => {
-                    self.bell_stats.pushed.fetch_add(1, Ordering::Relaxed);
-                    tell(bells::Job::Took { url: end.url.clone(), ok: true });
-                    return;
-                }
-                Outcome::Gone => {
-                    self.bell_stats.gone.fetch_add(1, Ordering::Relaxed);
-                    tell(bells::Job::Gone(r.hand.dev));
-                    return;
-                }
-                Outcome::Retry(asked) => {
-                    tell(bells::Job::Took { url: end.url.clone(), ok: false });
-                    tokio::time::sleep(Duration::from_secs(asked.unwrap_or(0).min(MAX_RETRY_WAIT))).await;
-                }
-                Outcome::Failed(_) => {
-                    tell(bells::Job::Took { url: end.url.clone(), ok: false });
-                    break;
-                }
-            }
         }
-        self.bell_stats.failed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    async fn push_bell(self: &Arc<Self>, t: Try) {
+        let r = &t.ready;
+        let end = r.end();
+        let tell = |job| self.bells.as_ref().is_some_and(|b| b.send(job).is_ok());
+        if !r.usable() {
+            tell(bells::Job::Gone(r.hand.dev));
+            return;
+        }
+        let tried = match r.body() {
+            Ok(body) => self.attempt(&Push { endpoint: &end.url, vapid: &end.vapid, body: &body, ttl: BELL_TTL }).await,
+            Err(e) => Outcome::Failed(e.to_string()),
+        };
+        match tried {
+            Outcome::Delivered => {
+                self.bell_stats.pushed.fetch_add(1, Ordering::Relaxed);
+                tell(bells::Job::Took { url: end.url.clone(), ok: true });
+            }
+            Outcome::Gone => {
+                self.bell_stats.gone.fetch_add(1, Ordering::Relaxed);
+                tell(bells::Job::Gone(r.hand.dev));
+            }
+            Outcome::Retry(asked) => {
+                tell(bells::Job::Took { url: end.url.clone(), ok: false });
+                let wait = RETRY_AFTER.get(t.tries).map(|w| w + asked.unwrap_or(0).min(MAX_RETRY_WAIT));
+                let (Some(wait), true) = (wait, self.resting.load(Ordering::Relaxed) < RESTING) else {
+                    self.bell_stats.failed.fetch_add(1, Ordering::Relaxed);
+                    return;
+                };
+                self.resting.fetch_add(1, Ordering::Relaxed);
+                let me = self.clone();
+                // Nobody's turn is spent waiting.
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_secs(wait)).await;
+                    me.resting.fetch_sub(1, Ordering::Relaxed);
+                    me.queue(Try { ready: t.ready, tries: t.tries + 1 });
+                });
+            }
+            Outcome::Failed(_) => drop(self.bell_stats.failed.fetch_add(1, Ordering::Relaxed)),
+        }
     }
 
     async fn attempt(&self, push: &Push<'_>) -> Outcome {

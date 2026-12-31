@@ -160,6 +160,8 @@ pub struct Prefs {
 const PREFS_STEP: usize = 512;
 /// The most settings a registration carries.
 pub const MAX_PREFS: usize = 8192;
+/// The same, padded and sealed.
+pub const MAX_SEALED_PREFS: usize = MAX_PREFS + PREFS_STEP + 28;
 
 /// `[version][length][postcard][zeros]`.
 fn padded(plain: &[u8], step: usize) -> Bytes {
@@ -282,6 +284,7 @@ pub struct Ring {
     /// The current authority first, then older ones under the same secret whose phones may not
     /// have been brought along yet: each its crew and its @everyone key.
     pub auths: Vec<(K, K)>,
+    /// Random, and the same on every try: only its sender can know it, so nobody can use it up.
     pub id: Id,
     pub at: u64,
     pub lock: K,
@@ -309,6 +312,9 @@ pub struct Said {
     pub chan: Tag,
     pub everyone: bool,
     pub at: u64,
+    /// The [`Ring::id`] these words go with: the pusher takes it once, so they can't ring again.
+    pub ring: Id,
+    /// The first half of the message's id.
     pub id: Id,
     pub kind: u8,
     pub text: String,
@@ -322,6 +328,7 @@ pub const SAID_FILE: u8 = 1;
 /// What reaches a phone inside the push's own encryption.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Note {
+    /// The [`Ring::id`].
     pub id: Id,
     pub at: u64,
     /// A key this phone hasn't seen, wrapped to its bell key: the ephemeral key, then the wrap.

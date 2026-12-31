@@ -282,8 +282,25 @@ pub async fn community_rings(community_id: &str, channel_id: &str, msg: &crate::
     .class()?;
     let state = crate::state::STATE.lock().await;
     let chat = state.get_chat(channel_id)?;
-    let quiet = state.get_profile(sender).is_some_and(|p| p.flags.is_blocked()) || state.get_chat(sender).is_some_and(muted_for_chat);
-    (!quiet && passes(ring_for_chat(chat), class)).then_some(class)
+    (!quiet_sender(&state, sender) && passes(ring_for_chat(chat), class)).then_some(class)
+}
+
+/// Whether a Channel rings for nothing at all.
+pub fn silent_channel(channel_id: &str, community_id: &str) -> bool {
+    resolve(channel_id, Some(community_id), now_ms()).ring == NotifyLevel::Nothing
+}
+
+/// Whether nothing `npub` writes rings here: blocked, or their DM is muted.
+pub fn quiet_sender(state: &crate::state::ChatState, npub: &str) -> bool {
+    state.get_profile(npub).is_some_and(|p| p.flags.is_blocked()) || state.get_chat(npub).is_some_and(muted_for_chat)
+}
+
+/// Whether a push may ring for what `sender` wrote in a Channel, by this device's own settings:
+/// the pusher went by what it was last told, and by who the sender said they were.
+pub async fn may_ring(channel_id: &str, sender: &str, called: bool) -> bool {
+    let state = crate::state::STATE.lock().await;
+    let class = if called { MessageClass::Mention } else { MessageClass::Normal };
+    !quiet_sender(&state, sender) && state.get_chat(channel_id).is_none_or(|c| passes(ring_for_chat(c), class))
 }
 
 /// What a chat's row should badge with: full unread at `All`, pings at

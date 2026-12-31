@@ -223,7 +223,7 @@ fn load(n: usize, messages: usize) {
             roles: role.map(|r: usize| roles[r]).into_iter().collect(),
             everyone,
         };
-        let say = Saying { chan: names[ci], thread: None, whom, id: random(), at: now, kind: SAID_TEXT, text: "load" };
+        let say = Saying { chan: names[ci], thread: None, whom, ring: random(), id: random(), at: now, kind: SAID_TEXT, text: "load" };
         let old: Vec<Auth> = older.iter().cloned().collect();
         let mut r = member::ring(&ps[a].bell, &ps[a].card(), &w.s, &old, &w.ring, &[], say);
         // The key opens Roles only some may mention, so it signs for those too.
@@ -254,7 +254,7 @@ fn load(n: usize, messages: usize) {
         if let Some(o) = out.first() {
             let p = &ps[by_hint[&o.hint]];
             let kept = member::Kept { line, body: p.lines[&line].body };
-            assert_eq!(member::read(&p.bell, &kept, 0, &o.note).expect("reads it").npub, ps[a].id());
+            assert_eq!(member::read(&p.bell, &kept, 0, &Note { body: o.body.to_vec(), ..o.note.clone() }).expect("reads it").npub, ps[a].id());
         }
     }
 }

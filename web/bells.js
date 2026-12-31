@@ -135,11 +135,11 @@
     /** What a sealed note says, once its author's keys prove it. */
     async function said(plain, line, id, at) {
         const r = new Reader(plain);
-        const s = { card: card(r), line: r.take(8), chan: r.take(8), everyone: r.flag(), at: r.num(), id: r.take(16), kind: r.take(1)[0], text: new TextDecoder().decode(r.bytes()) };
+        const s = { card: card(r), line: r.take(8), chan: r.take(8), everyone: r.flag(), at: r.num(), ring: r.take(16), id: r.take(16), kind: r.take(1)[0], text: new TextDecoder().decode(r.bytes()) };
         const signed = cat(plain.slice(0, r.at), new Uint8Array([0]));
         const sig = r.bytes();
-        // Words tied to their line, id and time can't be shown as another's, or again later.
-        if (r.at !== plain.length || !same(s.line, line.slice(0, 8)) || !same(s.id, id) || s.at !== at || s.card.bell.length !== 33) return null;
+        // Words tied to their line, ring and time can't be shown as another's, or again later.
+        if (r.at !== plain.length || !same(s.line, line.slice(0, 8)) || !same(s.ring, id) || s.at !== at || s.card.bell.length !== 33) return null;
         const ok = await vouched(s.card) && await verify(s.card.bell.slice(1), await labelled('sig/said', signed), sig);
         return ok ? s : null;
     }
@@ -187,8 +187,10 @@
         const b = await read(data, state?.bells);
         if (!b) return null;
         const place = state.bells.communities[b.community] || { name: 'Community', names: {} };
+        // The pusher knows its author only by what they said; this browser knows better.
+        if (place.quiet?.includes(b.npub)) return null;
         const name = place.names[b.npub] || 'Someone';
-        let text = b.text.slice(0, 1000).replace(/(?:@|nostr:)?(npub1[02-9ac-hj-np-z]{58})/gi, (all, npub) => {
+        let text = b.text.slice(0, 1000).replace(/\s+/g, ' ').trim().replace(/(?:@|nostr:)?(npub1[02-9ac-hj-np-z]{58})/gi, (all, npub) => {
             const known = place.names[npubHex(npub.toLowerCase())];
             return known ? `@${known}` : state.streamer ? '@•••••' : all;
         });

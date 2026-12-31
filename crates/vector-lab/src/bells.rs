@@ -245,8 +245,8 @@ async fn phone(who: &str, lab: Lab) {
     for f in files {
         let Ok(plain) = vector_push::webpush::decrypt(&ua, &auth, &std::fs::read(f).unwrap()) else { continue };
         match bells::ring::receive(&plain).await {
-            Some(h) => heard.push((h.at_ms, h.text)),
-            None => unread += 1,
+            bells::ring::Push::Heard(h) => heard.push((h.at_ms, h.text)),
+            _ => unread += 1,
         }
     }
     heard.sort();

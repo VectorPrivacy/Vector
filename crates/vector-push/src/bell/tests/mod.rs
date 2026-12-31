@@ -6,4 +6,5 @@ mod everyday;
 mod floods;
 mod loss;
 mod settings;
+mod strangers;
 mod world;

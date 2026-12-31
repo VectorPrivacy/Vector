@@ -237,11 +237,12 @@ mod phone {
         use vector_core::community::bells::ring;
         if ring::is_bell(&bytes) {
             match ring::receive(&bytes).await {
-                Some(heard) => {
+                ring::Push::Heard(heard) => {
                     notify::push_spoke();
                     notify::pushed_community(heard).await;
                 }
-                None => notify::pushed_unknown(),
+                ring::Push::Unwanted => notify::push_spoke(),
+                ring::Push::Unread => notify::pushed_unknown(),
             }
             return;
         }

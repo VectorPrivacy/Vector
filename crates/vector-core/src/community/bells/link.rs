@@ -199,6 +199,8 @@ pub(crate) mod pusher {
         pub rung: Vec<Hand>,
         /// Requests, and the bytes in them.
         pub asked: (usize, usize),
+        /// Too busy to answer anything.
+        pub away: bool,
     }
 
     static PUSHER: std::sync::Mutex<Option<Pusher>> = std::sync::Mutex::new(None);
@@ -223,6 +225,9 @@ pub(crate) mod pusher {
         let sent = enc(ops);
         p.asked.0 += 1;
         p.asked.1 += sent.len();
+        if p.away {
+            return Some(ops.iter().map(|_| Answer::Refused(Refusal::Later)).collect());
+        }
         let ops: Vec<Op> = dec(&sent).expect("ops survive the wire");
         Some(ops.into_iter().map(|op| p.one(op).unwrap_or_else(Answer::Refused)).collect())
     }

@@ -21,7 +21,7 @@ fn junk_in_one_community_barely_delays_another() {
             let r = w.say(2, to(&[b]), "");
             w.go(&r);
         }
-        let say = Saying { chan: line2.channel("x"), thread: None, whom: to(&[me2]), id: random(), at: w.now, kind: SAID_TEXT, text: "real" };
+        let say = Saying { chan: line2.channel("x"), thread: None, whom: to(&[me2]), ring: random(), id: random(), at: w.now, kind: SAID_TEXT, text: "real" };
         let r = member::ring(&w.p[0].bell, &w.p[0].card(), &s2, &[], &Scope::ring_secret(&read2, None), &[], say);
         let hands = w.m.ring(&r, w.now).unwrap();
         let mut sent = w.c.send(hands, w.now);

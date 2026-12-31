@@ -342,5 +342,5 @@ async fn main() {
 }
 
 fn usage() {
-    println!("vector-lab [events] [gap] [voice] [flood] [gate] [presence] [invite] [components] [forum] [polls] [stress] [timer] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
+    println!("vector-lab [events] [gap] [voice] [flood] [gate] [presence] [invite] [components] [forum] [polls] [stress] [timer] [bells] [push] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
 }

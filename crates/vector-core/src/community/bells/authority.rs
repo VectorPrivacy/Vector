@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use nostr_sdk::prelude::*;
 use serde::{Deserialize, Serialize};
-use vector_push::bell::keys::{dec, enc, public, random_secret, K};
+use vector_push::bell::keys::{dec, enc, h, public, random_secret, sign, verify, K};
 use vector_push::bell::wire::{Card, MAX_MODS};
 use vector_push::bell::{Auth, Line};
 
@@ -40,17 +40,56 @@ pub enum Everyone {
     #[default]
     None,
     /// Every member may use it.
-    Open(K),
+    Open(K, Maker),
     /// Wrapped to each holder's npub (NIP-44 from `eph`), under the first bytes of it.
-    Held { key: Bytes, eph: K, to: Vec<([u8; 8], Bytes)> },
+    Held { key: Bytes, eph: K, to: Vec<([u8; 8], Bytes)>, by: Maker },
+}
+
+/// Who made the @everyone key. Moderators who may not use it pass it on with each entry, and
+/// this is how a reader who sees only the newest tells that from one they made up.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Maker {
+    card: Card,
+    at: u64,
+    sig: Bytes,
+}
+
+impl Maker {
+    fn says(id: &CommunityId, key: &secp256k1::PublicKey, at: u64) -> K {
+        h("vector/bell/everyone", &[&id.0, &key.serialize(), &at.to_be_bytes()])
+    }
+
+    fn new(p: &Plan, key: &secp256k1::PublicKey, at: u64) -> Maker {
+        Maker { card: p.me.clone(), at, sig: sign(&p.bell.secret(), &Self::says(p.id, key, at)) }
+    }
+
+    fn made(&self, id: &CommunityId, key: &secp256k1::PublicKey) -> bool {
+        let bell = self.card.key().map(|k| k.x_only_public_key().0.serialize());
+        self.card.valid() && bell.is_some_and(|b| verify(&b, &Self::says(id, key, self.at), &self.sig))
+    }
 }
 
 impl Everyone {
     fn key(&self) -> Option<secp256k1::PublicKey> {
         match self {
             Everyone::None => None,
-            Everyone::Open(s) => secp256k1::SecretKey::from_byte_array(s).ok().map(|s| public(&s)),
+            Everyone::Open(s, _) => secp256k1::SecretKey::from_byte_array(s).ok().map(|s| public(&s)),
             Everyone::Held { key, .. } => secp256k1::PublicKey::from_slice(key).ok(),
+        }
+    }
+
+    fn by(&self) -> Option<&Maker> {
+        match self {
+            Everyone::None => None,
+            Everyone::Open(_, by) | Everyone::Held { by, .. } => Some(by),
+        }
+    }
+
+    /// Whether it was made by somebody who may use it still.
+    fn stands(&self, id: &CommunityId, staff: &Staff) -> bool {
+        match (self.key(), self.by()) {
+            (Some(key), Some(by)) => staff.may_say_everyone(&by.card.npub) && by.made(id, &key),
+            _ => true,
         }
     }
 }
@@ -196,39 +235,74 @@ impl Authority {
     }
 
     /// The @everyone secret, when `me` holds it. Asks the signer once per key.
-    pub async fn everyone_secret(&self, me: &K) -> Option<secp256k1::SecretKey> {
+    pub async fn everyone_secret(&self, me: &K) -> Secret {
         let secret = |s: &K| secp256k1::SecretKey::from_byte_array(s).ok();
         match &self.0.everyone {
-            Everyone::None => None,
-            Everyone::Open(s) => secret(s),
-            Everyone::Held { key, eph, to } => {
+            Everyone::None => Secret::None,
+            Everyone::Open(s, _) => secret(s).map_or(Secret::Broken, Secret::Held),
+            Everyone::Held { key, eph, to, .. } => {
                 struct Opened;
                 let cell = crate::db::current_session().scoped::<Opened, tokio::sync::Mutex<HashMap<Bytes, K>>>();
                 let mut opened = cell.lock().await;
-                if let Some(s) = opened.get(key) {
-                    return secret(s);
+                if let Some(s) = opened.get(key).and_then(secret) {
+                    return Secret::Held(s);
                 }
-                let (_, wrap) = to.iter().find(|(t, _)| *t == me[..8])?;
-                let signer = crate::signer::active_signer().ok()?;
+                let Some((_, wrap)) = to.iter().find(|(t, _)| *t == me[..8]) else { return Secret::None };
+                let Ok(signer) = crate::signer::active_signer() else { return Secret::Away };
                 let from = PublicKey::from_byte_array(*eph);
                 let wrap = crate::simd::base64::STANDARD.encode_to_string(wrap);
-                let hex = crate::signer::unprompted(signer.nip44_decrypt_async(&from, &wrap)).await.ok()?;
-                let s = hex_to_bytes_32_checked(&hex)?;
-                let sk = secret(&s).filter(|s| public(s).serialize()[..] == key[..])?;
+                let hex = match crate::signer::unprompted(signer.nip44_decrypt_async(&from, &wrap)).await {
+                    Ok(hex) => hex,
+                    Err(e) if e.undecided() => return Secret::Away,
+                    Err(_) => return Secret::Broken,
+                };
+                let Some(s) = hex_to_bytes_32_checked(&hex) else { return Secret::Broken };
+                let Some(sk) = secret(&s).filter(|s| public(s).serialize()[..] == key[..]) else { return Secret::Broken };
                 opened.insert(key.clone(), s);
-                Some(sk)
+                Secret::Held(sk)
             }
         }
     }
 
-    /// Whether `self` may follow `held`: a moderator who still outranks its author, and was
-    /// listed, still is, in the same order. So nobody writes out someone above them.
-    fn follows(&self, held: &Authority, author: &K, staff: &Staff) -> bool {
+    /// Whether `self` may follow `held`: a moderator who outranks its author, and was listed,
+    /// still is; everyone stands by rank, which is what the pusher goes by; and the @everyone
+    /// key is one somebody who may use it made, no older than the last.
+    fn follows(&self, held: &Authority, author: &K, staff: &Staff, id: &CommunityId) -> bool {
         let Some(rank) = staff.rank(author) else { return false };
-        let above = |a: &Authority| -> Vec<K> { a.0.mods.iter().filter(|m| staff.rank(m).is_some_and(|r| r < rank)).copied().collect() };
-        let (before, after) = (above(held), above(self));
-        let kept: Vec<&K> = after.iter().filter(|m| before.contains(m)).collect();
-        kept == before.iter().collect::<Vec<_>>()
+        // The first this device sees has nothing to answer to.
+        if *held == Authority::default() {
+            return true;
+        }
+        let kept = held.0.mods.iter().filter(|m| staff.rank(m).is_some_and(|r| r < rank)).all(|m| self.lists(m));
+        // One who lost their Role since keeps their place until somebody writes them out.
+        let known = self.0.mods.iter().all(|m| staff.rank(m).is_some() || held.lists(m));
+        let ranked = self.0.mods == held.0.mods || self.0.mods.iter().filter_map(|m| staff.rank(m)).is_sorted();
+        let at = |a: &Authority| a.0.everyone.by().map_or(0, |b| b.at);
+        let everyone = self.0.everyone == held.0.everyone
+            || self.0.everyone == Everyone::None
+            || (self.0.everyone.stands(id, staff) && at(self) >= at(held));
+        kept && known && ranked && everyone
+    }
+}
+
+/// The @everyone secret, as this account finds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Secret {
+    Held(secp256k1::SecretKey),
+    /// Not given to this account.
+    None,
+    /// Given, and the signer that opens it isn't there.
+    Away,
+    /// Given, and not what it says it is.
+    Broken,
+}
+
+impl Secret {
+    pub fn held(self) -> Option<secp256k1::SecretKey> {
+        match self {
+            Secret::Held(s) => Some(s),
+            _ => None,
+        }
     }
 }
 
@@ -289,7 +363,9 @@ impl Staff {
 
 /// What a moderator is about to publish an authority for.
 pub struct Plan<'a> {
+    pub id: &'a CommunityId,
     pub me: &'a Card,
+    pub bell: &'a super::Bell,
     pub staff: &'a Staff,
     /// Lines this device just changed, or takes over: it fills their addresses.
     pub fill: &'a [Which],
@@ -299,8 +375,7 @@ pub struct Plan<'a> {
     pub unreadable: &'a [Which],
     /// The highest moderator who can read a line.
     pub reader_of: &'a dyn Fn(&Which) -> Option<K>,
-    /// The @everyone secret, when it holds it.
-    pub secret: Option<K>,
+    pub secret: Secret,
     pub now: u64,
 }
 
@@ -311,6 +386,8 @@ pub fn next(held: &Authority, p: &Plan) -> Result<Option<Authority>, String> {
         return Ok(None);
     }
     let old = &held.0;
+    // Another of its devices may have had the same key signed for another time: one card will do.
+    let card = held.card(&me).filter(|c| c.bell == p.me.bell).unwrap_or(p.me);
     let mut new = old.clone();
     let alive = |npub: &K| p.staff.rank(npub).is_some();
     let mut movers: HashMap<String, K> = HashMap::new();
@@ -323,10 +400,10 @@ pub fn next(held: &Authority, p: &Plan) -> Result<Option<Authority>, String> {
     let default;
 
     // Only someone the current addresses name can bring phones on from them.
-    let can_move = held.lists(&me) && held.card(&me) == Some(p.me);
+    let can_move = held.lists(&me) && held.card(&me) == Some(card);
     let others = || old.mods.iter().filter(|m| **m != me && alive(m)).copied();
     if !can_move && others().next().is_some() {
-        if held.card(&me) == Some(p.me) {
+        if held.card(&me) == Some(card) {
             return Ok(None);
         }
         new.cards.retain(|c| c.npub != me);
@@ -336,7 +413,7 @@ pub fn next(held: &Authority, p: &Plan) -> Result<Option<Authority>, String> {
         if new.cards.len() >= 2 * MAX_MODS {
             return Ok(None);
         }
-        new.cards.push(p.me.clone());
+        new.cards.push(card.clone());
         // Listed, with a new key: every address changes, and somebody else has to fill them.
         let heir = |w: Option<&Which>| w.and_then(p.reader_of).filter(|k| others().any(|o| o == *k)).or_else(|| others().next());
         default = was_default.filter(|d| *d != me).or_else(|| heir(None)).unwrap_or(me);
@@ -347,7 +424,7 @@ pub fn next(held: &Authority, p: &Plan) -> Result<Option<Authority>, String> {
         }
     } else {
         new.cards.retain(|c| c.npub != me && alive(&c.npub));
-        new.cards.push(p.me.clone());
+        new.cards.push(card.clone());
         new.cards.sort_by_key(|c| p.staff.rank(&c.npub));
         new.cards.truncate(MAX_MODS);
         if !new.cards.iter().any(|c| c.npub == me) {
@@ -398,7 +475,8 @@ pub fn next(held: &Authority, p: &Plan) -> Result<Option<Authority>, String> {
         next.0.past.insert(0, (was, p.now + PAST_SECS));
         next.0.past.truncate(MAX_PAST);
     }
-    Ok(Some(next))
+    // One nobody would take is never said: whoever may is next.
+    Ok(next.follows(held, &me, p.staff, p.id).then_some(next))
 }
 
 /// The @everyone key for those who may use it now: the same one while everyone who has it still
@@ -408,36 +486,42 @@ fn everyone_after(old: &Everyone, p: &Plan) -> Result<Everyone, String> {
     let holders = p.staff.holders.as_deref();
     let tag = |h: &K| -> [u8; 8] { std::array::from_fn(|i| h[i]) };
     let fresh = || match p.staff.may_say_everyone(&me) {
-        true => hand_out(random_secret().secret_bytes(), holders),
+        true => {
+            let s = random_secret();
+            let by = Maker::new(p, &public(&s), p.now.max(old.by().map_or(0, |b| b.at)));
+            hand_out(s.secret_bytes(), holders, by)
+        }
         // None, until a moderator who may have it is here to make one.
         false => Ok(Everyone::None),
     };
-    let same = |s: Option<K>, wrapped: bool| match s {
-        Some(s) => hand_out(s, holders),
-        // Its wrap is there, only the signer isn't.
-        None if wrapped => Ok(old.clone()),
-        None => fresh(),
+    let same = || match (p.secret, old.by()) {
+        (Secret::Held(s), Some(by)) => hand_out(s.secret_bytes(), holders, by.clone()),
+        (Secret::Away, _) => Ok(old.clone()),
+        _ => fresh(),
     };
+    if !old.stands(p.id, p.staff) || (p.secret == Secret::Broken && p.staff.may_say_everyone(&me)) {
+        return fresh();
+    }
     match (old, holders) {
-        (Everyone::None, _) | (Everyone::Open(_), Some(_)) => fresh(),
-        (Everyone::Open(_), None) => Ok(old.clone()),
-        (Everyone::Held { to, .. }, None) => same(p.secret, to.iter().any(|(t, _)| *t == tag(&me))),
+        (Everyone::None, _) | (Everyone::Open(..), Some(_)) => fresh(),
+        (Everyone::Open(..), None) => Ok(old.clone()),
+        (Everyone::Held { .. }, None) => same(),
         (Everyone::Held { to, .. }, Some(h)) => {
             if to.iter().any(|(t, _)| !h.iter().any(|h| tag(h) == *t)) {
                 return fresh();
             }
             let has = |k: &K| to.iter().any(|(t, _)| *t == tag(k));
             let first = &h[..h.len().min(MAX_HOLDERS)];
-            if first.iter().all(has) || (p.secret.is_none() && !first.contains(&me)) {
+            if first.iter().all(has) || (p.secret == Secret::None && !first.contains(&me)) {
                 return Ok(old.clone());
             }
-            same(p.secret, has(&me))
+            same()
         }
     }
 }
 
-fn hand_out(secret: K, holders: Option<&[K]>) -> Result<Everyone, String> {
-    let Some(holders) = holders else { return Ok(Everyone::Open(secret)) };
+fn hand_out(secret: K, holders: Option<&[K]>, by: Maker) -> Result<Everyone, String> {
+    let Some(holders) = holders else { return Ok(Everyone::Open(secret, by)) };
     let s = secp256k1::SecretKey::from_byte_array(&secret).map_err(|e| e.to_string())?;
     let eph = Keys::generate();
     let hex = bytes_to_hex_string(&secret);
@@ -446,7 +530,7 @@ fn hand_out(secret: K, holders: Option<&[K]>) -> Result<Everyone, String> {
         let wrap = nip44::encrypt(eph.secret_key(), &PublicKey::from_byte_array(*h), &hex, nip44::Version::V2).map_err(|e| e.to_string())?;
         to.push((std::array::from_fn(|i| h[i]), crate::simd::base64::STANDARD.decode_to_vec(&wrap).map_err(|_| "wrapping @everyone")?));
     }
-    Ok(Everyone::Held { key: public(&s).serialize().to_vec(), eph: eph.public_key().to_bytes(), to })
+    Ok(Everyone::Held { key: public(&s).serialize().to_vec(), eph: eph.public_key().to_bytes(), to, by })
 }
 
 // ── What this device holds ───────────────────────────────────────────────────
@@ -458,9 +542,10 @@ struct Row {
     version: u64,
     epoch: u64,
     author: String,
-    /// A newer one that writes out someone above its author: a moderator puts it right.
+    /// The epoch and version of a newer one that can't be read, or wasn't its author's to say:
+    /// a moderator puts it right.
     #[serde(default)]
-    refused: u64,
+    refused: (u64, u64),
 }
 
 /// An authority this device goes by.
@@ -503,7 +588,7 @@ pub fn held(id: &CommunityId) -> Held {
             authority: Arc::new(Authority::parse(&r.content).unwrap_or_default()),
             epoch: r.epoch,
             author: hex_to_bytes_32_checked(&r.author),
-            refused: r.refused > r.version,
+            refused: r.refused > (r.epoch, r.version),
         })
         .unwrap_or_default();
     kept().lock().unwrap_or_else(|e| e.into_inner()).insert(id.0, h.clone());
@@ -520,13 +605,19 @@ pub fn folded(community: &CommunityV2, content: &str, version: u64, author: &Pub
     }
     // A fold that stepped back from an edition whose author lost their Role: what replaces it is
     // a moderator's to publish.
-    if (epoch, version) < (row.epoch, row.version.max(row.refused)) {
+    if (epoch, version) < (row.epoch, row.version).max(row.refused) {
         return Ok(false);
     }
-    if row.epoch == epoch && row.refused == version {
-        return Ok(false);
-    }
-    let Some(new) = Authority::parse(content) else { return Ok(false) };
+    let again = row.refused == (epoch, version);
+    let refuse = |why: &str| {
+        if again {
+            return Ok(false);
+        }
+        crate::log_warn!("[Bells {}] v{version} {why}, so v{} stands", &bytes_to_hex_32(&id.0)[..8], row.version);
+        write_row(id, &Row { refused: (epoch, version), ..row.clone() })?;
+        Ok(true)
+    };
+    let Some(new) = Authority::parse(content) else { return refuse("can't be read") };
     let by = author.to_bytes();
     let staff = Staff::stored(community)?;
     if staff.rank(&by).is_none() {
@@ -534,12 +625,11 @@ pub fn folded(community: &CommunityV2, content: &str, version: u64, author: &Pub
         return Ok(false);
     }
     let old = Authority::parse(&row.content).unwrap_or_default();
-    if row.content != content && !new.follows(&old, &by, &staff) {
-        crate::log_warn!("[Bells {}] v{version} drops someone above its author, so v{} stands", &bytes_to_hex_32(&id.0)[..8], row.version);
-        write_row(id, &Row { refused: version, ..row })?;
-        return Ok(true);
+    if row.content != content && !new.follows(&old, &by, &staff, id) {
+        // Judged again with each fold: the Roster it stands on may come after it.
+        return refuse("isn't its author's to say");
     }
-    write_row(id, &Row { content: content.into(), version, epoch, author: author.to_hex(), refused: 0 })?;
+    write_row(id, &Row { content: content.into(), version, epoch, author: author.to_hex(), refused: (0, 0) })?;
     Ok(true)
 }
 
@@ -563,4 +653,157 @@ pub fn banlist_author(community: &CommunityV2) -> Result<Option<K>, String> {
 pub(crate) fn forget(id: &CommunityId) {
     let _ = remove_setting(&row_key(id));
     kept().lock().unwrap_or_else(|e| e.into_inner()).remove(&id.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::community::bells::Bell;
+
+    struct Person {
+        npub: K,
+        keys: Keys,
+        bell: Bell,
+        card: Card,
+    }
+
+    fn person() -> Person {
+        let keys = Keys::generate();
+        let bell = Bell::from_secret(crate::community::random_32());
+        let card = signed(&keys, &bell, 1);
+        Person { npub: keys.public_key().to_bytes(), keys, bell, card }
+    }
+
+    fn signed(keys: &Keys, bell: &Bell, at: u64) -> Card {
+        use vector_push::bell::wire::{CARD_D, CARD_KIND};
+        let e = EventBuilder::new(Kind::Custom(CARD_KIND), Card::content(&bell.public())).tag(Tag::identifier(CARD_D)).custom_created_at(Timestamp::from(at)).finalize(keys).unwrap();
+        Card::from_event(&e).unwrap()
+    }
+
+    fn staff(ranked: &[&Person], holders: Option<&[&Person]>) -> Staff {
+        let npubs = |p: &[&Person]| p.iter().map(|p| p.npub).collect::<Vec<K>>();
+        let ranked = npubs(ranked);
+        Staff { places: ranked.iter().enumerate().map(|(i, m)| (*m, i)).collect(), ranked, holders: holders.map(npubs) }
+    }
+
+    const ID: CommunityId = CommunityId([7; 32]);
+
+    fn plan_with<'a>(p: &'a Person, card: &'a Card, staff: &'a Staff, secret: Secret) -> Plan<'a> {
+        Plan { id: &ID, me: card, bell: &p.bell, staff, fill: &[], readable: &[Which::Community], unreadable: &[], reader_of: &|_| None, secret, now: 100 }
+    }
+
+    fn say(held: &Authority, p: &Person, staff: &Staff, secret: Secret) -> Option<Authority> {
+        next(held, &plan_with(p, &p.card, staff, secret)).unwrap()
+    }
+
+    /// Everyone in `ranked`, listed: the first says it, the rest add their cards.
+    fn listed(ranked: &[&Person], s: &Staff) -> Authority {
+        let mut a = say(&Authority::default(), ranked[0], s, Secret::None).unwrap();
+        for p in &ranked[1..] {
+            a = say(&a, p, s, Secret::None).unwrap();
+        }
+        let secret = open_secret(&a).map_or(Secret::Away, Secret::Held);
+        say(&a, ranked[0], s, secret).unwrap_or(a)
+    }
+
+    fn open_secret(a: &Authority) -> Option<secp256k1::SecretKey> {
+        match &a.0.everyone {
+            Everyone::Open(s, _) => secp256k1::SecretKey::from_byte_array(s).ok(),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn two_devices_of_one_moderator_settle_on_one_card() {
+        let (o, m) = (person(), person());
+        let s = staff(&[&o, &m], None);
+        let held = listed(&[&o, &m], &s);
+        assert_eq!(held.mods(), [o.npub, m.npub]);
+        for p in [&o, &m] {
+            let other = signed(&p.keys, &p.bell, 2);
+            assert_ne!(other, p.card);
+            assert_eq!(next(&held, &plan_with(p, &other, &s, Secret::Away)).unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn nobody_places_themselves_or_a_stranger_above_their_rank() {
+        let (o, m, alt) = (person(), person(), person());
+        let s = staff(&[&o, &m], None);
+        let held = listed(&[&o, &m], &s);
+        assert!(held.follows(&held, &m.npub, &s, &ID));
+        let with = |mods: Vec<K>| {
+            let mut a = held.clone();
+            a.0.cards.push(alt.card.clone());
+            a.0.mods = mods;
+            a
+        };
+        for mods in [vec![m.npub, o.npub], vec![m.npub], vec![alt.npub, o.npub, m.npub], vec![o.npub, m.npub, alt.npub]] {
+            assert!(!with(mods).follows(&held, &m.npub, &s, &ID));
+        }
+        assert!(with(vec![o.npub]).follows(&held, &o.npub, &s, &ID), "from above, it may");
+    }
+
+    #[test]
+    fn a_change_of_rank_is_one_everybody_takes() {
+        let (o, a, b) = (person(), person(), person());
+        let held = listed(&[&o, &a, &b], &staff(&[&o, &a, &b], None));
+        let now = staff(&[&o, &b, &a], None);
+        for p in [&o, &a, &b] {
+            let next = say(&held, p, &now, Secret::Held(open_secret(&held).unwrap())).unwrap();
+            assert_eq!(next.mods(), [o.npub, b.npub, a.npub]);
+            assert!(next.follows(&held, &p.npub, &now, &ID));
+        }
+        // Until then the old order stands for whoever only passes it on.
+        assert!(held.follows(&held, &b.npub, &now, &ID));
+    }
+
+    #[test]
+    fn only_a_holder_makes_the_everyone_key() {
+        let (o, m) = (person(), person());
+        let s = staff(&[&o, &m], Some(&[&o]));
+        let held = listed(&[&o, &m], &s);
+        let key = held.0.everyone.key().expect("its owner made one");
+        let forge = |by: Maker, secret: K| {
+            let mut a = held.clone();
+            a.0.everyone = hand_out(secret, Some(&[o.npub]), by).unwrap();
+            a
+        };
+        let mine = random_secret();
+        let p = plan_with(&m, &m.card, &s, Secret::None);
+        assert!(!forge(Maker::new(&p, &public(&mine), 100), mine.secret_bytes()).follows(&held, &m.npub, &s, &ID), "made by one who may not");
+        assert!(!forge(held.0.everyone.by().unwrap().clone(), mine.secret_bytes()).follows(&held, &m.npub, &s, &ID), "vouched for another key");
+
+        // Passed on by one who may not use it, and taken by a device that missed who made it.
+        let extra = person();
+        let grown = staff(&[&o, &m, &extra], Some(&[&o]));
+        let passed = say(&say(&held, &extra, &grown, Secret::None).unwrap(), &m, &grown, Secret::None).unwrap();
+        assert_eq!(passed.0.everyone.key(), Some(key));
+        let mut missed = held.clone();
+        missed.0.everyone = Everyone::None;
+        assert!(passed.follows(&missed, &m.npub, &grown, &ID));
+
+        // An older one its maker replaced.
+        let later = staff(&[&o, &m], Some(&[&o, &m]));
+        let mut q = plan_with(&o, &o.card, &later, Secret::Broken);
+        q.now = 200;
+        let newer = next(&held, &q).unwrap().unwrap();
+        assert_ne!(newer.0.everyone.key(), Some(key), "a wrap that opens to something else is replaced");
+        let mut back = newer.clone();
+        back.0.everyone = held.0.everyone.clone();
+        assert!(!back.follows(&newer, &m.npub, &later, &ID));
+    }
+
+    #[test]
+    fn a_signer_that_is_away_costs_nobody_their_everyone_key() {
+        let (o, m) = (person(), person());
+        let s = staff(&[&o], Some(&[&o]));
+        let held = listed(&[&o], &s);
+        let more = staff(&[&o, &m], Some(&[&o, &m]));
+        assert_eq!(everyone_after(&held.0.everyone, &plan_with(&o, &o.card, &more, Secret::Away)).unwrap(), held.0.everyone);
+        let gone = staff(&[&m], Some(&[&m]));
+        let after = everyone_after(&held.0.everyone, &plan_with(&m, &m.card, &gone, Secret::None)).unwrap();
+        assert_ne!(after.key(), held.0.everyone.key(), "its maker may not any more");
+        assert!(after.stands(&ID, &gone));
+    }
 }

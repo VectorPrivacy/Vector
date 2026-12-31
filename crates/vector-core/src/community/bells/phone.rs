@@ -161,8 +161,7 @@ async fn wants(c: &CommunityV2) -> Result<Wants, String> {
         }
         for m in &members {
             let Ok(npub) = m.to_bech32();
-            let quiet = state.get_profile(&npub).is_some_and(|p| p.flags.is_blocked()) || state.get_chat(&npub).is_some_and(notify::muted_for_chat);
-            if quiet {
+            if notify::quiet_sender(&state, &npub) {
                 blocked.push(m.to_bytes());
             }
         }
@@ -322,7 +321,9 @@ pub async fn refresh(id: &CommunityId) -> Result<(), String> {
         if same && age < if old.is_some_and(|o| o.ok) { RENEW_SECS } else { REFUSED_SECS } {
             continue;
         }
-        let seq = (now * 1000 + crate::clock::now_ms() % 1000).max(old.map_or(0, |o| o.seq + 1));
+        // Its thousandths are drawn: several lines said at one instant would show whose they are.
+        let drawn = crate::community::random_32();
+        let seq = (now * 1000 + u64::from(u16::from_be_bytes([drawn[0], drawn[1]])) % 1000).max(old.map_or(0, |o| o.seq + 1));
         let scope = r.scope(id, &at);
         let op = member::register(&account.bell, &account.card, &scope, &prefs, device_id(&line, &dev, &account.bell), seq, false);
         let was = old.and_then(|o| if o.read == r.read { o.was } else { Some(o.read) });
@@ -334,11 +335,11 @@ pub async fn refresh(id: &CommunityId) -> Result<(), String> {
         lost.into_iter().filter_map(|k| rows.remove(&k).map(|r| (k, r))).collect()
     };
     if !lost.is_empty() {
-        for op in departures(id, &lost, &account, &dev, now, false) {
-            let _ = link::ask(vec![op]).await;
-        }
+        owe(id, &dev, lost, false)?;
         write_rows(&cid, &rows)?;
     }
+    back_on(&cid, &dev, &live)?;
+    let _ = say_goodbye(id).await;
     if going.is_empty() {
         return Ok(());
     }
@@ -379,7 +380,89 @@ pub async fn refresh(id: &CommunityId) -> Result<(), String> {
     }
 }
 
-fn departures(id: &CommunityId, rows: &Rows, account: &super::Account, dev: &Device, now: u64, banned: bool) -> Vec<Op> {
+// ── Leaving ──────────────────────────────────────────────────────────────────
+
+/// Lines this phone no longer listens on and the pusher may not know it. Kept until it answers:
+/// one forgotten would go on ringing for a Community this account left.
+#[derive(Serialize, Deserialize)]
+struct Left {
+    dev: Device,
+    /// Put out rather than gone: the pusher keeps whose it was.
+    banned: bool,
+    rows: Rows,
+}
+
+const LEFT: &str = "bells_left:";
+
+fn left_key(cid: &str, dev: &Device) -> String {
+    format!("{LEFT}{cid}:{}", dev.id)
+}
+
+fn owe(id: &CommunityId, dev: &Device, rows: Rows, banned: bool) -> Result<(), String> {
+    let key = left_key(&bytes_to_hex_32(&id.0), dev);
+    let mut left = super::kept::<Left>(key.clone()).unwrap_or_else(|| Left { dev: dev.clone(), banned, rows: Rows::new() });
+    left.banned = banned;
+    left.rows.extend(rows);
+    super::keep(key, &left)
+}
+
+/// `live` lines are registered again, so there is no leaving them any more.
+fn back_on(cid: &str, dev: &Device, live: &HashSet<String>) -> Result<(), String> {
+    let key = left_key(cid, dev);
+    let Some(mut left) = super::kept::<Left>(key.clone()) else { return Ok(()) };
+    left.rows.retain(|k, _| !live.contains(k));
+    match left.rows.is_empty() {
+        true => remove_setting(&key).map(drop),
+        false => super::keep(key, &left),
+    }
+}
+
+/// Tell the pusher what this phone left in one Community.
+async fn say_goodbye(id: &CommunityId) -> Result<(), String> {
+    let cid = bytes_to_hex_32(&id.0);
+    for (dev, _) in crate::db::settings::settings_under(&format!("{LEFT}{cid}:")) {
+        let key = format!("{LEFT}{cid}:{dev}");
+        let Some(mut left) = super::kept::<Left>(key.clone()) else { continue };
+        let account = super::account(true).await?;
+        let (keys, ops): (Vec<String>, Vec<Op>) = departures(id, &left.rows, &account, &left.dev, link::now().await, left.banned).into_iter().unzip();
+        let said = link::ask(ops).await.inspect_err(|_| super::staff::look_again(id, GOODBYE_AGAIN))?;
+        for (k, a) in keys.iter().zip(said) {
+            if !matches!(a, Answer::Refused(Refusal::Later | Refusal::Old | Refusal::Stale)) {
+                left.rows.remove(k);
+            }
+        }
+        if left.rows.is_empty() {
+            remove_setting(&key)?;
+        } else {
+            super::keep(key, &left)?;
+            super::staff::look_again(id, GOODBYE_AGAIN);
+        }
+    }
+    Ok(())
+}
+
+const GOODBYE_AGAIN: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// Every Community this phone still owes the pusher a goodbye from.
+pub(crate) async fn finish_leaving() {
+    let owed: HashSet<[u8; 32]> = crate::db::settings::settings_under(LEFT).iter().filter_map(|(k, _)| crate::community::id32_from_hex(k.split(':').next()?)).collect();
+    for id in owed {
+        let pass = pass();
+        let _one = pass.lock().await;
+        let _ = say_goodbye(&CommunityId(id)).await;
+    }
+}
+
+/// Whether a push is for a line this phone has left.
+pub(super) fn is_leaving(name: &Name, account: &super::Account) -> bool {
+    crate::db::settings::settings_under(LEFT).into_iter().any(|(k, _)| {
+        let id = k.split(':').next().and_then(crate::community::id32_from_hex).map(CommunityId);
+        let (Some(id), Some(left)) = (id, super::kept::<Left>(format!("{LEFT}{k}"))) else { return false };
+        left.rows.keys().filter_map(|k| which_of(k)).any(|w| hint(&w.line(&id), &left.dev, &account.bell) == *name)
+    })
+}
+
+fn departures(id: &CommunityId, rows: &Rows, account: &super::Account, dev: &Device, now: u64, banned: bool) -> Vec<(String, Op)> {
     rows.iter()
         .filter_map(|(key, row)| {
             let which = which_of(key)?;
@@ -387,19 +470,20 @@ fn departures(id: &CommunityId, rows: &Rows, account: &super::Account, dev: &Dev
             let scope = r.scope(id, &row.auth);
             let seq = (now * 1000).max(row.seq + 1);
             let prefs = silent(&account.card.npub, &line);
-            Some(Op::Register(member::register(&account.bell, &account.card, &scope, &prefs, device_id(&line, dev, &account.bell), seq, !banned)))
+            let op = member::register(&account.bell, &account.card, &scope, &prefs, device_id(&line, dev, &account.bell), seq, !banned);
+            Some((key.clone(), Op::Register(op)))
         })
         .collect()
 }
 
 async fn leave_rows(id: &CommunityId, rows: Rows, banned: bool) -> Result<(), String> {
-    if rows.is_empty() {
-        return Ok(());
+    if !rows.is_empty() {
+        if let Some(dev) = crate::push::device().or_else(last_device) {
+            owe(id, &dev, rows, banned)?;
+        }
+        write_rows(&bytes_to_hex_32(&id.0), &Rows::new())?;
     }
-    write_rows(&bytes_to_hex_32(&id.0), &Rows::new())?;
-    let Some(dev) = crate::push::device().or_else(last_device) else { return Ok(()) };
-    let account = super::account(true).await?;
-    link::ask(departures(id, &rows, &account, &dev, link::now().await, banned)).await.map(drop)
+    say_goodbye(id).await
 }
 
 /// This account left `community`, or was put out of it: its phones stop ringing for it.
@@ -455,6 +539,7 @@ pub async fn refresh_all() {
             crate::log_net_fail!("[Bells {}] registering: {}", &bytes_to_hex_32(&id.0)[..8], e);
         }
     }
+    finish_leaving().await;
 }
 
 /// The line a push's hint names on this phone, and the secrets it may be sealed under.
@@ -493,8 +578,9 @@ pub async fn worker_state() -> serde_json::Value {
                 .channels
                 .iter()
                 .filter(on_line)
-                .map(|ch| {
-                    let hex = bytes_to_hex_32(&ch.id.0);
+                .map(|ch| (ch, bytes_to_hex_32(&ch.id.0)))
+                .filter(|(_, hex)| !crate::VectorCore.channel_hidden(&cid, hex) && !notify::silent_channel(hex, &cid))
+                .map(|(ch, hex)| {
                     (bytes_to_hex_string(&line.channel(&hex)), json!({ "id": hex, "name": ch.name }))
                 })
                 .collect();
@@ -510,19 +596,22 @@ pub async fn worker_state() -> serde_json::Value {
         let mut nicks = crate::community::v2::service::community_nicknames(&c).unwrap_or_default();
         let members = crate::community::v2::service::stored_memberlist(&c).unwrap_or_default();
         let mut names = serde_json::Map::new();
+        // Whose pushes it words as nobody's.
+        let mut quiet: HashSet<String> = crate::db::community::get_community_banlist(&cid).unwrap_or_default().into_iter().collect();
+        quiet.extend(crate::community::v2::service::community_timeouts(&c).unwrap_or_default().keys().map(|m| m.to_hex()));
         let state = crate::state::STATE.lock().await;
         for m in members {
             let Ok(npub) = m.to_bech32();
-            let name = notify::sender_in(&state, &gate, &npub, "", nicks.remove(&m)).name;
-            if !name.is_empty() {
-                names.insert(m.to_hex(), name.into());
+            if notify::quiet_sender(&state, &npub) {
+                quiet.insert(m.to_hex());
             }
-            if names.len() >= MAX_NAMES {
-                break;
+            let name = notify::sender_in(&state, &gate, &npub, "", nicks.remove(&m)).name;
+            if !name.is_empty() && names.len() < MAX_NAMES {
+                names.insert(m.to_hex(), name.into());
             }
         }
         drop(state);
-        communities.insert(cid, json!({ "name": c.name, "names": names }));
+        communities.insert(cid, json!({ "name": c.name, "names": names, "quiet": quiet }));
     }
     if lines.is_empty() {
         return serde_json::Value::Null;
