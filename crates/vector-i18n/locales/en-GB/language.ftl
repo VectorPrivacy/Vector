@@ -32,6 +32,8 @@ language-retry = Try Again
 language-downloading = Downloading… { $percent }%
 # A download failed. $error says why.
 language-download-failed = Couldn’t download it: { $error }
+# Why a download failed, shown after "Couldn’t download it:".
+language-download-refused = the server refused to send it
 # Opens the guide to translating Vector.
 language-help-translate = Help translate Vector
 # The language list's server refused. $status is its HTTP status, such as 404.
