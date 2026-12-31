@@ -26,11 +26,14 @@ notify-level-mentions = Mentions
 notify-level-nothing = Nothing
 # A channel following its community. $level is one of the three levels above.
 notify-use-default = Use Community Default ({ $level })
-# Whether @everyone pings come through.
+# Whether @everyone pings, or pings of your Roles, come through.
 notify-everyone-allow = Allow
 notify-everyone-suppress = Suppress
 # Beside Allow when the app turns @everyone off everywhere.
 notify-everyone-off = off in App Settings
+# Above Allow and Suppress: whether a message to one of your Roles in this Community, like
+# "@Moderators", comes through.
+notify-role-mentions = Role Mentions
 notify-mute = Mute
 notify-muted = Muted
 notify-unmute = Unmute

@@ -119,6 +119,44 @@ fn a_push_opens_with_what_a_closed_phone_holds() {
     }
 }
 
+/// `web/bells.js` reads these pushes too (`scripts/test-web-bells.mjs`). WORKER_FIXTURE=1 writes
+/// them again, for a format that changed on purpose.
+#[test]
+fn the_browsers_worker_is_tested_against_what_this_reads() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/bell/tests/worker.json");
+    if std::env::var_os("WORKER_FIXTURE").is_some() {
+        let mut w = World::new(2);
+        let (a, b) = (w.a, w.at(1));
+        let s = w.s.clone();
+        let (hint, body) = (w.p[1].lines[&w.line].hint, w.p[1].lines[&w.line].body);
+        let known = w.go(&w.say(0, to(&[b]), "hey, ça va?")).remove(0);
+        let (s2, r2) = w.next(&a);
+        w.step(&s, &s2, &a, true);
+        let wrapped = w.go(&w.say_at(0, &s2, &r2, to(&[b]), "a new key")).remove(0);
+        let note = |o: &crate::bell::courier::Ready| {
+            let plain = webpush::decrypt(&w.p[1].ua, &w.p[1].end.auth, &o.body().unwrap()).unwrap();
+            serde_json::from_slice::<serde_json::Value>(&plain).unwrap()["notification"]["data"].clone()
+        };
+        let json = serde_json::json!({
+            "secret": crate::hex(&w.p[1].bell.secret().secret_bytes()),
+            "hint": crate::hex(&hint), "line": crate::hex(&w.line.0), "body": crate::hex(&body), "chan": crate::hex(&w.chan()),
+            "npub": crate::hex(&w.p[0].id()),
+            "known": note(&known), "wrapped": note(&wrapped),
+        });
+        std::fs::write(path, serde_json::to_string_pretty(&json).unwrap() + "\n").unwrap();
+    }
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let k = |f: &str| -> K { crate::unhex(v[f].as_str().unwrap()).unwrap().try_into().unwrap() };
+    let secret = secp256k1::SecretKey::from_byte_array(&k("secret")).unwrap();
+    for (which, text) in [("known", "hey, ça va?"), ("wrapped", "a new key")] {
+        let message = serde_json::json!({ "notification": { "data": v[which] } }).to_string();
+        let (_, more, note) = member::payload(message.as_bytes()).unwrap();
+        assert_eq!(note.wrap.is_some(), which == "wrapped");
+        let h = member::read_with(&secret, &Kept { line: Line(k("line")), body: k("body") }, more, &note).unwrap();
+        assert_eq!((h.text.as_str(), h.npub), (text, k("npub")));
+    }
+}
+
 #[test]
 fn the_longest_message_fits_one_request_and_one_push() {
     let mut w = World::new(2);

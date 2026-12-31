@@ -12,6 +12,11 @@ pub enum Push {
     On,
 }
 
+/// Whether this is a phone, whose use holds no other's pushes.
+pub fn on_a_phone() -> bool {
+    cfg!(target_os = "android")
+}
+
 /// This phone's push, or None when nothing on it can deliver one.
 pub fn status() -> Option<Push> {
     #[cfg(target_os = "android")]
@@ -229,6 +234,17 @@ mod phone {
     async fn deliver(bytes: Vec<u8>) {
         use crate::android::incoming_call;
         use crate::backend::notify;
+        use vector_core::community::bells::ring;
+        if ring::is_bell(&bytes) {
+            match ring::receive(&bytes).await {
+                Some(heard) => {
+                    notify::push_spoke();
+                    notify::pushed_community(heard).await;
+                }
+                None => notify::pushed_unknown(),
+            }
+            return;
+        }
         let Some((npub, notice)) = vector_core::push::receive(&bytes) else {
             notify::pushed_unknown();
             return;

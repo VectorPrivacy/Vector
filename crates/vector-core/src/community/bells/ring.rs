@@ -206,6 +206,8 @@ pub struct Heard {
     pub at_ms: u64,
     pub file: bool,
     pub text: String,
+    /// It names this account, a Role of theirs or everyone, or answers them.
+    pub called: bool,
     /// How many more this one stands for.
     pub more: u32,
 }
@@ -245,6 +247,7 @@ pub async fn receive(message: &[u8]) -> Option<Heard> {
         at_ms: heard.at * 1000,
         file: heard.kind == SAID_FILE,
         text: heard.text,
+        called: note.why < 2,
         more: heard.more,
     })
 }

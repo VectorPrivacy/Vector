@@ -7,6 +7,7 @@ use std::future::Future;
 
 use js_sys::{Array, Function, Promise, Reflect};
 use serde_json::json;
+use vector_core::community::bells::phone;
 use vector_core::push::{self, Device};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -53,6 +54,11 @@ pub fn status() -> Option<Push> {
     STATUS.with(Cell::get)
 }
 
+/// Whether this browser is a phone's, whose use holds no other's pushes.
+pub fn on_a_phone() -> bool {
+    api().and_then(|a| Reflect::get(&a, &"phone".into()).ok()).is_some_and(|v| v.is_truthy()) // i18n-exempt: JS property
+}
+
 async fn recheck() {
     let s = settle(call("status", &[])).await.ok().and_then(|v| v.as_string());
     STATUS.with(|c| {
@@ -79,6 +85,7 @@ async fn write_state() {
         "privacy": vector_core::notify::ContentPrivacy::load().as_str(),
         "streamer": vector_core::synced_prefs::load_settings().streamer.on,
         "contacts": push::worker_contacts().await,
+        "bells": phone::worker_state().await,
     });
     let _ = settle(call("writeState", &[state.to_string().into()])).await;
 }
@@ -152,22 +159,28 @@ pub async fn signed_in() {
 /// The chat on screen holds its contact's pushes at the pusher, on a lease renewed while it
 /// stays there: iOS shows every push it receives, even for the conversation already open.
 async fn watch_viewed() {
-    let mut viewed: Option<String> = None;
+    let (mut viewed, mut held): (Option<String>, Option<String>) = (None, None);
     let mut renewed = 0u64;
+    let mut written = phone::writes();
     loop {
         vector_core::rt::time::sleep(std::time::Duration::from_secs(5)).await;
         if push::device().is_none() {
             continue;
         }
-        let chat = vector_core::state::get_active_chat().filter(|c| c.starts_with("npub1") && visible());
+        if std::mem::replace(&mut written, phone::writes()) != written {
+            write_state().await;
+        }
+        let chat = vector_core::state::get_active_chat().filter(|_| visible());
+        if let (Some(c), true) = (&chat, chat != viewed) {
+            call("closeChat", &[c.as_str().into()]);
+        }
+        viewed = chat.clone();
+        let contact = chat.filter(|c| c.starts_with("npub1"));
         let now = js_sys::Date::now() as u64;
-        if chat != viewed || (chat.is_some() && now - renewed > LEASE_RENEW_MS) {
-            if let (Some(c), true) = (&chat, chat != viewed) {
-                call("closeChat", &[c.as_str().into()]);
-            }
-            viewed = chat.clone();
+        if contact != held || (contact.is_some() && now - renewed > LEASE_RENEW_MS) {
+            held = contact.clone();
             renewed = now;
-            let _ = push::viewing(chat).await;
+            let _ = push::viewing(contact).await;
         }
     }
 }

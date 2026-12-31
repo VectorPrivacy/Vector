@@ -36,6 +36,7 @@ pub fn start() {
         } else {
             vector_core::presence::Device::Desktop
         });
+        vector_core::community::bells::start(!crate::handheld::this_device() && !super::push::on_a_phone());
         let mut last: std::collections::HashMap<String, EventId> = std::collections::HashMap::new();
         let mut reading = 0;
         loop {

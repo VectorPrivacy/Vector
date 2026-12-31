@@ -74,6 +74,7 @@ fn read_rows(cid: &str) -> Rows {
 }
 
 fn write_rows(cid: &str, rows: &Rows) -> Result<(), String> {
+    crate::db::current_session().scoped::<Writes, std::sync::atomic::AtomicU64>().fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     if rows.is_empty() {
         return remove_setting(&rows_key(cid)).map(drop);
     }
@@ -159,7 +160,7 @@ async fn wants(c: &CommunityV2) -> Result<Wants, String> {
             }
         }
         for m in &members {
-            let Ok(npub) = m.to_bech32() else { continue };
+            let Ok(npub) = m.to_bech32();
             let quiet = state.get_profile(&npub).is_some_and(|p| p.flags.is_blocked()) || state.get_chat(&npub).is_some_and(notify::muted_for_chat);
             if quiet {
                 blocked.push(m.to_bytes());
@@ -471,14 +472,21 @@ pub(super) fn place(name: &Name, account: &super::Account) -> Option<Placed> {
     })
 }
 
-/// What a browser's worker needs to read pushes with no app open: each line's hint, its line and
-/// body keys, and the Channels it carries.
-pub fn worker_lines(account: &super::Account) -> serde_json::Value {
-    let Some(dev) = crate::push::device() else { return serde_json::json!([]) };
-    let mut out = Vec::new();
-    for (id, lines) in every_row() {
+/// Names one Community's members go by, kept for the browser's worker.
+const MAX_NAMES: usize = 5_000;
+
+/// What a browser's worker needs to read pushes with no app open: this account's bell secret,
+/// each line's keys and the Channels it carries, and what everyone goes by here. `Null` where
+/// nothing is registered.
+pub async fn worker_state() -> serde_json::Value {
+    use serde_json::json;
+    let (Some(dev), Ok(account)) = (crate::push::device(), super::account(true).await) else { return serde_json::Value::Null };
+    let gate = notify::StreamGate::load();
+    let (mut lines, mut communities) = (Vec::new(), serde_json::Map::new());
+    for (id, rows) in every_row() {
         let Ok(Some(c)) = crate::db::community::load_community_v2(&id) else { continue };
-        for (which, row) in lines {
+        let cid = bytes_to_hex_32(&id.0);
+        for (which, row) in rows {
             let line = which.line(&id);
             let on_line = |ch: &&ChannelV2| which.channel().map_or(!ch.private, |w| ch.id.0 == *w);
             let channels: serde_json::Map<String, serde_json::Value> = c
@@ -487,19 +495,44 @@ pub fn worker_lines(account: &super::Account) -> serde_json::Value {
                 .filter(on_line)
                 .map(|ch| {
                     let hex = bytes_to_hex_32(&ch.id.0);
-                    (bytes_to_hex_string(&line.channel(&hex)), serde_json::json!({ "id": hex, "name": ch.name }))
+                    (bytes_to_hex_string(&line.channel(&hex)), json!({ "id": hex, "name": ch.name }))
                 })
                 .collect();
             let bodies: Vec<String> = std::iter::once(row.read).chain(row.was).map(|r| bytes_to_hex_32(&h("body", &[&r]))).collect();
-            out.push(serde_json::json!({
+            lines.push(json!({
                 "hint": bytes_to_hex_string(&hint(&line, &dev, &account.bell)),
                 "line": bytes_to_hex_32(&line.0),
                 "bodies": bodies,
-                "community": bytes_to_hex_32(&id.0),
-                "name": c.name,
+                "community": cid,
                 "channels": channels,
             }));
         }
+        let mut nicks = crate::community::v2::service::community_nicknames(&c).unwrap_or_default();
+        let members = crate::community::v2::service::stored_memberlist(&c).unwrap_or_default();
+        let mut names = serde_json::Map::new();
+        let state = crate::state::STATE.lock().await;
+        for m in members {
+            let Ok(npub) = m.to_bech32();
+            let name = notify::sender_in(&state, &gate, &npub, "", nicks.remove(&m)).name;
+            if !name.is_empty() {
+                names.insert(m.to_hex(), name.into());
+            }
+            if names.len() >= MAX_NAMES {
+                break;
+            }
+        }
+        drop(state);
+        communities.insert(cid, json!({ "name": c.name, "names": names }));
     }
-    serde_json::Value::Array(out)
+    if lines.is_empty() {
+        return serde_json::Value::Null;
+    }
+    json!({ "secret": bytes_to_hex_32(&account.bell.secret().secret_bytes()), "lines": lines, "communities": communities })
+}
+
+struct Writes;
+
+/// Moves each time a registration does, so whoever keeps [`worker_state`] knows to ask again.
+pub fn writes() -> u64 {
+    crate::db::current_session().scoped::<Writes, std::sync::atomic::AtomicU64>().load(std::sync::atomic::Ordering::Relaxed)
 }

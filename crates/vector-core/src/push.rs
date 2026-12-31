@@ -35,6 +35,7 @@ pub struct Device {
 /// the sender. Every contact still holding an older one is sent it too.
 pub async fn adopt(dev: Device) -> Result<(), String> {
     let version = ticket_version(&dev);
+    let former_id = device().map(|d| d.id);
     set_device(dev).await?;
     let mut targets = recent_contacts().await;
     prepare(&targets).await?;
@@ -58,6 +59,7 @@ pub async fn adopt(dev: Device) -> Result<(), String> {
             }
         }
     });
+    crate::community::bells::busy::note_phone(former_id.as_deref());
     // Mutes and blocks made on another device, or before this one turned push on.
     controls_changed();
     // A woken phone with no app open keeps nothing else up to date, but its address has to be.
@@ -184,6 +186,7 @@ pub async fn disable() -> Result<(), String> {
         (old, issued)
     };
     let Some(old) = old else { return Ok(()) };
+    crate::community::bells::busy::note_phone(Some(&old.id));
     crate::db::spawn_bound(crate::community::bells::phone::withdraw(old.clone()));
     let holders: Vec<String> = issued.into_iter().filter(|(_, i)| i.sent.starts_with(&old.id)).map(|(npub, _)| npub).collect();
     crate::db::spawn_bound(async move {

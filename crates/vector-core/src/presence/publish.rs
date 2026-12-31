@@ -82,6 +82,12 @@ pub(crate) fn wake() {
 }
 
 /// Change the inputs and publish what that changes.
+pub(super) fn here() -> bool {
+    let s = state();
+    let g = s.lock().unwrap_or_else(|e| e.into_inner());
+    !g.inputs.idle && !g.inputs.background
+}
+
 pub(crate) fn update(f: impl FnOnce(&mut Inputs)) {
     {
         let s = state();

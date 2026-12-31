@@ -200,6 +200,7 @@ pub struct NotifyView {
     pub mute_until: i64,
     pub muted: bool,
     pub suppress_everyone: Option<bool>,
+    pub suppress_roles: Option<bool>,
     pub everyone_muted_globally: bool,
 }
 
@@ -218,6 +219,7 @@ pub fn notify_views(community_id: Option<String>, scopes: Vec<String>) -> Vec<No
             mute_until: stored.mute_until,
             muted: resolved.muted,
             suppress_everyone: stored.suppress_everyone,
+            suppress_roles: stored.suppress_roles,
             everyone_muted_globally: !notify::everyone_allowed(None),
         }
     };
@@ -276,6 +278,16 @@ pub async fn set_suppress_everyone(
 ) -> Result<(), String> {
     db::scoped(async move {
         notify::set_suppress_everyone(&community_id, suppress)?;
+        reconcile_notify().await;
+        Ok(())
+    })
+    .await
+}
+
+/// Whether this account's Roles, mentioned in `community_id`, may ping it.
+pub async fn set_suppress_roles(community_id: String, suppress: Option<bool>) -> Result<(), String> {
+    db::scoped(async move {
+        notify::set_suppress_roles(&community_id, suppress)?;
         reconcile_notify().await;
         Ok(())
     })

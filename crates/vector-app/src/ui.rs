@@ -712,6 +712,7 @@ enum MenuAct {
     NotifyLevel(String, Option<&'static str>),
     NotifyMute(String, i64),
     SuppressEveryone(String, bool),
+    SuppressRoles(String, bool),
     ChannelRead(String),
     ChatRead(String),
     ChatUnread(String),
@@ -3041,6 +3042,10 @@ impl VectorApp {
                     community,
                     Some(suppress),
                 ));
+                self.report(rx, t::chat_notify_failed(), cx);
+            }
+            MenuAct::SuppressRoles(community, suppress) => {
+                let rx = backend::run(backend::prefs::set_suppress_roles(community, Some(suppress)));
                 self.report(rx, t::chat_notify_failed(), cx);
             }
             MenuAct::StartFolder(id) => {
@@ -17218,6 +17223,16 @@ impl VectorApp {
                     .checked(suppressed)
                     .disabled(off),
                 MenuAct::SuppressEveryone(scope.into(), true),
+            ));
+            let suppressed = me.suppress_roles == Some(true);
+            levels.push((kit::MenuItem::header(t::notify_role_mentions()), MenuAct::Nothing));
+            levels.push((
+                kit::MenuItem::new(t::notify_everyone_allow(), "").checked(!suppressed),
+                MenuAct::SuppressRoles(scope.into(), false),
+            ));
+            levels.push((
+                kit::MenuItem::new(t::notify_everyone_suppress(), "").checked(suppressed),
+                MenuAct::SuppressRoles(scope.into(), true),
             ));
         }
         let mut mutes: Vec<(kit::MenuItem, MenuAct)> = Vec::new();

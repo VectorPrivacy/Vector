@@ -3,12 +3,14 @@
 //! keep closed phones with it. What travels is `vector_push::bell`.
 //!
 //! - [`authority`]: who moderates a Community's bells, as its Control Plane says (vsk 19).
+//! - [`busy`]: this account's phones, held while it is at a computer.
 //! - [`link`]: one request to the pusher, and its answer.
 //! - [`phone`]: this device's registrations.
 //! - [`ring`]: what a message we sent rings, and reading one that rang here.
 //! - [`staff`]: bans, kicks, key changes and demotions.
 
 pub mod authority;
+pub(crate) mod busy;
 pub mod link;
 pub mod phone;
 pub mod ring;
@@ -306,14 +308,17 @@ pub fn started() -> bool {
     crate::db::current_session().scoped::<Started, std::sync::atomic::AtomicBool>().load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Start for the live session, once its synced settings are in. Idempotent.
-pub fn start() {
+/// Start for the live session, once its synced settings are in. Idempotent. `at_desk` on a
+/// computer, whose use holds the account's phones.
+pub fn start(at_desk: bool) {
     let on = crate::db::current_session().scoped::<Started, std::sync::atomic::AtomicBool>();
     if on.swap(true, std::sync::atomic::Ordering::Relaxed) {
         return;
     }
+    busy::start(at_desk);
     crate::db::spawn_bound(async {
         loop {
+            busy::note_phone(None);
             changed_everywhere();
             crate::rt::time::sleep(phone::CHECK_EVERY).await;
         }

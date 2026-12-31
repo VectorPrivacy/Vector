@@ -233,8 +233,12 @@ pub fn payload(message: &[u8]) -> Option<(Tag, u32, Note)> {
 /// Read a note with what this phone holds. `None` when its author can't be proven, or it is for
 /// another line, message or time than it says.
 pub fn read(bell: &Bell, kept: &Kept, more: u32, note: &Note) -> Option<Heard> {
+    read_with(&bell.secret(), kept, more, note)
+}
+
+pub(super) fn read_with(bell: &SecretKey, kept: &Kept, more: u32, note: &Note) -> Option<Heard> {
     let body: K = match &note.wrap {
-        Some((eph, wrapped)) => open(&shared(&bell.secret(), &PublicKey::from_slice(eph).ok()?), wrapped)?.try_into().ok()?,
+        Some((eph, wrapped)) => open(&shared(bell, &PublicKey::from_slice(eph).ok()?), wrapped)?.try_into().ok()?,
         None => kept.body,
     };
     let s: Said = dec(&open(&body, &note.body)?)?;
