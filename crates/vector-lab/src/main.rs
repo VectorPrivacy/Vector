@@ -3,6 +3,7 @@
 //! through files in a shared working directory and each write the checks they made.
 
 mod backlog;
+mod bells;
 mod components;
 mod events;
 mod flood;
@@ -196,6 +197,7 @@ fn roles(scenario: &str, opts: &Opts) -> Option<(Vec<String>, u64)> {
         "gate" => (["owner", "gate"].map(String::from).into_iter().chain((0..opts.bots).map(|i| format!("m{i}"))).collect(), 1200),
         "backlog" => (std::iter::once("owner".to_string()).chain((0..opts.bots).map(|i| format!("bot{i}"))).collect(), 7200),
         "presence" => (["a", "b", "c"].map(String::from).to_vec(), if opts.long { 1500 } else { 600 }),
+        "bells" => (["pusher", "owner", "mod", "sender", "loud", "quiet", "banned"].map(String::from).to_vec(), 900),
         "push" => (["phone", "friend"].map(String::from).to_vec(), 600),
         "invite" => (["host", "friend", "guest"].map(String::from).to_vec(), 600),
         "pins" => (["a", "b"].map(String::from).to_vec(), 600),
@@ -221,6 +223,7 @@ async fn run_role(scenario: &str, role: &str, lab: Lab) {
         "invite" => invite::run(role, lab).await,
         "timer" => timer::run(role, lab).await,
         "pins" => pins::run(role, lab).await,
+        "bells" => bells::run(role, lab).await,
         "push" => push::run(role, lab).await,
         "components" => components::run(role, lab).await,
         "forum" => forum::run(role, lab).await,
