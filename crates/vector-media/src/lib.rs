@@ -773,7 +773,7 @@ mod tests {
         shared.add_peer([7; 32], to_peer);
         let place = |x: f32| {
             let mut scene = Scene::new(2.0, 20.0);
-            scene.spots.insert([7; 32], Spot::At { position: [x, 0.0, 0.0], occlusion: 0.0, reach: 1.0 });
+            scene.spots.insert([7; 32], Spot::At { position: [x, 0.0, 0.0], reach: 1.0 });
             shared.set_scene(Some(Arc::new(scene)));
         };
         async fn audio_in(conn: &Connection, time: Duration) -> usize {

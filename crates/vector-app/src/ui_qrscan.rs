@@ -36,6 +36,8 @@ pub(super) struct Scanner {
 enum Out {
     Frame(Arc<RenderImage>),
     Read(String),
+    /// The exposure compensation the reader now wants, in stops.
+    Expose(f32),
     Lost,
 }
 
@@ -69,11 +71,16 @@ impl Decoder {
             .name("qr-read".into())
             .spawn(move || {
                 let mut reader = crate::qrread::Reader::default();
+                let mut exposure = reader.exposure();
                 loop {
                     match crate::thread::recv_timeout(&rx, Duration::from_secs(1)) {
                         Ok(look) => {
                             if let Some(text) = reader.read(&look.luma, look.w, look.h) {
                                 let _ = out.unbounded_send(Out::Read(text.trim().to_string()));
+                            }
+                            if reader.exposure() != exposure {
+                                exposure = reader.exposure();
+                                let _ = out.unbounded_send(Out::Expose(exposure));
                             }
                             done.store(false, Ordering::Release);
                         }
@@ -219,6 +226,7 @@ impl VectorApp {
                                 cx.notify();
                             }
                             Out::Read(text) => app.route_scanned(text, cx),
+                            Out::Expose(stops) => callvideo::set_scan_exposure(stops),
                             Out::Lost => {
                                 app.close_qr_scanner(cx);
                                 app.show_toast(&t::qrscan_camera_unavailable(), cx);

@@ -2,7 +2,7 @@
 //! listener, and who is near enough to be sent anything. Whoever owns the space supplies the
 //! positions; nothing here knows whether that is a game or a room.
 
-use crate::effects::{pole, Chain, Effects};
+use crate::effects::{levels, pole, Chain, Effects, Reverb};
 use crate::gate::Pause;
 use crate::{ENGINE_RATE, FRAME};
 use std::collections::HashMap;
@@ -28,22 +28,89 @@ impl Default for Listener {
 /// How one voice sits in the space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Spot {
-    /// Somewhere in it. `occlusion` is how much stands between us, 0 open air to 1 a solid
-    /// bulkhead; `reach` stretches the range for a voice that carries, 1.0 for speech.
-    At { position: [f32; 3], occlusion: f32, reach: f32 },
+    /// Somewhere in it. `reach` stretches the distance curve for a voice that carries: 1.0 for
+    /// speech, more for a shout.
+    At { position: [f32; 3], reach: f32 },
     /// Heard as it was sent, wherever anyone stands: a radio, a lobby.
     Everywhere,
     /// Not heard, and not sent to.
     Nowhere,
 }
 
+/// Points along a [`Curve`].
+pub const CURVE_POINTS: usize = 8;
+
+/// Loudness over distance, in straight lines between points, as a game engine's rolloff
+/// curve. Holds the first loudness before the first point and the last after the last.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Curve {
+    points: [(f32, f32); CURVE_POINTS],
+    len: usize,
+}
+
+impl Curve {
+    /// `(distance, loudness)` in order of distance, loudness 0 to 1. Points past
+    /// [`CURVE_POINTS`] are left out, and a curve that isn't one is silent.
+    pub fn new(points: &[(f32, f32)]) -> Self {
+        let mut curve = Self { points: [(0.0, 0.0); CURVE_POINTS], len: 0 };
+        let mut last = 0.0;
+        for &(distance, loudness) in points.iter().take(CURVE_POINTS) {
+            if !(distance.is_finite() && loudness.is_finite() && distance >= last) {
+                return Self { len: 0, ..curve };
+            }
+            curve.points[curve.len] = (distance, loudness.clamp(0.0, 1.0));
+            curve.len += 1;
+            last = distance;
+        }
+        curve
+    }
+
+    /// Full within `near`, silent from `far`, falling fast at first as sound does.
+    pub fn between(near: f32, far: f32) -> Self {
+        if !(near < far) {
+            return Self::new(&[]);
+        }
+        let near = near.max(0.0);
+        let at = |t: f32| (near + (far - near) * t, (1.0 - t) * (1.0 - t));
+        Self::new(&[at(0.0), at(0.25), at(0.5), at(0.75), at(1.0)])
+    }
+
+    fn points(&self) -> &[(f32, f32)] {
+        &self.points[..self.len]
+    }
+
+    pub fn loudness(&self, distance: f32) -> f32 {
+        let points = self.points();
+        let Some(&first) = points.first() else { return 0.0 };
+        if distance <= first.0 {
+            return first.1;
+        }
+        for pair in points.windows(2) {
+            let ((a, x), (b, y)) = (pair[0], pair[1]);
+            if distance <= b {
+                return if b > a { x + (y - x) * (distance - a) / (b - a) } else { y };
+            }
+        }
+        points[points.len() - 1].1
+    }
+
+    /// The distance from which it is silent for good: infinite if it never is.
+    pub fn end(&self) -> f32 {
+        let points = self.points();
+        let silent = points.iter().rev().take_while(|p| p.1 == 0.0).count();
+        match silent {
+            0 if points.is_empty() => 0.0,
+            0 => f32::INFINITY,
+            n => points[points.len() - n].0,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Scene {
     pub listener: Listener,
-    /// Full volume within this distance.
-    pub near: f32,
-    /// Silent from this distance on.
-    pub far: f32,
+    /// Loudness over distance, for every voice.
+    pub curve: Curve,
     /// How far our own voice carries, as a [`Spot::At`] `reach`.
     pub my_reach: f32,
     /// Anyone without a spot.
@@ -51,21 +118,26 @@ pub struct Scene {
     pub spots: HashMap<Key, Spot>,
     /// Voices coloured beyond what their place does, wherever they are.
     pub effects: HashMap<Key, Effects>,
-    /// The size of the room round us, for voices that echo: 0 a cabin, 1 a cavern.
-    pub room: f32,
+    /// The room round us, for voices that send into it.
+    pub room: Reverb,
+    /// How far apart left and right are pushed: 0 not at all, 1 all the way.
+    pub width: f32,
+    /// How much a voice behind us is muffled, 0 to 1.
+    pub behind: f32,
+    /// How much the air takes off the highs by the end of the curve, 0 to 1.
+    pub air: f32,
 }
 
 /// A voice starts being sent a little before it would be heard, and stops a little further
 /// out, so it is already flowing when it fades in and doesn't flap at the edge.
 const ENTER: f32 = 1.1;
 const LEAVE: f32 = 1.25;
-/// The far ear's share of a voice hard to one side: never nothing, as round a real head.
-const SHADOW: f32 = 0.75;
+/// The `width` at which the ears are as far apart in time as they get, and the default.
+const WIDTH: f32 = 0.75;
 /// The far ear's delay at most, in samples: about 0.66 ms.
 const MAX_DELAY: f32 = ENGINE_RATE as f32 * 0.00066;
-/// Low-pass cutoffs: open (no filtering), and through a solid obstacle or a full muffle.
+/// The spatial low-pass with nothing to muffle, and the lowest it goes.
 const OPEN_HZ: f32 = 18_000.0;
-const SOLID_HZ: f32 = 700.0;
 const FLOOR_HZ: f32 = 300.0;
 
 /// What one voice should sound like now.
@@ -77,35 +149,39 @@ pub struct Cue {
     delay_right: f32,
     /// One-pole low-pass coefficient, 1.0 for none.
     open: f32,
-    pitch: f32,
-    radio: f32,
-    wobble: f32,
-    echo: f32,
+    fx: Effects,
 }
 
 impl Cue {
-    pub const FLAT: Cue = Cue { left: 1.0, right: 1.0, delay_left: 0.0, delay_right: 0.0, open: 1.0, pitch: 1.0, radio: 0.0, wobble: 0.0, echo: 0.0 };
+    pub const FLAT: Cue = Cue { left: 1.0, right: 1.0, delay_left: 0.0, delay_right: 0.0, open: 1.0, fx: Effects::NONE };
     pub const SILENT: Cue = Cue { left: 0.0, right: 0.0, ..Cue::FLAT };
 
-    fn colours(&self) -> (f32, f32, f32) {
-        (self.pitch, self.radio, self.wobble)
+    /// Whether it leaves the voice exactly as sent.
+    pub fn flat(&self) -> bool {
+        self.left == 1.0 && self.right == 1.0 && self.delay_left == 0.0 && self.delay_right == 0.0 && self.open == 1.0 && self.fx.is_none()
     }
 
-    /// Coloured by `fx`, with its highs cut to `hz`.
-    fn coloured(self, fx: Effects, hz: f32) -> Cue {
-        let hz = hz * (SOLID_HZ / OPEN_HZ).powf(fx.muffle);
-        let open = if hz >= OPEN_HZ { 1.0 } else { pole(hz.max(FLOOR_HZ)) };
-        Cue { left: self.left * fx.gain, right: self.right * fx.gain, open, pitch: fx.pitch, radio: fx.radio, wobble: fx.wobble, echo: fx.echo, ..self }
-    }
-
-    fn silent(&self) -> bool {
-        self.left <= 0.0 && self.right <= 0.0
+    /// With `fx` over it.
+    fn with(self, fx: Effects) -> Cue {
+        Cue { left: self.left * fx.gain, right: self.right * fx.gain, fx, ..self }
     }
 }
 
 impl Scene {
+    /// Full volume within `near`, silent from `far` on, in the space's own units.
     pub fn new(near: f32, far: f32) -> Self {
-        Self { listener: Listener::default(), near, far, my_reach: 1.0, unplaced: Spot::Everywhere, spots: HashMap::new(), effects: HashMap::new(), room: 0.5 }
+        Self {
+            listener: Listener::default(),
+            curve: Curve::between(near, far),
+            my_reach: 1.0,
+            unplaced: Spot::Everywhere,
+            spots: HashMap::new(),
+            effects: HashMap::new(),
+            room: Reverb::default(),
+            width: WIDTH,
+            behind: 0.6,
+            air: 0.5,
+        }
     }
 
     fn spot(&self, key: &Key) -> Spot {
@@ -113,57 +189,62 @@ impl Scene {
     }
 
     /// Positions come from outside, so anything not finite reaches nobody.
-    fn range(&self, reach: f32) -> Option<(f32, f32)> {
-        let (near, far) = (self.near.max(0.0) * reach, self.far * reach);
-        (near.is_finite() && far.is_finite() && far > near).then_some((near, far))
+    fn distance(&self, position: [f32; 3], reach: f32) -> Option<f32> {
+        let rel = sub(position, self.listener.position);
+        let d = dot(rel, rel).sqrt();
+        (d.is_finite() && reach.is_finite() && reach > 0.0).then(|| d / reach)
     }
 
     pub fn cue(&self, key: &Key) -> Cue {
-        let fx = self.effects.get(key).map_or_else(Effects::default, |fx| fx.clamped());
-        let (position, occlusion, reach) = match self.spot(key) {
-            Spot::Everywhere => return Cue::FLAT.coloured(fx, OPEN_HZ),
+        let fx = self.effects.get(key).map_or(Effects::NONE, |fx| fx.clamped());
+        let (position, reach) = match self.spot(key) {
+            Spot::Everywhere => return Cue::FLAT.with(fx),
             Spot::Nowhere => return Cue::SILENT,
-            Spot::At { position, occlusion, reach } => (position, occlusion, reach),
+            Spot::At { position, reach } => (position, reach),
         };
-        let rel = sub(position, self.listener.position);
-        let d = dot(rel, rel).sqrt();
-        let Some((near, far)) = self.range(reach) else { return Cue::SILENT };
-        if !d.is_finite() || d >= far {
+        let Some(scaled) = self.distance(position, reach) else { return Cue::SILENT };
+        let gain = self.curve.loudness(scaled);
+        if gain <= 0.0 {
             return Cue::SILENT;
         }
-        let occlusion = if occlusion.is_finite() { occlusion.clamp(0.0, 1.0) } else { 1.0 };
-        let t = ((d - near) / (far - near)).clamp(0.0, 1.0);
-        let gain = (1.0 - t) * (1.0 - t) * (1.0 - 0.5 * occlusion);
+        let share = |x: f32, plain: f32| if x.is_finite() { x.clamp(0.0, 1.0) } else { plain };
+        let (width, behind_muffle, air) = (share(self.width, WIDTH), share(self.behind, 0.0), share(self.air, 0.0));
 
+        let rel = sub(position, self.listener.position);
+        let d = dot(rel, rel).sqrt();
         let forward = unit(self.listener.forward);
         let right = unit(cross(forward, self.listener.up));
         // Someone at our shoulder is all round us: direction comes in as they step away.
+        let near = self.curve.points().first().map_or(0.0, |p| p.0);
         let apart = if near > 0.0 { (d / (0.5 * near)).min(1.0) } else { 1.0 };
         let dir = if d > 1e-6 { [rel[0] / d, rel[1] / d, rel[2] / d] } else { [0.0; 3] };
         let pan = (dot(dir, right) * apart).clamp(-1.0, 1.0);
         let behind = (-dot(dir, forward) * apart).clamp(0.0, 1.0);
+        let end = self.curve.end();
+        let far = if end.is_finite() && end > near { ((scaled - near) / (end - near)).clamp(0.0, 1.0) } else { 0.0 };
 
-        let hz = OPEN_HZ * (SOLID_HZ / OPEN_HZ).powf(occlusion) * (1.0 - 0.6 * behind) * (1.0 - 0.5 * t);
-        let placed = Cue {
-            left: gain * (1.0 - SHADOW * pan.max(0.0)),
-            right: gain * (1.0 - SHADOW * (-pan).max(0.0)),
-            delay_left: MAX_DELAY * pan.max(0.0),
-            delay_right: MAX_DELAY * (-pan).max(0.0),
-            ..Cue::FLAT
-        };
-        placed.coloured(fx, hz)
+        let hz = OPEN_HZ * (1.0 - behind_muffle * behind) * (1.0 - air * far);
+        let late = MAX_DELAY * (width / WIDTH).min(1.0);
+        Cue {
+            left: gain * (1.0 - width * pan.max(0.0)),
+            right: gain * (1.0 - width * (-pan).max(0.0)),
+            delay_left: late * pan.max(0.0),
+            delay_right: late * (-pan).max(0.0),
+            open: if hz >= OPEN_HZ { 1.0 } else { pole(hz.max(FLOOR_HZ)) },
+            fx: Effects::NONE,
+        }
+        .with(fx)
     }
 
     /// Whether our voice goes to them. `was` is the last answer, for the hysteresis.
-    /// What muffles a voice is left to whoever hears it: a wall may open any moment.
+    /// What is done to a voice is left to whoever hears it.
     pub fn in_earshot(&self, key: &Key, was: bool) -> bool {
         match self.spot(key) {
             Spot::Everywhere => true,
             Spot::Nowhere => false,
             Spot::At { position, .. } => {
-                let rel = sub(position, self.listener.position);
-                let Some((_, far)) = self.range(self.my_reach) else { return false };
-                dot(rel, rel).sqrt() <= far * if was { LEAVE } else { ENTER }
+                let Some(scaled) = self.distance(position, self.my_reach) else { return false };
+                scaled <= self.curve.end() * if was { LEAVE } else { ENTER }
             }
         }
     }
@@ -195,18 +276,72 @@ impl Ear {
 }
 
 const HISTORY: usize = MAX_DELAY as usize + 2;
+/// Silent frames after which filters and delay lines hold nothing audible.
+const SETTLED: u32 = 3;
 
-/// One voice's effects, filter and delay line, kept between frames.
+/// Where a voice's sliding numbers have got to.
+#[derive(Clone, Copy)]
+struct Now {
+    left: f32,
+    right: f32,
+    delay_left: f32,
+    delay_right: f32,
+    open: f32,
+    room: f32,
+    volume: f32,
+}
+
+impl Now {
+    fn of(cue: &Cue, volume: f32) -> Self {
+        Now { left: cue.left, right: cue.right, delay_left: cue.delay_left, delay_right: cue.delay_right, open: cue.open, room: cue.fx.room, volume }
+    }
+
+    /// `k` of the way to `to`, arriving once close.
+    fn toward(self, to: Now, k: f32) -> Now {
+        let go = |a: f32, b: f32| if (b - a).abs() <= 1e-3 { b } else { a + (b - a) * k };
+        Now {
+            left: go(self.left, to.left),
+            right: go(self.right, to.right),
+            delay_left: go(self.delay_left, to.delay_left),
+            delay_right: go(self.delay_right, to.delay_right),
+            open: go(self.open, to.open),
+            room: go(self.room, to.room),
+            volume: go(self.volume, to.volume),
+        }
+    }
+
+    fn flat(&self) -> bool {
+        self.left == 1.0 && self.right == 1.0 && self.delay_left == 0.0 && self.delay_right == 0.0 && self.open == 1.0 && self.room == 0.0
+    }
+
+    fn gain(&self) -> (f32, f32) {
+        (self.left * self.volume, self.right * self.volume)
+    }
+}
+
+/// How far a sliding number gets in one frame for a glide of `ms`.
+fn pace(ms: f32) -> f32 {
+    if ms > 0.0 {
+        1.0 - (-(crate::FRAME_MS as f32) / ms).exp()
+    } else {
+        1.0
+    }
+}
+
+/// One voice's blocks, filter and delay line, kept between frames.
 pub struct Renderer {
-    last: Option<(Cue, f32)>,
+    last: Option<Now>,
     low: [f32; 2],
     buf: [f32; HISTORY + FRAME],
     chain: Chain,
+    ringing: bool,
+    /// Frames since the blocks last made a sound.
+    quiet: u32,
 }
 
 impl Default for Renderer {
     fn default() -> Self {
-        Self { last: None, low: [0.0; 2], buf: [0.0; HISTORY + FRAME], chain: Chain::default() }
+        Self { last: None, low: [0.0; 2], buf: [0.0; HISTORY + FRAME], chain: Chain::default(), ringing: false, quiet: 0 }
     }
 }
 
@@ -215,27 +350,40 @@ impl Renderer {
         *self = Self::default();
     }
 
-    /// Whether the last frame came out as sent, so the next may skip this altogether.
+    /// Whether the last frame came out as sent, so a flat cue may skip this altogether.
     pub fn flat(&self) -> bool {
-        self.last.is_none_or(|(cue, _)| cue == Cue::FLAT)
+        self.chain.is_empty() && self.last.is_none_or(|n| n.flat())
     }
 
-    /// Adds one mono frame to an interleaved stereo mix, and its share of echo to `send`,
-    /// sliding from the last frame's cue to this one so a moving voice doesn't click.
+    /// Whether echoes of the voice still sound, so it should be fed silence until they stop.
+    pub fn ringing(&self) -> bool {
+        self.ringing
+    }
+
+    /// Adds one mono frame to an interleaved stereo mix, and its share for the listener's
+    /// room to `send`, sliding toward `cue` so that nothing clicks.
     pub fn mix(&mut self, mono: &[i16; FRAME], cue: Cue, volume: f32, mix: &mut [i32; FRAME * 2], send: &mut [f32; FRAME]) {
-        let scaled = |(c, v): (Cue, f32)| Cue { left: c.left * v, right: c.right * v, ..c };
-        let to = scaled((cue, volume));
-        let from = self.last.replace((cue, volume)).map_or(to, scaled);
-        if from.silent() && to.silent() {
+        let target = Now::of(&cue, volume);
+        let glide = pace(cue.fx.glide_ms);
+        let from = self.last.unwrap_or(target);
+        let to = from.toward(target, glide);
+        self.last = Some(to);
+        if from.left <= 0.0 && from.right <= 0.0 && to.left <= 0.0 && to.right <= 0.0 {
             self.reset();
-            self.last = Some((cue, volume));
+            self.last = Some(to);
+            return;
+        }
+        // Most voices are silent most of the time, and then there is nothing to work on.
+        if self.quiet >= SETTLED && !self.ringing && mono.iter().all(|s| *s == 0) {
+            self.chain.idle(&cue.fx.chain, glide);
             return;
         }
         let step = 1.0 / FRAME as f32;
-        for (dst, s) in self.buf[HISTORY..].iter_mut().zip(mono) {
-            *dst = *s as f32;
-        }
-        self.chain.run(&mut self.buf[HISTORY..], from.colours(), to.colours());
+        let mut frame: [f32; FRAME] = std::array::from_fn(|i| mono[i] as f32);
+        self.chain.run(&mut frame, &cue.fx.chain, glide);
+        self.quiet = if levels(&frame).1 >= 8.0 { 0 } else { self.quiet.saturating_add(1) };
+        self.ringing = self.quiet < self.chain.tail_frames();
+        self.buf[HISTORY..].copy_from_slice(&frame);
         if from.open >= 1.0 && to.open >= 1.0 {
             self.low = [self.buf[HISTORY + FRAME - 1]; 2];
         } else {
@@ -248,14 +396,15 @@ impl Renderer {
             }
             self.low = [a, b];
         }
-        if from.echo > 0.0 || to.echo > 0.0 {
-            let (a, b) = (from.echo * (from.left + from.right) * 0.5, to.echo * (to.left + to.right) * 0.5);
+        if from.room > 0.0 || to.room > 0.0 {
+            let share = |n: Now| n.room * (n.gain().0 + n.gain().1) * 0.5;
+            let (a, b) = (share(from), share(to));
             for (i, (dst, s)) in send.iter_mut().zip(&self.buf[HISTORY..]).enumerate() {
                 *dst += s * (a + (b - a) * ((i + 1) as f32 * step));
             }
         }
-        self.ear(mix, 0, (from.left, to.left), (from.delay_left, to.delay_left));
-        self.ear(mix, 1, (from.right, to.right), (from.delay_right, to.delay_right));
+        self.ear(mix, 0, (from.gain().0, to.gain().0), (from.delay_left, to.delay_left));
+        self.ear(mix, 1, (from.gain().1, to.gain().1), (from.delay_right, to.delay_right));
         self.buf.copy_within(FRAME.., 0);
     }
 
@@ -309,16 +458,17 @@ fn unit(v: [f32; 3]) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::effects::{Block, FilterKind};
 
     const A: Key = [1; 32];
 
     fn scene(position: [f32; 3]) -> Scene {
-        placed(position, 0.0, 1.0)
+        reaching(position, 1.0)
     }
 
-    fn placed(position: [f32; 3], occlusion: f32, reach: f32) -> Scene {
+    fn reaching(position: [f32; 3], reach: f32) -> Scene {
         let mut s = Scene::new(2.0, 20.0);
-        s.spots.insert(A, Spot::At { position, occlusion, reach });
+        s.spots.insert(A, Spot::At { position, reach });
         s
     }
 
@@ -333,7 +483,22 @@ mod tests {
             last = g;
         }
         assert_eq!(ahead(20.0), Cue::SILENT);
-        assert!(placed([0.0, 0.0, -25.0], 0.0, 2.0).cue(&A).left > 0.0, "a voice that carries");
+        assert!(reaching([0.0, 0.0, -25.0], 2.0).cue(&A).left > 0.0, "a voice that carries");
+    }
+
+    #[test]
+    fn a_curve_is_followed_point_to_point_and_earshot_ends_with_it() {
+        let curve = Curve::new(&[(1.0, 1.0), (5.0, 0.2), (30.0, 0.0), (40.0, 0.0)]);
+        assert_eq!((curve.loudness(0.0), curve.loudness(1.0), curve.loudness(3.0)), (1.0, 1.0, 0.6));
+        assert_eq!((curve.loudness(100.0), curve.end()), (0.0, 30.0));
+        let flat = Curve::new(&[(0.0, 1.0), (10.0, 0.5)]);
+        assert_eq!((flat.loudness(1000.0), flat.end()), (0.5, f32::INFINITY));
+        let mut s = scene([500.0, 0.0, 0.0]);
+        s.curve = flat;
+        assert!(s.cue(&A).right > 0.4 && s.in_earshot(&A, false), "never out of reach");
+        for bad in [&[(5.0, 1.0), (1.0, 0.0)][..], &[(f32::NAN, 1.0)], &[]] {
+            assert_eq!(Curve::new(bad).loudness(0.0), 0.0);
+        }
     }
 
     #[test]
@@ -349,13 +514,15 @@ mod tests {
     }
 
     #[test]
-    fn walls_and_backs_muffle_and_open_air_ahead_does_not() {
-        let ahead = scene([0.0, 0.0, -1.5]).cue(&A);
-        assert_eq!(ahead.open, 1.0);
-        let behind = scene([0.0, 0.0, 1.5]).cue(&A);
-        let walled = placed([0.0, 0.0, -1.5], 1.0, 1.0).cue(&A);
-        assert!(behind.open < 1.0 && walled.open < behind.open);
-        assert!(walled.left < ahead.left);
+    fn backs_and_distance_muffle_and_their_strength_is_the_scenes() {
+        assert_eq!(scene([0.0, 0.0, -1.5]).cue(&A).open, 1.0);
+        let behind = scene([0.0, 0.0, 1.5]).cue(&A).open;
+        let far = scene([0.0, 0.0, -18.0]).cue(&A).open;
+        assert!(behind < 1.0 && far < 1.0);
+        let mut plain = scene([15.0, 0.0, 10.0]);
+        (plain.behind, plain.air, plain.width) = (0.0, 0.0, 0.0);
+        let c = plain.cue(&A);
+        assert_eq!((c.open, c.left, c.delay_left), (1.0, c.right, 0.0), "distance alone");
     }
 
     #[test]
@@ -384,14 +551,14 @@ mod tests {
             assert_eq!(s.cue(&A), Cue::SILENT);
             assert!(!s.in_earshot(&A, true));
         }
+        assert_eq!(reaching([1.0, 0.0, 0.0], f32::NAN).cue(&A), Cue::SILENT);
+        assert_eq!(Curve::between(2.0, f32::NAN).loudness(0.0), 0.0);
         let mut s = scene([1.0, 0.0, 0.0]);
-        s.far = f32::NAN;
-        assert_eq!(s.cue(&A), Cue::SILENT);
-        s.far = 20.0;
         s.listener.forward = [f32::NAN; 3];
+        (s.width, s.behind, s.air) = (f32::NAN, f32::NAN, f32::NAN);
         let c = s.cue(&A);
         assert!(c.left.is_finite() && c.right.is_finite() && c.delay_left.is_finite() && c.open.is_finite());
-        s.effects.insert(A, Effects { gain: f32::NAN, muffle: f32::NAN, ..Effects::default() });
+        s.effects.insert(A, Effects { gain: f32::NAN, ..Effects::NONE });
         assert!(s.cue(&A).left.is_finite());
     }
 
@@ -407,17 +574,69 @@ mod tests {
 
     #[test]
     fn effects_colour_a_voice_wherever_it_is() {
-        let fx = Effects { gain: 9.0, muffle: 1.0, pitch: 0.7, echo: 0.5, ..Effects::default() };
+        let lows = Block::Filter { kind: FilterKind::LowPass, hz: 300.0, q: 0.7, gain_db: 0.0 };
+        let fx = Effects { gain: 9.0, room: 0.5, ..Effects::chain(&[lows]) };
         let mut s = Scene::new(2.0, 20.0);
         s.effects.insert(A, fx);
         let c = s.cue(&A);
-        assert_eq!((c.left, c.right, c.pitch, c.echo), (1.5, 1.5, 0.7, 0.5), "a lobby voice, coloured");
-        assert!(c.open < 0.2);
+        assert_eq!((c.left, c.right, c.fx.room, c.flat()), (1.5, 1.5, 0.5, false), "a lobby voice, coloured");
         let mut send = [0.0; FRAME];
         let mut r = Renderer::default();
         assert!(r.flat());
         r.mix(&tone(200.0), c, 1.0, &mut [0; FRAME * 2], &mut send);
         assert!(!r.flat() && send.iter().any(|s| s.abs() > 1000.0));
+    }
+
+    #[test]
+    fn echoes_outlast_the_voice_and_then_stop() {
+        let fx = Effects::chain(&[Block::Delay { time_ms: 100.0, feedback: 0.5, mix: 1.0 }]);
+        let mut s = Scene::new(2.0, 20.0);
+        s.effects.insert(A, fx);
+        let cue = s.cue(&A);
+        let mut r = Renderer::default();
+        r.mix(&tone(440.0), cue, 1.0, &mut [0; FRAME * 2], &mut [0.0; FRAME]);
+        let mut heard = 0;
+        let fed = (1..2000)
+            .take_while(|_| {
+                let mix = render(&mut r, &[0; FRAME], cue);
+                heard += mix.iter().any(|s| s.abs() > 500) as usize;
+                // The first echo is five frames away, and the line must not be let go before it.
+                r.ringing() || heard == 0
+            })
+            .count();
+        assert!(heard >= 3 && fed < 1000, "{heard} {fed}");
+    }
+
+    #[test]
+    fn a_change_made_in_silence_has_arrived_by_the_next_word() {
+        let coloured = |hz| {
+            let low = Block::Filter { kind: FilterKind::LowPass, hz, q: 0.7, gain_db: 0.0 };
+            Cue { fx: Effects { glide_ms: 200.0, ..Effects::chain(&[low]) }, ..Cue::FLAT }
+        };
+        let mut moved = Renderer::default();
+        render(&mut moved, &tone(3000.0), coloured(200.0));
+        for _ in 0..200 {
+            render(&mut moved, &[0; FRAME], coloured(8000.0));
+        }
+        let mut fresh = Renderer::default();
+        render(&mut fresh, &[0; FRAME], coloured(8000.0));
+        let (a, b) = (render(&mut moved, &tone(3000.0), coloured(8000.0)), render(&mut fresh, &tone(3000.0), coloured(8000.0)));
+        let level = |m: &[i32; FRAME * 2]| m[FRAME..].iter().map(|s| (*s as i64).abs()).sum::<i64>();
+        assert!(level(&a).abs_diff(level(&b)) < level(&b) as u64 / 10);
+    }
+
+    #[test]
+    fn a_cue_glides_to_where_it_is_asked() {
+        let mut r = Renderer::default();
+        let flat = [8000i16; FRAME];
+        render(&mut r, &flat, Cue::FLAT);
+        let slow = Cue { left: 0.0, right: 0.0, fx: Effects { glide_ms: 500.0, ..Effects::NONE }, ..Cue::FLAT };
+        let mix = render(&mut r, &flat, slow);
+        assert!(mix[FRAME * 2 - 2] > 7000, "barely started");
+        for _ in 0..300 {
+            render(&mut r, &flat, slow);
+        }
+        assert_eq!(render(&mut r, &flat, slow)[0], 0);
     }
 
     #[test]
@@ -440,8 +659,8 @@ mod tests {
     }
 
     #[test]
-    fn muffling_takes_the_highs_and_leaves_the_lows() {
-        let walled = placed([0.0, 0.0, -1.0], 1.0, 1.0).cue(&A);
+    fn spatial_muffling_takes_the_highs_and_leaves_the_lows() {
+        let walled = Cue { open: pole(700.0), ..Cue::FLAT };
         let peak = |hz: f32| {
             let mut r = Renderer::default();
             render(&mut r, &tone(hz), walled);
@@ -470,7 +689,8 @@ mod tests {
         let flat = [8000i16; FRAME];
         let mut r = Renderer::default();
         render(&mut r, &flat, Cue::FLAT);
-        let mix = render(&mut r, &flat, Cue::SILENT);
+        let gone = Cue { fx: Effects { glide_ms: 0.0, ..Effects::NONE }, ..Cue::SILENT };
+        let mix = render(&mut r, &flat, gone);
         let step = mix.chunks_exact(2).map(|lr| lr[0]).collect::<Vec<_>>().windows(2).map(|w| (w[0] - w[1]).abs()).max().unwrap();
         assert!(step <= 10, "{step}");
         assert_eq!(mix[FRAME * 2 - 2], 0);

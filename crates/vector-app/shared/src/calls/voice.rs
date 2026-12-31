@@ -5,7 +5,7 @@ use super::codec::Decoder;
 use super::jitter::{Jitter, Pop, MAX_PLC_RUN};
 use super::media::{capture_thread, level_of, now_ms, MediaStats, Outbound, StereoOut, VoiceLink, play_ahead};
 use super::ring::SpscRing;
-use super::effects::Room;
+use super::effects::{Reverb, Room};
 use super::spatial::{Cue, Ear, Renderer, Scene};
 use super::transport::{unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
 use super::FRAME;
@@ -305,6 +305,11 @@ fn playout_thread(
                         }
                         ok
                     }
+                    // Echoes go on through their pauses.
+                    Pop::Wait if peer.audible.load(Ordering::Relaxed) && v.placed.as_ref().is_some_and(|r| r.ringing()) => {
+                        pcm.fill(0);
+                        true
+                    }
                     Pop::Wait => continue,
                 };
                 any = true;
@@ -338,7 +343,7 @@ fn playout_thread(
             let cue = scene.as_ref().map_or(Cue::FLAT, |s| s.cue(ep));
             let Some(v) = decoders.get_mut(ep) else { continue };
             // Unplaced voices keep their stereo and cost nothing extra.
-            if cue == Cue::FLAT && v.placed.as_ref().is_none_or(|r| r.flat()) {
+            if cue.flat() && v.placed.as_ref().is_none_or(|r| r.flat()) {
                 for (m, s) in mix.iter_mut().zip(pcm.iter()) {
                     *m += (*s as f32 * gain) as i32;
                 }
@@ -349,7 +354,8 @@ fn playout_thread(
                 v.placed.get_or_insert_default().mix(&mono, cue, gain, &mut mix, &mut echo);
             }
         }
-        room.mix(&echo, scene.as_ref().map_or(0.0, |s| s.room), &mut mix);
+        let walls = scene.as_ref().map_or_else(|| Reverb { mix: 0.0, ..Reverb::default() }, |s| s.room);
+        room.mix(&echo, walls, &mut mix);
         echo.fill(0.0);
         let silent = deafened.load(Ordering::Relaxed);
         for (dst, m) in mix_f32.iter_mut().zip(mix.iter()) {

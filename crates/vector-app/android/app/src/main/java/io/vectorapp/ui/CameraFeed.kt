@@ -7,7 +7,9 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.MeteringRectangle
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
@@ -31,6 +33,8 @@ object CameraFeed {
     private var session: CameraCaptureSession? = null
     private var reader: ImageReader? = null
     @Volatile private var running = 0L
+    /** Moves the running scanner's exposure; null for a call's camera. */
+    private var expose: ((Float) -> Unit)? = null
 
     @JvmStatic external fun nativeFrame(
         id: Long,
@@ -80,7 +84,7 @@ object CameraFeed {
     @SuppressLint("MissingPermission")
     @JvmStatic
     @Synchronized
-    fun start(context: Context, id: Long, front: Boolean, width: Int, height: Int): Boolean {
+    fun start(context: Context, id: Long, front: Boolean, width: Int, height: Int, scan: Boolean): Boolean {
         stopLocked()
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return false
         return try {
@@ -135,7 +139,10 @@ object CameraFeed {
                                     addTarget(target)
                                     set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(15, 30))
                                 }
+                                val focus = if (scan) tuneForScan(chars, request) else null
                                 s.setRepeatingRequest(request.build(), null, handler)
+                                if (scan) exposable(id, chars, s, request, handler)
+                                if (focus == CameraMetadata.CONTROL_AF_MODE_AUTO) refocus(id, s, request, handler)
                             } catch (e: Exception) {
                                 Log.w(TAG, "camera request: $e")
                                 lost(id)
@@ -168,6 +175,88 @@ object CameraFeed {
         }
     }
 
+    /**
+     * A code is often a white tile on a dark page, which a camera exposing for the whole picture
+     * burns out. A scanner therefore exposes about a stop darker, at a steady frame rate that
+     * keeps the shutter short. Returns the focus mode asked for.
+     */
+    private fun tuneForScan(chars: CameraCharacteristics, request: CaptureRequest.Builder): Int {
+        compensate(chars, request, -1f)
+        val rates = chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
+        val rate = rates.filter { it.upper <= 30 }.maxWithOrNull(compareBy<Range<Int>>({ it.upper }, { it.lower }))
+            ?: rates.minByOrNull { it.upper }
+        if (rate != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, rate)
+        return focusForScan(chars, request)
+    }
+
+    private fun compensate(chars: CameraCharacteristics, request: CaptureRequest.Builder, stops: Float) {
+        val step = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 0f
+        val range = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+        if (step > 0f && range != null) {
+            request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, Math.round(stops / step).coerceIn(range.lower, range.upper))
+        }
+    }
+
+    /** The builder belongs to the camera's thread, which [refocus] also uses it on. */
+    @Synchronized
+    private fun exposable(id: Long, chars: CameraCharacteristics, session: CameraCaptureSession, request: CaptureRequest.Builder, handler: Handler) {
+        if (running != id) return
+        expose = { stops ->
+            handler.post {
+                if (running == id) {
+                    try {
+                        compensate(chars, request, stops)
+                        session.setRepeatingRequest(request.build(), null, handler)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "camera exposure: $e")
+                    }
+                }
+            }
+        }
+    }
+
+    /** Exposure compensation for the running scanner, in stops. */
+    @JvmStatic
+    @Synchronized
+    fun setExposure(stops: Float) {
+        expose?.invoke(stops)
+    }
+
+    /**
+     * Keeps a scanner's camera sharp on a code held close, and focused and exposed for the middle
+     * of the picture, where it is held. Returns the focus mode asked for.
+     */
+    private fun focusForScan(chars: CameraCharacteristics, request: CaptureRequest.Builder): Int {
+        val modes = chars.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: IntArray(0)
+        val mode = listOf(
+            CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE,
+            CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO,
+            CameraMetadata.CONTROL_AF_MODE_AUTO,
+        ).firstOrNull { it in modes } ?: return CameraMetadata.CONTROL_AF_MODE_OFF
+        request.set(CaptureRequest.CONTROL_AF_MODE, mode)
+        val area = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return mode
+        val middle = arrayOf(
+            MeteringRectangle(area.width() / 4, area.height() / 4, area.width() / 2, area.height() / 2, MeteringRectangle.METERING_WEIGHT_MAX),
+        )
+        if ((chars.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) request.set(CaptureRequest.CONTROL_AF_REGIONS, middle)
+        if ((chars.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) request.set(CaptureRequest.CONTROL_AE_REGIONS, middle)
+        return mode
+    }
+
+    /** A camera without continuous focus focuses only when asked, so it is asked again and again. */
+    private fun refocus(id: Long, session: CameraCaptureSession, request: CaptureRequest.Builder, handler: Handler) {
+        if (running != id) return
+        try {
+            request.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+            session.capture(request.build(), null, handler)
+            request.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
+        } catch (e: Exception) {
+            Log.w(TAG, "camera focus: $e")
+            return
+        }
+        handler.postDelayed({ refocus(id, session, request, handler) }, 2500)
+    }
+
     private fun lost(id: Long) {
         val current = synchronized(CameraFeed) { running == id }
         if (current) {
@@ -188,6 +277,7 @@ object CameraFeed {
     /** Closes on the camera's own thread, so no frame is mid-copy when its reader goes. */
     private fun stopLocked() {
         running = 0L
+        expose = null
         val s = session
         val d = device
         val r = reader
