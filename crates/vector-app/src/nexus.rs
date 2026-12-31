@@ -85,6 +85,7 @@ pub enum Kind {
     Updating,
     Launching,
     Uninstalling,
+    Delisting,
     Failed,
 }
 
@@ -168,6 +169,7 @@ pub enum Act {
     Retry,
     Card(String),
     Uninstall(String),
+    Delist(String),
     UpdateAll,
     FitOnly(bool),
     More,
@@ -194,6 +196,7 @@ pub enum Act {
     /// Pick an executable for the overlay to go over.
     AddProgram,
     RemoveProgram(String),
+    RenameProgram(String),
     PlayProgram(String),
 }
 
@@ -511,7 +514,7 @@ impl Nexus {
     }
 
     pub fn shows(&self, app: &MarketplaceApp) -> bool {
-        !self.fit_only || fits(app, self.device)
+        !app.delisted && (!self.fit_only || fits(app, self.device))
     }
 
     pub fn app(&self, id: &str) -> Option<&MarketplaceApp> {
@@ -1295,7 +1298,7 @@ fn overlay_switch(key: String, hash: Option<String>, name: String, on: &OnAct) -
 /// A program picked for the overlay: its name and where it lives, Play, and taking it off.
 fn program_row(p: &crate::programs::Program, running: bool, i: usize, on: &OnAct) -> AnyElement {
     let key = p.label();
-    let (path, path2) = (p.path.clone(), p.path.clone());
+    let (path, path2, path3) = (p.path.clone(), p.path.clone(), p.path.clone());
     let el = div()
         .id(SharedString::from(format!("nx-prog-{key}")))
         .flex()
@@ -1316,6 +1319,21 @@ fn program_row(p: &crate::programs::Program, running: bool, i: usize, on: &OnAct
                 .child(div().mt(px(3.)).truncate().text_size(px(13.)).line_height(px(17.)).text_color(c(DIM)).child(p.path.clone())),
         )
         .children(overlay_switchable().then(|| overlay_switch(p.label(), None, p.name.clone(), on)))
+        .child(
+            div()
+                .id(SharedString::from(format!("nx-prog-rename-{key}")))
+                .size(px(32.))
+                .flex_shrink_0()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|d| d.bg(c(FILL_2)))
+                .child(svg().path("icons/edit.svg").size(px(16.)).flex_shrink_0().text_color(c(DIM)))
+                .tip(t::dialog_rename())
+                .on_click(click(on, move || Act::RenameProgram(path3.clone()))),
+        )
         .child(
             div()
                 .id(SharedString::from(format!("nx-prog-remove-{key}")))
@@ -1451,13 +1469,26 @@ fn steam_row(n: &Nexus, s: &SteamApp, i: usize, on: &OnAct) -> AnyElement {
     rise(SharedString::from(format!("nx-rise-steam-{app}-{:?}", n.turned)), el, delay, 0.4, 8.)
 }
 
+/// The narrowest column an app's row takes.
+const COLUMN: f32 = 320.;
+/// A program's row also fits a path and three buttons beside its name.
+const PROGRAM_COLUMN: f32 = 460.;
+
 fn columns(width: f32) -> usize {
-    (((width + 18.) / (320. + 18.)).floor() as usize).max(1)
+    columns_of(width, COLUMN)
+}
+
+fn columns_of(width: f32, narrowest: f32) -> usize {
+    (((width + 18.) / (narrowest + 18.)).floor() as usize).max(1)
 }
 
 /// `.nx-rows`: as many 320px-or-wider columns as fit, 18px apart.
 fn rows(items: Vec<AnyElement>, width: f32) -> AnyElement {
-    let cols = columns(width);
+    rows_of(items, width, COLUMN)
+}
+
+fn rows_of(items: Vec<AnyElement>, width: f32, narrowest: f32) -> AnyElement {
+    let cols = columns_of(width, narrowest);
     let mut grid = div().flex().flex_col().gap(px(2.));
     let mut it = items.into_iter().peekable();
     while it.peek().is_some() {
@@ -2137,7 +2168,7 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
             _ => newest_first(n.apps.iter()),
         }
     };
-    let unfit = if yours { 0 } else { all.iter().filter(|a| !fits(a, n.device)).count() };
+    let unfit = if yours { 0 } else { all.iter().filter(|a| !a.delisted && !fits(a, n.device)).count() };
     if !yours {
         all.retain(|a| n.shows(a));
     }
@@ -2209,13 +2240,23 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
             .collect();
         let base = items.len();
         items.extend(steam.iter().enumerate().map(|(i, s)| steam_row(n, s, base + i, on)));
-        let base = items.len();
-        let running = crate::programs::running();
-        items.extend(programs.iter().enumerate().map(|(i, p)| program_row(p, running.contains(&p.label()), base + i, on)));
-        if can_add {
-            items.push(add_program_row(on));
+        if programs.is_empty() {
+            if can_add {
+                items.push(add_program_row(on));
+            }
+            out.push(rows(items, width));
+        } else {
+            let base = items.len();
+            if !items.is_empty() {
+                out.push(rows(items, width));
+            }
+            let running = crate::programs::running();
+            let mut own: Vec<AnyElement> = programs.iter().enumerate().map(|(i, p)| program_row(p, running.contains(&p.label()), base + i, on)).collect();
+            if can_add {
+                own.push(add_program_row(on));
+            }
+            out.push(rows_of(own, width, PROGRAM_COLUMN));
         }
-        out.push(rows(items, width));
     } else if !all.is_empty() {
         let note = |a: &MarketplaceApp| {
             (matches!(n.view, View::Library) && q.is_empty()).then(|| match played.get(a.id.as_str()) {
@@ -2295,7 +2336,8 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
         let b = fill(soft("nx-d-friends", Some("users-multi"), t::store_play_with_friends(), busy));
         actions = actions.child(if busy { b } else { b.on_click(click(on, move || Act::PlayWith(id.clone()))) });
     }
-    if !n.me.is_empty() && app.publisher == n.me {
+    let mine = !n.me.is_empty() && app.publisher == n.me && !app.delisted;
+    if mine {
         let id = app.id.clone();
         actions = actions.child(
             fill(soft("nx-d-edit", Some("edit"), t::store_edit_listing(), false))
@@ -2642,6 +2684,9 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
         false,
     ));
     let mut sec = div().mt(px(32.)).child(h3(t::store_information()).mb(px(10.))).child(info);
+    if app.delisted {
+        sec = sec.child(div().mt(px(10.)).text_size(px(13.)).text_color(c(MUTE)).child(t::store_delisted_note()));
+    }
     if installed {
         let (id, label) = (
             app.id.clone(),
@@ -2668,6 +2713,36 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
                     d.cursor_pointer()
                         .hover(|s| s.bg(crate::theme::ta(crate::theme::DANGER, 0.12)))
                         .on_click(click(on, move || Act::Uninstall(id.clone())))
+                })
+                .child(label),
+        );
+    }
+    if mine {
+        let (id, label) = (
+            app.id.clone(),
+            match action {
+                Some(a) if a.kind == Kind::Delisting => a.label.clone(),
+                _ => t::store_delist(),
+            },
+        );
+        sec = sec.child(
+            div()
+                .id("nx-delist")
+                .flex()
+                .items_center()
+                .justify_center()
+                .w_full()
+                .h(px(44.))
+                .mt(px(if installed { 4. } else { 14. }))
+                .rounded(px(12.))
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(c(DANGER))
+                .when(busy, |d| d.opacity(0.5))
+                .when(!busy, |d| {
+                    d.cursor_pointer()
+                        .hover(|s| s.bg(crate::theme::ta(crate::theme::DANGER, 0.12)))
+                        .on_click(click(on, move || Act::Delist(id.clone())))
                 })
                 .child(label),
         );

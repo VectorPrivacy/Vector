@@ -163,6 +163,15 @@ pub fn closed(label: &str) {
     }
 }
 
+/// Window `label`'s game goes by `name` from now on.
+pub fn renamed(label: &str, name: &str) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(e) = open.iter_mut().find(|e| e.label == label) else { return };
+    e.name = name.to_string();
+    publish(&open);
+    crate::overlay::host::changed();
+}
+
 /// Window `label` now plays the instance `topic` as `chat_id`'s `message_id`.
 pub fn reseated(label: &str, chat_id: &str, message_id: &str, topic: &str) {
     let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());

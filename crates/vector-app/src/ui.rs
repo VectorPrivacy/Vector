@@ -794,7 +794,10 @@ enum PopupAct {
         ban: bool,
     },
     RailRename(String),
+    /// What to call the added program at this path.
+    RenameProgram(String),
     NexusUninstall(String),
+    NexusDelist(String),
     Notice,
     /// The move onto the keystore failed: copy the log for the developers.
     CopyLogs,
@@ -9201,6 +9204,7 @@ impl VectorApp {
             }
             PopupAct::RemoveMiniApp { name, pivx } => self.remove_miniapp(name, pivx, window.modifiers().shift, cx),
             PopupAct::NexusUninstall(id) => self.nexus_uninstall_confirmed(id, cx),
+            PopupAct::NexusDelist(id) => self.nexus_delist_confirmed(id, cx),
             PopupAct::RealtimeThen(then) => {
                 backend::calls::allow_realtime();
                 then(self, cx);
@@ -9217,6 +9221,10 @@ impl VectorApp {
                     let name = input.read(cx).text().trim().to_string();
                     self.start_edit(move |l| l.rename_folder(&id, &name), cx);
                 }
+            }
+            PopupAct::RenameProgram(path) => {
+                let name = popup.input.map(|i| i.read(cx).text().to_string()).unwrap_or_default();
+                self.rename_program(&path, &name, cx);
             }
             PopupAct::RailRename(folder) => {
                 let name = popup.input.map(|i| i.read(cx).text().trim().to_string()).unwrap_or_default();
@@ -25501,7 +25509,8 @@ impl VectorApp {
                 crate::overlay::switch_game(&key, None, &name, on);
                 crate::pane::notify(&self.panes.settings, cx);
             }
-            Act::AddProgram => self.nexus_add_program(cx),
+            Act::AddProgram => self.nexus_add_program(window, cx),
+            Act::RenameProgram(path) => self.ask_program_name(&path, false, window, cx),
             Act::RemoveProgram(path) => {
                 crate::programs::remove(&path);
                 if let Some(n) = self.nexus.as_mut() {

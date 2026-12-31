@@ -246,6 +246,23 @@ pub struct MarketplaceApp {
     /// Requested permissions (comma-separated string for easy serialization)
     /// Format: "microphone,camera,fullscreen"
     pub requested_permissions: String,
+    /// The publisher took it out of the store. Kept so installed and shared copies still resolve.
+    pub delisted: bool,
+}
+
+impl MarketplaceApp {
+    /// Whether it belongs in a list of apps: a delisted one only where it's installed.
+    pub fn listed(&self) -> bool {
+        !self.delisted || self.installed || self.local_path.is_some()
+    }
+
+    /// A delisting carries little of the listing: keep what was held of it.
+    pub fn over(self, held: &MarketplaceApp) -> MarketplaceApp {
+        if !self.delisted || held.publisher != self.publisher {
+            return self;
+        }
+        MarketplaceApp { delisted: true, signed_at: self.signed_at, update_available: false, ..held.clone() }
+    }
 }
 
 // ─── Marketplace listings (kind 30078, `t=miniapp`) ─────────────────────────
@@ -295,9 +312,13 @@ pub fn parse_marketplace_event(event: &Event) -> Option<MarketplaceApp> {
     let mut source_url = None;
     let mut requested_permissions = String::new();
     let mut released_at: Option<u64> = None;
+    let mut delisted = false;
 
     for tag in event.tags.iter() {
         let tag_vec: Vec<String> = tag.clone().to_vec();
+        if tag_vec.first().is_some_and(|t| t == "deleted") {
+            delisted = true;
+        }
         if tag_vec.len() < 2 {
             continue;
         }
@@ -342,8 +363,9 @@ pub fn parse_marketplace_event(event: &Event) -> Option<MarketplaceApp> {
         return None;
     }
     let name = name?;
-    let blossom_hash = blossom_hash?;
-    let download_url = download_url?;
+    // A delisting names no download, which is also what keeps older clients from listing it.
+    let download_url = if delisted { String::new() } else { download_url? };
+    let blossom_hash = if delisted { blossom_hash.unwrap_or_default() } else { blossom_hash? };
 
     let publisher = event.pubkey.to_bech32().unwrap_or_else(|_| event.pubkey.to_hex());
     // An edited listing keeps the release date it carries; one claimed after the event itself isn't believed.
@@ -373,6 +395,7 @@ pub fn parse_marketplace_event(event: &Event) -> Option<MarketplaceApp> {
         installed_version: None,
         update_available: false,
         requested_permissions,
+        delisted,
     })
 }
 
@@ -526,6 +549,128 @@ pub async fn edit_marketplace_listing(
     app.installed_version = current.installed_version.clone();
     app.update_available = current.update_available;
     Ok(app)
+}
+
+/// The listing's replacement once delisted: same address, so relays drop the listing for it.
+/// The hash and permissions stay, for copies already installed or shared.
+fn delisting_event(current: &MarketplaceApp, at: u64) -> EventBuilder {
+    let mut tags = vec![
+        Tag::custom("d", vec![current.id.clone()]),
+        Tag::custom("name", vec![current.name.clone()]),
+        Tag::custom("x", vec![current.blossom_hash.clone()]),
+        Tag::custom("t", vec!["miniapp".to_string()]),
+        Tag::custom("deleted", Vec::<String>::new()),
+    ];
+    if !current.requested_permissions.is_empty() {
+        tags.push(Tag::custom("permissions", vec![current.requested_permissions.clone()]));
+    }
+    EventBuilder::new(Kind::from(MINIAPP_MARKETPLACE_KIND), "")
+        .tags(tags)
+        .custom_created_at(Timestamp::from(at))
+}
+
+/// The NIP-09 request for the listing's address, covering every version signed up to `at`.
+fn delisting_request(publisher: PublicKey, app_id: &str, at: u64) -> EventBuilder {
+    let address = format!("{MINIAPP_MARKETPLACE_KIND}:{}:{app_id}", publisher.to_hex());
+    EventBuilder::new(Kind::EventDeletion, "")
+        .tags([Tag::custom("a", vec![address]), Tag::custom("k", vec![MINIAPP_MARKETPLACE_KIND.to_string()])])
+        .custom_created_at(Timestamp::from(at))
+}
+
+/// Take a listing out of the store: a replacement that lists nothing, then a deletion request
+/// for the versions before it. Only its publisher can. Publishing the App ID again relists it.
+pub async fn delist_marketplace_app(current: &MarketplaceApp) -> Result<MarketplaceApp, String> {
+    let me = crate::state::my_public_key().ok_or("Not signed in")?;
+    if PublicKey::parse(&current.publisher).ok() != Some(me) {
+        return Err("Only its publisher can delist this app".into());
+    }
+    let signer = crate::signer::active_signer()?;
+    let client = crate::state::nostr_client().ok_or("Not connected")?;
+    // Past the listing's own time even if this clock is behind the one that signed it.
+    let at = crate::clock::now_secs().max(current.signed_at);
+    let replacement = delisting_event(current, at + 1)
+        .finalize_async(&signer)
+        .await
+        .map_err(|e| format!("Failed to sign the delisting: {e}"))?;
+    let request = delisting_request(me, &current.id, at)
+        .finalize_async(&signer)
+        .await
+        .map_err(|e| format!("Failed to sign the deletion request: {e}"))?;
+    let sent = crate::inbox_relays::send_event_pool_first_ok(&client, &replacement)
+        .await
+        .map_err(|e| format!("Failed to publish the delisting: {e}"))?;
+    if sent.success.is_empty() {
+        return Err("No relay accepted the delisting".into());
+    }
+    // The replacement already delists it, so a relay refusing deletions costs nothing.
+    if let Err(e) = crate::inbox_relays::send_event_pool_first_ok(&client, &request).await {
+        log_warn!("[Marketplace] Deletion request not sent: {e}");
+    }
+    Ok(parse_marketplace_event(&replacement).ok_or("The delisting didn't parse")?.over(current))
+}
+
+#[cfg(test)]
+mod delisting_tests {
+    use super::*;
+
+    fn held(publisher: &Keys) -> MarketplaceApp {
+        MarketplaceApp {
+            id: "app".into(),
+            name: "App".into(),
+            description: "Words".into(),
+            blossom_hash: "ab".repeat(32),
+            download_url: "https://example.com/x".into(),
+            publisher: publisher.public_key().to_bech32().unwrap(),
+            requested_permissions: "microphone".into(),
+            published_at: 1_000,
+            signed_at: 2_000,
+            installed: true,
+            update_available: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_delisting_reads_as_one_and_keeps_what_copies_need() {
+        let keys = Keys::generate();
+        let current = held(&keys);
+        let event = delisting_event(&current, 3_000).finalize(&keys).unwrap();
+        let app = parse_marketplace_event(&event).unwrap();
+        assert!(app.delisted && !app.listed());
+        assert_eq!((app.signed_at, app.download_url.as_str()), (3_000, ""));
+        assert_eq!((app.blossom_hash.as_str(), app.requested_permissions.as_str()), (current.blossom_hash.as_str(), "microphone"));
+        assert!(event.tags.iter().all(|t| t.as_slice()[0] != "url"), "older clients need a url to list it");
+
+        let merged = app.over(&current);
+        assert!(merged.delisted && merged.listed() && !merged.update_available, "installed copies stay listed, with no update");
+        assert_eq!((merged.description.as_str(), merged.published_at, merged.signed_at), ("Words", 1_000, 3_000));
+    }
+
+    #[test]
+    fn another_publisher_cannot_take_over_a_held_listing() {
+        let current = held(&Keys::generate());
+        let other = delisting_event(&current, 3_000).finalize(&Keys::generate()).unwrap();
+        let app = parse_marketplace_event(&other).unwrap().over(&current);
+        assert!(app.description.is_empty());
+    }
+
+    #[test]
+    fn the_deletion_request_names_the_listing_address() {
+        let keys = Keys::generate();
+        let event = delisting_request(keys.public_key(), "app", 3_000).finalize(&keys).unwrap();
+        assert_eq!(event.kind, Kind::EventDeletion);
+        let a = event.tags.iter().map(|t| t.as_slice()).find(|t| t[0] == "a").unwrap();
+        assert_eq!(a[1], format!("30078:{}:app", keys.public_key().to_hex()));
+    }
+
+    #[test]
+    fn a_listing_without_a_download_is_still_refused() {
+        let event = EventBuilder::new(Kind::from(MINIAPP_MARKETPLACE_KIND), "")
+            .tags([Tag::custom("d", vec!["app".to_string()]), Tag::custom("name", vec!["App".to_string()])])
+            .finalize(&Keys::generate())
+            .unwrap();
+        assert!(parse_marketplace_event(&event).is_none());
+    }
 }
 
 #[cfg(test)]
