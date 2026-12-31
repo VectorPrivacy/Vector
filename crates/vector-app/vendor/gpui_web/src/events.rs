@@ -742,9 +742,11 @@ impl WebWindowInner {
         self.listen_input("keydown", move |event: JsValue| {
             let event: web_sys::KeyboardEvent = event.unchecked_into();
             this.withdraw_native_menu();
-            // The first key of a composition: the candidate window is about to open.
-            if event.is_composing() || event.key_code() == 229 {
+            // A key the IME is using is not the app's: the Enter that confirms a conversion
+            // must not send. The candidate window may be about to open.
+            if event.is_composing() || event.key_code() == 229 && !this.touch_input {
                 this.place_ime();
+                return;
             }
 
             let modifiers = modifiers_from_keyboard_event(&event, this.is_mac);
@@ -898,6 +900,7 @@ impl WebWindowInner {
             // Composition text is delivered through the composition events;
             // the mirror is reconciled once on compositionend.
             if this.is_composing.get() || event.is_composing() {
+                this.mark_converting(&event);
                 return;
             }
 
@@ -1272,10 +1275,33 @@ impl WebWindowInner {
         self.schedule_ime_mirror_sync();
     }
 
+    /// The `input` that follows a composition update, or moves its caret alone: the hidden
+    /// field now says where in the composition the IME is.
+    fn mark_converting(self: &Rc<Self>, event: &web_sys::InputEvent) {
+        let Some(data) = event.data().filter(|data| !data.is_empty()) else {
+            return;
+        };
+        let Some(start) = self.ime_mirror.selection_start() else {
+            return;
+        };
+        let end = self.ime_mirror.element_selection_end().unwrap_or(start);
+        let range = {
+            let (origin, composition) = &mut *self.composition.borrow_mut();
+            let at = |offset: u32| offset.saturating_sub(*origin) as usize;
+            composition.update(&data, at(start)..at(end))
+        };
+        self.with_input_handler(|handler| {
+            handler.replace_and_mark_text_in_range(None, &data, Some(range));
+        });
+        self.place_ime();
+    }
+
     fn register_composition_start(self: &Rc<Self>) -> EventListenerHandle {
         let this = Rc::clone(self);
         self.listen_input("compositionstart", move |_event: JsValue| {
             this.is_composing.set(true);
+            let start = this.ime_mirror.selection_start().unwrap_or(0);
+            *this.composition.borrow_mut() = (start, Default::default());
             this.place_ime();
         })
     }
@@ -1289,7 +1315,6 @@ impl WebWindowInner {
             this.with_input_handler(|handler| {
                 handler.replace_and_mark_text_in_range(None, &data, None);
             });
-            this.place_ime();
         })
     }
 
