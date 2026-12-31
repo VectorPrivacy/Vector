@@ -4525,7 +4525,8 @@ fn update_slot(u: &Updates, on: &OnAct) -> AnyElement {
                 .on_hover(move |over, window, cx| hovered(Act::OverRestart(*over), window, cx))
                 .into_any_element()
         }
-        UpdPhase::Available => {
+        // A failed download or install is tried again from here, not looked for again.
+        UpdPhase::Available | UpdPhase::Error(_) => {
             let label = match store {
                 Some(store) => t::settings_update_via(store),
                 None if android => t::settings_update_download_install(),
@@ -4535,11 +4536,7 @@ fn update_slot(u: &Updates, on: &OnAct) -> AnyElement {
         }
         _ => button(t::settings_update_check(), None, || Act::CheckUpdates).into_any_element(),
     };
-    let under: Option<(SharedString, gpui::Hsla)> = match &u.phase {
-        UpdPhase::Error(e) => Some((e.clone().into(), c(0xff5252))),
-        UpdPhase::Ready => u.note.clone().map(|t| (t.into(), white_a(0.6))),
-        _ => None,
-    };
+    let under: Option<SharedString> = u.note.clone().filter(|_| u.phase == UpdPhase::Ready).map(Into::into);
     div()
         .w_full()
         .max_w(px(420.))
@@ -4547,7 +4544,7 @@ fn update_slot(u: &Updates, on: &OnAct) -> AnyElement {
         .flex_col()
         .gap(px(8.))
         .child(div().h(px(48.)).child(slot))
-        .children(under.map(|(text, color)| div().text_size(px(13.)).line_height(px(18.)).text_color(color).child(text)))
+        .children(under.map(|text| div().text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.6)).child(text)))
         .into_any_element()
 }
 
@@ -4565,7 +4562,7 @@ fn update_notes(u: &Updates) -> Option<gpui::Div> {
             .child(
                 div()
                     .id(SharedString::from(format!("changelog-{version}")))
-                    .max_h(px(220.))
+                    .max_h(px(14. + 21. * 10. + 2.))
                     .overflow_y_scroll()
                     .p(px(14.))
                     .rounded(px(8.))
@@ -4578,6 +4575,12 @@ fn update_notes(u: &Updates) -> Option<gpui::Div> {
                     .child(notes),
             ),
     )
+}
+
+/// Why the last attempt failed, placed after the notes so they stay put when it appears.
+fn update_error(u: &Updates) -> Option<gpui::Div> {
+    let UpdPhase::Error(e) = &u.phase else { return None };
+    Some(div().text_size(px(13.)).line_height(px(18.)).text_color(c(0xff5252)).child(e.clone()))
 }
 
 /// The phone's update card, opened.
@@ -4594,6 +4597,7 @@ pub(crate) fn update_sheet(s: &Settings, on: &OnAct) -> AnyElement {
         .gap(px(12.))
         .child(update_slot(u, on))
         .children(update_notes(u))
+        .children(update_error(u))
         .child(
             div()
                 .pt(px(10.))
@@ -4691,7 +4695,10 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
         _ => col,
     };
     if found.is_some() {
-        col = col.child(update_slot(u, on)).children(update_notes(u).map(|d| d.mt(px(16.)).mb(px(16.))));
+        col = col
+            .child(update_slot(u, on))
+            .children(update_notes(u).map(|d| d.mt(px(16.)).mb(px(16.))))
+            .children(update_error(u).map(|d| d.mb(px(12.))));
     }
     let beta = u.beta;
     let store = crate::backend::install::store();

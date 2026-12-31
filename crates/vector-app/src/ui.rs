@@ -2157,16 +2157,17 @@ impl VectorApp {
         if std::env::var("VECTOR_START").is_ok() {
             app.toggle_start(window, cx);
         }
-        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|verifying|ready|installing shows what a check found.
+        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|verifying|ready|installing|error shows what a check found.
         match std::env::var("VECTOR_UPDATES").as_deref() {
             Ok("latest") => app.set_updates(|u| u.latest = true),
-            Ok(phase @ ("avail" | "downloading" | "verifying" | "ready" | "installing")) => app.set_updates(|u| {
+            Ok(phase @ ("avail" | "downloading" | "verifying" | "ready" | "installing" | "error")) => app.set_updates(|u| {
                 use crate::settings::UpdPhase;
                 u.phase = match phase {
                     "avail" => UpdPhase::Available,
                     "downloading" => UpdPhase::Downloading(42),
                     "verifying" => UpdPhase::Downloading(100),
                     "ready" => UpdPhase::Ready,
+                    "error" => UpdPhase::Error(t::settings_update_other_key().into()),
                     _ => UpdPhase::Installing,
                 };
                 u.found = Some((
@@ -14549,6 +14550,7 @@ impl VectorApp {
         let listed = alone.is_none() && forum_body.is_none() && forum_edit.is_none();
         let overlay = self.overlay_cached(id.clone(), listed, drawer.is_none(), cx);
         let playing = if self.is_slim { self.now_playing(cx) } else { None };
+        let tight = crate::keyboard::tight(window);
         let request = store
             .chat(&id)
             .is_some_and(|chat| store.is_request(chat))
@@ -14561,6 +14563,8 @@ impl VectorApp {
             .overflow_hidden()
             .flex()
             .flex_col()
+            // What doesn't fit is cut from the top: the message box stays whole.
+            .justify_end()
             .bg(c(CHAT_BG))
             .child(
                 gpui::canvas(
@@ -14592,11 +14596,11 @@ impl VectorApp {
                     // Paper's dark text needs the picture washed toward white instead.
                     .when(walled && crate::theme::on_paper(), |d| d.child(crate::kit::true_colors(div().absolute().inset_0().bg(gpui::white().opacity(0.9 - 0.3 * shade)))))
             }))
-            .child(div().relative().flex_shrink_0().child(header).children(edit_bar))
-            .children(playing)
-            .children(post_bar)
+            .children((!tight).then(|| div().relative().flex_shrink_0().child(header).children(edit_bar)))
+            .children(playing.filter(|_| !tight))
+            .children(post_bar.filter(|_| !tight))
             // The chat's own ground under the stage, and the header's hairline below it.
-            .children(stage.map(|s| {
+            .children(stage.filter(|_| !tight).map(|s| {
                 div()
                     .flex_shrink_0()
                     .when(paper.is_none(), |d| d.bg(c(MESSAGES_BG)))
@@ -25580,7 +25584,9 @@ impl VectorApp {
             Act::Transfer => self.security.update(cx, |f, cx| f.open_transfer(true, cx)),
             Act::SecAdvanced => s.sec_advanced = !s.sec_advanced,
             Act::CheckUpdates => {
-                if self.updates.phase == crate::settings::UpdPhase::Available {
+                use crate::settings::UpdPhase;
+                let retry = matches!(self.updates.phase, UpdPhase::Error(_)) && self.updates.found.is_some() && self.update_asset.is_some();
+                if self.updates.phase == UpdPhase::Available || retry {
                     if let Some(asset) = self.update_asset.clone() {
                         self.download_update(asset, cx);
                     } else if backend::install::store().is_some() {
@@ -28934,6 +28940,38 @@ mod tests {
         // A newer find is news again.
         app.update_in(&mut cx, |a, _, _| found(a, "v10.0.0"));
         assert_eq!(open(&app, &mut cx), ("updates", Some("updates")));
+    }
+
+    #[gpui::test]
+    fn a_sideways_phones_keyboard_never_covers_the_message_box(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let dm = store.chats.iter().find(|c| c.id.starts_with("npub1")).unwrap().id.to_string();
+        let channel = store.communities.iter().flat_map(|c| &c.channels).find(|ch| !ch.is_voice() && store.chat(&ch.channel_id).is_some()).unwrap().channel_id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(860.), px(400.)));
+        let boxes = |cx: &gpui::VisualTestContext| app.read_with(cx, |a, _| (a.msgs_box.get().unwrap(), a.composer_box.get().unwrap()));
+        for chat in [dm, channel] {
+            app.update_in(&mut cx, |a, window, cx| a.open_chat(chat.into(), window, cx));
+            cx.run_until_parked();
+            let (msgs, field) = boxes(&cx);
+            let headed = msgs.top();
+            // The last leaves less than the header and the message box need between them.
+            for ime in [200., 250., 290.] {
+                cx.simulate_insets(gpui::WindowInsets { ime: gpui::Edges { bottom: px(ime), ..Default::default() }, ..Default::default() });
+                cx.run_until_parked();
+                let (msgs, now) = boxes(&cx);
+                assert!((now.bottom() - px(400. - ime)).abs() <= px(1.), "keyboard {ime}: {now:?}");
+                assert_eq!(now.size.height, field.size.height, "keyboard {ime}");
+                assert!(msgs.top() < headed, "keyboard {ime}: the header gives its room");
+            }
+            cx.simulate_insets(gpui::WindowInsets::default());
+            cx.run_until_parked();
+            assert_eq!(boxes(&cx).0.top(), headed, "the header is back with the keyboard gone");
+        }
     }
 
     // The test window's `start_window_move` panics, so this also fails if the press reaches the strip.

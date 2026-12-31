@@ -439,6 +439,183 @@ impl ModularChannelDecoder for NoTreeZero {
     }
 }
 
+/// The properties made of a sample's left, top, top left and top right alone.
+const NEAR_PROPERTIES: std::ops::RangeInclusive<u8> = 9..=12;
+/// One property's values the table tells apart, centred on zero.
+const NEAR_SPAN: usize = LUT_TABLE_SIZE / 2;
+/// Classes one property may be cut into.
+const NEAR_CLASSES: usize = 16;
+
+/// Vector's own: a tree over at most two near properties with plain gradient leaves, walked
+/// once per pair of classes instead of once per sample.
+struct GradientPair<'a, R> {
+    /// Which of the near properties each table answers for, counted from the first.
+    picks: (usize, usize),
+    first: &'a [u8],
+    second: &'a [u8],
+    clusters: [u8; NEAR_CLASSES * NEAR_CLASSES],
+    reader: R,
+}
+
+#[inline(always)]
+fn near_properties(data: &PredictionData) -> [i32; 4] {
+    [
+        data.left.wrapping_add(data.top).wrapping_sub(data.topleft),
+        data.left.wrapping_sub(data.topleft),
+        data.topleft.wrapping_sub(data.top),
+        data.top.wrapping_sub(data.topright),
+    ]
+}
+
+#[inline(always)]
+fn near_index(value: i32) -> usize {
+    value.saturating_add(NEAR_SPAN as i32 / 2).clamp(0, NEAR_SPAN as i32 - 1) as usize
+}
+
+impl<R: Reader> ModularChannelDecoder for GradientPair<'_, R> {
+    #[inline(always)]
+    fn needs_toptop(&self) -> bool {
+        false
+    }
+
+    #[inline(always)]
+    fn decode_one(
+        &mut self,
+        data: PredictionData,
+        _: (usize, usize),
+        reader: &mut SymbolReader,
+        br: &mut BitReader,
+        histograms: &Histograms,
+    ) -> i32 {
+        let near = near_properties(&data);
+        let a = self.first[near_index(near[self.picks.0 & 3])] as usize;
+        let b = self.second[near_index(near[self.picks.1 & 3])] as usize;
+        let cluster = self.clusters[(a * NEAR_CLASSES + b) % (NEAR_CLASSES * NEAR_CLASSES)];
+        let pred = clamped_gradient(data.left as i64, data.top as i64, data.topleft as i64);
+        let dec = self.reader.read(reader, histograms, br, cluster as usize);
+        dec.wrapping_add(pred as i32)
+    }
+}
+
+/// The two properties a pruned tree splits on, and the tables that answer for it.
+struct Pair<'a> {
+    properties: (u8, u8),
+    first: &'a [u8],
+    second: &'a [u8],
+    clusters: [u8; NEAR_CLASSES * NEAR_CLASSES],
+}
+
+impl<'a> Pair<'a> {
+    fn new(tree: &[TreeNode], lut: &'a mut [u8; LUT_TABLE_SIZE]) -> Option<Self> {
+        let mut properties = [None::<u8>; 2];
+        // Each property's thresholds, in order and without repeats.
+        let mut cuts = [[0i32; NEAR_CLASSES - 1]; 2];
+        let mut count = [0usize; 2];
+        for node in tree {
+            match *node {
+                TreeNode::Split { property, val, .. } => {
+                    if !NEAR_PROPERTIES.contains(&property) {
+                        return None;
+                    }
+                    let half = NEAR_SPAN as i32 / 2;
+                    if !(-half..half - 1).contains(&val) {
+                        return None;
+                    }
+                    let which = (0..2).find(|&i| properties[i].is_none_or(|p| p == property))?;
+                    properties[which] = Some(property);
+                    let n = count[which];
+                    if let Err(at) = cuts[which][..n].binary_search(&val) {
+                        if n == NEAR_CLASSES - 1 {
+                            return None;
+                        }
+                        cuts[which].copy_within(at..n, at + 1);
+                        cuts[which][at] = val;
+                        count[which] += 1;
+                    }
+                }
+                TreeNode::Leaf {
+                    predictor,
+                    multiplier,
+                    offset,
+                    ..
+                } => {
+                    if predictor != Predictor::Gradient || multiplier != 1 || offset != 0 {
+                        return None;
+                    }
+                }
+            }
+        }
+        let first_property = properties[0]?;
+        let properties = (first_property, properties[1].unwrap_or(first_property));
+
+        // Class `n` of a property is above `n` of its thresholds; each pair walks the tree once.
+        let mut clusters = [0u8; NEAR_CLASSES * NEAR_CLASSES];
+        let value = |which: usize, class: usize| -> i32 {
+            match class {
+                0 => i32::MIN,
+                n => cuts[which][n - 1] + 1,
+            }
+        };
+        for a in 0..=count[0] {
+            for b in 0..=count[1] {
+                let mut at = 0;
+                clusters[a * NEAR_CLASSES + b] = loop {
+                    match tree[at] {
+                        TreeNode::Split {
+                            property,
+                            val,
+                            left,
+                            right,
+                        } => {
+                            let v = if property == properties.0 {
+                                value(0, a)
+                            } else {
+                                value(1, b)
+                            };
+                            at = if v > val { left } else { right } as usize;
+                        }
+                        TreeNode::Leaf { id, .. } => break id as u8,
+                    }
+                };
+            }
+        }
+
+        let (first, second) = lut.split_at_mut(NEAR_SPAN);
+        for (which, table) in [&mut *first, &mut *second].into_iter().enumerate() {
+            let cuts = &cuts[which][..count[which]];
+            let mut class = 0;
+            for (i, out) in table.iter_mut().enumerate() {
+                let v = i as i32 - NEAR_SPAN as i32 / 2;
+                while class < cuts.len() && v > cuts[class] {
+                    class += 1;
+                }
+                *out = class as u8;
+            }
+        }
+        Some(Self {
+            properties,
+            first,
+            second,
+            clusters,
+        })
+    }
+
+    fn run<R: Reader, F: FnOnce(&mut dyn ModularChannelDecoder) -> Result<()>>(
+        self,
+        reader: R,
+        run: F,
+    ) -> Result<()> {
+        let pick = |p: u8| usize::from(p - NEAR_PROPERTIES.start());
+        run(&mut GradientPair {
+            picks: (pick(self.properties.0), pick(self.properties.1)),
+            first: self.first,
+            second: self.second,
+            clusters: self.clusters,
+            reader,
+        })
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_on_specialized_tree<F: FnOnce(&mut dyn ModularChannelDecoder) -> Result<()>>(
     tree: &Tree,
@@ -625,6 +802,16 @@ pub(super) fn run_on_specialized_tree<F: FnOnce(&mut dyn ModularChannelDecoder) 
         }
     }
 
+    if single_symbol.is_none()
+        && let Some(pair) = Pair::new(pruned_tree, lut_scratch)
+    {
+        return if uses_non420 {
+            pair.run(ReaderGeneric, run)
+        } else {
+            pair.run(Reader420NoLz, run)
+        };
+    }
+
     let single_symbol = single_symbol.map(unpack_signed);
 
     let (references, property_buffer) = init_properties_and_references(
@@ -664,4 +851,97 @@ pub(super) fn run_on_specialized_tree<F: FnOnce(&mut dyn ModularChannelDecoder) 
         return run(&mut FlatTree::new(inner, Reader420NoLz, wp_state));
     }
     run(&mut FlatTree::new(inner, ReaderGeneric, wp_state))
+}
+
+#[cfg(test)]
+mod pair_tests {
+    use super::*;
+
+    #[test]
+    fn the_table_answers_as_the_tree_does() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut roll = move |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n) as i64
+        };
+        let mut built = 0;
+        for _ in 0..4000 {
+            let used = [9 + roll(4) as u8, 9 + roll(4) as u8];
+            // Thresholds close together, or out at the ends of what the table holds.
+            let edge = [-512, -256, 0, 256, 500][roll(5) as usize];
+            let mut nodes = vec![None];
+            let mut leaves = 0;
+            let mut at = 0;
+            while at < nodes.len() {
+                if nodes.len() < 19 && (at == 0 || roll(3) > 0) {
+                    let left = nodes.len() as u32;
+                    nodes.extend([None, None]);
+                    nodes[at] = Some(TreeNode::Split {
+                        property: used[roll(2) as usize],
+                        val: edge + roll(11) as i32,
+                        left,
+                        right: left + 1,
+                    });
+                } else {
+                    nodes[at] = Some(TreeNode::Leaf {
+                        predictor: Predictor::Gradient,
+                        offset: 0,
+                        multiplier: 1,
+                        id: leaves,
+                    });
+                    leaves += 1;
+                }
+                at += 1;
+            }
+            let tree: Vec<TreeNode> = nodes.into_iter().flatten().collect();
+            let mut lut = [0u8; LUT_TABLE_SIZE];
+            let Some(pair) = Pair::new(&tree, &mut lut) else {
+                continue;
+            };
+            built += 1;
+            for _ in 0..200 {
+                let mut sample = || match roll(8) {
+                    0 => i32::MIN,
+                    1 => i32::MAX,
+                    2 => roll(4000) as i32 - 2000,
+                    _ => edge + roll(15) as i32 - 2,
+                };
+                let data = PredictionData {
+                    left: sample(),
+                    top: sample(),
+                    topleft: sample(),
+                    topright: sample(),
+                    ..Default::default()
+                };
+                let near = near_properties(&data);
+                let mut at = 0;
+                let want = loop {
+                    match tree[at] {
+                        TreeNode::Split {
+                            property,
+                            val,
+                            left,
+                            right,
+                        } => {
+                            at = if near[usize::from(property - 9)] > val {
+                                left
+                            } else {
+                                right
+                            } as usize;
+                        }
+                        TreeNode::Leaf { id, .. } => break id as u8,
+                    }
+                };
+                let pick = |p: u8, table: &[u8]| {
+                    table[near_index(near[usize::from(p - 9)])] as usize
+                };
+                let a = pick(pair.properties.0, pair.first);
+                let b = pick(pair.properties.1, pair.second);
+                assert_eq!(pair.clusters[a * NEAR_CLASSES + b], want, "{tree:?} {near:?}");
+            }
+        }
+        assert!(built > 1000);
+    }
 }

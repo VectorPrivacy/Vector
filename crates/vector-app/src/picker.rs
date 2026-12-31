@@ -1635,6 +1635,9 @@ impl EmojiPicker {
 
     /// A rebuild that starts at the top: a new search shows its first match.
     fn rebuild_top(&mut self) {
+        if let Some((m, _)) = &self.media {
+            m.borrow_mut().cut_custom();
+        }
         self.rebuild();
         self.list.scroll_to(ListOffset::default());
     }
@@ -2528,50 +2531,51 @@ impl Render for EmojiPicker {
             Some(Spot::Cell(item, col)) if item == i => Some(col),
             _ => None,
         };
-        let grid = list(self.list.clone(), move |i, _, cx| match &items[i] {
-            Item::Header(s) => {
-                let s = *s;
-                header_of
-                    .update(cx, |this, cx| this.header(s, cx))
-                    .unwrap_or_else(|_| div().into_any_element())
-            }
-            Item::Row { cells, last } if cells.iter().all(|c| matches!(c, Cell::Stock(_))) => {
-                use std::hash::{Hash, Hasher};
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                (cols, *last, ring(i)).hash(&mut h);
-                for cell in cells.iter() {
-                    if let Cell::Stock(e) = cell {
-                        e.emoji.hash(&mut h);
+        let grid = list(self.list.clone(), move |i, _, cx| {
+            let item = match &items[i] {
+                Item::Header(s) => {
+                    let s = *s;
+                    header_of
+                        .update(cx, |this, cx| this.header(s, cx))
+                        .unwrap_or_else(|_| div().into_any_element())
+                }
+                Item::Row { cells, last } if cells.iter().all(|c| matches!(c, Cell::Stock(_))) => {
+                    use std::hash::{Hash, Hasher};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    (cols, *last, ring(i)).hash(&mut h);
+                    for cell in cells.iter() {
+                        if let Cell::Stock(e) = cell {
+                            e.emoji.hash(&mut h);
+                        }
                     }
+                    let (last, items, media, me) = (*last, items.clone(), media.clone(), me.clone());
+                    gpui::keyed(
+                        gpui::ElementId::NamedInteger("pick-row".into(), i as u64),
+                        h.finish(),
+                        gpui::StyleRefinement::default().w_full().h(px(CELL + if last { 3. } else { GAP })),
+                        move |_, _| match &items[i] {
+                            Item::Row { cells, .. } => Self::row(cells, cols, last, ring(i), &media, me),
+                            _ => div().into_any_element(),
+                        },
+                    )
+                    .into_any_element()
                 }
-                let (last, items, media, me) = (*last, items.clone(), media.clone(), me.clone());
-                gpui::keyed(
-                    gpui::ElementId::NamedInteger("pick-row".into(), i as u64),
-                    h.finish(),
-                    gpui::StyleRefinement::default().w_full().h(px(CELL + if last { 3. } else { GAP })),
-                    move |_, _| match &items[i] {
-                        Item::Row { cells, .. } => Self::row(cells, cols, last, ring(i), &media, me),
-                        _ => div().into_any_element(),
-                    },
-                )
-                .into_any_element()
-            }
-            Item::Row { cells, last } => Self::row(cells, cols, *last, ring(i), &media, me.clone()),
-            Item::PackRow { cells, last } => {
-                let row = Self::pack_row(cells, cols, *last, ring(i), &media, me.clone());
-                if let Some((m, live)) = &media {
-                    crate::media::pump(m, me.clone(), *live, cx);
+                Item::Row { cells, last } => Self::row(cells, cols, *last, ring(i), &media, me.clone()),
+                Item::PackRow { cells, last } => Self::pack_row(cells, cols, *last, ring(i), &media, me.clone()),
+                Item::Dead(i) => {
+                    let i = *i;
+                    let weak = dead_of.clone();
+                    dead_of
+                        .upgrade()
+                        .map(|p| p.read(cx).dead(i, weak))
+                        .unwrap_or_else(|| div().into_any_element())
                 }
-                row
+            };
+            // The rows are built after `render` returns, so each starts what it asked for.
+            if let Some((m, live)) = &media {
+                crate::media::pump(m, me.clone(), *live, cx);
             }
-            Item::Dead(i) => {
-                let i = *i;
-                let weak = dead_of.clone();
-                dead_of
-                    .upgrade()
-                    .map(|p| p.read(cx).dead(i, weak))
-                    .unwrap_or_else(|| div().into_any_element())
-            }
+            item
         })
         .size_full();
 
@@ -2680,6 +2684,34 @@ mod tests {
         assert_eq!(read(1., "a"), 2);
         assert_eq!(read(0.9, "a"), 0, "faded scores keep their order");
         assert_eq!(read(0.9, "b"), 1);
+    }
+
+    #[gpui::test]
+    fn a_searched_custom_emoji_s_load_starts_as_it_draws(cx: &mut gpui::TestAppContext) {
+        let (picker, cx) = cx.add_window_view(|_, cx| EmojiPicker::new(cx));
+        let media = Rc::new(std::cell::RefCell::new(crate::media::Media::default()));
+        picker.update(cx, |p, cx| {
+            p.set_media(media.clone(), false);
+            let emoji = PackEmoji { code: "heart_spin".into(), url: "u".into(), src: "/none.gif".into() };
+            let pack = Pack {
+                id: "p".into(),
+                identifier: "p".into(),
+                title: "P".into(),
+                logo_url: None,
+                logo: None,
+                own: false,
+                status: 0,
+                emojis: vec![Rc::new(emoji)],
+                theme: false,
+            };
+            p.set_packs(vec![pack], cx);
+            p.query = "heart".into();
+            p.rebuild_top();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(!media.borrow().custom.is_empty(), "the row asked for it");
+        assert_eq!(media.borrow().loads_waiting(), 0);
     }
 
     #[gpui::test]
