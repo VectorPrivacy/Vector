@@ -529,3 +529,38 @@ async fn be(w: &World, blocks: &HashMap<String, Vec<String>>, a: &Actor) {
         st.insert_or_replace_profile(b, p);
     }
 }
+
+#[tokio::test]
+async fn an_ordinary_message_asks_nothing_where_nobody_wants_them_all() {
+    let w = World::new().await;
+    let (a, b) = (w.join().await, w.join().await);
+    let asked = || pusher::with(|p| std::mem::take(&mut p.asked).0);
+    w.bed.swap_to(&a);
+    asked();
+    let send = async |text: &str| {
+        tick(1);
+        send_chat_message(&w.bed.relay, &held(&w.id), &w.general, text, None, &[], vec![]).await.unwrap();
+        ring::ring_waiting().await.unwrap();
+    };
+    send("one").await;
+    assert_eq!(asked(), 1, "the first asks who is there");
+    for text in ["two", "three", "four"] {
+        send(text).await;
+    }
+    assert_eq!(asked(), 0);
+    let call = at(&b);
+    send(&call).await;
+    assert_eq!(asked(), 1, "a call always goes");
+
+    w.bed.swap_to(&b);
+    notify::set_level(&hex(&w.general), Some(NotifyLevel::All)).unwrap();
+    w.settle(false).await;
+    pusher::with(|p| p.rung.clear());
+    asked();
+    // A new session, as after the ten minutes an answer is good for.
+    w.bed.swap_to(&a);
+    for text in ["five", "six"] {
+        send(text).await;
+    }
+    assert_eq!((asked(), w.rung()), (2, [names(&[&b]), names(&[&b])].concat()));
+}

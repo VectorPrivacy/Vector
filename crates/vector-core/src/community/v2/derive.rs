@@ -62,8 +62,9 @@ const LABEL_EPOCH_COMMITMENT: &str = "concord/epoch-key-commitment";
 const LABEL_XDC_ROOT: &str = "concord/xdc-root";
 /// Vector extension: a bot's private interaction address in a Community.
 const LABEL_INTERACTION: &str = "vector/ix";
-const LABEL_BELLS: &str = "vector/bells";
 const LABEL_XDC_STATE: &str = "concord/xdc-state";
+/// Vector extension: who moderates a Community's push (`docs/push.md`).
+const LABEL_BELLS: &str = "vector/bells";
 
 const ZERO32: [u8; 32] = [0u8; 32];
 

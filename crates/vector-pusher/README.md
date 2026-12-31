@@ -1,0 +1,43 @@
+# vector-pusher
+
+The blind pusher behind Notify When Closed. It listens on relays for sealed push requests, and
+forwards bodies it can't read to Apple's, Google's, Mozilla's or a UnifiedPush service.
+[docs/push.md](../../docs/push.md) says what it is told and what it could learn.
+
+```bash
+cd crates && cargo build --release -p vector-pusher   # target/release/vector-pusher
+cargo test -p vector-pusher -p vector-push --features vector-push/server
+```
+
+## Running it
+
+One process, no open ports, outbound HTTPS and WebSocket only. Everything it needs is in files:
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `PUSHER_KEY_FILE` | `pusher.key` | Its Nostr secret key. Vector's builds name the public half, so **keep it across deploys** |
+| `PUSHER_RELAYS` | Vector's | Comma-separated relays to listen on |
+| `PUSHER_SUBJECT` | `https://vectorapp.io` | The VAPID contact push services see |
+| `PUSHER_REPORT_SECS` | `600` | How often it prints its counts |
+| `PUSHER_HOLDS_FILE` | `holds.json` | Held DM tickets: random ids and times |
+| `PUSHER_BELLS_DIR` | `bells` | Communities' registrations, sealed |
+| `PUSHER_REST_KEY_FILE` | `bells.key` | What seals them. Made on first run, mode 0600 |
+
+## Upgrading from a build without Communities
+
+1. Keep `PUSHER_KEY_FILE` and `PUSHER_HOLDS_FILE` where they are.
+2. Give `PUSHER_BELLS_DIR` a persistent disk, and `PUSHER_REST_KEY_FILE` another one where you can:
+   a copy of the first alone opens nothing.
+3. Start it before shipping an app that registers. Older apps notice nothing, and newer apps meeting
+   an older pusher get no answer and try again later.
+
+Run one instance per key. Two would each hold part of the registrations.
+
+## Losing things
+
+- **`bells/`**: phones register again when Vector next opens, within a week at most. Until then they
+  don't ring for Communities. Back it up, but only as fresh as you can restore: an old copy forgets
+  bans made since, until a moderator's app next looks (within a week).
+- **`bells.key`**: the same as losing `bells/`. The old files are kept beside the new as
+  `snap.unreadable-<time>`, for when the wrong key file was mounted. Never back it up with `bells/`.
+- **A crash**: nothing it had answered. The apps still waiting for an answer ask again.
