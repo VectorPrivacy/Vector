@@ -242,6 +242,10 @@ impl WebWindowInner {
         let this = Rc::clone(self);
         self.listen("pointerdown", move |event: JsValue| {
             let event: web_sys::PointerEvent = event.unchecked_into();
+            // The mouse's side buttons are the browser's Back and Forward.
+            if matches!(event.button(), 3 | 4) {
+                return;
+            }
             // Cancelled for the menu's stand-in too, or the press takes the focus back from it.
             event.prevent_default();
             this.withdraw_native_menu();
@@ -334,6 +338,9 @@ impl WebWindowInner {
         let this = Rc::clone(self);
         self.listen("pointerup", move |event: JsValue| {
             let event: web_sys::PointerEvent = event.unchecked_into();
+            if matches!(event.button(), 3 | 4) {
+                return;
+            }
             event.prevent_default();
 
             let position = pointer_position_in_element(&event);
@@ -776,6 +783,16 @@ impl WebWindowInner {
                 modifiers.control && !modifiers.platform
             };
             if key == "v" && primary && !modifiers.alt {
+                return;
+            }
+
+            // So do its Back and Forward chords: history holds the places.
+            let history = if this.is_mac {
+                modifiers.platform && !modifiers.control && !modifiers.alt && matches!(key.as_str(), "[" | "]")
+            } else {
+                modifiers.alt && !modifiers.control && !modifiers.platform && matches!(key.as_str(), "left" | "right")
+            };
+            if history && !modifiers.shift {
                 return;
             }
 

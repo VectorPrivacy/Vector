@@ -177,17 +177,18 @@ pub(crate) fn web_landed(app: gpui::WeakEntity<VectorApp>, landed: crate::webhis
                 crate::webhistory::rearm();
                 notify(cx);
             } else {
-                crate::webhistory::skip(false);
+                crate::webhistory::leave();
             }
         }
-        Landed::Place { place, forward, back } => {
+        Landed::Place { place, forward, back, passed } => {
             if !app.update(cx, |app, _| app.takes_links()).unwrap_or(false) {
                 return;
             }
             if !forward && close_layers(&app, window, cx) {
                 crate::webhistory::go(back);
-            } else if !app.update(cx, |app, _| app.has_place(&place)).unwrap_or(true) {
-                crate::webhistory::skip(forward);
+            // One that's gone is stepped over, and so is the next if it's the place already showing.
+            } else if !app.update(cx, |app, _| app.has_place(&place) && !(passed && app.place() == place)).unwrap_or(true) {
+                crate::webhistory::pass(forward);
             } else {
                 app.update(cx, |app, cx| app.show_place(&place, window, cx)).ok();
             }

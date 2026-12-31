@@ -49,6 +49,8 @@ mod browser {
         places: Vec<Option<String>>,
         /// A traversal of our own is on its way.
         expect: bool,
+        /// Stepping over an entry that can't be shown: nothing is written until the next lands.
+        passing: bool,
         /// The next place written takes over the current entry.
         replace: bool,
         account: String,
@@ -65,7 +67,8 @@ mod browser {
         /// The guard under every place, and any entry from before a logout or account switch.
         Root,
         /// Another place, `forward` of or behind the one showing, `back` entries from it.
-        Place { place: String, forward: bool, back: i32 },
+        /// `passed` when an entry was stepped over to reach it.
+        Place { place: String, forward: bool, back: i32, passed: bool },
     }
 
     fn history() -> Option<web_sys::History> {
@@ -177,6 +180,7 @@ mod browser {
             let token = nav.token();
             let place = hash();
             let expected = std::mem::take(&mut nav.expect);
+            let passed = std::mem::take(&mut nav.passing);
             match read(state) {
                 None => {
                     let at = nav.at + 1;
@@ -208,7 +212,7 @@ mod browser {
                 Some((_, at)) => {
                     let (forward, back) = (at > nav.at, nav.at as i32 - at as i32);
                     nav.put(at, &place);
-                    Landed::Place { place, forward, back }
+                    Landed::Place { place, forward, back, passed }
                 }
             }
         })
@@ -225,7 +229,7 @@ mod browser {
             forget();
         }
         NAV.with_borrow_mut(|nav| {
-            if nav.expect {
+            if nav.expect || nav.passing {
                 return;
             }
             let Some(history) = history() else { return };
@@ -276,11 +280,24 @@ mod browser {
         })
     }
 
-    /// Leaves the current entry the way it came: past a place that's gone, or out of the page.
-    pub(crate) fn skip(forward: bool) {
+    /// Out of the page, from the guard.
+    pub(crate) fn leave() {
         if let Some(history) = history() {
-            let _ = if forward { history.forward() } else { history.back() };
+            let _ = history.back();
         }
+    }
+
+    /// Steps over an entry the way it was reached. With nothing further that way, the entry is
+    /// taken over by the place showing.
+    pub(crate) fn pass(forward: bool) {
+        NAV.with_borrow_mut(|nav| {
+            let Some(history) = history() else { return };
+            if forward && nav.at + 1 >= nav.places.len() {
+                nav.replace = true;
+            } else {
+                nav.passing = if forward { history.forward() } else { history.back() }.is_ok();
+            }
+        })
     }
 
     /// After the guard took the press: a fresh entry to come Back from.
