@@ -89,13 +89,19 @@ pub const MAX_DESCRIPTION_LEN: usize = 200;
 pub const MAX_MANIFEST_BYTES: usize = 32_768;
 /// A single argument value on the wire (tag or text) is clamped before typing.
 pub const MAX_ARG_VALUE_LEN: usize = 1_024;
+/// Subcommands under one command or group, as Discord allows.
+pub const MAX_SUBCOMMANDS: usize = 25;
+/// A command's full path: its name, a group's and a subcommand's, spaces between.
+pub const MAX_COMMAND_PATH: usize = 3 * MAX_NAME_LEN + 2;
+pub const MAX_FILE_TYPES: usize = 16;
 
 // ── Manifest ─────────────────────────────────────────────────────────────────
 
 /// The typed shape of one command argument.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum ArgType {
+    #[default]
     /// Free text. As the LAST argument it greedily swallows the remainder of a
     /// plain-text invocation ("/say hello there" → one value "hello there").
     String,
@@ -112,7 +118,7 @@ pub enum ArgType {
 }
 
 /// One declared argument of a command.
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ArgSpec {
     pub name: String,
     #[serde(rename = "type")]
@@ -127,10 +133,17 @@ pub struct ArgSpec {
     /// The bot suggests values as the member types (text and numbers only).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub autocomplete: bool,
+    /// The value is a file the member attaches. Typed as `string`, so a reader without
+    /// attachments keeps the rest of the manifest.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attachment: bool,
+    /// What an attachment may be (`.pdf`, `image/*`); none takes any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub file_types: Vec<String>,
 }
 
 /// One command a bot answers.
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct CommandSpec {
     pub name: String,
     pub description: String,
@@ -140,6 +153,27 @@ pub struct CommandSpec {
     /// sees the command or the answer. Other clients send it as text, as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ephemeral: bool,
+    /// Subcommands, or subcommand groups holding them. A command with these takes no args.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subcommands: Vec<CommandSpec>,
+    /// Community permission bits a member needs to be offered this, and everything under it.
+    /// Zero is everyone; a DM asks for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub default_member_permissions: u64,
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
+/// A command that can be run: a plain one, or a subcommand with its path.
+#[derive(Clone, Debug)]
+pub struct Leaf<'a> {
+    /// `name`, `name sub` or `name group sub`.
+    pub path: String,
+    pub spec: &'a CommandSpec,
+    /// Every permission asked along the path.
+    pub permissions: u64,
 }
 
 /// The bot's full published interface. Unknown fields are ignored on read
@@ -195,6 +229,9 @@ pub struct MenuCommand {
     /// Shown as written: spaces and capitals are fine.
     pub name: String,
     pub target: MenuTarget,
+    /// As [`CommandSpec::default_member_permissions`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub default_member_permissions: u64,
 }
 
 /// A form a button opens straight away, with no round trip to the bot.
@@ -214,6 +251,92 @@ fn valid_name(s: &str) -> bool {
         && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
+/// One level of the command tree: commands, then groups or subcommands, then subcommands.
+fn validate_level(level: &[CommandSpec], depth: usize, parent: &str) -> Result<(), String> {
+    let mut seen = std::collections::HashSet::new();
+    for c in level {
+        let path = if parent.is_empty() { c.name.clone() } else { format!("{parent} {}", c.name) };
+        if !valid_name(&c.name) {
+            return Err(format!("bad command name {:?}", c.name));
+        }
+        if !seen.insert(c.name.as_str()) {
+            return Err(format!("duplicate command {path:?}"));
+        }
+        if c.description.len() > MAX_DESCRIPTION_LEN {
+            return Err(format!("description too long on /{path}"));
+        }
+        if !c.subcommands.is_empty() {
+            if depth == 2 {
+                return Err(format!("/{path}: subcommands nest two deep at most"));
+            }
+            if !c.args.is_empty() {
+                return Err(format!("/{path} takes either arguments or subcommands"));
+            }
+            if c.subcommands.len() > MAX_SUBCOMMANDS {
+                return Err(format!("too many subcommands on /{path}"));
+            }
+            validate_level(&c.subcommands, depth + 1, &path)?;
+            continue;
+        }
+        validate_args(c, &path)?;
+    }
+    Ok(())
+}
+
+fn validate_args(c: &CommandSpec, path: &str) -> Result<(), String> {
+    if c.args.len() > MAX_ARGS {
+        return Err(format!("too many args on /{path}"));
+    }
+    let mut arg_seen = std::collections::HashSet::new();
+    let mut optional_seen = false;
+    for a in &c.args {
+        if !valid_name(&a.name) {
+            return Err(format!("bad arg name {:?} on /{path}", a.name));
+        }
+        if !arg_seen.insert(a.name.as_str()) {
+            return Err(format!("duplicate arg {:?} on /{path}", a.name));
+        }
+        if a.description.len() > MAX_DESCRIPTION_LEN {
+            return Err(format!("arg description too long on /{path}"));
+        }
+        // Positional text fallback needs required args to come first —
+        // an optional hole would make "/cmd a b" ambiguous.
+        if a.required && optional_seen {
+            return Err(format!("required arg {:?} after an optional one on /{path}", a.name));
+        }
+        optional_seen |= !a.required;
+        match a.arg_type {
+            ArgType::Choice => {
+                if a.choices.is_empty() || a.choices.len() > MAX_CHOICES {
+                    return Err(format!("choice arg {:?} needs 1..={MAX_CHOICES} choices", a.name));
+                }
+                if a.choices.iter().any(|ch| ch.is_empty() || ch.len() > MAX_NAME_LEN) {
+                    return Err(format!("bad choice value on {:?}", a.name));
+                }
+            }
+            _ if !a.choices.is_empty() => {
+                return Err(format!("choices on non-choice arg {:?}", a.name));
+            }
+            _ => {}
+        }
+        if a.autocomplete && !matches!(a.arg_type, ArgType::String | ArgType::Int | ArgType::Number) {
+            return Err(format!("suggestions on arg {:?}, which isn't text or a number", a.name));
+        }
+        if a.attachment {
+            // A file only travels privately.
+            if a.arg_type != ArgType::String || a.autocomplete || !c.ephemeral {
+                return Err(format!("attachment {:?} needs a private command and no suggestions", a.name));
+            }
+            if a.file_types.len() > MAX_FILE_TYPES || a.file_types.iter().any(|t| t.is_empty() || t.len() > 100) {
+                return Err(format!("bad file types on {:?}", a.name));
+            }
+        } else if !a.file_types.is_empty() {
+            return Err(format!("file types on arg {:?}, which isn't an attachment", a.name));
+        }
+    }
+    Ok(())
+}
+
 impl BotManifest {
     /// Fail-closed structural validation, applied to our own manifests before
     /// publish AND to fetched foreign ones before use.
@@ -224,57 +347,7 @@ impl BotManifest {
         if self.commands.len() > MAX_COMMANDS {
             return Err(format!("too many commands ({} > {MAX_COMMANDS})", self.commands.len()));
         }
-        let mut seen = std::collections::HashSet::new();
-        for c in &self.commands {
-            if !valid_name(&c.name) {
-                return Err(format!("bad command name {:?}", c.name));
-            }
-            if !seen.insert(c.name.as_str()) {
-                return Err(format!("duplicate command {:?}", c.name));
-            }
-            if c.description.len() > MAX_DESCRIPTION_LEN {
-                return Err(format!("description too long on /{}", c.name));
-            }
-            if c.args.len() > MAX_ARGS {
-                return Err(format!("too many args on /{}", c.name));
-            }
-            let mut arg_seen = std::collections::HashSet::new();
-            let mut optional_seen = false;
-            for a in &c.args {
-                if !valid_name(&a.name) {
-                    return Err(format!("bad arg name {:?} on /{}", a.name, c.name));
-                }
-                if !arg_seen.insert(a.name.as_str()) {
-                    return Err(format!("duplicate arg {:?} on /{}", a.name, c.name));
-                }
-                if a.description.len() > MAX_DESCRIPTION_LEN {
-                    return Err(format!("arg description too long on /{}", c.name));
-                }
-                // Positional text fallback needs required args to come first —
-                // an optional hole would make "/cmd a b" ambiguous.
-                if a.required && optional_seen {
-                    return Err(format!("required arg {:?} after an optional one on /{}", a.name, c.name));
-                }
-                optional_seen |= !a.required;
-                match a.arg_type {
-                    ArgType::Choice => {
-                        if a.choices.is_empty() || a.choices.len() > MAX_CHOICES {
-                            return Err(format!("choice arg {:?} needs 1..={MAX_CHOICES} choices", a.name));
-                        }
-                        if a.choices.iter().any(|ch| ch.is_empty() || ch.len() > MAX_NAME_LEN) {
-                            return Err(format!("bad choice value on {:?}", a.name));
-                        }
-                    }
-                    _ if !a.choices.is_empty() => {
-                        return Err(format!("choices on non-choice arg {:?}", a.name));
-                    }
-                    _ => {}
-                }
-                if a.autocomplete && !matches!(a.arg_type, ArgType::String | ArgType::Int | ArgType::Number) {
-                    return Err(format!("suggestions on arg {:?}, which isn't text or a number", a.name));
-                }
-            }
-        }
+        validate_level(&self.commands, 0, "")?;
         if self.modals.len() > MAX_STATIC_MODALS {
             return Err(format!("too many forms ({} > {MAX_STATIC_MODALS})", self.modals.len()));
         }
@@ -315,9 +388,20 @@ impl BotManifest {
         Ok(())
     }
 
-    /// Look up a command by name.
-    pub fn command(&self, name: &str) -> Option<&CommandSpec> {
-        self.commands.iter().find(|c| c.name == name)
+    /// The runnable command at `path`: `name`, `name sub` or `name group sub`.
+    pub fn command(&self, path: &str) -> Option<&CommandSpec> {
+        let mut words = path.split(' ');
+        let first = words.next()?;
+        let mut spec = self.commands.iter().find(|c| c.name == first)?;
+        for w in words {
+            spec = spec.subcommands.iter().find(|c| c.name == w)?;
+        }
+        spec.subcommands.is_empty().then_some(spec)
+    }
+
+    /// Every runnable command, in manifest order.
+    pub fn leaves(&self) -> Vec<Leaf<'_>> {
+        leaves(&self.commands)
     }
 
     /// The form the button `custom_id` opens with no round trip, if it has one.
@@ -350,6 +434,24 @@ impl BotManifest {
         crate::event_size::check(&event)?;
         Ok(event)
     }
+}
+
+/// Every runnable command under `commands`, in order.
+pub fn leaves(commands: &[CommandSpec]) -> Vec<Leaf<'_>> {
+    fn walk<'a>(level: &'a [CommandSpec], parent: &str, permissions: u64, depth: usize, out: &mut Vec<Leaf<'a>>) {
+        for spec in level {
+            let path = if parent.is_empty() { spec.name.clone() } else { format!("{parent} {}", spec.name) };
+            let permissions = permissions | spec.default_member_permissions;
+            if spec.subcommands.is_empty() {
+                out.push(Leaf { path, spec, permissions });
+            } else if depth < 2 {
+                walk(&spec.subcommands, &path, permissions, depth + 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(commands, "", 0, 0, &mut out);
+    out
 }
 
 // ── Invocation ───────────────────────────────────────────────────────────────
@@ -446,8 +548,16 @@ pub fn parse_command_text(manifest: &BotManifest, content: &str) -> Option<Parse
     }
     // Manifest names are lowercase slugs, so fold the invocation's command word:
     // `/Help` and `/HELP` resolve like `/help`. Argument VALUES keep their case.
-    let name = raw_name.to_ascii_lowercase();
-    let spec = manifest.command(&name)?;
+    let mut name = raw_name.to_ascii_lowercase();
+    let mut spec = manifest.commands.iter().find(|c| c.name == name)?;
+    while !spec.subcommands.is_empty() {
+        let (word, next) = next_token(rest, cursor)?;
+        let word = word.to_ascii_lowercase();
+        spec = spec.subcommands.iter().find(|c| c.name == word)?;
+        name.push(' ');
+        name.push_str(&word);
+        cursor = next;
+    }
     let mut args: Vec<(String, String)> = Vec::new();
     for (i, a) in spec.args.iter().enumerate() {
         let remainder = rest.get(cursor..).unwrap_or("").trim_start();
@@ -828,7 +938,7 @@ mod tests {
                         description: "Which coin".into(),
                         required: true,
                         choices: vec!["btc".into(), "xmr".into(), "pivx".into()],
-                        autocomplete: false,
+                        autocomplete: false, ..Default::default()
                     }],
                 },
                 CommandSpec {
@@ -842,7 +952,7 @@ mod tests {
                             description: String::new(),
                             required: true,
                             choices: vec![],
-                            autocomplete: false,
+                            autocomplete: false, ..Default::default()
                         },
                         ArgSpec {
                             name: "text".into(),
@@ -850,7 +960,7 @@ mod tests {
                             description: String::new(),
                             required: false,
                             choices: vec![],
-                            autocomplete: false,
+                            autocomplete: false, ..Default::default()
                         },
                     ],
                 },
@@ -890,7 +1000,7 @@ mod tests {
                         description: String::new(),
                         required: false,
                         choices: vec!["general".into(), "gaming".into()],
-                        autocomplete: false,
+                        autocomplete: false, ..Default::default()
                     },
                     ArgSpec {
                         name: "page".into(),
@@ -898,7 +1008,7 @@ mod tests {
                         description: String::new(),
                         required: false,
                         choices: vec![],
-                        autocomplete: false,
+                        autocomplete: false, ..Default::default()
                     },
                 ],
             }],
@@ -962,7 +1072,7 @@ mod tests {
                 description: String::new(),
                 required: true,
                 choices: vec![],
-                autocomplete: false,
+                autocomplete: false, ..Default::default()
             }],
         };
         let m = BotManifest { v: 1, commands: vec![spec.clone()], modals: vec![], menus: vec![], activity: None };
@@ -1031,8 +1141,8 @@ mod tests {
                 name: "announce".into(),
                 description: "Post an announcement".into(),
                 args: vec![
-                    ArgSpec { name: "title".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![], autocomplete: false },
-                    ArgSpec { name: "body".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![], autocomplete: false },
+                    ArgSpec { name: "title".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![], autocomplete: false, ..Default::default() },
+                    ArgSpec { name: "body".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![], autocomplete: false, ..Default::default() },
                 ],
             }],
         }
@@ -1168,7 +1278,7 @@ mod tests {
             modals: vec![],
             menus: vec![],
             activity: None,
-            commands: vec![CommandSpec { name: "newer".into(), description: "n".into(), args: vec![], ephemeral: false }],
+            commands: vec![CommandSpec { name: "newer".into(), description: "n".into(), args: vec![], ephemeral: false, ..Default::default() }],
         };
         let new_ev = manifest_event(&newer, &bot_a, 200);
         // B: newest is garbage — B has no usable interface (no fallback to older).

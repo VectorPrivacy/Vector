@@ -125,6 +125,28 @@ async fn host(lab: Lab) {
         let n = ctx.int("n").unwrap_or_default();
         let _ = ctx.reply(format!("Secret {n}, private: {}", ctx.is_private())).await;
     });
+    bot.command_group("team", "Teams", 0);
+    bot.command("team roles add", "Give a role").string("role", "Which", true).ephemeral().run(|ctx| async move {
+        let _ = ctx.reply(format!("Added {}", ctx.str("role").unwrap_or("?"))).await;
+    });
+    bot.command("report", "File a report").attachment("log", "The log", true).file_types("log", &[".txt"]).run(|ctx| async move {
+        let got = ctx.attachment("log").map_or_else(|| "nothing".into(), |f| format!("{} {}", f.name, f.size));
+        let _ = ctx.reply(got).await;
+    });
+    bot.command("digest", "Three answers").ephemeral().run(|ctx| async move {
+        let _ = ctx.reply("one").await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let _ = ctx.reply("two").await;
+        if let Some(ix) = ctx.interaction() {
+            let _ = ix.follow_up("three", None).await;
+        }
+    });
+    bot.command("purge", "Clear the Channel")
+        .default_member_permissions(vector_core::community::roles::Permissions::BAN)
+        .ephemeral()
+        .run(|ctx| async move {
+            let _ = ctx.reply("purged").await;
+        });
     let listener = bot.clone();
     tokio::spawn(async move {
         let _ = listener
@@ -465,6 +487,46 @@ async fn member(lab: Lab) {
     checks.check("a form's files reach the bot", matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "Got notes.txt 5"), describe(&a));
     let (a, _) = dm.send(upload(vec![file("notes.exe")])).await;
     checks.check("a file of a type the form doesn't take is refused", matches!(last(&a), Some(R::Fail { reason: FailReason::Invalid, .. })), describe(&a));
+    // Subcommands, an attachment option, and follow-ups.
+    checks.check(
+        "the manifest nests subcommands and marks attachments",
+        manifest.as_ref().is_some_and(|m| m.command("team roles add").is_some() && m.command("team").is_none() && m.command("report").is_some_and(|c| c.ephemeral && c.args[0].attachment)),
+        format!("{:?}", manifest.as_ref().map(|m| m.commands.len())),
+    );
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let mut add = dm.on(K::Command, "team roles add", None);
+    add.fields = vec![interaction::Field { custom_id: "role".into(), value: interaction::FieldValue::Text("mod".into()) }];
+    let (a, _) = dm.send(add).await;
+    checks.check("a subcommand in a group runs", matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "Added mod"), describe(&a));
+    let attach = |name: &str| {
+        let mut ix = dm.on(K::Command, "report", None);
+        ix.fields = vec![interaction::Field { custom_id: "log".into(), value: interaction::FieldValue::Files(vec![file(name)]) }];
+        ix
+    };
+    let (a, _) = dm.send(attach("crash.txt")).await;
+    checks.check("an attachment option reaches the bot", matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "crash.txt 5"), describe(&a));
+    let (a, _) = dm.send(attach("crash.exe")).await;
+    checks.check("an attachment of another type is refused", matches!(last(&a), Some(R::Fail { text: Some(t), .. }) if t.contains("log: required")), describe(&a));
+    let followed = match ix_client::send(dm.on(K::Command, "digest", None), bot_pk, Route::Dm).await {
+        Ok(mut rx) => {
+            let mut got = Vec::new();
+            while got.len() < 3 {
+                match tokio::time::timeout(Duration::from_secs(20), rx.recv()).await {
+                    Ok(Some(Answered::Answer(x))) => {
+                        if let R::Ephemeral { content, .. } = x.response {
+                            got.push(content.to_string());
+                        }
+                    }
+                    _ => break,
+                }
+            }
+            got
+        }
+        Err(e) => vec![e],
+    };
+    checks.check("follow-ups arrive after the answer", followed == ["one", "two", "three"], followed.join(", "));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+
     let mut survey = dm.on(K::ModalSubmit, "survey", Some(&msg));
     survey.fields = vec![interaction::Field { custom_id: "name".into(), value: interaction::FieldValue::Text("Kit".into()) }];
     let (a, _) = dm.send(survey).await;
@@ -500,6 +562,10 @@ async fn member(lab: Lab) {
         checks.check("a Channel click is acknowledged", matches!(last(&a), Some(R::Ack { .. })), describe(&a));
         let updated = held(&ch_msg, 60, |m| m.content == "1 vote").await;
         checks.check("the Channel message updates in place, unmarked", updated.is_some_and(|m| !m.edited), "1 vote");
+        let (a, _) = ch.send(ch.on(K::Command, "purge", None)).await;
+        checks.check("a command needing a permission refuses a member without it", matches!(last(&a), Some(R::Fail { text: Some(t), .. }) if t.contains("permission")), describe(&a));
+        let (a, _) = dm.send(dm.on(K::Command, "purge", None)).await;
+        checks.check("a DM asks for no permission", matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "purged"), describe(&a));
     } else {
         checks.check("the Community is held", false, "not found");
     }

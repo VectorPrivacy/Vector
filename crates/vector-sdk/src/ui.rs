@@ -303,6 +303,21 @@ impl Interaction {
         self.send(Response::Ephemeral { content: text.into(), components, replace: false }).await
     }
 
+    /// Send the member another private message after answering, like Discord's follow-ups. Before
+    /// an answer it is the answer. Vector hears them for 15 minutes; with many interactions open
+    /// at once, the oldest stop listening.
+    pub async fn follow_up(&self, text: &str, ui: Option<Components>) -> Result<()> {
+        if self.kind() == InteractionKind::Autocomplete {
+            return Err(Error::Other("suggestions take no follow-up".into()));
+        }
+        let components = match ui.filter(|u| !u.is_empty()) {
+            Some(u) => Some(Wire::encode(&u).map_err(Error::Other)?),
+            None => None,
+        };
+        self.answered();
+        bot::respond(self.rx(), Response::Ephemeral { content: text.into(), components, replace: false }).await.map(|_| ()).map_err(Error::Other)
+    }
+
     /// Open your [activity](crate::VectorBot::activity): Vector offers the member to play it
     /// alone or with the chat, and posts nothing until they choose.
     pub async fn launch_activity(&self) -> Result<()> {
