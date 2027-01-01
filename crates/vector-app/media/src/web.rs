@@ -945,11 +945,11 @@ pub mod calls {
             put(&api, "frame", Closure::<dyn Fn(js_sys::Uint8Array, bool)>::new(|b: js_sys::Uint8Array, ok| engine::call_audio_frame(&b.to_vec(), ok)).into_js_value());
             put(&api, "level", Closure::<dyn Fn(bool, f32)>::new(engine::call_audio_level).into_js_value());
             put(&api, "pull", Closure::<dyn Fn(u32) -> JsValue>::new(engine::call_audio_pull).into_js_value());
-            put(&api, "ready", Closure::<dyn Fn(JsValue)>::new(|e: JsValue| engine::call_audio_ready(e.as_string())).into_js_value());
+            put(&api, "ready", Closure::<dyn Fn(u32, JsValue)>::new(|line: u32, e: JsValue| engine::call_audio_ready(line, e.as_string())).into_js_value());
             put(&api, "starved", Closure::<dyn Fn(u32)>::new(engine::call_audio_starved).into_js_value());
             put(&api, "voiceLevel", Closure::<dyn Fn(u32, f32)>::new(engine::voice_audio_level).into_js_value());
-            put(&api, "voicePull", Closure::<dyn Fn(u32) -> JsValue>::new(engine::voice_audio_pull).into_js_value());
-            put(&api, "voicePlace", Closure::<dyn Fn(Vec<f32>, Vec<u32>, Vec<f32>, Vec<f32>) -> Vec<f32>>::new(engine::voice_audio_place).into_js_value());
+            put(&api, "voicePull", Closure::<dyn Fn(u32, u32) -> JsValue>::new(engine::voice_audio_pull).into_js_value());
+            put(&api, "voicePlace", Closure::<dyn Fn(u32, Vec<f32>, Vec<u32>, Vec<f32>, Vec<f32>) -> Vec<f32>>::new(engine::voice_audio_place).into_js_value());
             put(&api, "setMic", Closure::<dyn Fn(bool)>::new(engine::voice_set_mic).into_js_value());
             put(&api, "away", Closure::<dyn Fn(bool)>::new(away).into_js_value());
             set_api(&api);

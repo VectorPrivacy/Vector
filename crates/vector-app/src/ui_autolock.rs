@@ -61,6 +61,7 @@ impl VectorApp {
         let signer = false;
         self.call.id.is_some()
             || self.voice.session.is_some()
+            || self.voice.beside.is_some()
             || self.voice.joining.is_some()
             || self.rec.busy()
             || gpui::App::prompts_open() > 0

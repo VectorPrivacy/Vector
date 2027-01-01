@@ -2,7 +2,8 @@
 // in the worker) on one thread. The engine (crates/vector-app/media/src/web_calls.rs) owns the datagrams,
 // the jitter buffer and the rate ladder; here the microphone and speaker run on AudioWorklets
 // and Opus goes through WebCodecs. A browser starts audio only inside a tap, so placing or
-// answering a call opens both there.
+// answering a call opens both there. A call and a game's voice run side by side: one microphone,
+// encoded once for both, and a speaker each.
 (() => {
     'use strict';
     const RATE = 48000;
@@ -16,10 +17,14 @@
     /** The engine's entry points, handed over by Rust. */
     let api = null;
     let settings = null;
-    let ctx = null, worklets = null, mic = null, preparing = null, graph = null, chimeBuf = null;
+    let ctx = null, worklets = null, mic = null, preparing = null, chimeBuf = null;
     /** WebKit's call output: a media element playing the speaker's stream. */
     let out = null;
-    let call = null;
+    /** The calls sounding now by the engine's line: 0 a 1:1 call, others a voice call each. */
+    const lines = new Map();
+    /** The microphone's path, and the one encoder every line's peers are sent from. */
+    let capture = null, enc = null;
+    let micGain = 1, speakerGain = 1, ts = 0, tx = 0, rx = 0, peak = 0;
     let wakeLock = null, wakeAsking = false, closing = 0, reviving = false;
     /** Counts releases: a microphone that opens after one belongs to no call. */
     let era = 0;
@@ -105,27 +110,47 @@
     function closeSoon(ms) {
         clearTimeout(closing);
         closing = setTimeout(() => {
-            if (graph || preparing || !ctx) return;
+            if (lines.size || preparing || !ctx) return;
             ctx.close().catch(() => {});
             ctx = null;
             worklets = null;
         }, ms);
     }
 
-    function stopGraph() {
-        if (!graph) return;
-        graph.mic?.port.postMessage({ stop: true });
-        graph.spk.port.postMessage({ stop: true });
-        for (const node of [graph.src, graph.mic, graph.sink, graph.spk]) node?.disconnect();
-        graph = null;
+    /** One microphone path for every line. */
+    function startCapture() {
+        const ch = new MessageChannel();
+        const src = ctx.createMediaStreamSource(mic);
+        const node = new AudioWorkletNode(ctx, 'vector-mic', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
+        // A silent path to the output keeps the capture node pulled on every engine.
+        const sink = ctx.createGain();
+        sink.gain.value = 0;
+        src.connect(node);
+        node.connect(sink);
+        sink.connect(ctx.destination);
+        node.port.postMessage({ port: ch.port1, rate: ctx.sampleRate }, [ch.port1]);
+        ch.port2.onmessage = ({ data }) => onMic(data);
+        capture = { src, node, sink, port: ch.port2 };
+        // A line opened without a microphone is heard from now.
+        api?.setMic(true);
+    }
+
+    function stopCapture() {
+        if (!capture) return;
+        capture.port.close();
+        capture.node.port.postMessage({ stop: true });
+        for (const node of [capture.src, capture.node, capture.sink]) node.disconnect();
+        capture = null;
+        try { enc?.close(); } catch (_) {}
+        enc = null;
     }
 
     async function holdScreen() {
-        if (!graph || wakeLock || wakeAsking || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
+        if (!lines.size || wakeLock || wakeAsking || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
         wakeAsking = true;
         try {
             const lock = await navigator.wakeLock.request('screen');
-            if (!graph) { lock.release().catch(() => {}); return; }
+            if (!lines.size) { lock.release().catch(() => {}); return; }
             wakeLock = lock;
             lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
         } catch (_) {
@@ -135,26 +160,26 @@
     }
 
     function keepAwake() {
-        if (graph) return holdScreen();
+        if (lines.size) return holdScreen();
         wakeLock?.release().catch(() => {});
         wakeLock = null;
     }
 
     /** Back in front: the system may have stopped the microphone and paused the audio meanwhile. */
     async function revive() {
-        if (!graph) return;
+        if (!lines.size) return;
         ctx?.resume().catch(() => {});
         if (out && out.player.paused) out.player.play().catch(() => {});
-        if (reviving || !graph.src || mic?.getAudioTracks()[0]?.readyState !== 'ended') return;
+        if (reviving || !capture || mic?.getAudioTracks()[0]?.readyState !== 'ended') return;
         reviving = true;
         const began = era;
         try {
             const fresh = await navigator.mediaDevices.getUserMedia(constraints(settings));
-            if (began !== era || !graph?.src) { fresh.getTracks().forEach((t) => t.stop()); return; }
-            graph.src.disconnect();
+            if (began !== era || !capture) { fresh.getTracks().forEach((t) => t.stop()); return; }
+            capture.src.disconnect();
             mic = fresh;
-            graph.src = ctx.createMediaStreamSource(mic);
-            graph.src.connect(graph.mic);
+            capture.src = ctx.createMediaStreamSource(mic);
+            capture.src.connect(capture.node);
         } catch (_) {
         } finally {
             reviving = false;
@@ -176,15 +201,16 @@
     // Locking the phone or switching apps pauses this page: the peer is told to wait, not hang up.
     document.addEventListener('visibilitychange', () => {
         const hidden = document.visibilityState === 'hidden';
-        if (graph) api?.away(hidden);
-        if (hidden && graph) notePaused();
+        if (lines.size) api?.away(hidden);
+        if (hidden && lines.size) notePaused();
         if (!hidden) { holdScreen(); revive(); clearPaused(); }
     });
 
     /** Everything off: the microphone light goes out with the call. */
     function release() {
         era++;
-        stopGraph();
+        for (const id of [...lines.keys()]) end(id);
+        stopCapture();
         if (out) {
             out.player.pause();
             out.player.srcObject = null;
@@ -201,40 +227,39 @@
         clearPaused();
     }
 
-    async function startGraph(voice) {
+    /** A line's speaker, and the microphone if no line has it yet. */
+    async function start(line) {
         try {
             try {
                 await prepare();
             } catch (e) {
                 // A voice call still plays without a microphone; a 1:1 call does not start.
-                if (!voice || !supported()) throw e;
+                if (!line.voice || !supported()) throw e;
                 context();
                 worklets ??= ctx.audioWorklet.addModule('/web/calls-worklet.js');
                 await worklets;
             }
-            stopGraph();
-            const toMic = new MessageChannel();
-            let src = null, micNode = null, sink = null;
-            if (mic) {
-                src = ctx.createMediaStreamSource(mic);
-                micNode = new AudioWorkletNode(ctx, 'vector-mic', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
-                // A silent path to the output keeps the capture node pulled on every engine.
-                sink = ctx.createGain();
-                sink.gain.value = 0;
-                src.connect(micNode);
-                micNode.connect(sink);
-                sink.connect(ctx.destination);
-            }
+            if (lines.get(line.id) !== line) return;
+            if (mic && !capture) startCapture();
             const spk = new AudioWorkletNode(ctx, 'vector-speaker', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
             spk.connect(out?.playing ? out.dest : ctx.destination);
-            const toSpk = new MessageChannel();
-            micNode?.port.postMessage({ port: toMic.port1, rate: ctx.sampleRate }, [toMic.port1]);
-            spk.port.postMessage({ port: toSpk.port1, rate: ctx.sampleRate }, [toSpk.port1]);
-            graph = { src, mic: micNode, sink, spk };
+            const ch = new MessageChannel();
+            spk.port.postMessage({ port: ch.port1, rate: ctx.sampleRate }, [ch.port1]);
+            line.spk = spk;
+            line.port = ch.port2;
+            if (!line.voice) line.dec = makeDecoder(line);
+            if (capture && !enc) enc = makeEncoder();
+            else retune();
+            // A voice call goes on without a microphone: heard by no one, hearing everyone.
+            if (!capture) api.setMic(false);
+            line.port.onmessage = ({ data }) => {
+                if (!data.starved) pull(line, data.ahead ?? 0);
+                else if (!line.voice) api.starved(data.starved);
+            };
             keepAwake();
-            ports(micNode ? toMic.port2 : null, toSpk.port2);
+            api.ready(line.id, undefined);
         } catch (e) {
-            api?.ready(typeof e === 'string' ? e : micMessage(e));
+            api?.ready(line.id, typeof e === 'string' ? e : micMessage(e));
         }
     }
 
@@ -288,9 +313,8 @@
         if (!s) return;
         settings = s;
         mic?.getAudioTracks()[0]?.applyConstraints(constraints(s).audio).catch(() => {});
-        if (!call) return;
-        call.micGain = unit(s.mic_volume);
-        call.speakerGain = unit(s.speaker_volume);
+        micGain = unit(s.mic_volume);
+        speakerGain = unit(s.speaker_volume);
     }
 
     /** The engine's instructions, from `set_call_sink`. */
@@ -298,105 +322,105 @@
         const p = json ? JSON.parse(json) : null;
         switch (op) {
             case 'start': begin(p); break;
-            case 'stop': end(); release(); break;
-            case 'rate':
-                if (call) {
-                    call.kbps = p.kbps;
-                    call.fec = p.fec;
-                    if (call.enc?.state === 'configured') configureEncoder(call.enc);
-                }
+            case 'stop':
+                end(p.line);
+                if (!lines.size) release();
                 break;
-            case 'volume': if (call) call.volume = p.volume; break;
+            case 'rate': {
+                const line = lines.get(0);
+                if (!line) break;
+                line.kbps = p.kbps;
+                line.fec = p.fec;
+                retune();
+                break;
+            }
+            case 'volume': {
+                const line = lines.get(0);
+                if (line) line.volume = p.volume;
+                break;
+            }
             case 'settings': applySettings(p.settings); break;
             case 'ended': chime(); break;
-            case 'voice-peer-gone': dropPeer(p.slot); break;
+            case 'voice-peer-gone': for (const line of lines.values()) dropPeer(line, p.slot); break;
             case 'chime': voiceChime(p.cue); break;
         }
     }
 
     function begin(p) {
-        end();
+        end(p.line);
         if (typeof AudioEncoder !== 'function' || typeof AudioDecoder !== 'function') {
-            api.ready("This browser can't encode call audio");
+            api.ready(p.line, "This browser can't encode call audio");
             return;
         }
-        call = { kbps: p.kbps, fec: p.fec, volume: p.volume ?? 1, micGain: 1, speakerGain: 1, enc: null, dec: null, mic: null, spk: null, ts: 0, dts: 0, tx: 0, rx: 0, peak: 0, slots: [], decoding: [], last: null, voice: !!p.voice, peers: new Map() };
+        if (!lines.size) tx = rx = peak = 0;
+        const line = { id: p.line, voice: !!p.voice, kbps: p.kbps, fec: p.fec, volume: p.volume ?? 1, spk: null, port: null, dec: null, dts: 0, slots: [], decoding: [], last: null, peers: new Map() };
+        lines.set(line.id, line);
         applySettings(p.settings);
-        startGraph(call.voice);
+        start(line);
     }
 
-    function end() {
-        if (!call) return;
-        const c = call;
-        call = null;
-        try { c.enc?.close(); } catch (_) {}
-        try { c.dec?.close(); } catch (_) {}
-        for (const peer of c.peers.values()) try { peer.dec?.close(); } catch (_) {}
-        c.mic?.close();
-        c.spk?.close();
+    function end(id) {
+        const line = lines.get(id);
+        if (!line) return;
+        lines.delete(id);
+        try { line.dec?.close(); } catch (_) {}
+        for (const peer of line.peers.values()) try { peer.dec?.close(); } catch (_) {}
+        line.port?.close();
+        line.spk?.port.postMessage({ stop: true });
+        line.spk?.disconnect();
+        if (lines.size) retune();
+        keepAwake();
     }
 
-    function ports(micPort, spkPort) {
-        if (!call) { micPort?.close(); spkPort.close(); return; }
-        try {
-            call.enc = makeEncoder();
-            if (!call.voice) call.dec = makeDecoder();
-        } catch (e) {
-            api.ready(String(e?.message ?? e));
-            return;
-        }
-        call.mic = micPort;
-        call.spk = spkPort;
-        // A voice call goes on without a microphone: heard by no one, hearing everyone.
-        if (micPort) micPort.onmessage = ({ data }) => onMic(data);
-        else api.setMic(false);
-        spkPort.onmessage = ({ data }) => {
-            if (data.starved) api.starved(data.starved);
-            else pull(data.ahead ?? 0);
-        };
-        api.ready(undefined);
-    }
-
+    /** One encoder serves every line, so it sends at the least any of them can carry. */
     function configureEncoder(enc) {
-        enc.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: 1, bitrate: call.kbps * 1000, opus: { frameDuration: FRAME_US, useinbandfec: true, packetlossperc: call.fec } });
+        const wanted = [...lines.values()];
+        if (!wanted.length) return;
+        const kbps = Math.min(...wanted.map((l) => l.kbps));
+        const fec = Math.max(...wanted.map((l) => l.fec));
+        enc.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: 1, bitrate: kbps * 1000, opus: { frameDuration: FRAME_US, useinbandfec: true, packetlossperc: fec } });
+    }
+
+    function retune() {
+        if (enc?.state === 'configured') configureEncoder(enc);
     }
 
     function makeEncoder() {
-        const enc = new AudioEncoder({
+        const made = new AudioEncoder({
             output: (chunk) => {
                 const bytes = new Uint8Array(chunk.byteLength);
                 chunk.copyTo(bytes);
-                call.tx++;
+                tx++;
                 api.frame(bytes, true);
             },
             error: (e) => {
                 console.warn('[calls] encoder:', e?.message ?? e);
-                if (call?.enc === enc) call.enc = null;
+                if (enc === made) enc = null;
             },
         });
-        configureEncoder(enc);
-        return enc;
+        configureEncoder(made);
+        return made;
     }
 
-    function makeDecoder() {
+    function makeDecoder(line) {
         const dec = new AudioDecoder({
             output: (data) => {
                 const pcm = toStereo48k(data);
                 data.close();
-                const slot = call?.decoding.shift();
+                const slot = line.decoding.shift();
                 if (!slot) return;
-                call.last = pcm.slice();
-                call.rx++;
-                for (let i = 0; i < pcm.length; i++) call.peak = Math.max(call.peak, Math.abs(pcm[i]));
+                line.last = pcm.slice();
+                rx++;
+                for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
                 slot.pcm = pcm;
-                flush();
+                flush(line);
             },
             error: (e) => {
                 console.warn('[calls] decoder:', e?.message ?? e);
-                if (call?.dec !== dec) return;
-                call.dec = null;
-                for (const slot of call.decoding.splice(0)) slot.pcm = new Float32Array(OUT);
-                flush();
+                if (line.dec !== dec) return;
+                line.dec = null;
+                for (const slot of line.decoding.splice(0)) slot.pcm = new Float32Array(OUT);
+                flush(line);
             },
         });
         dec.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: decodeChannels });
@@ -441,93 +465,90 @@
     }
 
     function onMic(pcm) {
-        if (!call) return;
-        if (call.micGain !== 1) for (let i = 0; i < pcm.length; i++) pcm[i] *= call.micGain;
+        if (!lines.size) return;
+        if (micGain !== 1) for (let i = 0; i < pcm.length; i++) pcm[i] *= micGain;
         api.level(false, level(pcm));
-        const enc = call.enc;
         // A frame goes out every 20 ms whatever happens here: the peer's liveness check counts them.
         if (!enc || enc.state !== 'configured' || enc.encodeQueueSize > 4) {
             api.frame(new Uint8Array(0), false);
             return;
         }
-        const data = new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: pcm.length, numberOfChannels: 1, timestamp: call.ts, data: pcm });
-        call.ts += FRAME_US;
+        const data = new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: pcm.length, numberOfChannels: 1, timestamp: ts, data: pcm });
+        ts += FRAME_US;
         enc.encode(data);
         data.close();
     }
 
     /** The speaker's next frame, answered in the order asked even though decodes finish later. */
-    function pull(ahead) {
-        if (!call) return;
-        if (call.voice) return voicePull(ahead);
+    function pull(line, ahead) {
+        if (lines.get(line.id) !== line) return;
+        if (line.voice) return voicePull(line, ahead);
         const r = api.pull(ahead);
         const slot = { pcm: null };
-        call.slots.push(slot);
+        line.slots.push(slot);
         switch (r?.k) {
             case 1:
-                if (!call.dec) try { call.dec = makeDecoder(); } catch (_) {}
-                if (call.dec) {
-                    call.decoding.push(slot);
-                    call.dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: call.dts, data: r.d }));
-                    call.dts += FRAME_US;
+                if (!line.dec) try { line.dec = makeDecoder(line); } catch (_) {}
+                if (line.dec) {
+                    line.decoding.push(slot);
+                    line.dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: line.dts, data: r.d }));
+                    line.dts += FRAME_US;
                 } else {
                     slot.pcm = new Float32Array(OUT);
                 }
                 break;
             case 2: slot.pcm = new Float32Array(OUT); break;
-            case 3: slot.pcm = conceal(r.run); break;
+            case 3: slot.pcm = conceal(line, r.run); break;
             default: slot.pcm = NONE;
         }
-        flush();
+        flush(line);
     }
 
     /** WebCodecs offers no concealment: the first missing frame is the last one fading out. */
-    function conceal(run) {
-        const last = call.last;
+    function conceal(line, run) {
+        const last = line.last;
         const out = new Float32Array(last?.length ?? OUT);
         if (!last || run > 1) return out;
         for (let i = 0; i < out.length; i++) out[i] = last[i] * (1 - (i >> 1) / (out.length >> 1));
         return out;
     }
 
-    function peerOf(slot) {
-        let peer = call.peers.get(slot);
+    function peerOf(line, slot) {
+        let peer = line.peers.get(slot);
         if (!peer) {
             peer = { slot, dec: null, dts: 0, decoding: [], last: null };
-            call.peers.set(slot, peer);
+            line.peers.set(slot, peer);
         }
         return peer;
     }
 
-    function dropPeer(slot) {
-        const peer = call?.peers.get(slot);
+    function dropPeer(line, slot) {
+        const peer = line.peers.get(slot);
         if (!peer) return;
-        call.peers.delete(slot);
+        line.peers.delete(slot);
         try { peer.dec?.close(); } catch (_) {}
-        for (const job of peer.decoding.splice(0)) done(job.slot);
+        for (const job of peer.decoding.splice(0)) done(line, job.slot);
     }
 
-    function makePeerDecoder(peer) {
+    function makePeerDecoder(line, peer) {
         const dec = new AudioDecoder({
             output: (data) => {
                 const pcm = toStereo48k(data);
                 data.close();
                 peer.last = pcm;
-                if (call) {
-                    call.rx++;
-                    for (let i = 0; i < pcm.length; i++) call.peak = Math.max(call.peak, Math.abs(pcm[i]));
-                }
+                rx++;
+                for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
                 api.voiceLevel(peer.slot, level(pcm));
                 const job = peer.decoding.shift();
                 if (!job) return;
                 take(job.slot, peer.slot, pcm, job.gain);
-                done(job.slot);
+                done(line, job.slot);
             },
             error: (e) => {
                 console.warn('[voice] decoder:', e?.message ?? e);
                 if (peer.dec !== dec) return;
                 peer.dec = null;
-                for (const job of peer.decoding.splice(0)) done(job.slot);
+                for (const job of peer.decoding.splice(0)) done(line, job.slot);
             },
         });
         dec.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: decodeChannels });
@@ -545,19 +566,19 @@
         else mixInto(slot.mix, pcm, gain);
     }
 
-    function done(slot) {
+    function done(line, slot) {
         if (--slot.pending > 0) return;
         slot.pcm = slot.mix;
-        flush();
+        flush(line);
     }
 
     /** The voice mix a slot plays. Placed frames go to the engine here, in play order. */
-    function finish(slot) {
+    function finish(line, slot) {
         let mix = slot.mix;
         if (slot.voices) {
             const all = new Float32Array(slot.voices.length * OUT);
             slot.voices.forEach((v, i) => all.set(v.pcm.length > OUT ? v.pcm.subarray(0, OUT) : v.pcm, i * OUT));
-            mix = api.voicePlace(mix, Uint32Array.from(slot.voices, (v) => v.from), Float32Array.from(slot.voices, (v) => v.gain), all);
+            mix = api.voicePlace(line.id, mix, Uint32Array.from(slot.voices, (v) => v.from), Float32Array.from(slot.voices, (v) => v.gain), all);
         }
         for (let i = 0; i < mix.length; i++) mix[i] = softClip(mix[i]);
         return mix;
@@ -571,21 +592,21 @@
         return Math.sign(x) * (knee + (1 - knee) * Math.tanh((a - knee) / (1 - knee)));
     }
 
-    function voicePull(ahead) {
-        const r = api.voicePull(ahead);
+    function voicePull(line, ahead) {
+        const r = api.voicePull(line.id, ahead);
         const slot = { pcm: null, mix: null, pending: 1 };
-        call.slots.push(slot);
+        line.slots.push(slot);
         if (!r || (!r.e.length && !r.quiet)) {
             slot.pcm = NONE;
-            flush();
+            flush(line);
             return;
         }
         slot.mix = new Float32Array(OUT);
         slot.voices = r.scene ? [] : null;
         for (const x of r.e) {
-            const peer = peerOf(x.s);
+            const peer = peerOf(line, x.s);
             if (x.k === 1) {
-                if (!peer.dec) try { peer.dec = makePeerDecoder(peer); } catch (_) {}
+                if (!peer.dec) try { peer.dec = makePeerDecoder(line, peer); } catch (_) {}
                 if (!peer.dec) continue;
                 slot.pending++;
                 peer.decoding.push({ slot, gain: x.g });
@@ -600,20 +621,19 @@
                 take(slot, x.s, new Float32Array(OUT), x.g);
             }
         }
-        done(slot);
+        done(line, slot);
     }
 
-    function flush() {
-        const c = call;
-        if (!c) return;
-        while (c.slots.length && c.slots[0].pcm) {
-            const slot = c.slots.shift();
-            if (slot.pcm === NONE) { c.spk?.postMessage({}); continue; }
-            const pcm = slot.mix ? finish(slot) : slot.pcm;
-            if (!c.voice) api.level(true, level(pcm));
-            const gain = c.speakerGain * c.volume;
+    function flush(line) {
+        if (lines.get(line.id) !== line) return;
+        while (line.slots.length && line.slots[0].pcm) {
+            const slot = line.slots.shift();
+            if (slot.pcm === NONE) { line.port?.postMessage({}); continue; }
+            const pcm = slot.mix ? finish(line, slot) : slot.pcm;
+            if (!line.voice) api.level(true, level(pcm));
+            const gain = speakerGain * line.volume;
             if (gain !== 1) for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-1, Math.min(1, pcm[i] * gain));
-            c.spk?.postMessage({ pcm, ch: 2 }, [pcm.buffer]);
+            line.port?.postMessage({ pcm, ch: 2 }, [pcm.buffer]);
         }
     }
 
@@ -626,8 +646,8 @@
             if (json) settings = JSON.parse(json);
             return prepare();
         },
-        release() { end(); release(); },
+        release,
         /** Frames sent and decoded, and the loudest sample heard: what a test checks a call by. */
-        stats: () => call && { tx: call.tx, rx: call.rx, peak: call.peak },
+        stats: () => (lines.size ? { tx, rx, peak } : null),
     };
 })();

@@ -44,7 +44,7 @@ class CallService : Service() {
         }
 
         @JvmStatic
-        external fun nativeLeaveCall()
+        external fun nativeLeaveCall(all: Boolean)
 
         @JvmStatic
         external fun nativeSetMuted(on: Boolean)
@@ -113,7 +113,7 @@ class CallService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_LEAVE -> {
-                nativeLeaveCall()
+                nativeLeaveCall(false)
                 return START_NOT_STICKY
             }
             ACTION_MUTE -> {
@@ -199,7 +199,7 @@ class CallService : Service() {
 
     /** Swiped away from recents: the call ends with the app, as quitting does on desktop. */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        nativeLeaveCall()
+        nativeLeaveCall(true)
         stopSelf()
     }
 }

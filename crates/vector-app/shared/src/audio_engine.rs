@@ -233,16 +233,14 @@ fn resume_plan(opened: bool, held: &str, resolved: &str) -> Resume {
 unsafe impl Send for AudioEngine {}
 unsafe impl Sync for AudioEngine {}
 
-/// A live call on the mixer: `play` is what the call wants heard, `tap` is what the
-/// speaker actually gets (everything mixed, as mono), the echo canceller's reference. A
-/// shared screen's sound is a second source with its own volume, and `share_tap` is the
-/// same mono reference again for the canceller that keeps our own output out of the
+/// A live call on the mixer: `play` is what the call wants heard. A shared screen's sound is
+/// a second source with its own volume, and `share_tap` is what the speaker actually gets
+/// (everything mixed, as mono) for the canceller that keeps our own output out of the
 /// sound we capture from the screen.
 pub struct LiveLink {
     /// Interleaved stereo at the device rate. Pushed and popped in whole frames only: one
     /// odd sample would swap the sides from there on.
     pub play: crate::calls::ring::SpscRing,
-    pub tap: crate::calls::ring::SpscRing,
     /// Listener-side volume for the call, as f32 bits; 1.0 is unity.
     pub gain: AtomicU32,
     /// Interleaved stereo at the device rate.
@@ -268,7 +266,10 @@ impl LiveLink {
 
 struct SharedState {
     sources: std::sync::Mutex<HashMap<u32, AudioSource>>,
-    live: std::sync::RwLock<Option<Arc<LiveLink>>>,
+    /// Every call sounding now: a call and a game's voice run side by side.
+    live: std::sync::RwLock<Vec<Arc<LiveLink>>>,
+    /// The microphone's echo reference: everything the speaker gets, as mono.
+    reference: std::sync::RwLock<Option<Arc<crate::calls::ring::SpscRing>>>,
     /// The current output device's rate; sources keep their ratio against it.
     device_sample_rate: AtomicU32,
     next_id: AtomicU32,
@@ -446,7 +447,7 @@ impl AudioEngine {
         OUTPUT_STRIDE.store(0, Ordering::Relaxed);
         OUTPUT_PRIMED.store(false, Ordering::Relaxed);
 
-        let call = shared.live.read().is_ok_and(|l| l.is_some());
+        let call = shared.live.read().is_ok_and(|l| !l.is_empty());
         let latency = if call { audio_io::Latency::Call } else { audio_io::Latency::Media };
         let stream = output.buffered(latency).start(
             move |out| mixer_callback(out, &shared_for_callback, channels),
@@ -510,7 +511,8 @@ impl AudioEngine {
 
         let shared = Arc::new(SharedState {
             sources: std::sync::Mutex::new(HashMap::new()),
-            live: std::sync::RwLock::new(None),
+            live: std::sync::RwLock::new(Vec::new()),
+            reference: std::sync::RwLock::new(None),
             device_sample_rate: AtomicU32::new(0),
             next_id: AtomicU32::new(1),
             ended_tx,
@@ -687,7 +689,7 @@ impl AudioEngine {
                 self.output_paused.store(true, Ordering::Release);
             }
         }
-        let call = self.shared.live.read().map_or(true, |l| l.is_some());
+        let call = self.shared.live.read().map_or(true, |l| !l.is_empty());
         let audible = call || self.shared.sources.lock().map_or(true, |s| s.values().any(|src| src.playing));
         self.tune_output(call);
         let paused = self.output_paused.load(Ordering::Acquire);
@@ -816,20 +818,19 @@ impl AudioEngine {
         self.device_listeners.lock().unwrap_or_else(|e| e.into_inner()).push(f);
     }
 
-    /// One call at a time on the mixer.
-    pub fn attach_live(&self, link: Arc<LiveLink>) -> Result<(), String> {
-        let mut slot = self.shared.live.write().unwrap_or_else(|e| e.into_inner());
-        if slot.is_some() {
-            return Err("A call is already on the mixer".into());
-        }
-        *slot = Some(link);
-        drop(slot);
+    /// Sound a call through the mixer, beside any other.
+    pub fn attach_live(&self, link: Arc<LiveLink>) {
+        self.shared.live.write().unwrap_or_else(|e| e.into_inner()).push(link);
         self.want_output();
-        Ok(())
     }
 
-    pub fn detach_live(&self) {
-        *self.shared.live.write().unwrap_or_else(|e| e.into_inner()) = None;
+    pub fn detach_live(&self, link: &Arc<LiveLink>) {
+        self.shared.live.write().unwrap_or_else(|e| e.into_inner()).retain(|l| !Arc::ptr_eq(l, link));
+    }
+
+    /// Where the mixer copies what it plays, for the microphone's echo canceller.
+    pub(crate) fn set_reference(&self, ring: Option<Arc<crate::calls::ring::SpscRing>>) {
+        *self.shared.reference.write().unwrap_or_else(|e| e.into_inner()) = ring;
     }
 
     /// Load audio from file path. A short mono WAV (a voice note) uses instant decode; anything
@@ -1374,6 +1375,61 @@ fn sources_within(shared: &SharedState, budget: std::time::Duration) -> Option<s
     }
 }
 
+/// The live calls, summed onto the device's channels, then the finished mix back to each
+/// canceller. try_read: the callback never waits on the attach/detach writer.
+fn mix_live(output: &mut [f32], shared: &SharedState, channels: usize) {
+    let (Ok(links), Ok(reference)) = (shared.live.try_read(), shared.reference.try_read()) else { return };
+    if links.is_empty() && reference.is_none() {
+        return;
+    }
+    let mut mono = [0f32; 512];
+    let mut source = [0f32; 1024];
+    let mut sum = [0f32; 1024];
+    let speaker = crate::calls::settings::speaker_gain();
+    for block in output.chunks_mut(channels * mono.len()) {
+        let frames = block.len() / channels;
+        let sum = &mut sum[..frames * 2];
+        sum.fill(0.0);
+        for link in links.iter() {
+            for (ring, gain) in [(&link.play, link.gain()), (&link.share_play, link.share_gain())] {
+                let got = ring.pop(&mut source[..frames * 2]);
+                debug_assert_eq!(got % 2, 0, "a play ring holds whole stereo frames");
+                for (out, s) in sum.iter_mut().zip(&source[..got]) {
+                    *out += s * gain * speaker;
+                }
+            }
+        }
+        // Two calls loud at once bend rather than clip.
+        if links.len() > 1 {
+            for s in sum.iter_mut() {
+                *s = crate::calls::voice::soft_clip(*s);
+            }
+        }
+        for (i, frame) in block.chunks_mut(channels).enumerate() {
+            let (l, r) = (sum[i * 2], sum[i * 2 + 1]);
+            if let [only] = frame {
+                *only = (*only + (l + r) * 0.5).clamp(-1.0, 1.0);
+            } else {
+                for (c, out) in frame.iter_mut().enumerate() {
+                    let side = match c {
+                        0 => l,
+                        1 => r,
+                        _ => (l + r) * 0.5,
+                    };
+                    *out = (*out + side).clamp(-1.0, 1.0);
+                }
+            }
+            mono[i] = frame.iter().sum::<f32>() / channels as f32;
+        }
+        if let Some(reference) = reference.as_ref() {
+            reference.push(&mono[..frames]);
+        }
+        for link in links.iter() {
+            link.share_tap.push(&mono[..frames]);
+        }
+    }
+}
+
 fn mixer_callback(output: &mut [f32], shared: &SharedState, channels: usize) {
     // Zero the output buffer
     output.fill(0.0);
@@ -1493,44 +1549,7 @@ fn mixer_callback(output: &mut [f32], shared: &SharedState, channels: usize) {
     // Drop the lock — file sources are mixed
     drop(sources);
 
-    // A live call: its left and right onto the device's channels, then the finished mix back to it.
-    // try_read: the callback never waits on the attach/detach writer.
-    if let Ok(slot) = shared.live.try_read() {
-        if let Some(link) = slot.as_ref() {
-            let mut mono = [0f32; 512];
-            let mut voice = [0f32; 1024];
-            let mut stereo = [0f32; 1024];
-            for block in output.chunks_mut(channels * mono.len()) {
-                let frames = block.len() / channels;
-                let got = link.play.pop(&mut voice[..frames * 2]);
-                debug_assert_eq!(got % 2, 0, "the play ring holds whole stereo frames");
-                voice[got..frames * 2].fill(0.0);
-                let speaker = crate::calls::settings::speaker_gain();
-                let gain = link.gain() * speaker;
-                let got2 = link.share_play.pop(&mut stereo[..frames * 2]);
-                stereo[got2..frames * 2].fill(0.0);
-                let share_gain = link.share_gain() * speaker;
-                for (i, frame) in block.chunks_mut(channels).enumerate() {
-                    let (l, r) = (voice[i * 2] * gain + stereo[i * 2] * share_gain, voice[i * 2 + 1] * gain + stereo[i * 2 + 1] * share_gain);
-                    if let [only] = frame {
-                        *only = (*only + (l + r) * 0.5).clamp(-1.0, 1.0);
-                    } else {
-                        for (c, out) in frame.iter_mut().enumerate() {
-                            let side = match c {
-                                0 => l,
-                                1 => r,
-                                _ => (l + r) * 0.5,
-                            };
-                            *out = (*out + side).clamp(-1.0, 1.0);
-                        }
-                    }
-                    mono[i] = frame.iter().sum::<f32>() / channels as f32;
-                }
-                link.tap.push(&mono[..frames]);
-                link.share_tap.push(&mono[..frames]);
-            }
-        }
-    }
+    mix_live(output, shared, channels);
 
     // Clamp output to [-1.0, 1.0] before any non-audio work
     for s in output.iter_mut() {
@@ -2680,7 +2699,8 @@ mod window_tests {
         let (tx, _rx) = mpsc::channel();
         let shared = Arc::new(SharedState {
             sources: std::sync::Mutex::new(HashMap::new()),
-            live: std::sync::RwLock::new(None),
+            live: std::sync::RwLock::new(Vec::new()),
+            reference: std::sync::RwLock::new(None),
             device_sample_rate: AtomicU32::new(RATE),
             next_id: AtomicU32::new(2),
             ended_tx: tx,
@@ -2962,20 +2982,31 @@ mod live_mix_tests {
     use super::*;
 
     fn mix(channels: usize, frames: usize, lr: (f32, f32)) -> (Vec<f32>, Vec<f32>) {
+        mix_calls(channels, frames, &[lr])
+    }
+
+    /// What the speaker and the echo reference get with each of `calls` sounding at once.
+    fn mix_calls(channels: usize, frames: usize, calls: &[(f32, f32)]) -> (Vec<f32>, Vec<f32>) {
         let (tx, _rx) = mpsc::channel();
-        let link = Arc::new(LiveLink {
-            play: crate::calls::ring::SpscRing::new(4096),
-            tap: crate::calls::ring::SpscRing::new(4096),
-            gain: AtomicU32::new(1f32.to_bits()),
-            share_play: crate::calls::ring::SpscRing::new(4096),
-            share_tap: crate::calls::ring::SpscRing::new(4096),
-            share_gain: AtomicU32::new(1f32.to_bits()),
-        });
-        let stereo: Vec<f32> = (0..frames).flat_map(|_| [lr.0, lr.1]).collect();
-        link.play.push(&stereo);
+        let links: Vec<Arc<LiveLink>> = calls
+            .iter()
+            .map(|lr| {
+                let link = Arc::new(LiveLink {
+                    play: crate::calls::ring::SpscRing::new(4096),
+                    gain: AtomicU32::new(1f32.to_bits()),
+                    share_play: crate::calls::ring::SpscRing::new(4096),
+                    share_tap: crate::calls::ring::SpscRing::new(4096),
+                    share_gain: AtomicU32::new(1f32.to_bits()),
+                });
+                link.play.push(&(0..frames).flat_map(|_| [lr.0, lr.1]).collect::<Vec<f32>>());
+                link
+            })
+            .collect();
+        let reference = Arc::new(crate::calls::ring::SpscRing::new(4096));
         let shared = SharedState {
             sources: std::sync::Mutex::new(HashMap::new()),
-            live: std::sync::RwLock::new(Some(Arc::clone(&link))),
+            live: std::sync::RwLock::new(links),
+            reference: std::sync::RwLock::new(Some(Arc::clone(&reference))),
             device_sample_rate: AtomicU32::new(48_000),
             next_id: AtomicU32::new(1),
             ended_tx: tx,
@@ -2983,9 +3014,20 @@ mod live_mix_tests {
         let mut out = vec![0f32; frames * channels];
         mixer_callback(&mut out, &shared, channels);
         let mut tap = vec![0f32; frames];
-        let n = link.tap.pop(&mut tap);
+        let n = reference.pop(&mut tap);
         tap.truncate(n);
         (out, tap)
+    }
+
+    #[test]
+    fn two_calls_sound_together_and_the_canceller_hears_both() {
+        let close = |a: f32, b: f32| (a - b).abs() < 1e-6;
+        let (out, tap) = mix_calls(2, 300, &[(0.2, 0.0), (0.0, -0.1)]);
+        assert!(out.chunks_exact(2).all(|lr| close(lr[0], 0.2) && close(lr[1], -0.1)));
+        assert!(tap.len() == 300 && tap.iter().all(|t| close(*t, 0.05)));
+        // Two loud at once bend toward full scale instead of clipping flat.
+        let (loud, _) = mix_calls(2, 4, &[(0.7, 0.7), (0.7, 0.7)]);
+        assert!(loud.iter().all(|s| *s > 0.8 && *s <= 1.0));
     }
 
     #[test]

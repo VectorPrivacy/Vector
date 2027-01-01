@@ -3,6 +3,8 @@
 
 #[path = "../../../shared/src/calls/aec.rs"]
 pub mod aec;
+#[path = "../../../shared/src/calls/capture.rs"]
+pub mod capture;
 #[path = "../../../shared/src/calls/cleanup.rs"]
 pub mod cleanup;
 #[path = "../../../shared/src/calls/codec.rs"]

@@ -1,9 +1,10 @@
 //! peer, and each peer's own jitter buffer and decoder, mixed into one playout that is also the
 //! canceller's reference.
 
+use super::capture::{Feed, MicLease};
 use super::codec::Decoder;
 use super::jitter::{Jitter, Pop, MAX_PLC_RUN};
-use super::media::{capture_thread, level_of, now_ms, MediaStats, Outbound, StereoOut, VoiceLink, play_ahead};
+use super::media::{level_of, now_ms, MediaStats, Outbound, StereoOut, VoiceLink, play_ahead};
 use super::ring::SpscRing;
 use super::effects::{Reverb, Room};
 use super::spatial::{Cue, Ear, Renderer, Scene};
@@ -37,6 +38,8 @@ pub struct VoiceEngine {
     sends: Arc<Mutex<Vec<VoiceLink>>>,
     scene: Arc<Mutex<Option<Arc<Scene>>>>,
     peers: Arc<Mutex<HashMap<[u8; 32], Peer>>>,
+    link: Arc<LiveLink>,
+    mic_lease: Mutex<Option<MicLease>>,
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
 
@@ -46,13 +49,12 @@ impl VoiceEngine {
         let out_rate = mixer.device_sample_rate()?;
         let link = Arc::new(LiveLink {
             play: SpscRing::new(out_rate as usize * 2),
-            tap: SpscRing::new(out_rate as usize),
             gain: AtomicU32::new(1f32.to_bits()),
             share_play: SpscRing::new(out_rate as usize * 2),
             share_tap: SpscRing::new(out_rate as usize),
             share_gain: AtomicU32::new(1f32.to_bits()),
         });
-        mixer.attach_live(Arc::clone(&link))?;
+        mixer.attach_live(Arc::clone(&link));
         super::settings::load();
         let stop = Arc::new(AtomicBool::new(false));
         let muted = Arc::new(AtomicBool::new(false));
@@ -62,31 +64,16 @@ impl VoiceEngine {
         let scene: Arc<Mutex<Option<Arc<Scene>>>> = Arc::default();
         let peers: Arc<Mutex<HashMap<[u8; 32], Peer>>> = Arc::new(Mutex::new(HashMap::new()));
 
-        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
         let mic = Arc::new(AtomicBool::new(true));
-        let capture = {
-            let (stop, muted, stats, link) = (Arc::clone(&stop), Arc::clone(&muted), Arc::clone(&stats), Arc::clone(&link));
-            let out = Some(Outbound::Many(Arc::clone(&sends), Arc::clone(&scene)));
-            let mic = Arc::clone(&mic);
-            std::thread::Builder::new()
-                .name("voice-capture".into())
-                .spawn(move || capture_thread(out, link, out_rate, stop, muted, mic, stats, ready_tx, true, Arc::new(AtomicBool::new(false))))
-                .map_err(|e| e.to_string())?
-        };
-        match ready_rx.recv_timeout(Duration::from_secs(5)) {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => {
-                stop.store(true, Ordering::SeqCst);
-                let _ = capture.join();
-                mixer.detach_live();
+        let out = Some(Outbound::Many(Arc::clone(&sends), Arc::clone(&scene)));
+        let feed = Feed { out, muted: Arc::clone(&muted), mic: Arc::clone(&mic), stats: Arc::clone(&stats) };
+        let mic_lease = match super::capture::join(feed) {
+            Ok(lease) => Mutex::new(Some(lease)),
+            Err(e) => {
+                mixer.detach_live(&link);
                 return Err(e);
             }
-            Err(_) => {
-                stop.store(true, Ordering::SeqCst);
-                mixer.detach_live();
-                return Err("the microphone did not start".into());
-            }
-        }
+        };
         let playout = {
             let (stop, deafened, peers, link, scene) = (Arc::clone(&stop), Arc::clone(&deafened), Arc::clone(&peers), Arc::clone(&link), Arc::clone(&scene));
             std::thread::Builder::new()
@@ -94,7 +81,7 @@ impl VoiceEngine {
                 .spawn(move || playout_thread(link, out_rate, peers, stop, deafened, scene))
                 .map_err(|e| e.to_string())?
         };
-        Ok(Self { stop, muted, deafened, mic, stats, sends, scene, peers, threads: Mutex::new(vec![capture, playout]) })
+        Ok(Self { stop, muted, deafened, mic, stats, sends, scene, peers, link, mic_lease, threads: Mutex::new(vec![playout]) })
     }
 }
 
@@ -162,12 +149,13 @@ impl VoiceMedia for VoiceEngine {
         for (_, p) in self.peers.lock().unwrap_or_else(|e| e.into_inner()).drain() {
             p.rx.abort();
         }
+        self.mic_lease.lock().unwrap_or_else(|e| e.into_inner()).take();
         let threads: Vec<_> = self.threads.lock().unwrap_or_else(|e| e.into_inner()).drain(..).collect();
         for t in threads {
             let _ = t.join();
         }
         if let Ok(mixer) = AudioEngine::get() {
-            mixer.detach_live();
+            mixer.detach_live(&self.link);
         }
     }
 
@@ -381,7 +369,7 @@ fn chime_samples(cue: Chime, rate: u32) -> Vec<f32> {
 }
 
 /// Several voices at once can sum past full scale: past 0.8 the mix bends toward ±1 instead of clipping.
-fn soft_clip(x: f32) -> f32 {
+pub(crate) fn soft_clip(x: f32) -> f32 {
     const KNEE: f32 = 0.8;
     if x.abs() <= KNEE {
         x
