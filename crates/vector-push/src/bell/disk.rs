@@ -48,6 +48,20 @@ impl<W: Write> Write for Writing<'_, W> {
         Ok(n)
     }
 
+    /// Keys come a byte at a time.
+    #[inline]
+    fn write_all(&mut self, mut b: &[u8]) -> io::Result<()> {
+        if b.len() <= CHUNK - self.part.len() {
+            self.part.extend_from_slice(b);
+            return Ok(());
+        }
+        while !b.is_empty() {
+            let n = self.write(b)?;
+            b = &b[n..];
+        }
+        Ok(())
+    }
+
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
@@ -108,6 +122,23 @@ impl<R: Read> Read for Reading<'_, R> {
         b[..n].copy_from_slice(&self.part[self.read..self.read + n]);
         self.read += n;
         Ok(n)
+    }
+
+    #[inline]
+    fn read_exact(&mut self, mut b: &mut [u8]) -> io::Result<()> {
+        if let Some(from) = self.part.get(self.read..self.read + b.len()) {
+            b.copy_from_slice(from);
+            self.read += b.len();
+            return Ok(());
+        }
+        while !b.is_empty() {
+            let n = self.read(b)?;
+            if n == 0 {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            b = &mut b[n..];
+        }
+        Ok(())
     }
 }
 

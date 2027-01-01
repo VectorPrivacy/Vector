@@ -122,6 +122,8 @@ impl Store {
         let len = disk::write(&key(&self.rest, "snap", 0), &(gen, state), &mut f)?;
         f.sync_all()?;
         std::fs::rename(&tmp, self.dir.join("snap"))?;
+        // The disk may name the new journal from here on: nothing more belongs in the old one.
+        self.broken = true;
         #[cfg(unix)]
         File::open(&self.dir)?.sync_all()?;
         let old = log_path(&self.dir, self.gen);
