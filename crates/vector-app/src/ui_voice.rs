@@ -7,6 +7,10 @@ use super::{MenuAct, PopupAct, VectorApp};
 use crate::voice::{Act, Member, Session};
 use crate::{backend, kit, t};
 
+fn session(v: Option<Value>) -> Option<Session> {
+    v.and_then(|v| serde_json::from_value(v).ok())
+}
+
 /// The device key for how folded the voice stage was left.
 const STAGE_KEY: &str = "voice_stage";
 
@@ -17,6 +21,7 @@ impl VectorApp {
         let mode = if self.live { backend::device::get(STAGE_KEY) } else { std::env::var("VECTOR_VOICE_STAGE").ok() };
         self.voice.mode = crate::voice::StageMode::from_key(mode.as_deref().unwrap_or_default());
         if self.live {
+            self.voice.party = session(backend::voice::party());
             self.voice_state(backend::voice::state(), cx);
             return;
         }
@@ -33,10 +38,16 @@ impl VectorApp {
     }
 
     fn voice_state(&mut self, s: Option<Value>, cx: &mut Context<Self>) {
+        self.voice.channel = session(s);
+        self.seat_voice(cx);
+    }
+
+    /// Arrange the Channel's call and the game's party on screen: one shows as the call, and
+    /// a party beside another takes its strip.
+    pub(super) fn seat_voice(&mut self, cx: &mut Context<Self>) {
         let before = self.voice.session.as_ref().map(|s| s.channel_id.clone());
-        let session = s.and_then(|s| serde_json::from_value::<Session>(s).ok());
-        let now = session.as_ref().map(|s| s.channel_id.clone());
-        self.voice.set_session(session);
+        self.voice.seat(self.call.id.is_some());
+        let now = self.voice.session.as_ref().map(|s| s.channel_id.clone());
         self.seat_party();
         if before != now
             && let Some(ch) = before
@@ -74,9 +85,18 @@ impl VectorApp {
     pub(super) fn voice_event(&mut self, name: &str, payload: &Value, cx: &mut Context<Self>) {
         match name {
             "voice_state" => self.voice_state((!payload.is_null()).then(|| payload.clone()), cx),
-            "voice_levels" => {
+            "party_state" => {
+                self.voice.party = session((!payload.is_null()).then(|| payload.clone()));
+                self.seat_voice(cx);
+            }
+            "voice_levels" | "party_levels" => {
                 if let Ok(s) = serde_json::from_value::<Session>(payload.clone()) {
-                    self.voice.set_session(Some(s));
+                    if name == "voice_levels" {
+                        self.voice.channel = Some(s);
+                    } else {
+                        self.voice.party = Some(s);
+                    }
+                    self.voice.seat(self.call.id.is_some());
                     self.seat_party();
                 }
                 // Rings show in the channel list, the stage and the root's bar.
@@ -106,7 +126,7 @@ impl VectorApp {
 
     /// The bar's clock ticks while we are in a call.
     fn voice_tick(&mut self, cx: &mut Context<Self>) {
-        if self.voice_ticking || self.voice.session.is_none() {
+        if self.voice_ticking || (self.voice.session.is_none() && self.voice.beside.is_none()) {
             return;
         }
         self.voice_ticking = true;
@@ -115,7 +135,7 @@ impl VectorApp {
                 cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
                 let going = this
                     .update(cx, |this, cx| {
-                        if this.voice.session.is_none() {
+                        if this.voice.session.is_none() && this.voice.beside.is_none() {
                             this.voice_ticking = false;
                         } else {
                             crate::pane::notify(&this.panes.chrome, cx);
@@ -169,7 +189,12 @@ impl VectorApp {
             Act::Join(community, channel) => self.voice_join(community, channel, cx),
             Act::Leave => {
                 if self.live {
-                    let _ = backend::run(backend::voice::leave());
+                    // Only the call this bar shows; anything beside it carries on.
+                    if self.voice.session.as_ref().is_some_and(|s| s.title.is_some()) {
+                        let _ = backend::run(backend::voice::leave_party());
+                    } else {
+                        let _ = backend::run(backend::voice::leave_channels());
+                    }
                 } else {
                     self.voice.set_session(None);
                 }
@@ -253,8 +278,47 @@ impl VectorApp {
                 }
             }
             Act::MicAccess => self.mic_access(cx),
+            Act::Beside(a) => self.on_party_strip(*a, cx),
         }
         cx.notify();
+    }
+
+    /// The strip's own mute, deafen and leave: the call beside it is left as it is.
+    fn on_party_strip(&mut self, act: Act, cx: &mut Context<Self>) {
+        let Some(s) = self.voice.beside.as_ref() else { return };
+        match act {
+            Act::Mic => {
+                let on = !(s.muted || s.deafened);
+                let deafened = s.deafened.then_some(false);
+                self.party_set(Some(on), deafened, cx);
+            }
+            Act::Deafen => {
+                let on = !s.deafened;
+                self.party_set(None, Some(on), cx);
+            }
+            Act::Leave if self.live => {
+                let _ = backend::run(backend::voice::leave_party());
+            }
+            Act::Open(..) => self.resume_party(),
+            Act::Move(p) => self.voice.beside_pos = Some(p),
+            _ => {}
+        }
+    }
+
+    fn party_set(&mut self, muted: Option<bool>, deafened: Option<bool>, cx: &mut Context<Self>) {
+        if !self.live {
+            return;
+        }
+        let rx = backend::run(async move {
+            if let Some(d) = deafened {
+                backend::voice::set_party_deafened(d)?;
+            }
+            if let Some(m) = muted {
+                backend::voice::set_party_muted(m)?;
+            }
+            Ok(())
+        });
+        self.toast_err(rx, cx);
     }
 
     /// Deafened, the mic undeafens and unmutes; under a moderator, it asks and is told why not.

@@ -25,15 +25,15 @@ pub mod party;
 #[cfg(feature = "calls")]
 pub async fn set_mic(s: settings::MicState) -> Result<(), String> {
     settings::remember_mic(s);
-    if voice::snapshot().is_some() {
-        voice::set_deafened(s.deafened)?;
-        voice::set_muted(s.muted)?;
-    }
+    // A call's switches, not a game's beside it: the party's are its own.
     if session::snapshot().is_some() {
         session::set_deafened(s.deafened).await?;
         if !s.deafened {
             session::set_muted(s.muted).await?;
         }
+    } else if voice::snapshot().is_some() {
+        voice::set_deafened(s.deafened)?;
+        voice::set_muted(s.muted)?;
     }
     Ok(())
 }
