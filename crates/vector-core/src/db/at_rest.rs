@@ -959,6 +959,34 @@ fn sweep_columns_in_tx(
     for (table, cols) in SWEEP {
         xform_columns_in_tx(tx, table, cols, enc, dec)?;
     }
+    sweep_settings_in_tx(tx, crate::synced_prefs::SEALED_KEYS, enc, dec)
+}
+
+fn sweep_settings_in_tx(
+    tx: &rusqlite::Transaction,
+    names: &[&str],
+    enc: Option<&[u8; 32]>,
+    dec: Option<&[u8; 32]>,
+) -> Result<(), String> {
+    use rusqlite::OptionalExtension;
+    let has_table: bool = tx
+        .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'settings')", [], |r| r.get(0))
+        .map_err(|e| format!("settings table: {e}"))?;
+    if !has_table {
+        return Ok(());
+    }
+    for name in names {
+        let held: Option<String> = tx
+            .query_row("SELECT value FROM settings WHERE key = ?1", [name], |r| r.get(0))
+            .optional()
+            .map_err(|e| format!("read {name}: {e}"))?;
+        let Some(held) = held else { continue };
+        let moved = xform_text(&held, enc, dec)?;
+        if moved != held {
+            tx.execute("UPDATE settings SET value = ?1 WHERE key = ?2", rusqlite::params![moved, name])
+                .map_err(|e| format!("write {name}: {e}"))?;
+        }
+    }
     Ok(())
 }
 
@@ -1246,7 +1274,7 @@ pub(crate) fn rekey_columns_in_tx(tx: &rusqlite::Transaction, old_key: &[u8; 32]
 /// encryption on before then may still hold that data in plaintext, and the backfill runs once
 /// more to wrap it.
 /// The flag row keeps its first name, `community_at_rest_encrypted`.
-const BACKFILL_VERSION: &str = "9";
+const BACKFILL_VERSION: &str = "10";
 
 /// One-time backfill for an account whose Local Encryption predates some of what it now covers:
 /// any swept column, message text, seed or bunker URL still in plaintext is sealed once, gated by a
