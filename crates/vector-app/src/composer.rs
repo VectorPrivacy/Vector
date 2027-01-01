@@ -213,6 +213,8 @@ struct Spelling {
     foreign: Option<SharedString>,
     /// The misspelled word the edit menu opened on, and its guesses.
     menu: Option<(Range<usize>, Vec<String>)>,
+    /// Guesses still being worked out, for a menu that opens when they arrive.
+    asking: Option<gpui::Task<()>>,
     /// Corrects a misspelled word as a space or punctuation ends it (the Autocorrect setting).
     autocorrect: bool,
     /// The text a correction left, and the word it replaced: undoing it keeps that word.
@@ -1453,17 +1455,27 @@ impl TextInput {
                 self.menu_picked = Some(word.clone());
             }
             // A misspelled word is picked whole, as WebKit does, so a guess replaces it.
-            let guesses = crate::spell::backend().guesses(&self.content, word.clone()).into_iter().take(SPELL_GUESSES).collect();
+            let checker = crate::spell::backend();
+            let later = self.content.get(word.clone()).and_then(|w| checker.guess_later(w));
             self.selected_range = word.clone();
             self.selection_reversed = false;
             self.marked_range = None;
             window.notify_text_selection_changed(&self.focus_handle);
+            if let Some(job) = later {
+                self.guess_then_menu(word, job, event.position, window, cx);
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            let guesses = checker.guesses(&self.content, word.clone()).into_iter().take(SPELL_GUESSES).collect();
             if let Some(sp) = self.spell.as_mut() {
                 sp.menu = Some((word, guesses));
+                sp.asking = None;
             }
         } else {
             if let Some(sp) = self.spell.as_mut() {
                 sp.menu = None;
+                sp.asking = None;
             }
             if !(self.selected_range.start <= at && at <= self.selected_range.end) {
                 self.move_to(at, window, cx);
@@ -1472,6 +1484,32 @@ impl TextInput {
         self.menu = Some(event.position);
         cx.stop_propagation();
         cx.notify();
+    }
+
+    /// Opens the edit menu once `job` has the word's guesses, unless the field moved on.
+    fn guess_then_menu(&mut self, word: Range<usize>, job: crate::spell::Guesses, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu = None;
+        let text = self.content.shared();
+        let job = cx.background_executor().spawn(async move { job() });
+        let asking = cx.spawn_in(window, async move |this, cx| {
+            let mut guesses = job.await;
+            guesses.truncate(SPELL_GUESSES);
+            this.update_in(cx, |t, window, cx| {
+                if *t.content != *text || t.selected_range != word || !t.focus_handle.is_focused(window) {
+                    return;
+                }
+                if let Some(sp) = t.spell.as_mut() {
+                    sp.menu = Some((word, guesses));
+                    t.menu = Some(at);
+                    cx.notify();
+                }
+            })
+            .ok();
+        });
+        if let Some(sp) = self.spell.as_mut() {
+            sp.menu = None;
+            sp.asking = Some(asking);
+        }
     }
 
     /// The browser's menu over the field (Vector Web): the field takes the caret as for its own.
@@ -1485,6 +1523,7 @@ impl TextInput {
                     this.menu = None;
                     if let Some(spell) = this.spell.as_mut() {
                         spell.menu = None;
+                        spell.asking = None;
                     }
                     crate::nativemenu::offer(crate::nativemenu::Under::Field);
                 }),
@@ -3266,6 +3305,8 @@ impl TextInput {
 
     /// Marks misspelled words, as the chat box does.
     pub fn spellchecked(mut self) -> Self {
+        // A checker that loads starts now, so the first word typed can be corrected.
+        crate::spell::backend().pending();
         self.spell = Some(Spelling { autocorrect: true, ..Default::default() });
         self
     }
@@ -3295,6 +3336,10 @@ impl TextInput {
                     break;
                 }
                 cx.background_executor().timer(due - now).await;
+            }
+            // The first text a checker sees is what sets it loading.
+            while crate::spell::backend().pending() {
+                cx.background_executor().timer(SPELL_WAIT).await;
             }
             this.update(cx, |t, cx| {
                 t.spell_check();

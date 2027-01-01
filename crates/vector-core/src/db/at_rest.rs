@@ -145,6 +145,7 @@ pub fn disable(
     decrypt_setting_in_tx(&tx, "bunker_url", key, |v| v.starts_with("bunker://"))?;
     decrypt_setting_in_tx(&tx, crate::voice_languages::SETTING, key, |v| v.starts_with('{'))?;
     decrypt_setting_in_tx(&tx, crate::blossom_mirrors::SETTING, key, |v| v.starts_with('['))?;
+    decrypt_setting_in_tx(&tx, crate::spelling::SETTING, key, |v| v.starts_with('['))?;
     decrypt_pivx_in_tx(&tx, key)?;
     decrypt_columns_in_tx(&tx, key)?;
     sweep_residue_in_tx(&tx, key, None)?;
@@ -301,6 +302,7 @@ pub fn enable(
     encrypt_setting_in_tx(&tx, "bunker_url", key, |v| v.starts_with("bunker://"))?;
     encrypt_setting_in_tx(&tx, crate::voice_languages::SETTING, key, |v| v.starts_with('{'))?;
     encrypt_setting_in_tx(&tx, crate::blossom_mirrors::SETTING, key, |v| v.starts_with('['))?;
+    encrypt_setting_in_tx(&tx, crate::spelling::SETTING, key, |v| v.starts_with('['))?;
     encrypt_pivx_in_tx(&tx, key)?;
     encrypt_columns_in_tx(&tx, key)?;
 
@@ -1254,6 +1256,7 @@ pub fn backfill_at_rest() -> Result<(), String> {
         encrypt_setting_in_tx(&tx, "seed", key, |v| v.contains(' '))?;
         encrypt_setting_in_tx(&tx, "bunker_url", key, |v| v.starts_with("bunker://"))?;
         encrypt_setting_in_tx(&tx, crate::blossom_mirrors::SETTING, key, |v| v.starts_with('['))?;
+        encrypt_setting_in_tx(&tx, crate::spelling::SETTING, key, |v| v.starts_with('['))?;
         encrypt_columns_in_tx(&tx, key)?;
         seal_plain_messages_in_tx(&tx, key)?;
         tx.execute(
@@ -1870,6 +1873,7 @@ pub(crate) fn rekey_listed_in_tx(
     rekey_setting_in_tx(tx, "bunker_url", old_key, new_key)?;
     rekey_setting_in_tx(tx, crate::voice_languages::SETTING, old_key, new_key)?;
     rekey_setting_in_tx(tx, crate::blossom_mirrors::SETTING, old_key, new_key)?;
+    rekey_setting_in_tx(tx, crate::spelling::SETTING, old_key, new_key)?;
     rekey_pivx_in_tx(tx, old_key, new_key)?;
     rekey_columns_in_tx(tx, old_key, new_key)?;
 

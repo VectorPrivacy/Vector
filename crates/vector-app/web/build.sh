@@ -27,5 +27,6 @@ cp ../../web/sw.js ../../web/bells.js web/www/
 cp ../../web/meta/* web/www/
 cp shared/ui/icons/vector_warning.svg web/www/icons/
 web/languages.sh
+web/dictionaries.sh
 wasm-bindgen --target web --out-dir web/www/pkg "target/wasm32-unknown-unknown/$dir/vector-app-web.wasm"
 ls -la web/www/pkg/*.wasm
