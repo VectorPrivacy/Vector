@@ -111,6 +111,9 @@ pub struct LoginView {
     select_open: bool,
     key: Entity<TextInput>,
     password: Entity<TextInput>,
+    /// The page's own field over the drawn one at unlock, and what listens to it.
+    #[cfg(target_family = "wasm")]
+    webfield: Option<(std::rc::Rc<crate::webpassword::Field>, gpui::Task<()>)>,
     reveal: bool,
     pin: Zeroizing<String>,
     pin_focus: FocusHandle,
@@ -219,6 +222,8 @@ impl LoginView {
             select_open: false,
             key,
             password,
+            #[cfg(target_family = "wasm")]
+            webfield: None,
             reveal: false,
             pin: Zeroizing::default(),
             pin_focus: cx.focus_handle(),
@@ -1333,6 +1338,10 @@ impl LoginView {
                 Err(e) if e.contains("Incorrect") => { // i18n-exempt: core's words, matched
                     let pin = this.cred == Cred::Pin;
                     this.set_error_title(if pin { t::login_pin_incorrect() } else { t::login_password_incorrect() }, cx);
+                    #[cfg(target_family = "wasm")]
+                    if let Some((field, _)) = &this.webfield {
+                        field.clear();
+                    }
                     this.wrong = Some(if pin { "pin" } else { "password" });
                     this.pin.clear();
                     if pin {
@@ -1442,6 +1451,66 @@ fn lg_back(text: SharedString, on: impl Fn(&mut Window, &mut App) + 'static) -> 
 }
 
 impl LoginView {
+    /// Lays the page's password field over `slot`, the drawn one's place.
+    fn web_field(&self, slot: gpui::Div, password: bool) -> gpui::Div {
+        #[cfg(target_family = "wasm")]
+        if password && let Some((field, _)) = &self.webfield {
+            let (field, masked) = (field.clone(), !self.reveal);
+            return slot.relative().child(
+                gpui::canvas(
+                    move |b, _, _| {
+                        let placeholder = t::login_password_placeholder();
+                        field.show(masked, b, c(APP_BG).into(), c(0xffffff).into(), &placeholder);
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left(px(11.))
+                .right_0()
+                .bottom_0(),
+            );
+        }
+        let _ = password;
+        slot
+    }
+
+    /// The page's field exists while an unlock asks for a password and nothing covers it.
+    #[cfg(target_family = "wasm")]
+    fn sync_web_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use futures::StreamExt as _;
+        let wanted = self.unlock
+            && self.step == Step::Encrypt
+            && self.cred == Cred::Password
+            && self.popup.is_none()
+            && self.net.info.is_none()
+            && !self.signer.qr_open
+            && !self.picker.as_ref().is_some_and(|p| p.open);
+        if !wanted {
+            self.webfield = None;
+        } else if self.webfield.is_none() {
+            let account = vector_core::db::get_current_account().unwrap_or_default();
+            let (field, mut typed) = crate::webpassword::Field::new(account);
+            let task = cx.spawn_in(window, async move |this, cx| {
+                while let Some((value, submitted)) = typed.next().await {
+                    let done = this.update_in(cx, |this, window, cx| {
+                        if this.busy {
+                            return;
+                        }
+                        this.password.update(cx, |p, cx| p.set_text(&value, cx));
+                        if submitted {
+                            this.submit_password(window, cx);
+                        }
+                    });
+                    if done.is_err() {
+                        break;
+                    }
+                }
+            });
+            self.webfield = Some((std::rc::Rc::new(field), task));
+        }
+    }
+
     fn field(
         &self,
         input: Entity<TextInput>,
@@ -1473,6 +1542,7 @@ impl LoginView {
                             .pl(px(11.))
                             .flex()
                             .items_center()
+                            .map(|d| self.web_field(d, eye))
                             // The whole box is the field to a finger, not only its line of text.
                             .on_mouse_down(MouseButton::Left, {
                                 let input = input.clone();
@@ -1880,6 +1950,8 @@ fn cred_for(security: &str) -> Cred {
 impl Render for LoginView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let prompt = self.prompt_keys.sync(self.popup.is_some(), window, cx);
+        #[cfg(target_family = "wasm")]
+        self.sync_web_field(window, cx);
         let wide = window.viewport_size().width >= px(900.);
         let vw = f32::from(window.viewport_size().width);
         let (lock_w, lock_h) = lockup_size(vw);

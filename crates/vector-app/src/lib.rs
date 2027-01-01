@@ -203,6 +203,8 @@ mod overlay;
 mod pad;
 mod keyboard;
 mod webhistory;
+#[cfg(target_family = "wasm")]
+mod webpassword;
 mod capture;
 mod nexus;
 mod packdetails;

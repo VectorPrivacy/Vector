@@ -1423,6 +1423,8 @@ pub struct Prepainted {
     body: Option<Hitbox>,
     /// Selectable text, for the browser's own menu to ask after (Vector Web).
     paragraph: Option<Hitbox>,
+    /// Each selectable line's text, which the pointer shows an I-beam over.
+    lines: Vec<Hitbox>,
     images: Vec<AnyElement>,
     /// Hover layers under the text: a tag's lift, a time's hint.
     under: Vec<AnyElement>,
@@ -1540,6 +1542,8 @@ impl Element for Inline {
         let mut hits = Vec::new();
         let mut images = Vec::new();
         let mut under = Vec::new();
+        let mut lines = Vec::new();
+        let beam = self.select.as_ref().is_some_and(|k| !k.is_alone()) && !crate::touchsel::touch();
         // Hover and tooltip state outlive a frame, so their ids must too.
         let salt = {
             use std::hash::{Hash, Hasher};
@@ -1556,6 +1560,11 @@ impl Element for Inline {
             // A line off screen gets no hit areas or boxes: a long message lays out many.
             if !shown(line) {
                 continue;
+            }
+            if beam && let Some(start) = line.items.iter().map(|p| p.x).reduce(f32::min) {
+                let at = bounds.origin + gpui::point(px(start), px(line.top));
+                let across = gpui::size(px(line_end(line) - start), px(line.height));
+                lines.push(window.insert_hitbox(Bounds::new(at, across), HitboxBehavior::Normal));
             }
             for run in veil_runs(&self.atoms, &line.items) {
                 let target = Target::Spoiler(run.id);
@@ -1734,7 +1743,7 @@ impl Element for Inline {
                 k += 1;
             }
         }
-        Prepainted { hits, body, paragraph, images, under }
+        Prepainted { hits, body, paragraph, lines, images, under }
     }
 
     fn paint(
@@ -1939,6 +1948,10 @@ impl Element for Inline {
             el.paint(window, cx);
         }
 
+        // Before the links, whose pointing hand wins.
+        for line in &pre.lines {
+            window.set_cursor_style(CursorStyle::IBeam, line);
+        }
         if let (Some(key), Some(body)) = (&self.select, &pre.body) {
             take_selection(key.clone(), body.clone(), window);
         }
