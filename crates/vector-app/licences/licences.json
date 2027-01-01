@@ -2,10 +2,10 @@
  "items": [
   {
    "name": "FFmpeg",
-   "version": "8.0.3",
+   "version": "8.0.4",
    "licence": "LGPL-2.1-or-later",
-   "url": "https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz",
-   "credit": "© the FFmpeg developers.\n\nThis software uses libraries from the FFmpeg project under the LGPLv2.1. Vector's macOS releases link them statically, unmodified, built with LGPL components only: no --enable-gpl and no --enable-nonfree.\n\nSource: https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz. Every configure flag is in scripts/build-ffmpeg.sh at https://github.com/VectorPrivacy/Vector, from which you can rebuild FFmpeg with your own changes and relink Vector against it.",
+   "url": "https://ffmpeg.org/releases/ffmpeg-8.0.4.tar.xz",
+   "credit": "© the FFmpeg developers.\n\nThis software uses libraries from the FFmpeg project under the LGPLv2.1. Vector's macOS releases link them statically, unmodified, built with LGPL components only: no --enable-gpl and no --enable-nonfree.\n\nSource: https://ffmpeg.org/releases/ffmpeg-8.0.4.tar.xz. Every configure flag is in scripts/build-ffmpeg.sh at https://github.com/VectorPrivacy/Vector, from which you can rebuild FFmpeg with your own changes and relink Vector against it.",
    "texts": [
     374
    ],
@@ -1596,7 +1596,7 @@
   {
    "crate": "curve25519-dalek",
    "name": "curve25519-dalek",
-   "version": "4.1.3",
+   "version": "4.1.4",
    "licence": "BSD-3-Clause",
    "url": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
    "texts": [
