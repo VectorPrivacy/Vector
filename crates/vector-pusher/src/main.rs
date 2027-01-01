@@ -66,6 +66,9 @@ const ANSWER_WAIT: Duration = Duration::from_secs(2);
 const RESTING: usize = 20_000;
 /// Signed headers kept for reuse, about 500 bytes each.
 const HEADERS: usize = 100_000;
+/// How often the subscription is asked for again, and how soon after a relay closes it.
+const RENEW: Duration = Duration::from_secs(60);
+const REASK: Duration = Duration::from_secs(5);
 /// How soon a dropped relay is tried again.
 const RETRY_RELAY: Duration = Duration::from_secs(2);
 /// How long a push service keeps a bell for a phone that is off.
@@ -195,14 +198,11 @@ async fn main() {
         }
     }
     client.connect().await;
-    // Ephemeral: anything older than the relay's short memory is gone anyway.
-    let filter = Filter::new()
-        .kind(Kind::Custom(request::KIND))
-        .pubkey(keys.public_key())
-        .since(Timestamp::from_secs(Timestamp::now().as_secs().saturating_sub(120)));
-    if let Err(e) = client.subscribe(filter).await {
-        eprintln!("subscribe: {e}");
-    }
+    let mine = SubscriptionId::generate();
+    subscribe(&client, &mine, keys.public_key()).await;
+    // A relay may drop a subscription and keep the connection, with or without saying so.
+    let mut renew = tokio::time::interval(RENEW);
+    renew.tick().await;
 
     let reporter = pusher.clone();
     tokio::spawn(async move {
@@ -220,6 +220,14 @@ async fn main() {
         tokio::select! {
             n = notifications.next() => {
                 let Some(n) = n else { break };
+                if let ClientNotification::Message { relay_url, message } = &n {
+                    if let RelayMessage::Closed { subscription_id, message } = message.as_ref() {
+                        if **subscription_id == mine {
+                            eprintln!("relay {relay_url} closed the subscription, asking again: {message}");
+                            renew.reset_after(REASK);
+                        }
+                    }
+                }
                 if let ClientNotification::Event { event, .. } = n {
                     if event.kind == Kind::Custom(request::KIND) && pusher.first_sighting(event.id) {
                         if pusher.pending.fetch_add(1, Ordering::Relaxed) >= QUEUE_LIMIT {
@@ -235,10 +243,21 @@ async fn main() {
                     }
                 }
             }
+            _ = renew.tick() => subscribe(&client, &mine, keys.public_key()).await,
             _ = tokio::signal::ctrl_c() => break,
         }
     }
     pusher.report();
+}
+
+/// Ask every relay for what is addressed to us, as `id`.
+async fn subscribe(client: &Client, id: &SubscriptionId, me: PublicKey) {
+    // Ephemeral: anything older than the relay's short memory is gone anyway.
+    let since = Timestamp::from_secs(Timestamp::now().as_secs().saturating_sub(120));
+    let filter = Filter::new().kind(Kind::Custom(request::KIND)).pubkey(me).since(since);
+    if let Err(e) = client.subscribe(filter).with_id(id.clone()).await {
+        eprintln!("subscribe: {e}");
+    }
 }
 
 impl Pusher {
