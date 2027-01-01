@@ -8,7 +8,7 @@ mod weights;
 pub use engine::Engine;
 pub use weights::Loaded;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::Error;
 use run::Pipelines;
@@ -24,6 +24,19 @@ pub(crate) struct Inner {
     pub queue: wgpu::Queue,
     pub pipelines: Pipelines,
     pub name: String,
+    software: bool,
+    /// What the card first refused or lost.
+    failed: Arc<Mutex<Option<String>>>,
+}
+
+impl Inner {
+    /// An error once the card has failed: what it was given since is void.
+    pub fn check(&self) -> Result<(), Error> {
+        match &*self.failed.lock().unwrap_or_else(|e| e.into_inner()) {
+            Some(why) => Err(Error::Gpu(why.clone())),
+            None => Ok(()),
+        }
+    }
 }
 
 impl Gpu {
@@ -65,8 +78,29 @@ impl Gpu {
             })
             .await
             .map_err(|e| Error::Gpu(e.to_string()))?;
+        // wgpu panics on errors nothing takes: running out of memory has to reach the caller instead.
+        let failed = Arc::new(Mutex::new(None));
+        let told = failed.clone();
+        let record = move |why: String| {
+            told.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(why);
+        };
+        let lost = record.clone();
+        device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| record(e.to_string())));
+        device.set_device_lost_callback(move |reason, why| {
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                lost(format!("the device was lost: {why}"));
+            }
+        });
         let pipelines = Pipelines::new(&device, metal, tiles);
-        Ok(Gpu { inner: Arc::new(Inner { device, queue, pipelines, name: info.name }) })
+        let software = info.device_type == wgpu::DeviceType::Cpu;
+        let inner = Inner { device, queue, pipelines, name: info.name, software, failed };
+        inner.check()?;
+        Ok(Gpu { inner: Arc::new(inner) })
+    }
+
+    /// Whether the "card" is a program on the processor, which our own kernels beat.
+    pub fn is_software(&self) -> bool {
+        self.inner.software
     }
 
     pub fn name(&self) -> &str {

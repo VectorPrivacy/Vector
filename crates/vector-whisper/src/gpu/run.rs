@@ -418,6 +418,7 @@ impl Queue {
         #[cfg(not(target_family = "wasm"))]
         self.gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| Error::Gpu(e.to_string()))?;
         mapped.await.map_err(|e| Error::Gpu(e.to_string()))?;
+        self.gpu.check()?;
         out.clear();
         out.extend_from_slice(&slice.get_mapped_range().map_err(|e| Error::Gpu(e.to_string()))?);
         staging.unmap();

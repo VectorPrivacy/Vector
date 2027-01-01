@@ -148,6 +148,7 @@ impl Loaded {
         let text_positions = vector(&model.text_positions);
         let encoder_norm = scale(&model.encoder_norm);
         let decoder_norm = scale(&model.decoder_norm);
+        inner.check()?;
         Ok(Loaded {
             gpu: inner,
             model,
