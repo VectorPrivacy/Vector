@@ -95,6 +95,17 @@ fn bundled_webkit(cmd: &mut Command, exe: &std::path::Path, helper: &std::path::
         .env("GDK_PIXBUF_MODULE_FILE", lib.join("gdk-pixbuf-2.0/2.10.0/loaders.cache")); // i18n-exempt: environment name
 }
 
+/// WebKit writes sound only just ahead of the speakers, so a long PipeWire cycle crackles.
+/// A larger minimum request makes the server queue more.
+fn pulse_props(theirs: Option<String>) -> String {
+    const OURS: &str = "pulse.min.req=2048/48000"; // i18n-exempt: PipeWire property
+    match theirs.filter(|v| !v.is_empty()) {
+        Some(v) if v.contains("pulse.min.req") => v, // i18n-exempt: PipeWire property
+        Some(v) => format!("{v} {OURS}"),
+        None => OURS.into(),
+    }
+}
+
 /// The helper, set to load on this system.
 pub(crate) fn helper() -> Result<Command, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -117,6 +128,7 @@ fn launch(programs: bool) -> Result<Host, String> {
         }
     }
     bundled_webkit(&mut cmd, &exe, &helper);
+    cmd.env("PULSE_PROP", pulse_props(std::env::var("PULSE_PROP").ok())); // i18n-exempt: environment name
     let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -312,4 +324,16 @@ pub fn on_glib(f: impl FnOnce() + Send + 'static) -> Result<(), String> {
     });
     ctx.as_ref().ok_or_else(|| "no GLib thread".to_string())?.invoke(f); // i18n-exempt: developer error
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pulse_props;
+
+    #[test]
+    fn adds_the_buffer_beside_what_is_set() {
+        assert_eq!(pulse_props(None), "pulse.min.req=2048/48000");
+        assert_eq!(pulse_props(Some("media.role=game".into())), "media.role=game pulse.min.req=2048/48000");
+        assert_eq!(pulse_props(Some("pulse.min.req=3072/48000".into())), "pulse.min.req=3072/48000");
+    }
 }

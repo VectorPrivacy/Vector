@@ -20,6 +20,7 @@
 //! ```
 //! Without a key it answers as a (very confident) fortune teller.
 
+// example-uses-core: packs its .xdc with core's zip writer, which the SDK has no wrapper for.
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
