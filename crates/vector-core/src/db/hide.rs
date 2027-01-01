@@ -102,6 +102,77 @@ fn live_key<R>(f: impl FnOnce(&[u8; 32]) -> R) -> rusqlite::Result<R> {
         .ok_or_else(|| rusqlite::Error::UserFunctionError("locked: identities are sealed".into()))
 }
 
+/// [`hide`](install) for an identity kept inside a value Rust builds itself.
+pub(crate) fn hide_text(text: &str) -> Result<String, String> {
+    if !names_someone(text) || is_own(text) {
+        return Ok(text.to_string());
+    }
+    match forced() {
+        Some(key) => Ok(hide_with(&key, text)),
+        None if sealed() => live_key(|k| hide_with(k, text)).map_err(|e| e.to_string()),
+        None => Ok(text.to_string()),
+    }
+}
+
+/// What a stored identity stands for; the token itself where this process can't open it.
+pub(crate) fn show_text(stored: &str) -> String {
+    if !is_hidden(stored) {
+        return stored.to_string();
+    }
+    let opened = match forced() {
+        Some(key) => show_with(&key, stored),
+        None => crate::state::ENCRYPTION_KEY.with_key(|k| show_with(k, stored)).flatten(),
+    };
+    opened.unwrap_or_else(|| stored.to_string())
+}
+
+/// `npub1` and the rest of a bech32 public key.
+const NPUB_LEN: usize = 63;
+
+/// `text` with `f` over each run `find` picks out, the rest untouched.
+fn each_run<E>(text: &str, find: impl Fn(&str) -> Option<(usize, usize)>, mut f: impl FnMut(&str) -> Result<String, E>) -> Result<String, E> {
+    let (mut out, mut rest) = (String::with_capacity(text.len()), text);
+    while let Some((at, len)) = find(rest) {
+        out.push_str(&rest[..at]);
+        out.push_str(&f(&rest[at..at + len])?);
+        rest = &rest[at + len..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+fn npub_in(text: &str) -> Option<(usize, usize)> {
+    let at = text.find("npub1")?;
+    let run = text[at..].bytes().take(NPUB_LEN).take_while(u8::is_ascii_alphanumeric).count();
+    Some((at, run))
+}
+
+fn token_in(text: &str) -> Option<(usize, usize)> {
+    let at = text.find(MARK)?;
+    let run = text[at + MARK.len_utf8()..].bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')).count();
+    Some((at, MARK.len_utf8() + run))
+}
+
+/// A settings key as it is stored: each npub in it hidden on its own, so what comes before it
+/// still prefixes the row.
+pub(crate) fn hide_key(key: &str) -> Result<std::borrow::Cow<'_, str>, String> {
+    if !names_someone(key) {
+        return Ok(key.into());
+    }
+    each_run(key, npub_in, hide_text).map(Into::into)
+}
+
+/// A stored settings key, or part of one, with its npubs back.
+pub(crate) fn show_key(key: &str) -> String {
+    if !key.contains(MARK) {
+        return key.to_string();
+    }
+    each_run::<std::convert::Infallible>(key, token_in, |t| Ok(show_text(t))).unwrap_or_else(|never| match never {})
+}
+
+/// Settings holding a JSON object keyed by identity.
+const KEYED_SETTINGS: &[&str] = &["push_issued"];
+
 /// Move every identity a store holds from `dec`'s tokens to `enc`'s (`None`: clear text), and
 /// leave the mark saying which it now is. Runs inside the caller's key-change transaction.
 pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Option<&[u8; 32]>) -> Result<(), String> {
@@ -150,6 +221,37 @@ pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Opt
                 .map_err(|e| format!("identity sweep of {table}.{col}: {e}"))?;
         }
     }
+    if has("settings") {
+        for name in KEYED_SETTINGS {
+            let Ok(held) = tx.query_row("SELECT value FROM settings WHERE key = ?1", [name], |r| r.get::<_, String>(0)) else { continue };
+            let Ok(map) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&held) else { continue };
+            let mut moved = serde_json::Map::new();
+            for (id, value) in map {
+                let id: String = tx.query_row("SELECT move_identity(?1)", [&id], |r| r.get(0)).map_err(fail)?;
+                moved.insert(id, value);
+            }
+            let moved = serde_json::Value::Object(moved).to_string();
+            tx.execute("UPDATE settings SET value = ?1 WHERE key = ?2", [moved.as_str(), name]).map_err(fail)?;
+        }
+    }
+    if has("settings") {
+        let keys: Vec<String> = tx
+            .prepare("SELECT key FROM settings WHERE instr(key, 'npub1') OR instr(key, '~')")
+            .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
+            .map_err(fail)?;
+        for key in keys {
+            let mut moved = |run: &str| tx.query_row("SELECT move_identity(?1)", [run], |r| r.get::<_, String>(0));
+            let clear_or_hidden = if sealing && key.contains("npub1") && !key.contains(MARK) {
+                each_run(&key, npub_in, &mut moved)
+            } else {
+                each_run(&key, token_in, &mut moved)
+            }
+            .map_err(fail)?;
+            if clear_or_hidden != key {
+                tx.execute("UPDATE OR REPLACE settings SET key = ?1 WHERE key = ?2", [&clear_or_hidden, &key]).map_err(fail)?;
+            }
+        }
+    }
     for (_, sql) in &triggers {
         tx.execute_batch(sql).map_err(fail)?;
     }
@@ -170,6 +272,7 @@ const IDENTITIES: &[(&str, &[&str])] = &[
     ("events", &["npub"]),
     ("thread_states", &["npub"]),
     ("dm_held_wallpapers", &["chat_id"]),
+    ("notify_prefs", &["scope_id"]),
 ];
 
 /// `VECTOR_SEAL_IDENTITIES=1` seals every identity in the test suite, so a statement that
@@ -251,5 +354,58 @@ mod tests {
         assert_ne!(hide_with(&K, "npub1other"), token);
         assert_eq!(hide_with(&K, ""), "");
         assert_eq!(show_with(&K, npub), None, "clear text is no token");
+    }
+}
+
+#[cfg(test)]
+mod canary {
+    use nostr_sdk::prelude::{Keys, ToBech32};
+
+    /// A contact used the ways an account uses one, then a PIN: which cells still name them.
+    #[tokio::test]
+    async fn canary() {
+        let _guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        let account = Keys::generate().public_key().to_bech32().unwrap();
+        std::fs::create_dir_all(crate::db::shared_test_data_dir().join(&account)).unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        crate::db::set_current_account(account.clone()).unwrap();
+        crate::db::init_database(&account).unwrap();
+        let friend = Keys::generate().public_key();
+        let (npub, hex) = (friend.to_bech32().unwrap(), friend.to_hex());
+
+        crate::db::profiles::set_profile(&crate::SlimProfile { id: npub.as_str().into(), name: "Bee".into(), ..Default::default() }).unwrap();
+        let msg = crate::Message { id: "ab".repeat(32), content: format!("hi @{npub}"), npub: Some(npub.clone()), at: 1_700_000_000_000, ..Default::default() };
+        crate::db::events::save_message(&npub, &msg).await.unwrap();
+        crate::notify::set_mute(&npub, -1).unwrap();
+        crate::push::prepare(std::slice::from_ref(&npub)).await.unwrap();
+        for key in ["self_destruct:", "dm_pins:", "dm_pin_stamp:", "history_read:", "unsent:"] {
+            crate::db::settings::set_sql_setting(format!("{key}{npub}"), "1".into()).unwrap();
+        }
+
+        let key = [0x51; 32];
+        crate::db::at_rest::enable(&key, &crate::crypto::Kdf::fresh(), "pin", None, None, &|_| {}).unwrap();
+        {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            let cols: Vec<(String, String)> = conn
+                .prepare("SELECT m.name, p.name FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table'")
+                .unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+            for (t, c) in cols {
+                let n: i64 = conn
+                    .query_row(&format!("SELECT COUNT(*) FROM {t} WHERE instr(unpack({c}), ?1) OR instr(unpack({c}), ?2) OR instr({c}, x'{hex}')"), [&npub, &hex], |r| r.get(0))
+                    .unwrap();
+                if n > 0 {
+                    println!("LEAK {t}.{c}: {n}");
+                }
+            }
+            let keys: Vec<String> = conn.prepare("SELECT key FROM settings").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+            println!("settings keys: {keys:?}");
+            drop(conn);
+            assert_eq!(crate::db::get_sql_setting(format!("dm_pins:{npub}")).unwrap().as_deref(), Some("1"));
+            assert_eq!(crate::db::settings::settings_under("self_destruct:"), vec![(npub.clone(), "1".to_string())]);
+        }
+        crate::state::ENCRYPTION_KEY.clear(&[]);
+        crate::state::set_encryption_enabled(false);
     }
 }

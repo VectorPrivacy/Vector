@@ -177,7 +177,8 @@ pub fn preload_id_caches() -> Result<(), String> {
 
         let owner = chat_id_cache();
         let mut cache = owner.write().unwrap();
-        for row in rows.flatten() {
+        // Locked, every hidden identity reads empty.
+        for row in rows.flatten().filter(|r| !r.0.is_empty()) {
             cache.insert(row.0, row.1);
         }
     }
@@ -192,7 +193,7 @@ pub fn preload_id_caches() -> Result<(), String> {
 
         let owner = user_id_cache();
         let mut cache = owner.write().unwrap();
-        for row in rows.flatten() {
+        for row in rows.flatten().filter(|r| !r.0.is_empty()) {
             cache.insert(&row.0, row.1);
         }
     }

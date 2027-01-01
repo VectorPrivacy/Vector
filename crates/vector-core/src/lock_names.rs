@@ -15,8 +15,8 @@ use crate::profile::SlimProfile;
 const KEY_ROW: &str = "lock_names_key";
 const LIST_ROW: &str = "lock_names";
 
-/// Nickname, name, cached picture.
-type Names = BTreeMap<String, (String, String, String)>;
+/// Nickname, name, cached picture, blocked, and the handle their pushes carry.
+type Names = BTreeMap<String, (String, String, String, bool, String)>;
 
 static KEPT: AtomicBool = AtomicBool::new(false);
 
@@ -70,15 +70,13 @@ pub fn refresh() -> Result<(), String> {
     if !crate::state::is_encryption_enabled_fast() || crate::device_key::is_protected() || holders.is_empty() {
         return drop_list();
     }
-    let names: Names = crate::db::profiles::get_all_profiles()?
-        .into_iter()
-        .filter(|p| holders.contains(&*p.id))
-        .filter_map(|p| {
+    let mut names: Names = holders.into_iter().map(|(npub, h)| (npub, (String::new(), String::new(), String::new(), false, h))).collect();
+    for p in crate::db::profiles::get_all_profiles()? {
+        if let Some(kept) = names.get_mut(&*p.id) {
             let name = if p.name.is_empty() { &p.display_name } else { &p.name };
-            let kept = (p.nickname.to_string(), name.to_string(), p.avatar_cached.to_string());
-            (!kept.0.is_empty() || !kept.1.is_empty() || !kept.2.is_empty()).then(|| (p.id.to_string(), kept))
-        })
-        .collect();
+            (kept.0, kept.1, kept.2, kept.3) = (p.nickname.to_string(), name.to_string(), p.avatar_cached.to_string(), p.is_blocked);
+        }
+    }
     if names.is_empty() {
         return drop_list();
     }
@@ -96,18 +94,32 @@ pub fn refresh() -> Result<(), String> {
     set_sql_setting(LIST_ROW.into(), crate::crypto::encrypt_with_key(&json, &key)?)
 }
 
-/// Give a locked account's profiles the names the list holds; their sealed columns read empty.
-pub fn fill(profiles: &mut [SlimProfile]) {
-    // A call names its caller whatever the privacy setting, so a hidden sender gets no name here.
-    if !locked() || matches!(ContentPrivacy::load(), ContentPrivacy::HideSender | ContentPrivacy::HideAll) {
+/// Who a locked account's push handle stands for.
+pub(crate) fn holder(h: &str) -> Option<String> {
+    let names = read(&*held_key()?)?;
+    names.into_iter().find(|(_, kept)| kept.4 == h).map(|(npub, _)| npub)
+}
+
+/// Give a locked account the people the list holds: their names are sealed, and their own rows
+/// can't even be told apart, so each is added here. A blocked one stays blocked.
+pub fn fill(profiles: &mut Vec<SlimProfile>) {
+    if !locked() {
         return;
     }
     let Some(names) = held_key().and_then(|key| read(&key)) else { return };
-    for p in profiles {
-        if let Some((nickname, name, avatar)) = names.get(&*p.id) {
+    // A call names its caller whatever the privacy setting, so a hidden sender gets no name here.
+    let named = !matches!(ContentPrivacy::load(), ContentPrivacy::HideSender | ContentPrivacy::HideAll);
+    for (npub, (nickname, name, avatar, blocked, _)) in names {
+        let at = profiles.iter().position(|p| *p.id == *npub).unwrap_or_else(|| {
+            profiles.push(SlimProfile { id: npub.as_str().into(), ..Default::default() });
+            profiles.len() - 1
+        });
+        let p = &mut profiles[at];
+        p.is_blocked = blocked;
+        if named {
             p.nickname = nickname.as_str().into();
             p.name = name.as_str().into();
-            if std::path::Path::new(avatar).is_file() {
+            if std::path::Path::new(&avatar).is_file() {
                 p.avatar_cached = avatar.as_str().into();
             }
         }
@@ -182,9 +194,14 @@ mod tests {
         assert!(loaded.iter().all(|p| p.nickname.is_empty() && p.name.is_empty()));
         refresh().unwrap();
         fill(&mut loaded);
-        let named = |id: &str| loaded.iter().find(|p| &*p.id == id).map(|p| (p.nickname.to_string(), p.name.to_string())).unwrap();
-        assert_eq!(named("npub1friend"), ("my dentist".into(), "Satoshi".into()));
-        assert_eq!(named("npub1stranger"), (String::new(), String::new()));
+        let named = |id: &str| loaded.iter().find(|p| &*p.id == id).map(|p| (p.nickname.to_string(), p.name.to_string()));
+        assert_eq!(named("npub1friend"), Some(("my dentist".into(), "Satoshi".into())));
+        assert_eq!(named("npub1stranger"), Some((String::new(), String::new())));
+
+        // Sealed identities leave a locked store with no rows at all: the list adds its own.
+        let mut none = Vec::new();
+        fill(&mut none);
+        assert_eq!(none.iter().map(|p| (&*p.id, &*p.name)).collect::<Vec<_>>(), [("npub1friend", "Satoshi")]);
 
         set_sql_setting("notif_content_privacy".into(), "hide_sender".into()).unwrap();
         let mut loaded = crate::db::profiles::get_all_profiles().unwrap();

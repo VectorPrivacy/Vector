@@ -21,6 +21,7 @@ pub fn get_sql_setting(key: String) -> Result<Option<String>, String> {
 /// A setting where a failed read is an error, not an absent row: for rows whose absence means
 /// something, like the key derivation's.
 pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
+    let key = &*super::hide::hide_key(key)?;
     use super::changes::{SETTINGS, key_gen};
     use rusqlite::OptionalExtension;
     use std::sync::atomic::Ordering::Relaxed;
@@ -56,6 +57,8 @@ pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
 
 /// Every setting whose key starts with `prefix`, by the rest of its key.
 pub fn settings_under(prefix: &str) -> Vec<(String, String)> {
+    let Ok(prefix) = super::hide::hide_key(prefix) else { return Vec::new() };
+    let prefix = &*prefix;
     let mut out: std::collections::BTreeMap<String, String> = Default::default();
     if let Ok(conn) = super::get_db_connection_guard_static() {
         let read = |conn: &rusqlite::Connection| -> rusqlite::Result<Vec<(String, String)>> {
@@ -69,7 +72,7 @@ pub fn settings_under(prefix: &str) -> Vec<(String, String)> {
     for (k, v) in soon().waiting.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(k, _)| k.starts_with(prefix)) {
         out.insert(k.clone(), v.clone());
     }
-    out.into_iter().map(|(k, v)| (k[prefix.len()..].to_string(), v)).collect()
+    out.into_iter().map(|(k, v)| (super::hide::show_key(&k[prefix.len()..]), v)).collect()
 }
 
 /// Rows only the key and migration code may change: a write or delete through the generic
@@ -96,6 +99,7 @@ const PUT: &str = "INSERT INTO settings (key, value) VALUES (?1, ?2) \
 
 /// Set a SQL setting key-value pair.
 pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
+    let key = super::hide::hide_key(&key)?.into_owned();
     crate::boot_probe::note_setting_write(&key, value.len());
     let conn = super::get_write_connection_guard_static()?;
     soon().forget(&key);
@@ -133,6 +137,7 @@ pub fn set_sql_setting_soon(key: String, value: String) -> Result<(), String> {
     if !crate::rt::can_spawn() {
         return set_sql_setting(key, value);
     }
+    let key = super::hide::hide_key(&key)?.into_owned();
     let first = {
         let soon = soon();
         let mut waiting = soon.waiting.lock().unwrap_or_else(|e| e.into_inner());
@@ -180,6 +185,7 @@ fn write_soon_now() -> Result<(), String> {
 /// read-modify-write window would let a stale or concurrent writer regress
 /// the value.
 pub fn advance_u64_setting(key: String, value: u64) -> Result<(), String> {
+    let key = super::hide::hide_key(&key)?.into_owned();
     crate::boot_probe::note_setting_write(&key, 8);
     write_soon_now()?;
     let conn = super::get_write_connection_guard_static()?;
@@ -194,6 +200,7 @@ pub fn advance_u64_setting(key: String, value: u64) -> Result<(), String> {
 
 /// Remove a setting by key.
 pub fn remove_setting(key: &str) -> Result<(), String> {
+    let key = &*super::hide::hide_key(key)?;
     let conn = super::get_write_connection_guard_static()?;
     soon().forget(key);
     super::changes::writing_setting(key, || conn.execute("DELETE FROM settings WHERE key = ?1", rusqlite::params![key]))
