@@ -122,6 +122,45 @@ fn kind() -> Option<Kind> {
     target().map(|(kind, _)| kind)
 }
 
+/// Whether this copy can be updated with nobody watching: no password, no prompt.
+pub fn silent() -> bool {
+    static SILENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SILENT.get_or_init(|| match target() {
+        Some((Kind::App | Kind::AppImage, path)) => path.parent().is_some_and(writable),
+        Some((Kind::Nsis | Kind::Flatpak, _)) => true,
+        _ => false,
+    })
+}
+
+/// Put a verified bundle in place without asking anything, then start the new copy if `restart`.
+/// Only for the kinds [`silent`] answers for; the caller is about to exit.
+pub fn apply(bundle: &Path, restart: bool) -> Result<(), String> {
+    match target() {
+        #[cfg(windows)]
+        Some((Kind::Nsis, dir)) => vector_installer::sys::start_update(bundle, &dir, restart)
+            .map_err(|e| crate::t::settings_update_installer_failed(e.to_string()).to_string()),
+        Some((Kind::App | Kind::AppImage, target)) => {
+            install_at(bundle, &target)?;
+            if restart {
+                relaunch()?;
+            }
+            Ok(())
+        }
+        _ => Err(crate::t::settings_update_unsupported().into()),
+    }
+}
+
+/// Check a bundle that has waited on disk against the release signature kept beside it.
+pub fn verify_file(bundle: &Path) -> Result<(), String> {
+    verify_file_with(PUBKEY, bundle)
+}
+
+fn verify_file_with(pubkey: &str, bundle: &Path) -> Result<(), String> {
+    let failed = |e: std::io::Error| crate::t::settings_update_file_failed(e.to_string()).to_string();
+    let signature = std::fs::read_to_string(signature_of(bundle)).map_err(failed)?;
+    verify_with(pubkey, &std::fs::read(bundle).map_err(failed)?, &signature)
+}
+
 /// The store that installed this copy, by its own name, when it can open Vector's page: a copy
 /// a store signed only ever updates from that store. Previews never come from one.
 pub fn store() -> Option<String> {
@@ -207,7 +246,6 @@ fn windows_target(dir: &Path) -> Option<(Kind, PathBuf)> {
         .clone()
 }
 
-#[cfg(windows)]
 fn writable(dir: &Path) -> bool {
     let probe = dir.join(".vector-update-probe");
     let made = std::fs::File::create(&probe).is_ok();
@@ -255,6 +293,35 @@ fn verify_with(pubkey: &str, bytes: &[u8], signature: &str) -> Result<(), String
     key.verify(bytes, &sig, false).map_err(|_| crate::t::settings_update_signature_mismatch().to_string())
 }
 
+/// Where a bundle lands: a folder only this account can reach, never the shared temporary one.
+fn download_dir() -> PathBuf {
+    // Android's temporary folder is the app's own cache, which its FileProvider serves.
+    if cfg!(target_os = "android") {
+        std::env::temp_dir().join("io.vectorapp-update")
+    } else {
+        super::default_data_dir().join("download")
+    }
+}
+
+/// Make `dir`, closed to everyone else.
+pub fn private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Fails on a folder another account made.
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// The release signature kept beside a bundle, for the check made again before it is installed.
+pub fn signature_of(bundle: &Path) -> PathBuf {
+    let mut name = bundle.as_os_str().to_owned();
+    name.push(".sig");
+    name.into()
+}
+
 /// Download and verify the bundle, reporting `(received, total)`; the checked file's path.
 pub async fn download(asset: Asset, progress: impl Fn(u64, u64) + Send + 'static) -> Result<PathBuf, String> {
     #[cfg(target_os = "linux")]
@@ -271,8 +338,9 @@ pub async fn download(asset: Asset, progress: impl Fn(u64, u64) + Send + 'static
     }
     let total = resp.content_length().unwrap_or(0);
     let name = asset.url.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("update").to_string();
-    let dir = std::env::temp_dir().join("io.vectorapp-update");
-    std::fs::create_dir_all(&dir).map_err(|e| crate::t::settings_update_folder_failed(e.to_string()).to_string())?;
+    let dir = download_dir();
+    let _ = std::fs::remove_dir_all(&dir);
+    private_dir(&dir).map_err(|e| crate::t::settings_update_folder_failed(e.to_string()).to_string())?;
     let path = dir.join(name);
     let file_failed = |e: std::io::Error| crate::t::settings_update_file_failed(e.to_string()).to_string();
     // A minisign check needs the whole bundle; an APK streams to a part file, never handed on
@@ -299,6 +367,7 @@ pub async fn download(asset: Asset, progress: impl Fn(u64, u64) + Send + 'static
         (Check::Minisign(signature), _) => {
             verify(&bytes, signature)?;
             std::fs::write(&path, &bytes).map_err(file_failed)?;
+            std::fs::write(signature_of(&path), signature).map_err(file_failed)?;
         }
         (Check::SigningCertificate, Some(f)) => {
             f.sync_all().map_err(file_failed)?;
@@ -313,9 +382,12 @@ pub async fn download(asset: Asset, progress: impl Fn(u64, u64) + Send + 'static
 /// Put the verified bundle in place. On Windows the installer takes over and the app must quit.
 pub fn install(bundle: &Path) -> Result<Installed, String> {
     let (kind, target) = target().ok_or_else(|| crate::t::settings_update_manual().to_string())?;
+    // It has waited on disk since its download was checked.
+    if !matches!(kind, Kind::Apk | Kind::Flatpak) {
+        verify_file(bundle)?;
+    }
     match kind {
-        Kind::Deb => install_package(bundle, &target, "dpkg", "-i"),
-        Kind::Rpm => install_package(bundle, &target, "rpm", "-U"),
+        Kind::Deb | Kind::Rpm => install_package(bundle, &target),
         Kind::Msi => install_msi(bundle),
         Kind::App | Kind::AppImage | Kind::Nsis => install_at(bundle, &target),
         Kind::Apk => return install_apk(bundle).map(Installed::Handed),
@@ -349,12 +421,12 @@ fn install_apk(_: &Path) -> Result<String, String> {
     Err(crate::t::settings_update_unsupported().into())
 }
 
-/// The package manager runs as root once this process has gone, through polkit's prompt, then
-/// starts the app again whether or not it took the update.
-fn install_package(bundle: &Path, exe: &Path, tool: &str, arg: &str) -> Result<(), String> {
+/// Once this process has gone, polkit's prompt runs the installed Vector as root to put the
+/// package in (see [`install_as_root`]), then the app starts again whether or not it did.
+fn install_package(bundle: &Path, exe: &Path) -> Result<(), String> {
     std::process::Command::new("/bin/sh")
         .arg("-c")
-        .arg(format!("while kill -0 {} 2>/dev/null; do sleep 0.2; done; pkexec {tool} {arg} \"$1\"; rm -f \"$1\"; exec \"$2\"", std::process::id())) // i18n-exempt: shell
+        .arg(format!("while kill -0 {} 2>/dev/null; do sleep 0.2; done; pkexec \"$2\" {INSTALL_FLAG} \"$1\"; rm -f \"$1\" \"$1.sig\"; exec \"$2\"", std::process::id())) // i18n-exempt: shell
         .arg("vector-update")
         .arg(bundle)
         .arg(exe)
@@ -363,13 +435,96 @@ fn install_package(bundle: &Path, exe: &Path, tool: &str, arg: &str) -> Result<(
         .map_err(|e| crate::t::settings_update_installer_failed(e.to_string()).to_string())
 }
 
+/// `vector --install-update <package>`, run as root by [`install_package`].
+pub const INSTALL_FLAG: &str = "--install-update";
+
+/// A package this large is not one of Vector's.
+const MAX_PACKAGE: u64 = 1 << 30;
+
+/// Whoever can write the downloaded package could change it before root reads it, so root takes
+/// a copy into a folder only it can write, and checks and installs that.
+#[cfg(target_os = "linux")]
+pub fn install_as_root(bundle: &Path) -> i32 {
+    let dir = PathBuf::from(format!("/var/tmp/vector-update-{}-{:016x}", std::process::id(), rand::random::<u64>()));
+    let out = checked_copy(PUBKEY, bundle, &dir).and_then(|copy| {
+        // Signed releases only ever move forward: an old one is not put back.
+        let (tool, args): (&str, &[&str]) = match copy.extension().and_then(|e| e.to_str()) {
+            Some("deb") => ("/usr/bin/dpkg", &["--refuse-downgrade", "-i"]),
+            Some("rpm") => ("/usr/bin/rpm", &["-U"]),
+            _ => return Err(crate::t::settings_update_unsupported().into()),
+        };
+        let done = std::process::Command::new(tool).args(args).arg(&copy).status();
+        done.map_err(|e| crate::t::settings_update_installer_failed(e.to_string()).to_string())
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    match out {
+        Ok(status) => status.code().unwrap_or(1),
+        Err(e) => {
+            eprintln!("vector: {e}");
+            1
+        }
+    }
+}
+
+/// `bundle` and its signature copied into the new folder `dir`, if the copy is a signed release.
+#[cfg(target_os = "linux")]
+fn checked_copy(pubkey: &str, bundle: &Path, dir: &Path) -> Result<PathBuf, String> {
+    use std::io::Read;
+    use std::os::unix::fs::DirBuilderExt;
+    let failed = |e: std::io::Error| crate::t::settings_update_file_failed(e.to_string()).to_string();
+    // Not recursive: a folder already there belongs to someone else.
+    std::fs::DirBuilder::new().mode(0o700).create(dir).map_err(failed)?;
+    let name = bundle.file_name().ok_or_else(|| crate::t::settings_update_unsupported().to_string())?;
+    let copy = dir.join(name);
+    for (from, to, limit) in [(bundle.to_path_buf(), copy.clone(), MAX_PACKAGE), (signature_of(bundle), signature_of(&copy), 1 << 16)] {
+        let file = std::fs::File::open(from).map_err(failed)?;
+        if !file.metadata().map_err(failed)?.is_file() {
+            return Err(crate::t::settings_update_unsupported().into());
+        }
+        std::io::copy(&mut file.take(limit), &mut std::fs::File::create(to).map_err(failed)?).map_err(failed)?;
+    }
+    verify_file_with(pubkey, &copy)?;
+    Ok(copy)
+}
+
+/// `bundle` held so that nothing can write, replace or remove it while the handle lives, and
+/// checked through that handle.
+#[cfg(windows)]
+fn locked(pubkey: &str, bundle: &Path) -> Result<std::fs::File, String> {
+    use std::io::Read;
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    let failed = |e: std::io::Error| crate::t::settings_update_file_failed(e.to_string()).to_string();
+    let signature = std::fs::read_to_string(signature_of(bundle)).map_err(failed)?;
+    let mut file = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(bundle).map_err(failed)?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(failed)?;
+    verify_with(pubkey, &bytes, &signature)?;
+    Ok(file)
+}
+
 /// msiexec waits for this process to let go of its files; AUTOLAUNCHAPP starts the app after.
+/// It is handed the lock on the package, so what it installs past the admin prompt is what was
+/// checked.
 fn install_msi(bundle: &Path) -> Result<(), String> {
-    std::process::Command::new("msiexec.exe")
+    #[cfg(windows)]
+    let held = {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::{SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT};
+        let held = locked(PUBKEY, bundle)?;
+        // SAFETY: the handle is open for as long as `held`.
+        unsafe { SetHandleInformation(HANDLE(held.as_raw_handle()), HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }
+            .map_err(|e| crate::t::settings_update_installer_failed(e.to_string()).to_string())?;
+        held
+    };
+    let spawned = std::process::Command::new("msiexec.exe")
         .arg("/i")
         .arg(bundle)
         .args(["/passive", "AUTOLAUNCHAPP=True"]) // i18n-exempt: msiexec property
-        .spawn()
+        .spawn();
+    #[cfg(windows)]
+    drop(held);
+    spawned
         .map(|_| ())
         .map_err(|e| crate::t::settings_update_installer_failed(e.to_string()).to_string())
 }
@@ -415,7 +570,7 @@ fn install_at(bundle: &Path, app: &Path) -> Result<(), String> {
 
 #[cfg(windows)]
 fn install_at(bundle: &Path, dir: &Path) -> Result<(), String> {
-    vector_installer::sys::start_update(bundle, dir)
+    vector_installer::sys::start_update(bundle, dir, true)
         .map_err(|e| crate::t::settings_update_installer_failed(e.to_string()).to_string())
 }
 
@@ -472,6 +627,44 @@ mod tests {
         assert!(verify_with(TEST_KEY, b"vector update bundle!", TEST_SIG).is_err());
         // Signed by another key than the release's.
         assert!(verify(b"vector update bundle", TEST_SIG).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn root_installs_only_its_own_checked_copy() {
+        let dir = std::env::temp_dir().join(format!("vector-root-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        private_dir(&dir).unwrap();
+        let bundle = dir.join("vector.deb");
+        std::fs::write(&bundle, b"vector update bundle").unwrap();
+        std::fs::write(signature_of(&bundle), TEST_SIG).unwrap();
+        let copy = checked_copy(TEST_KEY, &bundle, &dir.join("root")).unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), b"vector update bundle");
+        // A folder made beforehand is never used.
+        assert!(checked_copy(TEST_KEY, &bundle, &dir.join("root")).is_err());
+        std::fs::write(&bundle, b"someone else's package").unwrap();
+        assert!(checked_copy(TEST_KEY, &bundle, &dir.join("again")).is_err());
+        assert!(verify_file_with(TEST_KEY, &copy).is_ok());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_held_package_cannot_be_swapped() {
+        let dir = std::env::temp_dir().join(format!("vector-msi-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bundle = dir.join("vector.msi");
+        std::fs::write(&bundle, b"vector update bundle").unwrap();
+        std::fs::write(signature_of(&bundle), TEST_SIG).unwrap();
+        let held = locked(TEST_KEY, &bundle).unwrap();
+        assert!(std::fs::write(&bundle, b"other").is_err());
+        assert!(std::fs::remove_file(&bundle).is_err());
+        assert!(std::fs::rename(&dir, dir.with_extension("moved")).is_err());
+        assert!(std::fs::read(&bundle).is_ok());
+        drop(held);
+        std::fs::write(&bundle, b"other").unwrap();
+        assert!(locked(TEST_KEY, &bundle).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

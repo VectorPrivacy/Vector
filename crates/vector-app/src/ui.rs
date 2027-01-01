@@ -580,6 +580,11 @@ pub struct VectorApp {
     update_url: Option<String>,
     /// This build's bundle in the release found, when it can replace itself.
     update_asset: Option<backend::install::Asset>,
+    update_release: Option<backend::updates::Version>,
+    /// The waiting automatic update won't go in unless the user says so.
+    update_needs_tap: bool,
+    /// The prompt for this release was put off; Settings still has it.
+    update_dismissed: Option<backend::updates::Version>,
     release_checks: bool,
     /// The found version whose Updates section has been shown this run.
     update_seen: Option<String>,
@@ -878,6 +883,8 @@ enum PopupAct {
     #[cfg(target_family = "wasm")]
     WebNotifications,
     OpenMicSettings,
+    /// A downloaded update that waits for the user's word.
+    InstallUpdate,
     /// Vector was asked to quit with a relay move or the like still running.
     KeepOpen,
     MoveRelays { id: String, relays: Vec<String> },
@@ -1661,8 +1668,12 @@ impl VectorApp {
             security,
             updates: crate::settings::Updates {
                 beta: backend::updates::beta(),
+                auto: backend::autoupdate::enabled(),
                 ..Default::default()
             },
+            update_release: None,
+            update_needs_tap: false,
+            update_dismissed: None,
             update_url: None,
             update_asset: None,
             release_checks: false,
@@ -2609,7 +2620,17 @@ impl VectorApp {
             if active && this.live {
                 crate::lang::follow_clock(cx);
             }
+            // Android may have been granted, or refused, a quiet install while away.
+            if cfg!(target_os = "android")
+                && active
+                && this.updates.auto
+                && this.updates.phase == crate::settings::UpdPhase::Ready
+                && let Some(bundle) = this.update_bundle.clone()
+            {
+                this.update_needs_tap = backend::autoupdate::hand_over(&bundle);
+            }
             if active {
+                this.offer_update(window, cx);
                 this.battery_answered(cx);
                 // A sleeping machine holds the expiry timer back past its end.
                 if this.drop_expired_invites(0, cx) {
@@ -3699,6 +3720,9 @@ impl VectorApp {
         use crate::settings::UpdPhase;
         self.set_updates(|u| u.phase = UpdPhase::Downloading(0));
         let (tx, mut pct) = futures::channel::mpsc::unbounded::<u8>();
+        let beta = self.updates.beta;
+        let release = self.update_release;
+        let signature = kept_signature(&asset.check);
         let rx = backend::run(backend::install::download(asset, move |got, total| {
             if total > 0 {
                 let _ = tx.unbounded_send((got * 100 / total).min(100) as u8);
@@ -3723,12 +3747,17 @@ impl VectorApp {
             }
             let res = rx.await.unwrap_or_else(|_| Err(t::settings_update_download_stopped().into()));
             this.update(cx, |this, cx| {
+                // The channel was switched, or a newer find took over, while this one came down.
+                if this.updates.beta != beta || this.update_release != release {
+                    return;
+                }
                 match res {
                     Ok(path) => {
                         this.update_bundle = Some(path);
+                        this.keep_update(signature.as_deref());
                         this.set_updates(|u| u.phase = UpdPhase::Ready);
                         // Android's own installer asks next, so nothing waits on a second tap.
-                        if cfg!(target_os = "android") {
+                        if cfg!(target_os = "android") && !this.updates.auto {
                             this.restart_update(cx);
                         }
                     }
@@ -3740,6 +3769,69 @@ impl VectorApp {
         })
         .detach();
         cx.notify();
+    }
+
+    /// With automatic updates on, a verified bundle waits in the data directory for the next quit.
+    fn keep_update(&mut self, signature: Option<&str>) {
+        let on = backend::autoupdate::enabled();
+        let (true, Some(signature), Some(version), Some(bundle)) = (on, signature, self.update_release, self.update_bundle.clone()) else { return };
+        let notes = self.updates.found.as_ref().map(|f| f.1.clone()).unwrap_or_default();
+        match backend::autoupdate::stage(&bundle, version, &notes, signature) {
+            Ok(kept) => {
+                self.update_needs_tap = backend::autoupdate::hand_over(&kept);
+                self.update_bundle = Some(kept);
+            }
+            Err(e) => log::warn!("update: not kept for the next quit: {e}"),
+        }
+    }
+
+    /// What an earlier run downloaded and has not installed yet.
+    fn restore_update(&mut self, cx: &mut Context<Self>) {
+        use crate::settings::UpdPhase;
+        if !backend::autoupdate::enabled() {
+            return;
+        }
+        let Some((staged, bundle)) = backend::autoupdate::staged() else { return };
+        let Some(version) = backend::updates::Version::parse(&staged.version) else { return };
+        self.update_release = Some(version);
+        self.update_needs_tap = backend::autoupdate::hand_over(&bundle);
+        self.update_bundle = Some(bundle);
+        self.set_updates(|u| {
+            u.phase = UpdPhase::Ready;
+            u.found = Some((version.display(), staged.notes));
+        });
+        cx.notify();
+    }
+
+    fn set_auto_update(&mut self, on: bool, cx: &mut Context<Self>) {
+        use crate::settings::UpdPhase;
+        backend::autoupdate::set_enabled(on);
+        self.set_updates(|u| u.auto = on);
+        if on {
+            backend::autoupdate::ask_permission();
+        }
+        if !on {
+            // A kept bundle goes with the setting; one downloaded by hand stays ready.
+            let kept = self.update_bundle.as_ref().is_some_and(|b| backend::autoupdate::staged().is_some_and(|(_, k)| k == *b));
+            backend::autoupdate::discard();
+            if kept {
+                self.update_bundle = None;
+                self.update_release = None;
+                self.set_updates(|u| *u = crate::settings::Updates { beta: u.beta, ..Default::default() });
+                if self.live {
+                    self.check_updates(true, cx);
+                }
+            }
+        } else if self.updates.phase == UpdPhase::Available && let Some(asset) = self.update_asset.clone() {
+            self.download_update(asset, cx);
+        } else if self.updates.phase == UpdPhase::Ready {
+            if let Some(asset) = self.update_asset.as_ref() {
+                let signature = kept_signature(&asset.check);
+                self.keep_update(signature.as_deref());
+            }
+        } else if self.live {
+            self.check_updates(true, cx);
+        }
     }
 
     /// The verified bundle into place, then this copy makes way for it.
@@ -3754,6 +3846,7 @@ impl VectorApp {
             return self.show_toast(&t::quit_held_update(), cx);
         }
         self.set_updates(|u| u.phase = UpdPhase::Installing);
+        backend::autoupdate::forget();
         // Unpacking a bundle or reading an APK's certificate takes a while.
         let rx = backend::run(async move {
             vector_core::rt::spawn_blocking(move || {
@@ -3793,6 +3886,7 @@ impl VectorApp {
         if std::mem::replace(&mut self.release_checks, true) {
             return;
         }
+        self.restore_update(cx);
         cx.spawn(async move |this, cx| {
             loop {
                 if this
@@ -3817,7 +3911,11 @@ impl VectorApp {
             return;
         }
         use crate::settings::UpdPhase;
-        if matches!(self.updates.phase, UpdPhase::Checking | UpdPhase::Downloading(_) | UpdPhase::Ready | UpdPhase::Installing) {
+        // A waiting automatic update is still replaced by a newer one, or dropped with a pulled one.
+        let waiting = self.updates.phase == UpdPhase::Ready && silent && self.updates.auto;
+        if matches!(self.updates.phase, UpdPhase::Checking | UpdPhase::Downloading(_) | UpdPhase::Installing)
+            || (self.updates.phase == UpdPhase::Ready && !waiting)
+        {
             return;
         }
         if !silent {
@@ -3840,7 +3938,24 @@ impl VectorApp {
                         return None;
                     }
                     match result {
+                        // Installed by hand, or a newer download began, since this check did.
+                        Ok(_) if this.updates.phase == UpdPhase::Installing || matches!(this.updates.phase, UpdPhase::Downloading(_)) => None,
+                        Ok(Some(release)) if this.updates.phase == UpdPhase::Ready && this.update_release == Some(release.version) => {
+                            this.update_asset = release.asset;
+                            None
+                        }
+                        Ok(None) if this.updates.phase == UpdPhase::Ready => {
+                            backend::autoupdate::discard();
+                            this.update_bundle = None;
+                            this.update_release = None;
+                            this.set_updates(|u| {
+                                u.phase = UpdPhase::Idle;
+                                u.found = None;
+                            });
+                            None
+                        }
                         Ok(Some(release)) => {
+                            this.update_release = Some(release.version);
                             this.update_url = Some(backend::updates::release_page(release.version));
                             this.update_asset = release.asset;
                             this.set_updates(|u| {
@@ -3848,6 +3963,9 @@ impl VectorApp {
                                 u.latest = false;
                                 u.found = Some((release.version.display(), release.notes));
                             });
+                            if this.updates.auto && let Some(asset) = this.update_asset.clone() {
+                                this.download_update(asset, cx);
+                            }
                             None
                         }
                         Ok(None) if !silent => {
@@ -3920,6 +4038,9 @@ impl VectorApp {
         fresh.updates = self.updates.clone();
         fresh.update_url = self.update_url.take();
         fresh.update_asset = self.update_asset.take();
+        fresh.update_release = self.update_release.take();
+        fresh.update_needs_tap = self.update_needs_tap;
+        fresh.update_dismissed = self.update_dismissed.take();
         fresh.update_bundle = self.update_bundle.take();
         fresh.update_seen = self.update_seen.take();
         *self = fresh;
@@ -9144,6 +9265,7 @@ impl VectorApp {
         }
         match act {
             PopupAct::Notice | PopupAct::LogoutUnsecured => {}
+            PopupAct::InstallUpdate => self.restart_update(cx),
             PopupAct::CopyLogs => self.copy_logs(cx),
             PopupAct::DeviceKeyLost(_) | PopupAct::DeviceKeyUnreachable => {}
             #[cfg(target_os = "android")]
@@ -11208,19 +11330,44 @@ impl VectorApp {
     }
 }
 
+/// What a kept bundle is checked against later: its release signature, or nothing where the
+/// system checks the signing certificate. A Flatpak keeps no bundle.
+fn kept_signature(check: &backend::install::Check) -> Option<String> {
+    match check {
+        backend::install::Check::Minisign(signature) => Some(signature.clone()),
+        backend::install::Check::SigningCertificate => Some(String::new()),
+        backend::install::Check::Flatpak => None,
+    }
+}
+
 impl VectorApp {
-    /// `.chrome-update`: a find is announced in the title strip until it is acted on.
+    /// `.chrome-update`: a find is announced in the title strip until it is acted on, as is an
+    /// automatic update that only the user can let in.
     fn update_banner(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        use crate::settings::UpdPhase;
         // Phone width has the navbar's dot, and no room for the words.
         if cfg!(target_os = "android") || self.is_slim {
             return None;
         }
-        let version = match (&self.updates.phase, &self.updates.found) {
-            (crate::settings::UpdPhase::Available, Some((v, _))) => v.clone(),
+        let (label, dismissable) = match (&self.updates.phase, &self.updates.found) {
+            (UpdPhase::Available, Some((v, _))) => (t::settings_update_banner(v.as_str()), false),
+            (UpdPhase::Ready, Some((v, _))) if self.update_wants_prompt() => (t::settings_update_ready_banner(v.as_str()), true),
             _ => return None,
         };
-        let label = t::settings_update_banner(version.as_str());
         let (line, cut) = kit::fit_line(label.clone());
+        let text = |id: &'static str| {
+            div()
+                .id(id)
+                // Over the drag strip: unblocked, the OS takes the press as a window move.
+                .occlude()
+                .h_full()
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .text_size(px(13.))
+                .cursor_pointer()
+                .hover(|d| d.underline())
+        };
         Some(
             div()
                 .absolute()
@@ -11233,26 +11380,52 @@ impl VectorApp {
                 .flex()
                 .justify_center()
                 .child(
-                    div()
-                        .id("chrome-update")
-                        // Over the drag strip: unblocked, the OS takes the press as a window move.
-                        .occlude()
+                    text("chrome-update")
                         .tooltip(kit::cut_tip(cut, label))
                         .min_w_0()
-                        .h_full()
-                        .px(px(12.))
-                        .flex()
-                        .items_center()
-                        .text_size(px(13.))
                         .text_color(c(crate::theme::PRIMARY))
-                        .cursor_pointer()
-                        .hover(|d| d.underline())
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_settings("updates", window, cx)
                         }))
                         .child(line),
-                ),
+                )
+                .when(dismissable, |d| {
+                    d.child(
+                        text("chrome-update-later")
+                            .flex_shrink_0()
+                            .text_color(white_a(0.6))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.update_dismissed = this.update_release;
+                                cx.notify();
+                            }))
+                            .child(t::settings_update_later()),
+                    )
+                }),
         )
+    }
+
+    fn update_wants_prompt(&self) -> bool {
+        self.updates.auto && self.update_needs_tap && self.update_release.is_some() && self.update_dismissed != self.update_release
+    }
+
+    /// The one short prompt where there is no title strip to carry it: asked once for a release,
+    /// and Settings keeps the update either way.
+    fn offer_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::settings::UpdPhase;
+        if !(cfg!(target_os = "android") || self.is_slim) {
+            return;
+        }
+        if !self.live || !self.window_active || self.popup.is_some() || self.updates.phase != UpdPhase::Ready || !self.update_wants_prompt() {
+            return;
+        }
+        let Some((version, _)) = self.updates.found.clone() else { return };
+        self.update_dismissed = self.update_release;
+        let mut popup = kit::Popup::notice(t::settings_update_ready_title());
+        popup.icon = None;
+        popup.text = Some(t::settings_update_ready_text(version.as_str()));
+        popup.confirm = t::settings_update_install();
+        popup.cancel = Some(t::settings_update_later());
+        self.ask(popup, PopupAct::InstallUpdate, window, cx);
     }
 }
 
@@ -23585,6 +23758,7 @@ impl VectorApp {
             },
             overlay_query: String::new(),
             overlay_steam: Vec::new(),
+            overlay_art: Default::default(),
             slim_shut: Vec::new(),
             slim_scroll: gpui::ScrollHandle::new(),
         });
@@ -26044,12 +26218,19 @@ impl VectorApp {
                     .detach();
                 }
             }
+            Act::AutoUpdate(on) => {
+                s.flipped.insert("auto_update");
+                self.set_auto_update(on, cx);
+            }
             Act::Beta(on) => {
                 s.flipped.insert("beta");
                 backend::updates::set_beta(on);
+                backend::autoupdate::discard();
                 self.update_url = None;
+                self.update_release = None;
+                self.update_bundle = None;
                 self.set_updates(|u| {
-                    *u = crate::settings::Updates { beta: on, ..Default::default() };
+                    *u = crate::settings::Updates { beta: on, auto: u.auto, ..Default::default() };
                 });
                 if self.live {
                     self.check_updates(false, cx);
@@ -26136,20 +26317,42 @@ impl VectorApp {
     }
 
     /// A synced toggle shows what stuck once the save answers.
-    /// The Steam games installed here, for the overlay's list, read off the UI thread.
+    /// The Steam games installed here and every listed game's icon, read off the UI thread.
     fn load_overlay_games(&mut self, cx: &mut Context<Self>) {
-        let read = cx.background_executor().spawn(async {
-            crate::steam::installed()
+        let seen: Vec<String> = crate::overlay::saved().borrow().seen.keys().cloned().collect();
+        let media_root = self.store.borrow().media_root.clone();
+        let read = cx.background_executor().spawn(async move {
+            let mut art = std::collections::HashMap::new();
+            let games = crate::steam::installed()
                 .into_iter()
                 .filter(|g| backend::steamapps::is_game(g.app))
-                .map(|g| (vector_core::presence::steam::game_id(g.app), g.name))
-                .collect::<Vec<_>>()
+                .map(|g| {
+                    let key = vector_core::presence::steam::game_id(g.app);
+                    art.extend(crate::steam::tile_art(g.app).map(|p| (key.clone(), p)));
+                    (key, g.name)
+                })
+                .collect::<Vec<_>>();
+            for key in seen {
+                if key.starts_with("steam:") || crate::programs::is_program(&key) {
+                    continue;
+                }
+                // Seen by its store id, or by its package hash.
+                let listing = backend::market::find(&key).or_else(|| backend::market::id_of_hash(&key).and_then(|id| backend::market::find(&id)));
+                let icon = listing
+                    .and_then(|app| app.icon_cached)
+                    .map(|p| media_root.join(p))
+                    .filter(|p| p.is_file())
+                    .or_else(|| crate::miniapp::cached_icon(&key));
+                art.extend(icon.map(|p| (key, p)));
+            }
+            (games, art)
         });
         cx.spawn(async move |this, cx| {
-            let games = read.await;
+            let (games, art) = read.await;
             this.update(cx, |this, cx| {
                 if let Some(s) = this.settings.as_mut() {
                     s.overlay_steam = games;
+                    s.overlay_art = art;
                     crate::pane::notify(&this.panes.settings, cx);
                     cx.notify();
                 }

@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -27,6 +29,9 @@ class MainActivity : ComponentActivity() {
         private set
 
     private val NOTIFICATION_PERMISSION_REQUEST = 1001
+
+    private val callCover = CallCover(this)
+    private var resumed = false
 
     private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = pickId
@@ -110,6 +115,11 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** On screen, where ending the process would be seen. */
+        @Volatile
+        var visible = false
+            private set
+
         /**
          * The picker GPUI has open, by the id its answer goes back with; 0 is none. Static, so a
          * recreated activity still answers it.
@@ -173,6 +183,7 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, Bridge.back)
         io.vectorapp.ui.MiniAppHost.attach(this)
         nativeCreated()
+        callCover.create()
         configuration(resources.configuration)
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -203,12 +214,10 @@ class MainActivity : ComponentActivity() {
             val callId = intent.getStringExtra(IncomingCall.EXTRA_CALL_ID) ?: ""
             val answer = intent.getBooleanExtra(IncomingCall.EXTRA_CALL_ANSWER, false)
             intent.removeExtra(IncomingCall.EXTRA_CALL_NPUB)
-            // A ringing call shows over the lock screen.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                setShowWhenLocked(true)
-                setTurnScreenOn(true)
-            }
-            nativeOnCallTap(callId, callNpub, answer)
+            // The activity is exported: only a ring this app posted is taken at its word.
+            val genuine = IncomingCall.genuine(this, callId, intent.getStringExtra(IncomingCall.EXTRA_CALL_TOKEN))
+            if (genuine) callCover.open(callId, callNpub, answer)
+            nativeOnCallTap(callId, callNpub, answer && genuine)
             return
         }
         intent.getStringExtra("chat_id")?.takeIf { it.isNotEmpty() }?.let { chat ->
@@ -290,8 +299,29 @@ class MainActivity : ComponentActivity() {
         Bridge.nativePowerSave((getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode)
     }
 
+    /** On screen and uncovered: what the app shows counts as seen. */
+    fun foreground(on: Boolean) = nativeForeground(on)
+
+    fun uncovered() {
+        Bridge.nativeFocus(hasWindowFocus())
+        if (resumed) seen()
+    }
+
+    private fun seen() {
+        nativeForeground(true)
+        VectorNotificationService.clearAllMessageHistory()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        callCover.swallows(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        callCover.shown || super.dispatchGenericMotionEvent(event)
+
     override fun onStart() {
         super.onStart()
+        visible = true
+        callCover.refresh()
         // Only the system can send this one, so it needs no exported flag.
         registerReceiver(powerSaveWatch, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         powerSave()
@@ -300,14 +330,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        nativeForeground(true)
+        callCover.refresh()
+        resumed = true
+        if (!callCover.shown) seen()
         io.vectorapp.ui.MiniAppHost.paused(false)
-        VectorNotificationService.clearAllMessageHistory()
         WorkService.returned(this)
         Bridge.nativeLifecycle(2)
     }
 
     override fun onPause() {
+        resumed = false
         Bridge.nativeLifecycle(3)
         io.vectorapp.ui.MiniAppHost.paused(true)
         nativeForeground(false)
@@ -315,12 +347,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        callCover.lock()
         Bridge.nativeLifecycle(4)
+        visible = false
         unregisterReceiver(powerSaveWatch)
         super.onStop()
     }
 
     override fun onDestroy() {
+        callCover.destroy()
         Bridge.nativeLifecycle(5)
         nativeDestroyed()
         super.onDestroy()
@@ -341,7 +376,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        Bridge.nativeFocus(hasFocus)
+        if (hasFocus) callCover.refresh()
+        Bridge.nativeFocus(hasFocus && !callCover.shown)
     }
 
     override fun onTrimMemory(level: Int) {

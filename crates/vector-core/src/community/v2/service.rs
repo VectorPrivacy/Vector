@@ -40103,6 +40103,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn edits_of_one_instant_settle_alike_live_and_reloaded_and_a_poll_takes_none() {
+        use super::super::inbound::persist_chat_event;
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Ties", bed.relays.clone(), None).await.unwrap();
+        let general = community.channels[0].id;
+        let channel_hex = crate::simd::hex::bytes_to_hex_32(&general.0);
+        let group = channel_group_key(&community.community_root, &general, community.root_epoch);
+        let me = owner.keys.public_key();
+        let open = |rumor: &nostr_sdk::prelude::UnsignedEvent| {
+            let (wrap, _) = chat::seal_chat_rumor(rumor, &group, &owner.keys, Timestamp::from_secs(now_ms() / 1000), false).unwrap();
+            chat::open_chat_event(&wrap, &group, &general, community.root_epoch).unwrap()
+        };
+
+        for (round, order) in [["meet at 5", "meet at 9"], ["meet at 9", "meet at 5"]].into_iter().enumerate() {
+            let at = now_ms() - 10_000 + round as u64;
+            let post = chat::build_message_rumor(me, &general, community.root_epoch, &format!("meet {round}"), None, &[], vec![], at);
+            let id = post.id.unwrap().to_hex();
+            persist_chat_event(&open(&post), &channel_hex, &me).await.unwrap();
+            for text in order {
+                let edit = chat::build_edit_rumor(me, &general, community.root_epoch, &id, text, &[], None, at + 1_000);
+                persist_chat_event(&open(&edit), &channel_hex, &me).await;
+            }
+            let live = crate::state::STATE.lock().await.find_message(&id).map(|(_, m)| m).unwrap();
+            let (_, stored) = crate::db::events::get_message_by_id(&id).await.unwrap().unwrap();
+            let quoted = crate::db::events::get_reply_contexts(std::slice::from_ref(&id)).await.unwrap();
+            for shown in [&live.content, &stored.content, &quoted[&id].content] {
+                assert_eq!(shown, "meet at 5");
+            }
+            assert_eq!(live.edit_history, stored.edit_history);
+        }
+
+        let poll = crate::polls::Poll::compose(&["Yes", "No"], false, None).unwrap();
+        let id = try_send_poll_at(&bed.relay, &community, &general, "Attack?", poll.wire_tags("Attack?"), next_send_ms()).await.unwrap();
+        let edit = chat::build_edit_rumor(me, &general, community.root_epoch, &id, "Retreat?", &[], None, now_ms());
+        assert!(persist_chat_event(&open(&edit), &channel_hex, &me).await.is_none());
+        assert_eq!(crate::state::STATE.lock().await.find_message(&id).map(|(_, m)| m.content).unwrap(), "Attack?");
+    }
+
+    #[tokio::test]
     async fn a_poll_takes_one_vote_each_and_both_survive_a_reload() {
         let (bed, owner, _member) = TestBed::new();
         bed.swap_to(&owner);

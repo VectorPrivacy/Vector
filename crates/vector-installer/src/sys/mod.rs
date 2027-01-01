@@ -61,12 +61,17 @@ pub fn installed_by(dir: &std::path::Path) -> Option<Installer> {
     windows::installed_by(dir)
 }
 
-/// Starts a downloaded setup over the copy in `dir`, silently; it starts Vector again when done.
-/// The caller must quit.
+/// Starts a downloaded setup over the copy in `dir`, silently; with `relaunch` it starts Vector
+/// again when done. The caller must quit.
 #[cfg(windows)]
-pub fn start_update(setup: &std::path::Path, dir: &std::path::Path) -> std::io::Result<()> {
+pub fn start_update(setup: &std::path::Path, dir: &std::path::Path, relaunch: bool) -> std::io::Result<()> {
     // `/D=` comes last: the rest of the line is its path.
-    std::process::Command::new(setup).args(["/P".into(), "/R".into(), format!("/D={}", dir.display())]).spawn().map(|_| ())
+    let mut setup = std::process::Command::new(setup);
+    setup.arg("/P");
+    if relaunch {
+        setup.arg("/R");
+    }
+    setup.arg(format!("/D={}", dir.display())).spawn().map(|_| ())
 }
 
 #[cfg(test)]

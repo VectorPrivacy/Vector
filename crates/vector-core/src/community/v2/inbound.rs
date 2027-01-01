@@ -382,8 +382,8 @@ fn apply_chat_to_state_in(
             let target_id = crate::simd::hex::bytes_to_hex_32(target);
             // Author-scoped + same-channel: only the original author edits their own message.
             let editor_npub = opened.author.to_bech32().ok()?;
-            // A post's poll keeps the words it was voted on.
-            if !matches!(state.find_message(&target_id), Some((chat, m)) if chat.id == channel_id && m.npub.as_deref() == Some(editor_npub.as_str()) && !(m.title.is_some() && m.poll.is_some())) {
+            // A poll keeps the words it was voted on.
+            if !matches!(state.find_message(&target_id), Some((chat, m)) if chat.id == channel_id && m.npub.as_deref() == Some(editor_npub.as_str()) && m.poll.is_none()) {
                 return None;
             }
             // Apply to STATE via the shared canonical applier (seeds history with the

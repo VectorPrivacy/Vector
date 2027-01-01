@@ -10,5 +10,15 @@ fn main() {
             std::process::exit(code);
         }
     }
+    // Started by polkit as root for a .deb or .rpm update: install it, then exit.
+    #[cfg(target_os = "linux")]
+    {
+        let mut argv = std::env::args_os().skip(1);
+        if argv.next().is_some_and(|a| a == vector_app::INSTALL_FLAG)
+            && let Some(package) = argv.next()
+        {
+            std::process::exit(vector_app::install_as_root(package.as_ref()));
+        }
+    }
     vector_app::run();
 }
