@@ -336,10 +336,15 @@ pub fn prompt_of(app: &MarketplaceApp, prompted: impl Fn(&str) -> bool) -> Optio
     if app.requested_permissions.trim().is_empty() || app.blossom_hash.is_empty() || prompted(&app.blossom_hash) {
         return None;
     }
+    // Voice Chat is asked over the game, when it first wants it.
     let items: Vec<_> = permission_rows(&app.requested_permissions, "")
         .into_iter()
+        .filter(|r| r.0 != "voice-chat")
         .map(|(id, label, sub, _)| (id, label, sub))
         .collect();
+    if items.is_empty() {
+        return None;
+    }
     Some(Prompt { hash: app.blossom_hash.clone(), name: app.name.clone(), items })
 }
 

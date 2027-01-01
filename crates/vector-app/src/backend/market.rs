@@ -162,10 +162,15 @@ pub fn prompt_of(app: &MarketplaceApp, prompted: impl Fn(&str) -> bool) -> Optio
     if app.requested_permissions.trim().is_empty() || app.blossom_hash.is_empty() || prompted(&app.blossom_hash) {
         return None;
     }
+    // Voice Chat is asked over the game, when it first wants it.
     let items: Vec<_> = permission_rows(&app.requested_permissions, "")
         .into_iter()
+        .filter(|r| r.0 != "voice-chat")
         .map(|(id, label, sub, _)| (id, label, sub))
         .collect();
+    if items.is_empty() {
+        return None;
+    }
     Some(Prompt { hash: app.blossom_hash.clone(), name: app.name.clone(), items })
 }
 
@@ -288,4 +293,19 @@ pub async fn delist(id: String) -> Result<Vec<MarketplaceApp>, String> {
         return Err(crate::t::miniapp_edit_account_changed().into());
     }
     Ok(keep(delisted).await)
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::{MarketplaceApp, prompt_of};
+
+    #[test]
+    fn a_first_launch_never_asks_for_voice_chat() {
+        let asks = |requested: &str| {
+            let app = MarketplaceApp { blossom_hash: "ab".into(), requested_permissions: requested.into(), ..Default::default() };
+            prompt_of(&app, |_| false).map(|p| p.items.into_iter().map(|i| i.0).collect::<Vec<_>>())
+        };
+        assert_eq!(asks("voice-chat"), None);
+        assert_eq!(asks("microphone,voice-chat"), Some(vec!["microphone".to_string()]));
+    }
 }
