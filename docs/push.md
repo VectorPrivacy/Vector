@@ -60,7 +60,7 @@ they stand for. Mentions have a line of their own and never wait behind them.
 
 | | |
 | --- | --- |
-| Running as written | Nothing it keeps: settings and push addresses are open only while a message is handled |
+| Running as written | Nothing it keeps: settings and push addresses are open only while a message is handled. What it keeps to save signing, a phone's header for its push service, is sealed under that phone's own key |
 | Its disk, stolen | Without the key file, nothing. With it, how many phones, moderators and bans each unnamed line has, and registration times close enough to suggest which are one phone's |
 | Disk, key file and a member's keys | Which npub in that member's Communities has which push address |
 | Hacked and logging, or a curious operator | Which anonymous phones ring together, and the same phone across Communities; with a member's keys, the row above |
@@ -75,6 +75,7 @@ drops from what came in the last day or the newer half of all there is, whicheve
   who just chose All Messages may miss ordinary ones that long. Mentions always go.
 - A public Channel made private rings a closed phone again only once Vector has been opened.
 - `@here` doesn't ring closed phones.
+- Pushes being held back for pacing are only in memory, so a restart of the pusher drops them.
 - Apple, Google, Mozilla and Windows have room of their own on the way out, and so does any other
   push service once it has taken 200 pushes. A smaller one shares with whatever strangers make up,
   so a flood of those slows it down.

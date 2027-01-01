@@ -15,7 +15,9 @@ is under a second of CPU, shared between them.
 
 ## Running it
 
-One process, no open ports, outbound HTTPS and WebSocket only. Everything it needs is in files:
+One process, no open ports, outbound HTTPS and WebSocket only. It asks each relay for its requests
+again every minute, and soon after one closes the subscription, so there's nothing to restart when a
+relay misbehaves. Everything it needs is in files:
 
 | Variable | Default | What it is |
 | --- | --- | --- |
@@ -45,4 +47,5 @@ Run one instance per key. Two would each hold part of the registrations.
   bans made since, until a moderator's app next looks (within a week).
 - **`bells.key`**: the same as losing `bells/`. The old files are kept beside the new as
   `snap.unreadable-<time>`, for when the wrong key file was mounted. Never back it up with `bells/`.
-- **A crash**: nothing it had answered. The apps still waiting for an answer ask again.
+- **A crash**: nothing it had answered. The apps still waiting for an answer ask again. Pushes it was
+  holding back for a phone that had just had many are dropped.
