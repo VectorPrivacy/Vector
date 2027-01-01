@@ -121,7 +121,7 @@ pub unsafe fn mul(kernel: Kernel, packed: &[u8], rows: usize, x: Vectors, tiles:
                     (Kernel::AvxVnni, _) => vnni::<1>(data, x, v, to, rows, left),
                     (Kernel::Avx2, 2..) => plain::<2>(data, x, v, to, rows, left),
                     (Kernel::Avx2, _) => plain::<1>(data, x, v, to, rows, left),
-                    (Kernel::Neon, _) => unreachable!("an x86 processor"),
+                    (Kernel::Neon | Kernel::Dot | Kernel::I8mm, _) => unreachable!("an x86 processor"),
                 };
             }
         }
