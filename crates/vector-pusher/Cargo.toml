@@ -18,3 +18,5 @@ futures-util = "0.3"
 
 [dev-dependencies]
 secp256k1 = "0.30"
+nostr-sdk = { version = "=0.45.6", features = ["local-relay"] }
+tokio = { version = "1.49.0", features = ["net", "io-util"] }
