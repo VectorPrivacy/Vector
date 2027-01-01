@@ -6,6 +6,7 @@ use std::sync::Arc;
 use wgpu::{Buffer, BufferUsages};
 
 use super::run::{Numbers, Op, Queue};
+use super::shaders::{KEYS, TILE_M, TILE_N};
 use super::weights::{AttentionBiases, Loaded, MlpBiases, Scale, Weight};
 use crate::Error;
 use crate::cpu::conv_columns;
@@ -26,6 +27,7 @@ struct Room {
     attended: Buffer,
     out: Buffer,
     up: Buffer,
+    halves: Buffer,
     scores: Buffer,
     /// Token ids and positions of a decode.
     ids: Buffer,
@@ -96,6 +98,7 @@ impl Room {
             attended: wide(),
             out: wide(),
             up: buffer(loaded, (rows + SLACK) * n * 4),
+            halves: buffer(loaded, (rows + SLACK) * n * 2),
             scores: buffer(loaded, hp.n_audio_head * QUERY_CHUNK * frames),
             ids: buffer(loaded, 2 * hp.n_text_ctx),
             meta: buffer(loaded, 4),
@@ -141,6 +144,8 @@ enum Then<'a> {
 /// The dispatches of the network's steps.
 struct Steps<'a> {
     queue: &'a mut Queue,
+    /// Room for a product's input as half floats.
+    halves: &'a Buffer,
 }
 
 impl Steps<'_> {
@@ -179,10 +184,17 @@ impl Steps<'_> {
         let (op, groups) = match fused {
             true if m >= TILED => (Op::Product(w.format), [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
             true => (Op::Matvec(w.format), [rows.div_ceil(4) as u32, m as u32, 1]),
-            false if coop => (Op::Product(w.format), [rows.div_ceil(32) as u32, m.div_ceil(32) as u32, 1]),
+            false if coop => (Op::Product(w.format), [rows.div_ceil(TILE_N) as u32, m.div_ceil(TILE_M) as u32, 1]),
             false if wide => (Op::Matvec(w.format), [rows as u32, m as u32, 1]),
             false => (Op::Mul(w.format), [rows.div_ceil(64) as u32, m.div_ceil(4) as u32, 1]),
         };
+        if coop {
+            // The matrix units read half floats, zeros where a tile runs past the rows.
+            let packed = Numbers { m: m as u32, n: cols as u32, ..Default::default() };
+            let padded = [(cols / 2).div_ceil(64) as u32, m.next_multiple_of(TILE_M) as u32, 1];
+            self.queue.run(Op::Pack, [Some(x), None, None, Some(self.halves)], packed, padded);
+        }
+        let x = if coop { self.halves } else { x };
         self.queue.run(op, [Some(&w.buffer), Some(x), bias, Some(to)], numbers, groups);
         match then {
             Then::AddTo(sum) if !fused && !coop && !wide => self.add(out, sum, m * rows),
@@ -246,9 +258,9 @@ impl Steps<'_> {
                 return;
             }
             // The matrix units read half floats: pack the three into the feed forward's room.
-            let rows = count.max(m) + SLACK;
+            let rows = count.max(m).next_multiple_of(KEYS as usize);
             // A last block reads past the audio, where nothing may be left that is not a number.
-            let padded = count.next_multiple_of(32);
+            let padded = count.next_multiple_of(KEYS as usize);
             for (at, from, real) in [(0, &room.q, m), (rows, k, count), (2 * rows, v, count)] {
                 let numbers = Numbers { m: real as u32, n: n as u32, a: at as u32, ..Default::default() };
                 let groups = [(n / 2).div_ceil(64) as u32, padded as u32, 1];
@@ -354,7 +366,7 @@ impl Engine {
         let room = &self.room;
         loaded.gpu.queue.write_buffer(&room.input, 0, bytemuck::cast_slice(&conv_columns(mel, mels, t)));
 
-        let mut steps = Steps { queue: &mut self.queue };
+        let mut steps = Steps { queue: &mut self.queue, halves: &room.halves };
         steps.mul(&model.conv[0].weight, n, mels * 3, &room.input, Some(&loaded.conv[0]), &room.first, t);
         steps.gelu(&room.first, t * n);
         let numbers = Numbers { m: n_ctx as u32, n: n as u32, b: t as u32, ..Default::default() };
@@ -456,7 +468,7 @@ impl Engine {
             .collect();
         write(&room.meta, &meta);
 
-        let mut steps = Steps { queue: &mut self.queue };
+        let mut steps = Steps { queue: &mut self.queue, halves: &room.halves };
         let numbers = Numbers { m: m as u32, k: n as u32, ..Default::default() };
         let embed = &model.token_embedding;
         let bound = [Some(&embed.buffer), Some(&room.ids), Some(&loaded.text_positions), Some(&room.x)];

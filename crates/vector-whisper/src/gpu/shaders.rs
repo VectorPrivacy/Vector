@@ -381,20 +381,20 @@ pub fn has_tiles(adapter: &wgpu::Adapter) -> bool {
 }
 
 /// Rows of `x` and of the weights one workgroup multiplies, and how many columns it holds.
-pub const TILE_M: u32 = 32;
-pub const TILE_N: u32 = 32;
+pub const TILE_M: usize = 64;
+pub const TILE_N: usize = 32;
 const TILE_K: u32 = 16;
 
 /// `out[b + i][r] = x[a + i] . w[r]` on the card's matrix units, plus a bias when `c & 1`, added
 /// to what `out` holds when `c & 2`, through GELU when `d`.
 pub fn coop_product(quad: &str) -> String {
-    let (m, n, k) = (TILE_M, TILE_N, TILE_K);
+    let (m, n, k) = (TILE_M as u32, TILE_N as u32, TILE_K);
     let (mt, nt) = (m / 16, n / 16);
     let mut declare = String::new();
     let mut multiply = String::new();
     let mut store = String::new();
     for i in 0..mt {
-        multiply += &format!("let a{i} = coopLoadT<coop_mat16x16<f16, A>>(&xs[{i}u * 16u * {k}u + s * 16u], {k}u);\n");
+        multiply += &format!("let a{i} = coopLoadT<coop_mat16x16<f16, A>>(&hx[(first + {i}u * 16u) * p.k + 4u * k0 + s * 16u], p.k);\n");
     }
     for j in 0..nt {
         multiply += &format!("let b{j} = coopLoadT<coop_mat16x16<f16, B>>(&ws[s * 16u * {n}u + {j}u * 16u], {n}u);\n");
@@ -408,7 +408,7 @@ pub fn coop_product(quad: &str) -> String {
     }
     let tiles = format!(
         r"
-var<workgroup> xs: array<f16, {xl}>;
+@group(0) @binding(2) var<storage, read> hx: array<f16>;
 var<workgroup> ws: array<f16, {wl}>;
 var<workgroup> cs: array<f32, {cl}>;
 
@@ -420,13 +420,6 @@ fn product(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_in
     {declare}
     for (var k0 = 0u; k0 < quads; k0 += {kq}u) {{
         workgroupBarrier();
-        for (var at = t; at < {xl}u / 4u; at += 32u) {{
-            let i = at / {kq}u;
-            let q = at % {kq}u;
-            var v = vec4<f32>(0.0);
-            if (first + i < p.m && k0 + q < quads) {{ v = x4[(p.a + first + i) * quads + k0 + q]; }}
-            for (var e = 0u; e < 4u; e++) {{ xs[i * {k}u + 4u * q + e] = f16(v[e]); }}
-        }}
         for (var at = t; at < {wl}u / 4u; at += 32u) {{
             let r = at / {kq}u;
             let q = at % {kq}u;
@@ -457,7 +450,6 @@ fn product(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_in
     }}
 }}
 ",
-        xl = m * k,
         wl = n * k,
         cl = m * n,
         kq = k / 4,
@@ -468,7 +460,7 @@ fn product(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_in
 
 
 /// Keys an attention workgroup takes at once.
-const KEYS: u32 = 32;
+pub const KEYS: u32 = 128;
 
 /// Attention over the audio on the matrix units, 64 wide a head: queries, keys and values are half
 /// floats in one buffer, rows of keys from `a` on and of values from `b` on. A workgroup takes 16

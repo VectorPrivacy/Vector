@@ -194,6 +194,69 @@ mod tests {
         }
     }
 
+    /// The matrix units' product over sizes that aren't whole tiles, adding to what is there.
+    #[test]
+    fn matrix_unit_products_match_plain_arithmetic() {
+        let Ok(gpu) = Gpu::new() else { return };
+        let g = &gpu.inner;
+        if !g.pipelines.has_tiles(160) {
+            return;
+        }
+        let (rows, cols, m) = (96 + 16, 160, 150);
+        let x = values(m * cols, 37);
+        let bias = values(rows, 11);
+        // The product reads half floats, zeros to the end of its last tile.
+        let mut halves: Vec<u16> = x.iter().map(|&v| vector_ai::q4::to_half(v)).collect();
+        halves.resize(m.next_multiple_of(shaders::TILE_M) * cols, 0);
+        for kind in [Kind::F16, Kind::Q8_0, Kind::Q5_0, Kind::Q4_0] {
+            let data = noise(kind, rows * cols);
+            let tensor = Tensor { kind, ne: [cols, rows, 1], data: &data };
+            let floats_ = crate::weights::floats(&tensor);
+            let w = weights::weight(g, &tensor, rows, cols);
+            let input = weights::upload(g, bytemuck::cast_slice(&halves));
+            let added = weights::upload(g, bytemuck::cast_slice(&bias));
+            let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, c: 1, ..Default::default() };
+            let groups = [rows.div_ceil(shaders::TILE_N) as u32, m.div_ceil(shaders::TILE_M) as u32, 1];
+            let bound = [Some(&w.buffer), Some(&input), Some(&added)];
+            let got = floats(g, Op::Product(w.format), bound, m * rows, numbers, groups);
+            for i in 0..m {
+                for r in 0..rows {
+                    let want: f32 = bias[r] + (0..cols).map(|c| floats_[r * cols + c] * x[i * cols + c]).sum::<f32>();
+                    let got = got[i * rows + r];
+                    // Both inputs are rounded to halves, so the bound follows the size of the terms.
+                    let size: f32 = (0..cols).map(|c| (floats_[r * cols + c] * x[i * cols + c]).abs()).sum();
+                    assert!((got - want).abs() <= 1e-3 * (1.0 + size), "{kind:?} [{i}][{r}]: {got} not {want}");
+                }
+            }
+        }
+    }
+
+    /// A few rows, a workgroup to each output.
+    #[test]
+    fn few_row_products_match_plain_arithmetic() {
+        let Ok(gpu) = Gpu::new() else { return };
+        let g = &gpu.inner;
+        let (rows, cols, m) = (96 + 5, 160, 3);
+        let x = values(m * cols, 37);
+        for kind in [Kind::F16, Kind::Q8_0, Kind::Q5_0, Kind::Q4_0] {
+            let data = noise(kind, rows * cols);
+            let tensor = Tensor { kind, ne: [cols, rows, 1], data: &data };
+            let floats_ = crate::weights::floats(&tensor);
+            let w = weights::weight(g, &tensor, rows, cols);
+            let input = weights::upload(g, bytemuck::cast_slice(&x));
+            let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, ..Default::default() };
+            let bound = [Some(&w.buffer), Some(&input), None];
+            let got = floats(g, Op::Matvec(w.format), bound, m * rows, numbers, [rows as u32, m as u32, 1]);
+            for i in 0..m {
+                for r in 0..rows {
+                    let want: f32 = (0..cols).map(|c| floats_[r * cols + c] * x[i * cols + c]).sum();
+                    let got = got[i * rows + r];
+                    assert!((got - want).abs() <= 2e-3 * (1.0 + want.abs()), "{kind:?} [{i}][{r}]: {got} not {want}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn attention_matches_plain_arithmetic() {
         let Ok(gpu) = Gpu::new() else { return };
