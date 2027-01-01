@@ -7,6 +7,7 @@
 //! - Marketplace app version tracking
 //! - Package metadata by content hash, and the hash of each package file
 
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
 // ============================================================================
@@ -392,6 +393,19 @@ pub fn get_miniapp_granted_permissions(
     .collect();
 
     Ok(permissions.join(","))
+}
+
+/// The user's answer for one permission of the bundle, or `None` if never asked.
+pub fn get_miniapp_permission(file_hash: &str, permission: &str) -> Result<Option<bool>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    conn.query_row(
+        "SELECT granted FROM miniapp_permissions WHERE file_hash = ?1 AND permission = ?2",
+        rusqlite::params![file_hash, permission],
+        |row| row.get::<_, i32>(0),
+    )
+    .optional()
+    .map(|g| g.map(|g| g == 1))
+    .map_err(|e| format!("Failed to read permission: {}", e))
 }
 
 /// Set the granted status of a permission for a Mini App by its file hash

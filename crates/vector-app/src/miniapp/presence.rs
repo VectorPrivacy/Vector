@@ -265,6 +265,11 @@ pub fn app_of(label: &str) -> Option<(String, String)> {
     OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|e| e.label == label).map(|e| (e.name.clone(), e.store.clone().unwrap_or_else(|| e.app_id.clone())))
 }
 
+/// The hash of the bundle window `label` runs.
+pub fn hash_of(label: &str) -> Option<String> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|e| e.label == label).map(|e| e.app_id.clone())
+}
+
 /// Where window `label` plays now: (chat, message, topic). A solo game hosted since its
 /// window opened plays somewhere else than the opener remembers.
 pub fn seat_of(label: &str) -> Option<(String, String, Option<String>)> {

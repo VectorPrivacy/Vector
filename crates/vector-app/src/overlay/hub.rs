@@ -1905,7 +1905,18 @@ impl Overlay {
                     .gap(px(12.))
                     .child(div().flex_1().text_size(px(14.)).text_color(c(TEXT)).child(t::overlay_show_playing()))
                     .child(switch("overlay-playing", playing, Act::ShowPlaying(!playing), on)),
-            );
+            )
+            // A game with no App Store page has its Voice Chat switch only here.
+            .children(self.voice_chat.map(|allowed| {
+                div()
+                    .px(px(10.))
+                    .h(px(38.))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(div().flex_1().text_size(px(14.)).text_color(c(TEXT)).child(t::core_permission_voice_chat()))
+                    .child(switch("overlay-voice-chat", allowed, Act::VoiceChat(!allowed), on))
+            }));
         div().absolute().top(px(top)).left_0().right_0().flex().justify_center().child(menu).into_any_element()
     }
 

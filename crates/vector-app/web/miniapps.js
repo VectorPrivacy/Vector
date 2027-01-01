@@ -370,12 +370,19 @@
         const p = document.createElement('p');
         p.textContent = text;
         card.append(h, p);
+        // A yes waits a moment: the question can appear under a tap already on its way.
+        const armed = performance.now() + 600;
         for (const [words, answer, cls] of [[no, false, ''], [yes, true, 'xdc-yes']]) {
             const b = document.createElement('button');
             b.type = 'button';
             b.className = cls;
             b.textContent = words;
-            b.onclick = () => { el.remove(); w.ask = null; api?.voiceAnswer(label, answer); };
+            b.onclick = () => {
+                if (answer && performance.now() < armed) return;
+                el.remove();
+                w.ask = null;
+                api?.voiceAnswer(label, answer);
+            };
             card.append(b);
         }
         el.append(card);
