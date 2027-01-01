@@ -373,10 +373,10 @@ pub fn setup_fonts() -> Vec<std::borrow::Cow<'static, [u8]>> {
     assets::inter()
 }
 
-#[cfg(not(target_family = "wasm"))]
 #[cfg(target_os = "linux")]
 pub use backend::install::{install_as_root, INSTALL_FLAG};
 
+#[cfg(not(target_family = "wasm"))]
 pub fn run() {
     harden::apply();
     #[cfg(feature = "alloc-owners")]

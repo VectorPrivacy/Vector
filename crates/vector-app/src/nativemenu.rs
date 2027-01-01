@@ -4,7 +4,7 @@
 use gpui::InteractiveElement;
 
 #[cfg(target_family = "wasm")]
-pub use gpui_web::native_menu::{PROBE, Under, Video, VideoSource, offer};
+pub use gpui_web::native_menu::{PROBE, Said, Under, Video, VideoSource, offer};
 
 /// A decoded picture drawn by `el`.
 pub fn picture<E: InteractiveElement>(el: E, image: &std::sync::Arc<gpui::RenderImage>) -> E {
@@ -38,45 +38,68 @@ pub fn face(img: gpui::Stateful<gpui::Img>) -> gpui::Stateful<gpui::Img> {
     }
 }
 
-/// A clip's player `at` so many milliseconds in. `opened` runs as its menu does.
+/// A clip as the browser's menu shows it.
 #[cfg(target_family = "wasm")]
-pub fn video<E: InteractiveElement + gpui::ParentElement>(
-    el: E,
-    source: Option<crate::audio::AudioInputSpec>,
-    at: u64,
-    opened: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
-) -> E {
-    use gpui::{Styled, canvas};
-    let Some(source) = source else { return el };
-    let bounds = std::rc::Rc::new(std::cell::Cell::new(gpui::Bounds::default()));
-    let measured = bounds.clone();
+pub struct Clip {
+    pub source: Option<crate::audio::AudioInputSpec>,
+    /// Milliseconds in.
+    pub at: u64,
+    pub playing: bool,
+    pub muted: bool,
+    pub rate: f32,
+    pub looped: bool,
+}
+
+/// `on` does, on the app's own player, what is chosen from the browser's menu.
+#[cfg(target_family = "wasm")]
+pub fn video<E: InteractiveElement>(el: E, clip: Clip, on: impl Fn(Said, &mut gpui::Window, &mut gpui::App) + 'static) -> E {
+    use futures::StreamExt as _;
     thread_local!(static READ: std::cell::Cell<Option<web_time::Instant>> = const { std::cell::Cell::new(None) });
+    let Clip { source, at, playing, muted, rate, looped } = clip;
+    let Some(source) = source else { return el };
     let again = source.clone();
-    el.child(canvas(move |b, _, _| measured.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
-        // Idle bytes are let go: read back before the press can come.
-        .on_mouse_move(move |_, _, _| {
-            // Spaced out: a file too large to keep would otherwise be read on every move.
-            if READ.get().is_none_or(|at| at.elapsed().as_secs() >= 10) && crate::audio::peek(&again).is_none() {
-                READ.set(Some(web_time::Instant::now()));
-                let again = again.clone();
-                // spawn-detached: reads media already chosen into the page's cache.
-                wasm_bindgen_futures::spawn_local(async move {
-                    let _ = crate::audio::resident(&again).await;
-                });
+    let on = std::rc::Rc::new(on);
+    // Idle bytes are let go: read back before the press can come.
+    el.on_mouse_move(move |_, _, _| {
+        // Spaced out: a file too large to keep would otherwise be read on every move.
+        if READ.get().is_none_or(|at| at.elapsed().as_secs() >= 10) && crate::audio::peek(&again).is_none() {
+            READ.set(Some(web_time::Instant::now()));
+            let again = again.clone();
+            // spawn-detached: reads media already chosen into the page's cache.
+            wasm_bindgen_futures::spawn_local(async move {
+                let _ = crate::audio::resident(&again).await;
+            });
+        }
+    })
+    .on_mouse_down(PROBE, move |_, window, cx| {
+        let Some(vector_media::audio_engine::AudioInput::Held(held)) = crate::audio::peek(&source) else { return };
+        let src = match held.url() {
+            Some(url) => VideoSource::Url(url.to_string()),
+            None => {
+                let Ok(bytes) = vector_media::audio_engine::AudioInput::Held(held.clone()).read_all() else { return };
+                VideoSource::Bytes(bytes.to_vec(), held.mime().to_string())
             }
-        })
-        .on_mouse_down(PROBE, move |_, window, cx| {
-            let Some(vector_media::audio_engine::AudioInput::Held(held)) = crate::audio::peek(&source) else { return };
-            let src = match held.url() {
-                Some(url) => VideoSource::Url(url.to_string()),
-                None => {
-                    let Ok(bytes) = vector_media::audio_engine::AudioInput::Held(held.clone()).read_all() else { return };
-                    VideoSource::Bytes(bytes.to_vec(), held.mime().to_string())
+        };
+        let (tx, mut rx) = futures::channel::mpsc::unbounded();
+        let on = on.clone();
+        // A streamed clip's element can't play alongside, so pause: the menu's "Play" is then true.
+        if playing && matches!(src, VideoSource::Url(_)) {
+            let _ = tx.unbounded_send(Said::Play(false));
+        }
+        window
+            .spawn(cx, async move |cx| {
+                while let Some(said) = rx.next().await {
+                    if cx.update(|window, cx| on(said, window, cx)).is_err() {
+                        break;
+                    }
                 }
-            };
-            offer(Under::Video(Box::new(Video { src, bounds: bounds.get(), at })));
-            opened(window, cx);
-        })
+            })
+            .detach();
+        let tell = Box::new(move |said| {
+            let _ = tx.unbounded_send(said);
+        });
+        offer(Under::Video(Box::new(Video { src, at, playing, muted, rate, looped, on: tell })));
+    })
 }
 
 /// With text selected, a press on nothing in particular is about the selection, as on any page.

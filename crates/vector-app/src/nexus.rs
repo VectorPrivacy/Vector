@@ -669,7 +669,7 @@ fn icon(n: &Nexus, app: &MarketplaceApp, size: f32) -> gpui::Div {
     icon_of(n.icon_path(app), &app.name, size)
 }
 
-fn icon_of(path: Option<PathBuf>, name: &str, size: f32) -> gpui::Div {
+pub(crate) fn icon_of(path: Option<PathBuf>, name: &str, size: f32) -> gpui::Div {
     let radius = size * 0.225;
     let base = div()
         .relative()
