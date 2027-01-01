@@ -280,6 +280,16 @@ fn with_call<R>(f: impl FnOnce(&mut Call) -> R) -> Option<R> {
     guard.as_mut().map(f)
 }
 
+/// Whether a call, a voice Channel or a party has the microphone and speaker, or is about to.
+pub fn audio_in_use() -> bool {
+    super::voice::snapshot().is_some() || with_call(|c| claims_audio(c.outgoing, c.phase)).unwrap_or(false)
+}
+
+/// A ringing incoming call takes them only once answered.
+fn claims_audio(outgoing: bool, phase: Phase) -> bool {
+    outgoing || phase != Phase::Ringing
+}
+
 /// The live call's (mic, peer) levels as they stand: for meters a client draws every frame,
 /// between the ten-a-second events.
 pub fn levels_now() -> Option<(f32, f32)> {
@@ -1350,6 +1360,14 @@ async fn attach(id: &str, conn: Connection, send: SendStream, mut recv: RecvStre
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_unanswered_incoming_ring_leaves_the_audio_free() {
+        assert!(!claims_audio(false, Phase::Ringing));
+        for (outgoing, phase) in [(true, Phase::Ringing), (false, Phase::Connecting), (false, Phase::Active), (true, Phase::Active)] {
+            assert!(claims_audio(outgoing, phase), "{outgoing} {phase:?}");
+        }
+    }
 
     // The two read apart: one can be fixed by an update on their side.
     #[test]

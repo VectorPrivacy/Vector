@@ -982,9 +982,12 @@ pub mod calls {
             }
         }
 
-        /// The microphone off, for a call that never connected.
+        /// The microphone off, for a call that never connected. One that has the audio keeps it:
+        /// a refused attempt to start another must not silence it.
         pub fn release() {
-            js_release();
+            if !vector_core::calls::session::audio_in_use() {
+                js_release();
+            }
         }
     }
 
