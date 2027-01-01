@@ -66,6 +66,8 @@ const ANSWER_WAIT: Duration = Duration::from_secs(2);
 const RESTING: usize = 20_000;
 /// Signed headers kept for reuse, about 500 bytes each.
 const HEADERS: usize = 100_000;
+/// How soon a dropped relay is tried again.
+const RETRY_RELAY: Duration = Duration::from_secs(2);
 /// How long a push service keeps a bell for a phone that is off.
 const BELL_TTL: u32 = 2 * 24 * 3600;
 /// Requests waiting or in flight before new ones are dropped, so a flood can't grow memory.
@@ -187,7 +189,8 @@ async fn main() {
     pusher.deliver(due);
 
     for relay in &relays {
-        if let Err(e) = client.add_relay(relay.as_str()).await {
+        // The default waits longer the more often a relay has ever failed, up to a minute deaf.
+        if let Err(e) = client.add_relay(relay.as_str()).retry_interval(RETRY_RELAY).adjust_retry_interval(false).await {
             eprintln!("relay {relay}: {e}");
         }
     }
