@@ -1881,11 +1881,19 @@ impl X11Client {
         {
             return state.clipboard_item.clone();
         }
-        state
+        let read = state
             .clipboard
             .get_any(clipboard::ClipboardKind::Clipboard)
             .context("X11: Failed to read from clipboard (clipboard)")
-            .log_with_level(log::Level::Debug)
+            .log_with_level(log::Level::Debug)?;
+        // Gamescope takes every copy over and offers only its text, so that text still means our item.
+        if std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some()
+            && let Some(ours) = state.clipboard_item.as_ref()
+            && is_text_of(&read, ours)
+        {
+            return Some(ours.clone());
+        }
+        Some(read)
     }
 
     pub(crate) fn active_window(&self) -> Option<AnyWindowHandle> {
@@ -2983,9 +2991,32 @@ fn xkb_state_for_key_event(xkb: &xkbc::State, event_state: xproto::KeyButMask) -
     key_event_state
 }
 
+/// Whether `read` is the text `ours` was offered as.
+fn is_text_of(read: &gpui::ClipboardItem, ours: &gpui::ClipboardItem) -> bool {
+    let files = ours.entries().iter().find_map(|e| match e {
+        gpui::ClipboardEntry::ExternalPaths(p) if !p.0.is_empty() => Some(p.0.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("\n")),
+        _ => None,
+    });
+    let offered = files.or_else(|| ours.text());
+    offered.is_some() && read.text() == offered
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_taken_over_as_text_is_still_ours() {
+        use gpui::ClipboardItem;
+        let paths = gpui::ExternalPaths(["/a/one.xdc", "/a/two.png"].map(std::path::PathBuf::from).into_iter().collect());
+        let files = ClipboardItem { entries: vec![gpui::ClipboardEntry::ExternalPaths(paths)] };
+        let text = |t: &str| ClipboardItem::new_string(t.to_string());
+        assert!(is_text_of(&text("/a/one.xdc\n/a/two.png"), &files));
+        assert!(!is_text_of(&text("/a/one.xdc"), &files));
+        let private = ClipboardItem::new_string_with_json_metadata("marker".to_string(), "token");
+        assert!(is_text_of(&text("marker"), &private));
+        assert!(!is_text_of(&text("something else"), &private));
+    }
 
     fn test_keymap(layouts: &str) -> xkbc::Keymap {
         test_keymap_with_variant(layouts, "")
