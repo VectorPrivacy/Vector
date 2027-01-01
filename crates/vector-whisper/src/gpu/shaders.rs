@@ -85,10 +85,10 @@ fn embed(@builtin(global_invocation_id) id: vec3<u32>) {
 
 /// Rows of `x` and of the weights one workgroup of [`product`] multiplies, and of each one thread.
 pub const BLOCK_M: usize = 64;
-pub const BLOCK_N: usize = 64;
+pub const BLOCK_N: usize = 128;
 const EACH_M: usize = 8;
 const EACH_N: usize = 8;
-const BQ: usize = 8;
+const BQ: usize = 4;
 const STR: usize = BQ + 1;
 
 /// `mul`: `out[(b + i) * n + r] = x[a + i] . w[r]`, plus a bias when `c & 1`, added to what `out`
