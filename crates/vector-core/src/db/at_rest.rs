@@ -336,6 +336,7 @@ pub fn enable(
     // flags that lock the store to it. Otherwise drop any stale wrap (it
     // holds a pre-migration key) in the same transaction.
     super::settings::write_wrap_in_tx(&tx, Some(security_type), biometric_wrap)?;
+    owe_scrub_in_tx(&tx)?;
 
     tx.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('migration_state', '')",
@@ -347,6 +348,7 @@ pub fn enable(
     // The key before the mark: a sealed store with no key refuses every write.
     crate::state::ENCRYPTION_KEY.set(*key, &[&crate::state::MY_SECRET_KEY]);
     super::hide::reload(&crate::db::current_session(), &conn);
+    super::compact::scrub(&conn);
 
     set_encryption_enabled(true);
 
@@ -1274,6 +1276,13 @@ pub(crate) fn rekey_columns_in_tx(tx: &rusqlite::Transaction, old_key: &[u8; 32]
     sweep_columns_in_tx(tx, Some(new_key), Some(old_key))
 }
 
+/// What a sealing pass replaced stays in free space until the file is rebuilt.
+fn owe_scrub_in_tx(tx: &rusqlite::Transaction) -> Result<(), String> {
+    tx.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, '1')", [super::compact::REBUILD_OWED_KEY])
+        .map(|_| ())
+        .map_err(|e| format!("owe rebuild: {e}"))
+}
+
 /// Bumped whenever `SWEEP` gains a column or the backfill gains a step: an account that turned
 /// encryption on before then may still hold that data in plaintext, and the backfill runs once
 /// more to wrap it.
@@ -1319,11 +1328,13 @@ pub fn backfill_at_rest() -> Result<(), String> {
             [BACKFILL_VERSION],
         )
         .map_err(|e| format!("backfill flag: {e}"))?;
-        // The post-sync maintenance pass vacuums once this mark is gone.
-        tx.execute("DELETE FROM settings WHERE key = 'last_vacuum'", []).map_err(|e| format!("backfill vacuum mark: {e}"))?;
+        owe_scrub_in_tx(&tx)?;
         let committed = tx.commit().map_err(|e| format!("backfill commit: {e}"));
         super::hide::reload(&crate::db::current_session(), &conn);
         let _ = conn.execute_batch(&format!("PRAGMA secure_delete = {secure_delete};"));
+        if committed.is_ok() {
+            super::compact::scrub(&conn);
+        }
         let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
         committed
     });

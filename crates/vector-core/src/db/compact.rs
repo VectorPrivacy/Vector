@@ -150,7 +150,7 @@ const RECLAIM_BYTES: i64 = 8 << 20;
 const VACUUM_FAILED_KEY: &str = "vacuum_failed_at";
 const RETRY_SECS: i64 = 3 * 24 * 60 * 60;
 /// Set while pages are known to stand part empty, which no count of empty ones shows.
-const REBUILD_OWED_KEY: &str = "rebuild_owed";
+pub(super) const REBUILD_OWED_KEY: &str = "rebuild_owed";
 
 /// Have the next unlock rebuild the file: the rows in it have shrunk where they stand.
 pub(super) fn owe_rebuild(conn: &rusqlite::Connection) -> Result<(), String> {
@@ -160,6 +160,16 @@ pub(super) fn owe_rebuild(conn: &rusqlite::Connection) -> Result<(), String> {
     )
     .map(|_| ())
     .map_err(|e| format!("reclaim: {e}"))
+}
+
+/// Rebuild the file now, so no page still holds text a sealing pass replaced. The pass marks the
+/// rebuild owed in its own transaction: one that can't run, or is cut short, runs at an unlock.
+pub(super) fn scrub(conn: &rusqlite::Connection) {
+    let number = |pragma: &str| conn.query_row(&format!("PRAGMA {pragma}"), [], |r| r.get::<_, i64>(0)).unwrap_or(0);
+    let used = (number("page_count") - number("freelist_count")) * number("page_size");
+    if can_vacuum(conn, used) && vacuum(conn).is_ok() {
+        let _ = conn.execute("DELETE FROM settings WHERE key = ?1", [REBUILD_OWED_KEY]);
+    }
 }
 
 /// Rebuild the file without its empty space, once owed or once empty pages are a quarter of it.
