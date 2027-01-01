@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
@@ -24,17 +25,72 @@ object IncomingCall {
     private const val MISSED_CHANNEL = "vector_missed_calls"
     private const val RING_ID = 3
     /** A little past the caller's own ring, so a lost withdrawal can't ring forever. */
-    private const val RING_MS = 65_000L
+    const val RING_MS = 65_000L
 
     const val EXTRA_CALL_ID = "call_id"
     const val EXTRA_CALL_NPUB = "call_npub"
     const val EXTRA_CALL_ANSWER = "call_answer"
+    /** Proves an intent came from this app's ring: the activity is exported. */
+    const val EXTRA_CALL_TOKEN = "call_token"
+
+    /** A call's phase, as Rust numbers them. */
+    const val RINGING = 0
+    const val ACTIVE = 2
+    private const val ENDED = 3
     const val ACTION_DECLINE = "io.vectorapp.ACTION_DECLINE_CALL"
 
     private data class Ringing(val callId: String, val npub: String, val name: String)
 
     @Volatile
     private var ringing: Ringing? = null
+
+    /** What the lock screen may show of a call; held in memory only. */
+    data class Call(val name: String = "", val avatar: String = "", val video: Boolean = false, val phase: Int = RINGING, val muted: Boolean = false, val since: Long = 0)
+
+    private val calls = java.util.concurrent.ConcurrentHashMap<String, Call>()
+
+    /** The window showing a call hears of each change. */
+    @Volatile
+    var onChange: (() -> Unit)? = null
+
+    fun call(callId: String) = calls[callId]
+
+    fun finished(callId: String) = calls[callId]?.phase == ENDED
+
+    /** A ring nothing ever took up or withdrew. */
+    fun expire(callId: String) {
+        if ((calls[callId]?.phase ?: RINGING) == RINGING) update(callId) { it.copy(phase = ENDED) }
+    }
+
+    private fun update(callId: String, change: (Call) -> Call) {
+        calls[callId] = change(calls[callId] ?: Call())
+        onChange?.invoke()
+    }
+
+    /** Every change to a call this process runs. */
+    @JvmStatic
+    fun state(callId: String, phase: Int, muted: Boolean, activeMs: Long) = update(callId) {
+        it.copy(phase = phase, muted = muted, since = SystemClock.elapsedRealtime() - activeMs)
+    }
+
+    /**
+     * The token of this call's ring, made once. On disk, so a tap still counts after the process
+     * that rang has gone.
+     */
+    private fun token(context: Context, callId: String): String {
+        val prefs = context.getSharedPreferences("vector_ring", Context.MODE_PRIVATE)
+        val held = prefs.getString("token", null)?.takeIf { prefs.getString("call", null) == callId }
+        val token = held ?: java.util.UUID.randomUUID().toString()
+        prefs.edit().putString("call", callId).putString("token", token)
+            .putLong("until", System.currentTimeMillis() + RING_MS + 5_000).apply()
+        return token
+    }
+
+    fun genuine(context: Context, callId: String, token: String?): Boolean {
+        val prefs = context.getSharedPreferences("vector_ring", Context.MODE_PRIVATE)
+        return token != null && token == prefs.getString("token", null) &&
+            callId == prefs.getString("call", null) && System.currentTimeMillis() < prefs.getLong("until", 0)
+    }
 
     init {
         System.loadLibrary("vector_app")
@@ -49,6 +105,8 @@ object IncomingCall {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         channels(context)
         ringing = Ringing(callId, npub, name)
+        calls.values.removeAll { it.phase == ENDED }
+        update(callId) { it.copy(name = name, avatar = avatarPath, video = video) }
         val show = activity(context, callId, npub, false, 20)
         val answer = activity(context, callId, npub, true, 21)
         val decline = PendingIntent.getBroadcast(
@@ -103,6 +161,7 @@ object IncomingCall {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.cancel(RING_ID)
         if (!missed) return
+        update(callId) { it.copy(phase = ENDED) }
         channels(context)
         val open = PendingIntent.getActivity(
             context, ("missed:" + r.npub).hashCode(),
@@ -138,6 +197,7 @@ object IncomingCall {
     fun decline(context: Context, callId: String, npub: String) {
         if (ringing?.callId == callId) ringing = null
         context.getSystemService(NotificationManager::class.java)?.cancel(RING_ID)
+        update(callId) { it.copy(phase = ENDED) }
         nativeDecline(callId, npub)
     }
 
@@ -148,7 +208,8 @@ object IncomingCall {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(EXTRA_CALL_ID, callId)
                 .putExtra(EXTRA_CALL_NPUB, npub)
-                .putExtra(EXTRA_CALL_ANSWER, answer),
+                .putExtra(EXTRA_CALL_ANSWER, answer)
+                .putExtra(EXTRA_CALL_TOKEN, token(context, callId)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
