@@ -195,7 +195,7 @@ impl Pipelines {
             })
         };
         let weighted = FORMATS.map(|(_, quad)| {
-            let module = module([shaders::COMMON, shaders::BINDINGS, shaders::WEIGHTED, quad].concat());
+            let module = module([shaders::COMMON, shaders::BINDINGS, shaders::WEIGHTED, &shaders::product(), quad].concat());
             [pipeline(&module, "mul"), pipeline(&module, "embed"), pipeline(&module, "matvec"), pipeline(&module, "long"), pipeline(&module, "unpacked")]
         });
         let ops = module([shaders::COMMON, shaders::OPS].concat());

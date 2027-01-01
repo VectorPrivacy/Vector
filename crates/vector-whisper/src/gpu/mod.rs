@@ -161,7 +161,7 @@ mod tests {
             let staging = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
             let mut queue = Queue::new(g.clone());
             let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, ..Default::default() };
-            let groups = [rows.div_ceil(64) as u32, m.div_ceil(4) as u32, 1];
+            let groups = [rows.div_ceil(shaders::BLOCK_N) as u32, m.div_ceil(shaders::BLOCK_M) as u32, 1];
             queue.run(Op::Mul(w.format), [Some(&w.buffer), Some(&input), None, Some(&out)], numbers, groups);
             queue.copy(&out, 0, &staging, 0, out.size());
             let mut bytes = Vec::new();

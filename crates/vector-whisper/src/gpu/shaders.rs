@@ -24,31 +24,6 @@ pub const BINDINGS: &str = r"
 pub const WEIGHTED: &str = r"
 var<workgroup> part: array<f32, 32>;
 
-// out[(b + i) * n + r] = x[a + i] . w[r], plus a bias when c is set.
-@compute @workgroup_size(64)
-fn mul(@builtin(global_invocation_id) id: vec3<u32>) {
-    let r = id.x;
-    if (r >= p.n) { return; }
-    let first = id.y * 4u;
-    let quads = p.k / 4u;
-    let last = p.m - 1u;
-    let o = vec4<u32>(
-        (p.a + min(first, last)) * quads,
-        (p.a + min(first + 1u, last)) * quads,
-        (p.a + min(first + 2u, last)) * quads,
-        (p.a + min(first + 3u, last)) * quads,
-    );
-    var acc = vec4<f32>(0.0);
-    for (var j = 0u; j < quads; j++) {
-        let v = quad(r, j);
-        acc += vec4<f32>(dot(v, x4[o.x + j]), dot(v, x4[o.y + j]), dot(v, x4[o.z + j]), dot(v, x4[o.w + j]));
-    }
-    if (p.c == 1u) { acc += vec4<f32>(add1[r]); }
-    for (var i = 0u; i < 4u && first + i < p.m; i++) {
-        out1[(p.b + first + i) * p.n + r] = acc[i];
-    }
-}
-
 // A few rows of `x`, a workgroup to each output so a token's products run wide: adds the bias
 // when `c & 1`, adds to `out` when `c & 2`, through GELU when `d`.
 @compute @workgroup_size(32)
@@ -107,6 +82,97 @@ fn embed(@builtin(global_invocation_id) id: vec3<u32>) {
     out4[t * quads + j] = quad(ids[2u * t], j) + vec4<f32>(add1[at], add1[at + 1u], add1[at + 2u], add1[at + 3u]);
 }
 ";
+
+/// Rows of `x` and of the weights one workgroup of [`product`] multiplies, and of each one thread.
+pub const BLOCK_M: usize = 64;
+pub const BLOCK_N: usize = 64;
+const EACH_M: usize = 8;
+const EACH_N: usize = 8;
+const BQ: usize = 8;
+
+/// `mul`: `out[(b + i) * n + r] = x[a + i] . w[r]`, plus a bias when `c & 1`, added to what `out`
+/// holds when `c & 2`, through GELU when `d`. The weights are decoded into shared memory, once
+/// for all a tile's rows of `x`.
+pub fn product() -> String {
+    let threads = (BLOCK_M / EACH_M) * (BLOCK_N / EACH_N);
+    let (mut declare, mut multiply, mut store) = (String::new(), String::new(), String::new());
+    for y in 0..EACH_M {
+        for z in 0..EACH_N / 4 {
+            declare += &format!("var c{y}_{z} = vec4<f32>(0.0);\n");
+            multiply += &format!("c{y}_{z} += tx[(i + {y}u) * {BQ}u + q] * w{z};\n");
+            store += &format!("put(first + i + {y}u, row + r + {z}u * 4u, c{y}_{z});\n");
+        }
+    }
+    let weights: String = (0..EACH_N / 4)
+        .map(|z| {
+            let at = |l: usize| format!("tw[(r + {}u) * {BQ}u + q]", z * 4 + l);
+            format!("let w{z} = mat4x4<f32>({}, {}, {}, {});\n", at(0), at(1), at(2), at(3))
+        })
+        .collect();
+    format!(
+        r"
+var<workgroup> tx: array<vec4<f32>, {xs}>;
+var<workgroup> tw: array<vec4<f32>, {ws}>;
+
+fn put(line: u32, row: u32, sum: vec4<f32>) {{
+    if (line >= p.m) {{ return; }}
+    for (var z = 0u; z < 4u && row + z < p.n; z++) {{
+        var v = sum[z];
+        if ((p.c & 1u) != 0u) {{ v += add1[row + z]; }}
+        if (p.d != 0u) {{
+            let g = 0.7978845608 * v * (1.0 + 0.044715 * v * v);
+            v = v / (1.0 + exp(-2.0 * g));
+        }}
+        let to = (p.b + line) * p.n + row + z;
+        if ((p.c & 2u) != 0u) {{ v += out1[to]; }}
+        out1[to] = v;
+    }}
+}}
+
+@compute @workgroup_size({threads})
+fn mul(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) t: u32) {{
+    let row = group.x * {bn}u;
+    let first = group.y * {bm}u;
+    let quads = p.k / 4u;
+    // This thread's rows of each side.
+    let i = (t / {across}u) * {em}u;
+    let r = (t % {across}u) * {en}u;
+    {declare}
+    for (var k0 = 0u; k0 < quads; k0 += {bq}u) {{
+        workgroupBarrier();
+        for (var at = t; at < {xs}u; at += {threads}u) {{
+            let line = first + at / {bq}u;
+            let j = k0 + at % {bq}u;
+            var x = vec4<f32>(0.0);
+            if (j < quads && line < p.m) {{ x = x4[(p.a + line) * quads + j]; }}
+            tx[at] = x;
+        }}
+        for (var at = t; at < {ws}u; at += {threads}u) {{
+            let line = row + at / {bq}u;
+            let j = k0 + at % {bq}u;
+            var v = vec4<f32>(0.0);
+            if (j < quads && line < p.n) {{ v = quad(line, j); }}
+            tw[at] = v;
+        }}
+        workgroupBarrier();
+        for (var q = 0u; q < {bq}u; q++) {{
+            {weights}
+            {multiply}
+        }}
+    }}
+    {store}
+}}
+",
+        xs = BLOCK_M * BQ,
+        bq = BQ,
+        ws = BLOCK_N * BQ,
+        bm = BLOCK_M,
+        bn = BLOCK_N,
+        em = EACH_M,
+        en = EACH_N,
+        across = BLOCK_N / EACH_N,
+    )
+}
 
 pub const F16: &str = r"
 fn quad(r: u32, j: u32) -> vec4<f32> {
@@ -581,7 +647,7 @@ mod tests {
 
     #[test]
     fn every_module_is_valid() {
-        let weighted = [F16, Q8, Q5, Q4].map(|quad| [COMMON, BINDINGS, WEIGHTED, quad].concat());
+        let weighted = [F16, Q8, Q5, Q4].map(|quad| [COMMON, BINDINGS, WEIGHTED, &product(), quad].concat());
         let tiled = [coop_product(), coop_attention()];
         for source in weighted.into_iter().chain(tiled).chain([[COMMON, OPS].concat()]) {
             let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));

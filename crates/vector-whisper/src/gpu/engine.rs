@@ -6,7 +6,7 @@ use std::sync::Arc;
 use wgpu::{Buffer, BufferUsages};
 
 use super::run::{Format, Numbers, Op, Queue};
-use super::shaders::{KEYS, TILE_M, TILE_N};
+use super::shaders::{BLOCK_M, BLOCK_N, KEYS, TILE_M, TILE_N};
 use super::weights::{AttentionBiases, Loaded, MlpBiases, Scale, Weight};
 use crate::Error;
 use crate::cpu::conv_columns;
@@ -187,17 +187,18 @@ impl Steps<'_> {
         let coop = !fused && m >= TILED && self.queue.has_tiles(cols);
         // Without Metal's kernels, a few rows still go a workgroup to each output.
         let wide = !fused && m < TILED;
+        // Every kernel but Metal's adds and activates as it stores.
         let (to, flags) = match then {
-            Then::AddTo(sum) if coop || wide => (sum, 2),
+            Then::AddTo(sum) if !fused => (sum, 2),
             _ => (to, flags),
         };
-        let numbers = Numbers { c: numbers.c | flags, d: numbers.d | u32::from((coop || wide) && matches!(then, Then::Gelu)), ..numbers };
+        let numbers = Numbers { c: numbers.c | flags, d: numbers.d | u32::from(!fused && matches!(then, Then::Gelu)), ..numbers };
         let (op, groups) = match fused {
             true if m >= TILED => (Op::Product(w.format), [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
             true => (Op::Matvec(w.format), [rows.div_ceil(4) as u32, m as u32, 1]),
             false if coop => (Op::Product(w.format), [rows.div_ceil(TILE_N) as u32, m.div_ceil(TILE_M) as u32, 1]),
             false if wide => (Op::Matvec(w.format), [rows as u32, m as u32, 1]),
-            false => (Op::Mul(w.format), [rows.div_ceil(64) as u32, m.div_ceil(4) as u32, 1]),
+            false => (Op::Mul(w.format), [rows.div_ceil(BLOCK_N) as u32, m.div_ceil(BLOCK_M) as u32, 1]),
         };
         if coop {
             // The matrix units read half floats: the weights as the file has them, or written out
@@ -215,11 +216,10 @@ impl Steps<'_> {
         let x = if coop { self.halves } else { x };
         let held = if coop && w.format != Format::F16 { self.weights } else { &w.buffer };
         self.queue.run(op, [Some(held), Some(x), bias, Some(to)], numbers, groups);
-        match then {
-            Then::AddTo(sum) if !fused && !coop && !wide => self.add(out, sum, m * rows),
-            Then::Gelu if !fused && !coop && !wide => self.gelu(out, m * rows),
-            Then::Halves { to, at } if !halved => self.pack(out, to, at, m, rows),
-            _ => {}
+        if let Then::Halves { to, at } = then
+            && !halved
+        {
+            self.pack(out, to, at, m, rows);
         }
     }
 
