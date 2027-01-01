@@ -1,30 +1,25 @@
 //! The media engine: microphone to Opus datagrams, datagrams to the speaker.
 //!
-//! Everything runs at `ENGINE_RATE` in 20 ms frames, captured mono and played stereo. Two
-//! rings cross the audio callbacks: the microphone's samples come in on one, and what the
-//! mixer is about to play goes out on another so the echo canceller has its reference.
+//! Everything runs at `ENGINE_RATE` in 20 ms frames, captured mono (`capture`) and played
+//! stereo.
 
 use super::aec::{EchoCanceller, SpeexAec};
-use super::cleanup::VoiceCleanup;
-use super::codec::{Decoder, Encoder, ShareEncoder};
+pub use super::capture::GENERATED_INPUT;
+use super::capture::{Feed, MicLease};
+use super::codec::{Decoder, ShareEncoder};
 use super::settings::AudioSettings;
-use super::declick::Declicker;
-use super::gate::{Pause, SpeechGate};
 use super::jitter::{Jitter, Pop, MAX_PLC_RUN};
-use super::rate::{LinkSample, MeshRate, RateControl, HOLD_PROBE_EVERY, START_KBPS};
 use super::resample::Resampler;
 use super::ring::SpscRing;
 use super::settings;
 use super::spatial::{Ear, Scene};
-use super::transport::{pack, pack_voice, unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
+use super::transport::{pack, unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
 use super::{AEC_TAIL_MS, ENGINE_RATE, FRAME, FRAME_MS};
 pub use super::stats::MediaStats;
 pub use vector_core::calls::share::ShareInput;
 use vector_core::calls::platform::CallAudio;
 use crate::audio_engine::{AudioEngine, LiveLink};
-use crate::audio_io;
 use iroh::endpoint::Connection;
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -34,10 +29,6 @@ pub(crate) fn now_ms() -> u64 {
     static START: OnceLock<Instant> = OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
-
-/// A mesh uploads each frame once per peer, so a voice Channel climbs no higher than a
-/// 1:1 call starts.
-const VOICE_MAX_KBPS: u32 = START_KBPS;
 
 /// The least the decoder keeps in the play ring ahead of the speaker. Small on purpose:
 /// the jitter buffer holds the margin, the ring only covers the callback's stride.
@@ -109,7 +100,7 @@ pub(crate) struct VoiceLink {
 
 impl Outbound {
     /// Once per frame, before encoding it: who is near enough to be sent it. False when nobody is.
-    fn aim(&self) -> bool {
+    pub(crate) fn aim(&self) -> bool {
         let Outbound::Many(links, scene) = self else { return true };
         let scene = scene.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let mut any = false;
@@ -124,7 +115,7 @@ impl Outbound {
     /// takes a sparse stream is sent nothing outside `due`, which a voice Channel judges per
     /// peer from whether the frame is `quiet`.
     #[allow(clippy::too_many_arguments)]
-    fn send(&self, datagram: bytes::Bytes, quiet: bool, due: bool, empty: &bytes::Bytes, lean: Option<(bytes::Bytes, &[u64])>, held: &[u64], probe: Option<&bytes::Bytes>, stats: &MediaStats) {
+    pub(crate) fn send(&self, datagram: bytes::Bytes, quiet: bool, due: bool, empty: &bytes::Bytes, lean: Option<(bytes::Bytes, &[u64])>, held: &[u64], probe: Option<&bytes::Bytes>, stats: &MediaStats) {
         let sent = |c: &Connection, d: bytes::Bytes| match c.send_datagram(d) {
             Ok(()) => stats.sent.fetch_add(1, Ordering::Relaxed),
             Err(_) => stats.send_dropped.fetch_add(1, Ordering::Relaxed),
@@ -158,7 +149,7 @@ impl Outbound {
     }
 
     /// The one connection a 1:1 call tunes its rate and link simulation to.
-    fn one(&self) -> Option<&Connection> {
+    pub(crate) fn one(&self) -> Option<&Connection> {
         match self {
             Outbound::One(c) => Some(c),
             Outbound::Many(..) => None,
@@ -185,6 +176,7 @@ pub struct MediaEngine {
     pub stats: Arc<MediaStats>,
     pub link: Arc<LiveLink>,
     on_mixer: bool,
+    mic_lease: Option<MicLease>,
     threads: Vec<std::thread::JoinHandle<()>>,
     rx_task: Option<tokio::task::JoinHandle<()>>,
 }
@@ -206,7 +198,6 @@ impl MediaEngine {
         let out_rate = mixer.device_sample_rate()?;
         let link = Arc::new(LiveLink {
             play: SpscRing::new(out_rate as usize * 2),
-            tap: SpscRing::new(out_rate as usize),
             gain: std::sync::atomic::AtomicU32::new(volume.to_bits()),
             share_play: SpscRing::new(out_rate as usize * 2),
             share_tap: SpscRing::new(out_rate as usize),
@@ -214,7 +205,7 @@ impl MediaEngine {
         });
         let on_mixer = conn.is_some();
         if on_mixer {
-            mixer.attach_live(Arc::clone(&link))?;
+            mixer.attach_live(Arc::clone(&link));
         }
         settings::load();
 
@@ -225,54 +216,19 @@ impl MediaEngine {
         let jitter = Arc::new(Mutex::new(Jitter::default()));
         let share_jitter = Arc::new(Mutex::new(Jitter::default()));
 
-        // Capture: the thread owns the cpal stream (it is not Send) and runs the encode loop.
-        let spawn_capture = |mic_wanted: bool, abandoned: Arc<AtomicBool>| {
-            let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
-            let stop = Arc::clone(&stop);
-            let muted = Arc::clone(&muted);
-            let mic = Arc::clone(&mic);
-            let stats = Arc::clone(&stats);
-            let link = Arc::clone(&link);
-            let out = conn.clone().map(Outbound::One);
-            std::thread::Builder::new()
-                .name("calls-capture".into())
-                .spawn(move || capture_thread(out, link, out_rate, stop, muted, mic, stats, ready_tx, mic_wanted, abandoned))
-                .map(|t| (t, ready_rx))
-                .map_err(|e| e.to_string())
-        };
-        let fail = |e: String| {
-            if on_mixer {
-                mixer.detach_live();
-            }
-            stop.store(true, Ordering::SeqCst);
-            Err(e)
-        };
-        let abandoned = Arc::new(AtomicBool::new(false));
-        let (mut capture, ready_rx) = spawn_capture(true, Arc::clone(&abandoned))?;
-        match ready_rx.recv_timeout(Duration::from_secs(5)) {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => {
-                let _ = capture.join();
-                return fail(e);
-            }
-            // A microphone stuck opening (a device mid-unplug) never ends a call: that attempt
-            // is left to exit when it returns, and the call goes on muted.
-            Err(_) if conn.is_some() => {
-                abandoned.store(true, Ordering::SeqCst);
-                vector_core::log_warn!("[Calls] the microphone did not open in time, the call goes on muted");
-                mic.store(false, Ordering::Relaxed);
-                let (silent, ready_rx) = spawn_capture(false, Arc::new(AtomicBool::new(false)))?;
-                match ready_rx.recv_timeout(Duration::from_secs(5)) {
-                    Ok(Ok(())) => capture = silent,
-                    Ok(Err(e)) => return fail(e),
-                    Err(_) => return fail("audio did not start".into()),
+        let feed = Feed { out: conn.clone().map(Outbound::One), muted: Arc::clone(&muted), mic: Arc::clone(&mic), stats: Arc::clone(&stats) };
+        let mic_lease = match super::capture::join(feed) {
+            Ok(lease) => Some(lease),
+            Err(e) => {
+                if on_mixer {
+                    mixer.detach_live(&link);
                 }
+                return Err(e);
             }
-            Err(_) => return fail("microphone did not start".into()),
-        }
+        };
 
         let Some(conn) = conn else {
-            return Ok(Self { stop, muted, mic, stats, link, on_mixer, threads: vec![capture], rx_task: None });
+            return Ok(Self { stop, muted, mic, stats, link, on_mixer, mic_lease, threads: Vec::new(), rx_task: None });
         };
 
         // Receive: datagrams into the jitter buffers until the connection closes; the
@@ -323,7 +279,7 @@ impl MediaEngine {
                 .spawn(move || share_playout_thread(link, out_rate, share_jitter, stop, stats))
                 .map_err(|e| e.to_string())?
         };
-        let mut threads = vec![capture, playout, share_out];
+        let mut threads = vec![playout, share_out];
         if let Some(share) = share {
             let stop = Arc::clone(&stop);
             let stats = Arc::clone(&stats);
@@ -336,7 +292,7 @@ impl MediaEngine {
             threads.push(t);
         }
 
-        Ok(Self { stop, muted, mic, stats, link, on_mixer, threads, rx_task: Some(rx_task) })
+        Ok(Self { stop, muted, mic, stats, link, on_mixer, mic_lease, threads, rx_task: Some(rx_task) })
     }
 }
 
@@ -364,378 +320,15 @@ impl Drop for MediaEngine {
         if let Some(t) = self.rx_task.take() {
             t.abort();
         }
+        self.mic_lease.take();
         for t in self.threads.drain(..) {
             let _ = t.join();
         }
         if self.on_mixer {
             if let Ok(mixer) = AudioEngine::get() {
-                mixer.detach_live();
+                mixer.detach_live(&self.link);
             }
         }
-    }
-}
-
-/// Debug builds only: `VECTOR_CALL_NETSIM=delay_ms,jitter_ms,loss_pct` holds each outgoing
-/// datagram for delay plus a random share of jitter, drops the given percentage, and lets
-/// the random delays reorder, so a bad link can be heard on a good one.
-struct NetSim {
-    delay: Duration,
-    jitter: Duration,
-    loss: f32,
-    queue: VecDeque<(Instant, bytes::Bytes)>,
-}
-
-impl NetSim {
-    fn from_env() -> Option<Self> {
-        if !cfg!(debug_assertions) {
-            return None;
-        }
-        let spec = std::env::var("VECTOR_CALL_NETSIM").ok()?;
-        let mut parts = spec.split(',').map(|p| p.trim().parse::<f32>().unwrap_or(0.0));
-        let delay = parts.next().unwrap_or(0.0);
-        let jitter = parts.next().unwrap_or(0.0);
-        let loss = parts.next().unwrap_or(0.0);
-        log_info!("[CALLS] NetSim on: delay {delay} ms, jitter {jitter} ms, loss {loss}%");
-        Some(Self {
-            delay: Duration::from_millis(delay as u64),
-            jitter: Duration::from_millis(jitter as u64),
-            loss: loss / 100.0,
-            queue: VecDeque::new(),
-        })
-    }
-
-    fn offer(&mut self, datagram: bytes::Bytes) {
-        if rand::random::<f32>() < self.loss {
-            return;
-        }
-        let extra = self.jitter.mul_f32(rand::random::<f32>());
-        self.queue.push_back((Instant::now() + self.delay + extra, datagram));
-    }
-
-    /// Sends what is due, in due order, so random delays can overtake each other.
-    fn pump(&mut self, conn: &Connection, stats: &MediaStats) {
-        let now = Instant::now();
-        let mut i = 0;
-        while i < self.queue.len() {
-            if self.queue[i].0 <= now {
-                let (_, d) = self.queue.remove(i).unwrap();
-                match conn.send_datagram(d) {
-                    Ok(()) => stats.sent.fetch_add(1, Ordering::Relaxed),
-                    Err(_) => stats.send_dropped.fetch_add(1, Ordering::Relaxed),
-                };
-            } else {
-                i += 1;
-            }
-        }
-    }
-}
-
-/// A self-running test call sends a generated tone: nobody at that machine agreed to its microphone.
-pub static GENERATED_INPUT: AtomicBool = AtomicBool::new(false);
-
-/// What stands in for the microphone, looped on the clock a microphone would keep: that tone, or
-/// in debug builds `VECTOR_CALL_TEST_INPUT=<raw f32le, 48 kHz mono>`.
-fn test_input() -> Option<Vec<f32>> {
-    if GENERATED_INPUT.load(Ordering::Relaxed) {
-        // A whole number of waves a second, so the loop has no seam.
-        return Some((0..ENGINE_RATE).map(|i| (i as f32 / ENGINE_RATE as f32 * 220. * std::f32::consts::TAU).sin() * 0.1).collect());
-    }
-    if !cfg!(debug_assertions) {
-        return None;
-    }
-    let path = std::env::var("VECTOR_CALL_TEST_INPUT").ok()?;
-    let pcm: Vec<f32> = std::fs::read(&path).ok()?.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-    log_info!("[CALLS] test input on: {path}, {:.1}s", pcm.len() as f32 / ENGINE_RATE as f32);
-    (!pcm.is_empty()).then_some(pcm)
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn capture_thread(
-    out: Option<Outbound>,
-    link: Arc<LiveLink>,
-    out_rate: u32,
-    stop: Arc<AtomicBool>,
-    muted: Arc<AtomicBool>,
-    mic: Arc<AtomicBool>,
-    stats: Arc<MediaStats>,
-    ready: std::sync::mpsc::Sender<Result<(), String>>,
-    mic_wanted: bool,
-    abandoned: Arc<AtomicBool>,
-) {
-    let dead = Arc::new(AtomicBool::new(false));
-    let setup = || -> Result<(audio_io::Stream, Arc<SpscRing>, u32), String> {
-        let input = audio_io::input()?;
-        let in_rate = input.rate;
-        let channels = input.channels.max(1) as usize;
-        let ring = Arc::new(SpscRing::new(in_rate as usize));
-        let cb_ring = Arc::clone(&ring);
-        let dead = Arc::clone(&dead);
-        let stream = input.start(
-            move |data| {
-                let mut mono = [0f32; 512];
-                for chunk in data.chunks(channels * mono.len()) {
-                    let mut n = 0;
-                    for frame in chunk.chunks(channels) {
-                        mono[n] = frame.iter().sum::<f32>() / channels as f32;
-                        n += 1;
-                    }
-                    cb_ring.push(&mono[..n]);
-                }
-            },
-            move |err| {
-                eprintln!("[Calls] input stream error: {err}");
-                dead.store(true, Ordering::Relaxed);
-            },
-        )?;
-        AudioEngine::input_opened();
-        Ok((stream, ring, in_rate))
-    };
-
-    let fake = test_input();
-    let opened = if fake.is_some() {
-        Err(String::new())
-    } else if !mic_wanted {
-        Err("the microphone did not open in time".to_string())
-    } else if crate::mic_access::granted() {
-        setup()
-    } else {
-        Err(crate::mic_access::DENIED.to_string())
-    };
-    // Gave up on while it was opening: a replacement already runs the call.
-    if abandoned.load(Ordering::SeqCst) {
-        return;
-    }
-    let (_stream, cap_ring, in_rate) = match opened {
-        Ok((stream, ring, rate)) => (Some(stream), ring, rate),
-        Err(_) if fake.is_some() => (None, Arc::new(SpscRing::new(ENGINE_RATE as usize)), ENGINE_RATE),
-        // A call goes on without a microphone: muted, but still hearing the peer and still
-        // sending the muted frames that tell them we are here.
-        Err(e) if out.is_some() => {
-            vector_core::log_warn!("[Calls] no microphone, the call goes on muted: {e}");
-            mic.store(false, Ordering::Relaxed);
-            (None, Arc::new(SpscRing::new(ENGINE_RATE as usize)), ENGINE_RATE)
-        }
-        Err(e) => {
-            let _ = ready.send(Err(e));
-            return;
-        }
-    };
-    let clocked = _stream.is_none();
-    let silent = clocked && fake.is_none();
-    let mut silent_samples: u64 = 0;
-    let mut aec = match SpeexAec::new(ENGINE_RATE, FRAME, AEC_TAIL_MS) {
-        Ok(a) => a,
-        Err(e) => {
-            let _ = ready.send(Err(e));
-            return;
-        }
-    };
-    let mut enc = match Encoder::new() {
-        Ok(e) => e,
-        Err(e) => {
-            let _ = ready.send(Err(e));
-            return;
-        }
-    };
-    // Both rings start together so far-end frame k precedes the echo it causes.
-    link.tap.skip(link.tap.len());
-    cap_ring.skip(cap_ring.len());
-    let _ = ready.send(Ok(()));
-
-    let mut near_rs = Resampler::new(in_rate, ENGINE_RATE);
-    let mut declick = Declicker::new(ENGINE_RATE);
-    let mut cleanup = VoiceCleanup::new();
-    let mut far_rs = Resampler::new(out_rate, ENGINE_RATE);
-    let mut near = Vec::with_capacity(ENGINE_RATE as usize);
-    let mut far = Vec::with_capacity(ENGINE_RATE as usize);
-    let mut scratch = vec![0f32; 4096];
-    let mut near_i16 = [0i16; FRAME];
-    let mut far_i16 = [0i16; FRAME];
-    let mut clean = [0i16; FRAME];
-    let mut packet = [0u8; 1500];
-    let gated = matches!(out, Some(Outbound::Many(..)));
-    let mut gate = SpeechGate::default();
-    let mut pause = Pause::default();
-    let started = Instant::now();
-    let mut seq: u16 = stats.next_seq.load(Ordering::Relaxed) as u16;
-    let mut netsim = NetSim::from_env();
-    let mut rate = RateControl::new();
-    let mut mesh = MeshRate::new(VOICE_MAX_KBPS);
-    // The second encoder and the links it serves: only while a link can't carry the main one.
-    let mut lean: Option<(Encoder, Vec<u64>)> = None;
-    // Links with a backlog building: fed only a probe until they drain.
-    let mut held: Vec<u64> = Vec::new();
-    let mut lean_packet = [0u8; 1500];
-    if let Some(conn) = out.as_ref().and_then(Outbound::one) {
-        let net = conn.stats();
-        rate.prime(net.udp_tx.datagrams, net.lost_packets);
-    }
-    stats.bitrate_kbps.store(rate.kbps(), Ordering::Relaxed);
-    let mut rate_tick = Instant::now();
-    // Far-end may run ahead of near-end by this much before the excess is dropped.
-    let far_slack = FRAME * 5;
-
-    while !stop.load(Ordering::Relaxed) {
-        if dead.swap(false, Ordering::Relaxed) {
-            // The microphone vanished: the mixer's watchdog reopens everything.
-            AudioEngine::kick();
-        }
-        let n = cap_ring.pop(&mut scratch);
-        if n > 0 {
-            near_rs.process(&scratch[..n], &mut near);
-        }
-        if clocked {
-            // Silence on the clock a microphone would keep, so frames still go out on time.
-            let due = (started.elapsed().as_secs_f64() * ENGINE_RATE as f64) as u64;
-            let add = due.saturating_sub(silent_samples) as usize;
-            match &fake {
-                Some(t) => near.extend((0..add as u64).map(|i| t[((silent_samples + i) % t.len() as u64) as usize])),
-                None => near.extend(std::iter::repeat_n(0.0, add)),
-            }
-            silent_samples += add as u64;
-        }
-        let m = link.tap.pop(&mut scratch);
-        if m > 0 {
-            far_rs.process(&scratch[..m], &mut far);
-        }
-        if far.len() > near.len() + far_slack {
-            let excess = far.len() - near.len() - far_slack;
-            far.drain(..excess);
-        }
-
-        while near.len() >= FRAME {
-            for (dst, src) in near_i16.iter_mut().zip(near.drain(..FRAME)) {
-                *dst = (src.clamp(-1.0, 1.0) * 32767.0) as i16;
-            }
-            if far.len() >= FRAME {
-                for (dst, src) in far_i16.iter_mut().zip(far.drain(..FRAME)) {
-                    *dst = (src.clamp(-1.0, 1.0) * 32767.0) as i16;
-                }
-            } else {
-                far_i16.fill(0);
-            }
-            declick.process(&mut near_i16);
-            stats.clicks_cut.store(declick.triggers() as u64, Ordering::Relaxed);
-            let switches = settings::current();
-            aec.configure(switches);
-            aec.process(&near_i16, &far_i16, &mut clean);
-            cleanup.process(&mut clean, switches);
-            let gain = settings::mic_gain();
-            if gain < 1.0 {
-                for s in clean.iter_mut() {
-                    *s = (*s as f32 * gain) as i16;
-                }
-            }
-            let level = level_of(&clean);
-            stats.mic_level.store(level.to_bits(), Ordering::Relaxed);
-            let speaking = gate.open(level);
-
-            let Some(out) = out.as_ref() else {
-                seq = seq.wrapping_add(1);
-                stats.next_seq.store(seq as u32, Ordering::Relaxed);
-                continue;
-            };
-            let ts = started.elapsed().as_millis() as u32;
-            // With noise suppression off a Channel hears the room too: nobody is gated out.
-            let anyone = out.aim();
-            let quiet = silent || muted.load(Ordering::Relaxed) || (gated && switches.noise_suppress && !speaking);
-            let encoded = |enc: &mut Encoder, buf: &mut [u8]| match enc.encode(&clean, buf) {
-                Ok(len) => pack_voice(seq, ts, Some(&buf[..len])),
-                Err(_) => pack_voice(seq, ts, None),
-            };
-            let due = pause.due(quiet);
-            let empty = pack_voice(seq, ts, None);
-            // Nothing is encoded for a room nobody is near enough to hear.
-            let voiced = !quiet && anyone;
-            let datagram = if voiced { encoded(&mut enc, &mut packet) } else { empty.clone() };
-            let lean_out = match lean.as_mut() {
-                Some((lean_enc, links)) if voiced => Some((encoded(lean_enc, &mut lean_packet), links.as_slice())),
-                _ => None,
-            };
-            let probe = (!held.is_empty() && seq % HOLD_PROBE_EVERY == 0).then(|| pack_voice(seq, ts, None));
-            match (netsim.as_mut(), out.one()) {
-                (Some(sim), Some(_)) => {
-                    if due || !stats.peer_sparse.load(Ordering::Relaxed) {
-                        sim.offer(datagram);
-                    }
-                }
-                _ => out.send(datagram, quiet, due, &empty, lean_out, &held, probe.as_ref(), &stats),
-            }
-            seq = seq.wrapping_add(1);
-            stats.next_seq.store(seq as u32, Ordering::Relaxed);
-        }
-        if let (Some(sim), Some(conn)) = (netsim.as_mut(), out.as_ref().and_then(Outbound::one)) {
-            sim.pump(conn, &stats);
-        }
-        if let Some(conn) = out.as_ref().and_then(Outbound::one) {
-            if rate_tick.elapsed() >= Duration::from_secs(1) {
-                rate_tick = Instant::now();
-                // Every QUIC packet goes out as one UDP datagram, so this is packets sent.
-                let net = conn.stats();
-                let (relay, rtt_ms) = selected_path(conn);
-                if let Some(setting) = rate.observe(net.udp_tx.datagrams, net.lost_packets, rtt_ms, relay) {
-                    if enc.set_rate(setting.kbps, setting.fec_pct).is_ok() {
-                        stats.bitrate_kbps.store(setting.kbps, Ordering::Relaxed);
-                    }
-                }
-                let now_held = if rate.held() { vec![conn.stable_id() as u64] } else { Vec::new() };
-                if now_held.is_empty() != held.is_empty() {
-                    log_info!("[CALLS] link {}: round trip {rtt_ms} ms", if now_held.is_empty() { "fed again" } else { "held, a backlog is building" });
-                }
-                held = now_held;
-                stats.net_loss.store(rate.loss_pct().to_bits(), Ordering::Relaxed);
-            }
-        }
-        if let Some(Outbound::Many(conns, _)) = out.as_ref() {
-            if rate_tick.elapsed() >= Duration::from_secs(1) {
-                rate_tick = Instant::now();
-                let conns: Vec<Connection> = conns.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|l| l.conn.clone()).collect();
-                let samples: Vec<LinkSample> = conns
-                    .iter()
-                    .map(|c| {
-                        let net = c.stats();
-                        let (relay, rtt_ms) = selected_path(c);
-                        LinkSample { id: c.stable_id() as u64, sent_packets: net.udp_tx.datagrams, lost_packets: net.lost_packets, rtt_ms, relay }
-                    })
-                    .collect();
-                if let Some(tiers) = mesh.observe(&samples) {
-                    if enc.set_rate(tiers.main.kbps, tiers.main.fec_pct).is_ok() {
-                        stats.bitrate_kbps.store(tiers.main.kbps, Ordering::Relaxed);
-                    }
-                    let had = lean.is_some();
-                    let lean_setting = tiers.lean.as_ref().map(|l| (l.setting, l.links.len()));
-                    lean = tiers.lean.and_then(|l| {
-                        let mut lean_enc = match lean.take() {
-                            Some((e, _)) => e,
-                            None => Encoder::new().ok()?,
-                        };
-                        lean_enc.set_rate(l.setting.kbps, l.setting.fec_pct).ok()?;
-                        Some((lean_enc, l.links))
-                    });
-                    match (&lean, had) {
-                        (Some((_, links)), false) => log_info!("[voice] {} weak link(s) on a lean stream", links.len()),
-                        (None, true) => log_info!("[voice] every link back on the main stream"),
-                        _ => {}
-                    }
-                    if tiers.held != held {
-                        log_info!("[voice] {} link(s) held for a backlog", tiers.held.len());
-                    }
-                    held = tiers.held;
-                    log_debug!("[voice] main {} kbps fec {}%, lean {lean_setting:?}", tiers.main.kbps, tiers.main.fec_pct);
-                }
-                stats.net_loss.store(mesh.loss_pct().to_bits(), Ordering::Relaxed);
-            }
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-/// Whether the path in use goes through a relay, and its round trip (0 when unknown).
-fn selected_path(conn: &iroh::endpoint::Connection) -> (bool, u32) {
-    let paths = conn.paths();
-    match paths.iter().find(|p| p.is_selected()).or_else(|| paths.iter().next()) {
-        Some(p) => (p.is_relay(), p.rtt().as_millis() as u32),
-        None => (true, 0),
     }
 }
 
@@ -1134,16 +727,6 @@ fn playout_thread(
 #[cfg(test)]
 mod stereo_out_tests {
     use super::*;
-
-    #[test]
-    fn a_test_call_makes_its_own_sound() {
-        GENERATED_INPUT.store(true, Ordering::Relaxed);
-        let tone = test_input().expect("stands in for the microphone");
-        assert_eq!(tone.len(), ENGINE_RATE as usize);
-        assert!((0.09..=0.1).contains(&tone.iter().fold(0f32, |a, &b| a.max(b))));
-        assert!((tone[0] - tone[tone.len() - 1]).abs() < 0.01, "a seam clicks");
-        GENERATED_INPUT.store(false, Ordering::Relaxed);
-    }
 
     #[test]
     fn each_side_keeps_its_own_sound_through_a_device_rate() {

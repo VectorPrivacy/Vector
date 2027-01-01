@@ -5145,7 +5145,7 @@ impl VectorApp {
                 self.prefetch_banners(cx);
             }
             "rail_layout_updated" => self.rail_event(&payload, cx),
-            "voice_state" | "voice_levels" | "voice_presence" => {
+            "voice_state" | "voice_levels" | "voice_presence" | "party_state" | "party_levels" => {
                 self.voice_event(name, &payload, cx);
                 if name == "voice_state" {
                     self.video_tick(window, cx);
@@ -5219,6 +5219,8 @@ impl VectorApp {
             }
             "call_state" => {
                 self.call.apply_state(&payload);
+                // A party shows as the call until a 1:1 call takes that place.
+                self.seat_voice(cx);
                 #[cfg(target_family = "wasm")]
                 if self.call.phase == Some(crate::call::Phase::Ended) {
                     backend::calls::ended();
@@ -11014,6 +11016,10 @@ impl VectorApp {
                 crate::voice::fullscreen(&self.voice, &store, &self.voice_seen, &me, kit::safe_size(window), CHROME_H, &self.on_voice_handler(cx)).map(crate::kit::lit)
                     .map(|e| gpui::deferred(div().absolute().inset_0().child(e)).with_priority(7))
             })
+            .children(
+                crate::voice::beside(&self.voice, CHROME_H, kit::safe_size(window), &self.on_voice_handler(cx))
+                    .map(|strip| gpui::deferred(div().absolute().inset_0().child(strip)).with_priority(8)),
+            )
             .children({
                 // The call's own stage on screen carries the same controls.
                 let on_stage = self.voice.session.as_ref().is_some_and(|s| self.open.as_deref() == Some(s.channel_id.as_str()));

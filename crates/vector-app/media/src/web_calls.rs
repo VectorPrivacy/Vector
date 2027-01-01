@@ -113,8 +113,21 @@ struct Engine {
     pause: Mutex<Pause>,
 }
 
+/// The page keeps a speaker per line and one microphone for them all: a 1:1 call is line 0,
+/// each voice call (a Channel's, a game's party) has its own.
+const DM_LINE: u32 = 0;
+
 static ENGINE: Mutex<Option<Arc<Engine>>> = Mutex::new(None);
-static READY: Mutex<Option<oneshot::Sender<Result<(), String>>>> = Mutex::new(None);
+static READY: Mutex<Vec<(u32, oneshot::Sender<Result<(), String>>)>> = Mutex::new(Vec::new());
+
+/// Resolves once the page has `line`'s audio up.
+fn awaiting(line: u32) -> oneshot::Receiver<Result<(), String>> {
+    let (tx, rx) = oneshot::channel();
+    let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+    ready.retain(|(l, _)| *l != line);
+    ready.push((line, tx));
+    rx
+}
 
 fn engine() -> Option<Arc<Engine>> {
     ENGINE.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -149,10 +162,9 @@ impl WebAudio {
             pause: Mutex::default(),
         });
 
-        let (tx, rx) = oneshot::channel();
-        *READY.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+        let rx = awaiting(DM_LINE);
         *ENGINE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&engine));
-        tell("start", json!({ "kbps": kbps, "fec": 10, "volume": start.volume, "settings": settings::load() }));
+        tell("start", json!({ "line": DM_LINE, "kbps": kbps, "fec": 10, "volume": start.volume, "settings": settings::load() }));
         let ready = vector_core::rt::time::timeout(AUDIO_START_TIMEOUT, rx).await;
         let failure = match ready {
             Ok(Ok(Ok(()))) => None,
@@ -191,7 +203,7 @@ fn release(engine: &Arc<Engine>) {
     if slot.as_ref().is_some_and(|e| Arc::ptr_eq(e, engine)) {
         *slot = None;
         drop(slot);
-        tell("stop", Value::Null);
+        tell("stop", json!({ "line": DM_LINE }));
     }
 }
 
@@ -218,10 +230,14 @@ impl Drop for WebAudio {
     }
 }
 
-/// The page's microphone and speaker are up, or could not be.
+/// The page's microphone and `line`'s speaker are up, or could not be.
 #[wasm_bindgen]
-pub fn call_audio_ready(error: Option<String>) {
-    if let Some(tx) = READY.lock().unwrap_or_else(|e| e.into_inner()).take() {
+pub fn call_audio_ready(line: u32, error: Option<String>) {
+    let waiting = {
+        let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+        ready.iter().position(|(l, _)| *l == line).map(|i| ready.swap_remove(i))
+    };
+    if let Some((_, tx)) = waiting {
         let _ = tx.send(error.map_or(Ok(()), Err));
     }
 }
@@ -230,9 +246,9 @@ pub fn call_audio_ready(error: Option<String>) {
 /// nothing: a muted frame keeps the peer's liveness count moving.
 #[wasm_bindgen]
 pub fn call_audio_frame(packet: &[u8], ok: bool) {
-    if let Some(v) = voice() {
+    // One encode for every call: each takes the frame on its own terms.
+    for v in voices() {
         v.send(packet, ok);
-        return;
     }
     let Some(e) = engine() else { return };
     let seq = e.stats.next_seq.load(Ordering::Relaxed) as u16;
@@ -277,11 +293,10 @@ pub fn call_audio_starved(frames: u32) {
 /// Loudness for the meters, 0 to 1: `peer` false is the microphone.
 #[wasm_bindgen]
 pub fn call_audio_level(peer: bool, level: f32) {
-    if let Some(v) = voice() {
-        if !peer {
+    if !peer {
+        for v in voices() {
             v.mic_level.store(level.to_bits(), Ordering::Relaxed);
         }
-        return;
     }
     let Some(e) = engine() else { return };
     let slot = if peer { &e.stats.peer_level } else { &e.stats.mic_level };
@@ -330,8 +345,8 @@ pub fn call_audio_pull(ahead_ms: u32) -> JsValue {
 
 // --- A voice Channel's call ----------------------------------------------------------
 //
-// The same page graph as a 1:1 call, one microphone and one speaker; here each peer has its own
-// jitter buffer, and the worker decodes every peer's frame and mixes them by the gains given here.
+// A 1:1 call's microphone and a speaker line of its own; here each peer has its own jitter
+// buffer, and the worker decodes every peer's frame and mixes them by the gains given here.
 
 /// A priority speaker counts as talking above this level; everyone else then plays at the duck.
 const PRIORITY_TALKING: f32 = 0.35;
@@ -362,10 +377,11 @@ struct VoicePeer {
 }
 
 struct VoiceEngine {
+    /// Its speaker line on the page.
+    line: u32,
     /// False once the call went ahead without a microphone.
     mic: AtomicBool,
     peers: Mutex<HashMap<[u8; 32], Arc<VoicePeer>>>,
-    next_slot: AtomicU32,
     muted: AtomicBool,
     deafened: AtomicBool,
     mic_level: AtomicU32,
@@ -381,10 +397,16 @@ struct VoiceEngine {
     holds: Mutex<(LinkHolds, Instant)>,
 }
 
-static VOICE: Mutex<Option<Arc<VoiceEngine>>> = Mutex::new(None);
+static VOICE: Mutex<Vec<Arc<VoiceEngine>>> = Mutex::new(Vec::new());
+/// Peer slots are the page's names for them, unique across every line.
+static NEXT_SLOT: AtomicU32 = AtomicU32::new(1);
 
-fn voice() -> Option<Arc<VoiceEngine>> {
+fn voices() -> Vec<Arc<VoiceEngine>> {
     VOICE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn voice(line: u32) -> Option<Arc<VoiceEngine>> {
+    voices().into_iter().find(|v| v.line == line)
 }
 
 impl VoiceEngine {
@@ -438,10 +460,11 @@ struct WebVoice(Arc<VoiceEngine>);
 
 impl WebVoice {
     async fn start() -> Result<Box<dyn VoiceMedia>, String> {
+        static NEXT_LINE: AtomicU32 = AtomicU32::new(DM_LINE + 1);
         let v = Arc::new(VoiceEngine {
+            line: NEXT_LINE.fetch_add(1, Ordering::Relaxed),
             mic: AtomicBool::new(true),
             peers: Mutex::new(HashMap::new()),
-            next_slot: AtomicU32::new(1),
             muted: AtomicBool::new(false),
             deafened: AtomicBool::new(false),
             mic_level: AtomicU32::new(0),
@@ -454,10 +477,9 @@ impl WebVoice {
             room: Mutex::default(),
             holds: Mutex::new((LinkHolds::default(), Instant::now())),
         });
-        let (tx, rx) = oneshot::channel();
-        *READY.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
-        *VOICE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&v));
-        tell("start", json!({ "kbps": VOICE_KBPS, "fec": 10, "volume": 1.0, "settings": settings::load(), "voice": true }));
+        let rx = awaiting(v.line);
+        VOICE.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::clone(&v));
+        tell("start", json!({ "line": v.line, "kbps": VOICE_KBPS, "fec": 10, "volume": 1.0, "settings": settings::load(), "voice": true }));
         let failure = match vector_core::rt::time::timeout(AUDIO_START_TIMEOUT, rx).await {
             Ok(Ok(Ok(()))) => None,
             Ok(Ok(Err(e))) => Some(e),
@@ -473,18 +495,19 @@ impl WebVoice {
 
 /// Takes the voice engine down, if it is still the live one, and tells the page.
 fn release_voice(v: &Arc<VoiceEngine>) {
-    let mut slot = VOICE.lock().unwrap_or_else(|e| e.into_inner());
-    if slot.as_ref().is_some_and(|e| Arc::ptr_eq(e, v)) {
-        *slot = None;
-        drop(slot);
-        tell("stop", Value::Null);
+    let mut all = VOICE.lock().unwrap_or_else(|e| e.into_inner());
+    let before = all.len();
+    all.retain(|e| !Arc::ptr_eq(e, v));
+    if all.len() < before {
+        drop(all);
+        tell("stop", json!({ "line": v.line }));
     }
 }
 
 impl VoiceMedia for WebVoice {
     fn add_peer(&self, endpoint: [u8; 32], conn: Connection) {
         let peer = Arc::new(VoicePeer {
-            slot: self.0.next_slot.fetch_add(1, Ordering::Relaxed),
+            slot: NEXT_SLOT.fetch_add(1, Ordering::Relaxed),
             endpoint,
             ear: Mutex::default(),
             placed: Mutex::new(None),
@@ -604,7 +627,7 @@ impl Drop for WebVoice {
 /// The page could not open a microphone: the voice call plays, and sends nothing.
 #[wasm_bindgen]
 pub fn voice_set_mic(on: bool) {
-    if let Some(v) = voice() {
+    for v in voices() {
         v.mic.store(on, Ordering::Relaxed);
     }
 }
@@ -612,7 +635,7 @@ pub fn voice_set_mic(on: bool) {
 /// A peer's decoded loudness, 0 to 1, from the worker's decoder for `slot`.
 #[wasm_bindgen]
 pub fn voice_audio_level(slot: u32, level: f32) {
-    if let Some(p) = voice().and_then(|v| v.peer_by_slot(slot)) {
+    if let Some(p) = voices().iter().find_map(|v| v.peer_by_slot(slot)) {
         p.level.store(level.to_bits(), Ordering::Relaxed);
     }
 }
@@ -623,8 +646,8 @@ pub fn voice_audio_level(slot: u32, level: f32) {
 /// audible). No entries and not quiet: nothing yet. With `scene`, the decoded frames go back
 /// through `voice_audio_place`.
 #[wasm_bindgen]
-pub fn voice_audio_pull(_ahead_ms: u32) -> JsValue {
-    let Some(v) = voice() else { return JsValue::NULL };
+pub fn voice_audio_pull(line: u32, _ahead_ms: u32) -> JsValue {
+    let Some(v) = voice(line) else { return JsValue::NULL };
     let peers: Vec<Arc<VoicePeer>> = v.peers.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
     // Every peer's next frame first: whether a priority speaker is talking is judged only on one
     // heard now, so one whose packets stopped can't hold the room down.
@@ -714,9 +737,9 @@ pub fn voice_audio_pull(_ahead_ms: u32) -> JsValue {
 /// Mixes a placed frame's voices into `mix` as the call's scene has them, then the room. `pcm`
 /// is one stereo frame per entry of `slots`, in order. Called once per frame, in play order.
 #[wasm_bindgen]
-pub fn voice_audio_place(mut mix: Vec<f32>, slots: Vec<u32>, gains: Vec<f32>, pcm: Vec<f32>) -> Vec<f32> {
+pub fn voice_audio_place(line: u32, mut mix: Vec<f32>, slots: Vec<u32>, gains: Vec<f32>, pcm: Vec<f32>) -> Vec<f32> {
     const OUT: usize = vector_core::calls::FRAME * 2;
-    let Some(v) = voice() else { return mix };
+    let Some(v) = voice(line) else { return mix };
     if mix.len() != OUT || pcm.len() != slots.len() * OUT || gains.len() != slots.len() {
         return mix;
     }

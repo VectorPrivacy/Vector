@@ -12,6 +12,7 @@
 //!
 //! Run:  cargo run --example xdc_counter_bot --features xdc
 
+// example-uses-core: packs its .xdc with core's zip writer, which the SDK has no wrapper for.
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex};

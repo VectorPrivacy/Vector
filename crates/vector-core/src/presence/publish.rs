@@ -181,7 +181,7 @@ pub(super) fn start() {
 
 #[cfg(feature = "calls")]
 fn voice_channel() -> Option<String> {
-    crate::calls::voice::snapshot().map(|v| v.channel_id)
+    crate::calls::voice::channel_snapshot().map(|v| v.channel_id)
 }
 
 #[cfg(not(feature = "calls"))]

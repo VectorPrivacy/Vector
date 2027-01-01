@@ -469,8 +469,9 @@ async fn join_with(community_id: &str, channel_id: &str, alone: bool) -> Result<
     if super::session::snapshot().is_some() {
         return Err("End your call first".into());
     }
+    // A game's party stays: it runs beside whatever Channel we're in.
     if alone {
-        leave().await;
+        leave_channels().await;
     } else {
         leave_channel(&channel_id.to_ascii_lowercase()).await;
     }
@@ -565,10 +566,15 @@ async fn join_with(community_id: &str, channel_id: &str, alone: bool) -> Result<
     Ok(state(&v))
 }
 
-/// Leave every call: a `left` is best-effort, staleness heals a missed one.
+/// Leave every Channel's call and any game's party.
 pub async fn leave() {
     #[cfg(feature = "xdc")]
     super::party::leave().await;
+    leave_channels().await;
+}
+
+/// Leave every Channel's call: a `left` is best-effort, staleness heals a missed one.
+pub async fn leave_channels() {
     let all: Vec<Arc<Voice>> = VOICE.lock().unwrap_or_else(|e| e.into_inner()).drain(..).collect();
     if all.is_empty() {
         return;
@@ -619,11 +625,21 @@ fn step_out(v: &Voice) {
     presence::note(&v.channel_hex, v.me, at, presence::Heard::default(), at);
 }
 
-pub(super) fn show_out() {
+/// No Channel's call is left: a party running beside it takes the notification back.
+fn show_out() {
+    crate::emit_event("voice_state", &serde_json::Value::Null);
+    notify_left();
+}
+
+/// The voice notification once a call has gone: the party's, if one runs, else none.
+pub(super) fn notify_left() {
+    #[cfg(feature = "xdc")]
+    if super::party::notify() {
+        return;
+    }
     if let Some(ringer) = super::session::ringer() {
         ringer.voice(None);
     }
-    crate::emit_event("voice_state", &serde_json::Value::Null);
 }
 
 /// Take a call down: its tasks, a `left`, its links, its devices, its endpoint.
@@ -839,8 +855,14 @@ pub async fn moderate(community_id: &str, channel_id: &str, target: &PublicKey, 
     crate::community::v2::service::send_voice_directive(&transport, &community, &channel, target, directive, to).await
 }
 
+/// The Channel's call we're in, never a game's party.
+pub fn channel_snapshot() -> Option<VoiceState> {
+    live().map(|v| state(&v))
+}
+
+/// The Channel's call, or else the game's party.
 pub fn snapshot() -> Option<VoiceState> {
-    let channel = live().map(|v| state(&v));
+    let channel = channel_snapshot();
     #[cfg(feature = "xdc")]
     let channel = channel.or_else(super::party::snapshot);
     channel
