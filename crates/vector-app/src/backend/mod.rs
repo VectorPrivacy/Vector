@@ -31,6 +31,7 @@ pub mod community_files;
 pub mod forum;
 pub mod outbox;
 pub mod device;
+pub mod autoupdate;
 pub mod events;
 #[cfg(target_os = "linux")]
 mod flatpak_update;

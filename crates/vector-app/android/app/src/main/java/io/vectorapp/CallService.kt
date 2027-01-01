@@ -39,6 +39,8 @@ class CallService : Service() {
         @Volatile
         private var running: CallService? = null
 
+        val active: Boolean get() = running != null
+
         init {
             System.loadLibrary("vector_app")
         }
