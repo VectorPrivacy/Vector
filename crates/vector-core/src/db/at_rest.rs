@@ -344,9 +344,10 @@ pub fn enable(
 
     // 6. COMMIT — the atomic point. Everything succeeds or nothing does.
     tx.commit().map_err(|e| format!("Failed to commit enable transaction: {}", e))?;
+    // The key before the mark: a sealed store with no key refuses every write.
+    crate::state::ENCRYPTION_KEY.set(*key, &[&crate::state::MY_SECRET_KEY]);
     super::hide::reload(&crate::db::current_session(), &conn);
 
-    crate::state::ENCRYPTION_KEY.set(*key, &[&crate::state::MY_SECRET_KEY]);
     set_encryption_enabled(true);
 
     crate::log_info!("[Encryption] Enable complete: encrypted {} events", total);

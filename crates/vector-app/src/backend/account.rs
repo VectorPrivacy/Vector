@@ -639,6 +639,10 @@ async fn commit_with(
     KEY_AWAITS_COMMIT.store(false, Ordering::Release);
     state::clear_pending_seed();
     state::set_encryption_enabled(encrypted);
+    // A new PIN account names people hidden from its first row, not from its next unlock.
+    if let Err(e) = db::at_rest::backfill_at_rest() {
+        vector_core::log_warn!("[Account] at-rest sealing deferred: {e}");
+    }
     touch_last_active();
     vector_core::blossom_servers::refresh_cache();
     stamp_fresh_account_profile();

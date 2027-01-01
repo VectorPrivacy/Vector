@@ -99,9 +99,10 @@ const PUT: &str = "INSERT INTO settings (key, value) VALUES (?1, ?2) \
 
 /// Set a SQL setting key-value pair.
 pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
-    let key = super::hide::hide_key(&key)?.into_owned();
     crate::boot_probe::note_setting_write(&key, value.len());
     let conn = super::get_write_connection_guard_static()?;
+    // Hidden under the write lock, so a PIN set meanwhile can't leave it in the clear.
+    let key = super::hide::hide_key(&key)?.into_owned();
     soon().forget(&key);
     super::changes::writing_setting(&key, || conn.prepare_cached(PUT)?.execute(rusqlite::params![key, value]))
         .map_err(|e| format!("Failed to set setting: {}", e))?;
@@ -171,7 +172,9 @@ fn write_soon_now() -> Result<(), String> {
         let mut put = tx.prepare_cached(PUT).map_err(|e| format!("settings: {e}"))?;
         for (key, value) in &rows {
             crate::boot_probe::note_setting_write(key, value.len());
-            super::changes::writing_setting(key, || put.execute([key, value])).map_err(|e| format!("settings: {e}"))?;
+            // Again here: a PIN may have been set while the row waited.
+            let key = &*super::hide::hide_key(key)?;
+            super::changes::writing_setting(key, || put.execute([key, value.as_str()])).map_err(|e| format!("settings: {e}"))?;
         }
     }
     tx.commit().map_err(|e| format!("settings: {e}"))?;
