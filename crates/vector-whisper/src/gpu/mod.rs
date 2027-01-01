@@ -60,7 +60,7 @@ impl Gpu {
                 // shaders that stay inside their bindings.
                 experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
                 required_limits: adapter.limits(),
-                memory_hints: wgpu::MemoryHints::Performance,
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
                 ..Default::default()
             })
             .await
