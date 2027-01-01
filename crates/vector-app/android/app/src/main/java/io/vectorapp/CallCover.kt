@@ -29,6 +29,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import io.vectorapp.ui.Bridge
+import io.vectorapp.ui.MiniAppHost
 
 /**
  * A call over the lock screen. While the phone is locked this covers the whole window and shows
@@ -79,6 +80,7 @@ class CallCover(private val activity: MainActivity) {
     }
 
     fun destroy() {
+        MiniAppHost.bar(false)
         IncomingCall.onChange = null
         IncomingCall.onPicture = null
         activity.unregisterReceiver(watch)
@@ -175,6 +177,7 @@ class CallCover(private val activity: MainActivity) {
             elevation = dp(1000).toFloat()
         }
         cover = view
+        MiniAppHost.bar(true)
         activity.findViewById<ViewGroup>(android.R.id.content).apply {
             clearFocus()
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -194,6 +197,7 @@ class CallCover(private val activity: MainActivity) {
     private fun hide() {
         val view = cover ?: return
         cover = null
+        MiniAppHost.bar(false)
         back.remove()
         (view.parent as? ViewGroup)?.removeView(view)
         activity.findViewById<ViewGroup>(android.R.id.content).apply {
