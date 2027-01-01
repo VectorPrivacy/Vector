@@ -227,10 +227,14 @@ async fn main() {
             n = notifications.next() => {
                 let Some(n) = n else { break };
                 if let ClientNotification::Message { relay_url, message } = &n {
-                    if let RelayMessage::Closed { subscription_id, message } = message.as_ref() {
-                        if subscriptions.closed(relay_url, subscription_id) {
-                            eprintln!("relay {relay_url} closed the subscription, asking again: {message}");
+                    match message.as_ref() {
+                        RelayMessage::Closed { subscription_id, message } => {
+                            if subscriptions.closed(relay_url, subscription_id) {
+                                eprintln!("relay {relay_url} closed the subscription, asking again: {message}");
+                            }
                         }
+                        RelayMessage::Event { .. } => subscriptions.heard(relay_url),
+                        _ => {}
                     }
                 }
                 if let ClientNotification::Event { event, .. } = n {
@@ -262,10 +266,9 @@ struct Standing {
     /// How long after the next close to ask again.
     wait: Duration,
     refused: bool,
-    /// When it was last asked for, if ever.
-    asked: Option<Timestamp>,
-    /// Since when something may have been missed.
-    missed: Option<Timestamp>,
+    asked: bool,
+    /// When it last sent anything: what may have been missed came since.
+    heard: Timestamp,
 }
 
 /// A relay may drop a subscription and keep the connection, with or without saying so, so each is
@@ -292,13 +295,12 @@ impl Subscriptions {
     async fn renew(&mut self) {
         for (url, relay) in self.client.relays().await {
             let now = tokio::time::Instant::now();
-            let st = self.relays.entry(url.clone()).or_insert_with(|| Standing { id: SubscriptionId::generate(), due: now, wait: REASK, refused: false, asked: None, missed: None });
+            let st = self.relays.entry(url.clone()).or_insert_with(|| Standing { id: SubscriptionId::generate(), due: now, wait: REASK, refused: false, asked: false, heard: Timestamp::now() });
             if st.due > now {
                 continue;
             }
             // One that is away keeps what it was asked, which the pool sends again on reconnect.
-            if st.asked.is_some() && !relay.status().is_connected() {
-                st.missed = st.missed.or(st.asked);
+            if st.asked && !relay.status().is_connected() {
                 st.due = now + REASK;
                 continue;
             }
@@ -308,28 +310,26 @@ impl Subscriptions {
             }
             st.due = now + RENEW;
             let ours = Filter::new().kind(Kind::Custom(request::KIND)).pubkey(self.me);
-            let filters = match st.asked {
-                // Ephemeral: anything older than the relay's short memory is gone anyway.
-                None => vec![ours.since(self.since)],
+            // Ephemeral: anything older than the relay's short memory is gone anyway.
+            let filters = if !st.asked {
+                vec![ours.since(self.since)]
+            } else {
                 // What may have been missed, then what comes, however its sender's clock is set.
-                Some(_) => {
-                    let lately = st.missed.unwrap_or_else(Timestamp::now).as_secs().saturating_sub(OVERLAP);
-                    vec![ours.clone().since(Timestamp::from_secs(lately)), ours.since(self.since).limit(0)]
-                }
+                let oldest = Timestamp::now().as_secs().saturating_sub(SEEN_FOR.as_secs());
+                let lately = st.heard.as_secs().saturating_sub(OVERLAP).max(oldest);
+                vec![ours.clone().since(Timestamp::from_secs(lately)), ours.since(self.since).limit(0)]
             };
             // A fresh name every time: the pool sends nothing for a name it still holds.
             let id = SubscriptionId::generate();
-            let asked = Timestamp::now();
             match relay.subscribe(filters).with_id(id.clone()).await {
                 Ok(_) => {
                     // After the new one, so nothing falls between them.
                     let old = std::mem::replace(&mut st.id, id);
                     let _ = relay.unsubscribe(&old).await;
-                    (st.asked, st.missed) = (Some(asked), None);
+                    st.asked = true;
                 }
                 Err(e) => {
                     eprintln!("subscribe {url}: {e}");
-                    st.missed = st.missed.or(st.asked);
                     st.due = now + REASK;
                 }
             }
@@ -342,8 +342,13 @@ impl Subscriptions {
         st.due = st.due.min(tokio::time::Instant::now() + st.wait);
         st.wait = (st.wait * 2).min(RENEW);
         st.refused = true;
-        st.missed.get_or_insert_with(Timestamp::now);
         true
+    }
+
+    fn heard(&mut self, relay: &RelayUrl) {
+        if let Some(st) = self.relays.get_mut(relay) {
+            st.heard = Timestamp::now();
+        }
     }
 }
 
