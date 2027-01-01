@@ -38,7 +38,7 @@ impl Queue {
         for (k, keeps) in shares(self.waits.iter().map(|(k, w)| (weigh(w), *k)).collect(), most) {
             let Some(w) = self.waits.get_mut(&k) else { continue };
             let mut left = weigh(w);
-            while left > keeps {
+            while left > keeps && self.bytes > most {
                 let Some(t) = w.pop_back() else { break };
                 let size = t.ready.hand.weight();
                 (left, self.bytes) = (left - size, self.bytes - size);

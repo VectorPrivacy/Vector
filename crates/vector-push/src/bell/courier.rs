@@ -411,12 +411,14 @@ impl Courier {
         if most.is_empty() {
             return;
         }
+        let enough = self.most / 4 * 3;
         let mut stays = |h: &Hand| {
             let Some(left) = most.get_mut(&h.home) else { return true };
             let weight = h.weight();
-            let stays = *left >= weight;
+            // A share smaller than one push would otherwise leave nobody any.
+            let stays = *left >= weight || self.counted <= enough;
             if stays {
-                *left -= weight;
+                *left = left.saturating_sub(weight);
             } else {
                 self.counted = self.counted.saturating_sub(weight);
             }

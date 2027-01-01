@@ -487,6 +487,25 @@ fn small_junk_outlasts_nobody() {
 }
 
 #[test]
+fn yesterdays_junk_shelters_behind_nobody_new() {
+    let mut w = World::new(0);
+    w.m.set_budget(3_000_000);
+    let (then, now) = (T + 86_400, T + 3 * 86_400);
+    let olds = busy_places(&mut w, 20, 1, T);
+    for _ in 0..6_000 {
+        let f = World::new(0);
+        apply(&mut w, Entry::Register(slight(&f.s, then), then));
+    }
+    let news = busy_places(&mut w, 20, 1, now);
+    for _ in 0..1_500 {
+        let f = World::new(0);
+        apply(&mut w, Entry::Register(slight(&f.s, now), now));
+    }
+    assert_eq!(left(&w, &olds), (100, 20));
+    assert!(left(&w, &news).0 > 30, "{:?}", left(&w, &news));
+}
+
+#[test]
 fn what_is_kept_costs_about_what_was_sent() {
     let mut w = World::new(0);
     let f = World::new(0);

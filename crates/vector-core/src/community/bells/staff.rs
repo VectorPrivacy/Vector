@@ -78,8 +78,8 @@ struct Turn {
     kicked: HashMap<[u8; 32], HashSet<K>>,
     /// Where this device made a change that isn't carried through yet.
     mine: HashSet<[u8; 32]>,
-    /// Passes in a row that something failed in.
-    failed: HashMap<[u8; 32], u32>,
+    /// Tries in a row that something failed in, and when the next is due.
+    failed: HashMap<[u8; 32], (u32, web_time::Instant)>,
 }
 
 fn turns() -> Arc<std::sync::Mutex<Turn>> {
@@ -117,9 +117,14 @@ fn passed(id: &CommunityId, whole: bool) {
             t.failed.remove(&id.0);
             return;
         }
-        let n = t.failed.entry(id.0).or_default();
-        *n += 1;
-        Duration::from_secs(60 << (*n - 1).min(6))
+        // A pass for another reason in the meantime says nothing new.
+        let now = web_time::Instant::now();
+        let (n, due) = t.failed.entry(id.0).or_insert((0, now));
+        if *due <= now {
+            *due = now + Duration::from_secs(60 << (*n).min(4));
+            *n += 1;
+        }
+        due.saturating_duration_since(now)
     };
     look_again(id, wait);
 }

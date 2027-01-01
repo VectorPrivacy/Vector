@@ -818,8 +818,8 @@ impl Matcher {
     }
 
     /// Keep within the budget. What a flood brought goes first: addresses with nothing at them,
-    /// then what came in the last day, wherever it was put. Only one that lasts reaches further
-    /// back, into the newer half of all there is.
+    /// then what came in the last day, or in the newer half of all there is where that reaches
+    /// further back, wherever it was put.
     fn lighten(&mut self, now: u64) {
         if self.weighed + self.gained <= self.budget {
             return;
@@ -836,19 +836,17 @@ impl Matcher {
             if self.weighed <= most {
                 return;
             }
-            let day = now.saturating_sub(DAY);
-            let (today, half) = self.newest(day);
-            self.drop_since(if today >= self.weighed - most { day } else { half.min(day) }, most);
+            // Were it today's alone whenever that is enough, junk from before would shelter.
+            self.drop_since(self.newer_half().min(now.saturating_sub(DAY)), most);
         }
     }
 
-    /// What came after `day`, and since when half of everything came.
-    fn newest(&self, day: u64) -> (usize, u64) {
-        let (mut today, mut all) = (0, 0);
+    /// Since when half of everything came.
+    fn newer_half(&self) -> u64 {
+        let mut all = 0;
         let mut hours: std::collections::BTreeMap<u64, usize> = Default::default();
         let mut add = |at: u64, weight: usize| {
             all += weight;
-            today += if at > day { weight } else { 0 };
             *hours.entry(at / 3_600).or_default() += weight;
         };
         for r in self.rooms.values() {
@@ -862,7 +860,7 @@ impl Matcher {
             newer += **w;
             2 * newer >= all
         });
-        (today, half.map_or(0, |(h, _)| (h * 3_600).saturating_sub(1)))
+        half.map_or(0, |(h, _)| (h * 3_600).saturating_sub(1))
     }
 
     /// Drop some of what came after `since` until the state weighs `most`: phones, links or
@@ -955,15 +953,6 @@ impl Matcher {
     }
 
     // ── What is written down ─────────────────────────────────────────────────
-
-    /// The whole state, sealed under a key kept apart from it.
-    pub fn save(&self, rest: &K) -> Bytes {
-        seal(rest, &enc(self))
-    }
-
-    pub fn load(rest: &K, disk: &[u8]) -> Option<Self> {
-        dec(&open(rest, disk)?)
-    }
 
     /// Make a change, now or from the journal. Everything here lands the same way twice, eviction
     /// included. The second half says whether it must be written down.

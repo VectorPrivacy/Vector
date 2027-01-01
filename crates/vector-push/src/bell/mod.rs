@@ -12,7 +12,7 @@
 //! - [`keys`]: the primitives, and the one key an account registers with.
 //! - [`wire`]: what travels, and how it is signed.
 //! - [`member`]: what a phone, a sender and a moderator each build.
-//! - `matcher`, `courier`: the pusher's half (feature `server`).
+//! - `matcher`, `courier`, `disk`: the pusher's half (feature `server`).
 
 pub mod keys;
 pub mod member;
@@ -20,6 +20,8 @@ pub mod wire;
 
 #[cfg(feature = "server")]
 pub mod courier;
+#[cfg(feature = "server")]
+pub mod disk;
 #[cfg(feature = "server")]
 pub mod matcher;
 

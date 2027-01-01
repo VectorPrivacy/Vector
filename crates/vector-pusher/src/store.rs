@@ -5,9 +5,10 @@
 //! that agrees.
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
+use vector_push::bell::disk;
 use vector_push::bell::keys::{dec, enc, h, open, seal, K};
 use vector_push::bell::matcher::{Entry, Matcher, BUDGET};
 
@@ -34,9 +35,10 @@ impl Store {
         private(dir, 0o700);
         let snap = dir.join("snap");
         let (mut gen, mut state, mut snap_len) = (0, Matcher::default(), 0);
-        if let Some(bytes) = read(&snap)? {
-            match open(&key(&rest, "snap", 0), &bytes).and_then(|b| dec::<(u64, Matcher)>(&b)) {
-                Some((g, m)) => (gen, state, snap_len) = (g, m, bytes.len() as u64),
+        if let Some(f) = open_file(&snap)? {
+            let len = f.metadata()?.len();
+            match disk::read::<(u64, Matcher)>(&key(&rest, "snap", 0), BufReader::new(f))? {
+                Some((g, m)) => (gen, state, snap_len) = (g, m, len),
                 None => {
                     // Phones register again by themselves, so a fresh start beats no start. The
                     // old state stays beside it, in case the key file was the wrong one.
@@ -48,23 +50,24 @@ impl Store {
         }
         // Before the journal: what gave way then gives way again.
         state.set_budget(budget.unwrap_or(BUDGET));
-        let path = log_path(dir, gen);
-        let bytes = if snap_len > 0 { read(&path)?.unwrap_or_default() } else { vec![] };
         let k = key(&rest, "log", gen);
-        let (mut at, mut seq) = (0usize, 0u64);
-        while let Some(record) = record(&bytes, at) {
-            let Some((n, e)) = open(&k, record).and_then(|b| dec::<(u64, Entry)>(&b)) else { break };
-            if n != seq {
-                break;
+        let (mut at, mut seq) = (0, 0u64);
+        if let Some(mut log) = if snap_len > 0 { Records::open(&log_path(dir, gen))? } else { None } {
+            while let Some(record) = log.next()? {
+                let Some((n, e)) = open(&k, &record).and_then(|b| dec::<(u64, Entry)>(&b)) else { break };
+                if n != seq {
+                    break;
+                }
+                let _ = state.apply(e);
+                seq += 1;
+                log.at += 4 + record.len() as u64;
             }
-            let _ = state.apply(e);
-            seq += 1;
-            at += 4 + record.len();
+            at = log.at;
+            if at < log.len {
+                eprintln!("bells: the last {} bytes of the journal were cut short by a crash", log.len - at);
+            }
         }
-        if at < bytes.len() {
-            eprintln!("bells: the last {} bytes of the journal were cut short by a crash", bytes.len() - at);
-        }
-        let mut store = Store { dir: dir.into(), rest, gen, seq, log: File::open(dir)?, log_len: at as u64, snap_len, dirty: false, broken: false };
+        let mut store = Store { dir: dir.into(), rest, gen, seq, log: File::open(dir)?, log_len: at, snap_len, dirty: false, broken: false };
         // Starting from a new snapshot drops a torn tail and an old journal in one step.
         store.snapshot(&state)?;
         Ok((store, state))
@@ -114,17 +117,16 @@ impl Store {
         let gen = self.gen + 1;
         let log = create(&log_path(&self.dir, gen))?;
         log.sync_all()?;
-        let bytes = seal(&key(&self.rest, "snap", 0), &enc(&(gen, state)));
         let tmp = self.dir.join("snap.tmp");
         let mut f = create(&tmp)?;
-        f.write_all(&bytes)?;
+        let len = disk::write(&key(&self.rest, "snap", 0), &(gen, state), &mut f)?;
         f.sync_all()?;
         std::fs::rename(&tmp, self.dir.join("snap"))?;
         #[cfg(unix)]
         File::open(&self.dir)?.sync_all()?;
         let old = log_path(&self.dir, self.gen);
         (self.gen, self.seq, self.log, self.log_len) = (gen, 0, log, 0);
-        (self.snap_len, self.dirty, self.broken) = (bytes.len() as u64, false, false);
+        (self.snap_len, self.dirty, self.broken) = (len, false, false);
         let _ = std::fs::remove_file(old);
         Ok(())
     }
@@ -138,18 +140,41 @@ fn log_path(dir: &Path, gen: u64) -> PathBuf {
     dir.join(format!("log.{gen}"))
 }
 
-fn record(bytes: &[u8], at: usize) -> Option<&[u8]> {
-    let len = u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize;
-    bytes.get(at + 4..(at + 4).checked_add(len)?)
+/// Reads a journal one record at a time.
+struct Records {
+    from: BufReader<File>,
+    at: u64,
+    len: u64,
 }
 
-fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match File::open(path) {
-        Ok(mut f) => {
-            let mut out = vec![];
-            f.read_to_end(&mut out)?;
-            Ok(Some(out))
+impl Records {
+    fn open(path: &Path) -> io::Result<Option<Records>> {
+        let Some(f) = open_file(path)? else { return Ok(None) };
+        let len = f.metadata()?.len();
+        Ok(Some(Records { from: BufReader::new(f), at: 0, len }))
+    }
+
+    /// `None` at the end, or where a crash cut the last one short.
+    fn next(&mut self) -> io::Result<Option<Vec<u8>>> {
+        let left = self.len - self.at;
+        if left < 4 {
+            return Ok(None);
         }
+        let mut n = [0; 4];
+        self.from.read_exact(&mut n)?;
+        let n = u32::from_be_bytes(n);
+        if u64::from(n) > left - 4 {
+            return Ok(None);
+        }
+        let mut out = vec![0; n as usize];
+        self.from.read_exact(&mut out)?;
+        Ok(Some(out))
+    }
+}
+
+fn open_file(path: &Path) -> io::Result<Option<File>> {
+    match File::open(path) {
+        Ok(f) => Ok(Some(f)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
@@ -234,7 +259,7 @@ mod tests {
         let log = log_path(&dir, s.gen);
         drop(s);
         let bytes = std::fs::read(&log).unwrap();
-        let first = 4 + record(&bytes, 0).unwrap().len();
+        let first = 4 + Records::open(&log).unwrap().unwrap().next().unwrap().unwrap().len();
         std::fs::write(&log, &bytes[first..]).unwrap();
         assert_eq!(Store::open(&dir, [7; 32], None).unwrap().1.counts(), (0, 0));
     }

@@ -60,6 +60,8 @@ const UNTRIED_WAIT: Duration = Duration::from_secs(5);
 /// Parts of long lists being published at once, everyone's in turn, and the length up to which
 /// one needn't wait: a moderator's app gives up after 12 seconds.
 const LISTS_AT_ONCE: usize = 8;
+/// How long a relay may take to confirm an answer before the next one goes.
+const ANSWER_WAIT: Duration = Duration::from_secs(2);
 /// Bells waiting out a push service's "slow down".
 const RESTING: usize = 20_000;
 /// How long a push service keeps a bell for a phone that is off.
@@ -334,7 +336,8 @@ impl Pusher {
         for a in done.answers {
             let _turn = if long { self.lists.acquire().await.ok() } else { None };
             if let Ok(event) = wire::answer(&self.keys, &from, &a) {
-                let _ = self.client.send_event(&event).await;
+                // Sent by then: only a relay that never confirms takes longer.
+                let _ = tokio::time::timeout(ANSWER_WAIT, self.client.send_event(&event)).await;
             }
         }
     }

@@ -1,6 +1,7 @@
 use secp256k1::SecretKey;
 
 use super::world::*;
+use crate::bell::disk;
 use crate::bell::keys::*;
 use crate::bell::matcher::Matcher;
 use crate::bell::member;
@@ -57,13 +58,14 @@ fn names_someone(d: &[u8], w: &World) -> bool {
 fn what_is_kept_names_nobody() {
     let mut w = World::new(3);
     let rest = random();
-    let disk = w.m.save(&rest);
-    assert!(Matcher::load(&random(), &disk).is_none());
+    let mut disk = vec![];
+    disk::write(&rest, &w.m, &mut disk).unwrap();
+    assert!(disk::read::<Matcher>(&random(), &disk[..]).unwrap().is_none());
     assert!(!names_someone(&disk, &w));
     assert!(!w.m.regs().any(|(_, r)| disk.windows(32).any(|x| x == r.owner || x == r.home)));
 
     assert!(!names_someone(&enc(&w.m), &w), "nor with the disk's own key");
-    assert_eq!(Matcher::load(&rest, &disk).unwrap().counts(), (1, 3));
+    assert_eq!(disk::read::<Matcher>(&rest, &disk[..]).unwrap().unwrap().counts(), (1, 3));
 
     // With a member's keys too it does, which is what one pusher costs.
     let opened: Vec<u8> = w.m.regs().flat_map(|(_, s)| [open(&w.s.lock, &s.prefs).unwrap(), open(&w.s.cards, &s.card).unwrap()].concat()).collect();

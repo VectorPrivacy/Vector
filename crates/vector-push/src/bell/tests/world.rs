@@ -6,6 +6,7 @@ use p256::elliptic_curve::sec1::ToSec1Point;
 use secp256k1::SecretKey;
 
 use crate::bell::courier::{Courier, Ready};
+use crate::bell::disk;
 use crate::bell::keys::*;
 use crate::bell::matcher::Matcher;
 use crate::bell::member::{self, Heard, Kept, Saying};
@@ -285,7 +286,9 @@ impl World {
 
 pub fn restarted(m: &Matcher) -> Matcher {
     let rest = random();
-    Matcher::load(&rest, &m.save(&rest)).unwrap()
+    let mut disk = vec![];
+    disk::write(&rest, m, &mut disk).unwrap();
+    disk::read(&rest, &disk[..]).unwrap().unwrap()
 }
 
 pub fn fetch(m: &Matcher, s: &Scope, me: &SecretKey, now: u64) -> List {
