@@ -64,7 +64,7 @@ impl Gpu {
             && !passthrough.is_empty()
             && adapter.features().contains(wgpu::Features::EXPERIMENTAL_COOPERATIVE_MATRIX);
         let tiles = !metal && shaders::has_tiles(&adapter);
-        let wanted = if tiles { wgpu::Features::EXPERIMENTAL_COOPERATIVE_MATRIX | wgpu::Features::SHADER_F16 } else { wgpu::Features::empty() };
+        let wanted = if tiles { wgpu::Features::EXPERIMENTAL_COOPERATIVE_MATRIX | wgpu::Features::SHADER_F16 } else { adapter.features() & wgpu::Features::SHADER_F16 };
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("whisper"),
@@ -171,7 +171,10 @@ mod tests {
                 for r in 0..rows {
                     let want: f32 = (0..cols).map(|c| floats[r * cols + c] * x[i * cols + c]).sum();
                     let got = got[i * rows + r];
-                    assert!((got - want).abs() <= 1e-4 * (1.0 + want.abs()), "{kind:?} [{i}][{r}]: {got} not {want}");
+                    // Where it multiplies in half floats, the bound follows the size of the terms.
+                    let size: f32 = (0..cols).map(|c| (floats[r * cols + c] * x[i * cols + c]).abs()).sum();
+                    let bound = if g.pipelines.multiplies_halves() { 1e-3 * (1.0 + size) } else { 1e-4 * (1.0 + want.abs()) };
+                    assert!((got - want).abs() <= bound, "{kind:?} [{i}][{r}]: {got} not {want}");
                 }
             }
         }

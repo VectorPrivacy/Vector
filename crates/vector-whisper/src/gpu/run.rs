@@ -75,6 +75,8 @@ pub struct Pipelines {
     /// [`Op::Product`] on the card's matrix units.
     /// [`Op::Product`] and [`Op::Attention`] on the card's matrix units.
     tiled: Option<Tiled>,
+    /// Whether [`Op::Mul`] multiplies in half floats.
+    half: bool,
     /// Bound where a shader reads nothing.
     empty: Buffer,
 }
@@ -194,8 +196,11 @@ impl Pipelines {
                 cache: None,
             })
         };
+        let half = device.features().contains(wgpu::Features::SHADER_F16);
         let weighted = FORMATS.map(|(_, quad)| {
-            let module = module([shaders::COMMON, shaders::BINDINGS, shaders::WEIGHTED, &shaders::product(), quad].concat());
+            let enable = if half { "enable f16;\n" } else { "" };
+            let product = shaders::product(half);
+            let module = module([enable, shaders::COMMON, shaders::BINDINGS, shaders::WEIGHTED, &product, quad].concat());
             [pipeline(&module, "mul"), pipeline(&module, "embed"), pipeline(&module, "matvec"), pipeline(&module, "long"), pipeline(&module, "unpacked")]
         });
         let ops = module([shaders::COMMON, shaders::OPS].concat());
@@ -211,7 +216,12 @@ impl Pipelines {
             product: pipeline(&module(shaders::coop_product()), "product"),
             attention: pipeline(&module(shaders::coop_attention()), "attention"),
         });
-        Pipelines { layout, weighted, plain, metal, tiled, empty }
+        Pipelines { layout, weighted, plain, metal, tiled, half, empty }
+    }
+
+    #[cfg(test)]
+    pub fn multiplies_halves(&self) -> bool {
+        self.half
     }
 
     /// Whether [`Op::Product`] runs on matrix units, for a matrix `k` wide.

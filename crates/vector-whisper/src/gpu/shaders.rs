@@ -92,27 +92,31 @@ const BQ: usize = 8;
 
 /// `mul`: `out[(b + i) * n + r] = x[a + i] . w[r]`, plus a bias when `c & 1`, added to what `out`
 /// holds when `c & 2`, through GELU when `d`. The weights are decoded into shared memory, once
-/// for all a tile's rows of `x`.
-pub fn product() -> String {
+/// for all a tile's rows of `x`. `half` multiplies in half floats, adding in full ones: a card
+/// with them runs it a quarter faster.
+pub fn product(half: bool) -> String {
+    let (t, zero) = if half { ("f16", "0.0h") } else { ("f32", "0.0") };
+    // A half float product widens before it is added up.
+    let wide = if half { "vec4<f32>" } else { "" };
     let threads = (BLOCK_M / EACH_M) * (BLOCK_N / EACH_N);
     let (mut declare, mut multiply, mut store) = (String::new(), String::new(), String::new());
     for y in 0..EACH_M {
         for z in 0..EACH_N / 4 {
             declare += &format!("var c{y}_{z} = vec4<f32>(0.0);\n");
-            multiply += &format!("c{y}_{z} += tx[(i + {y}u) * {BQ}u + q] * w{z};\n");
+            multiply += &format!("c{y}_{z} += {wide}(tx[(i + {y}u) * {BQ}u + q] * w{z});\n");
             store += &format!("put(first + i + {y}u, row + r + {z}u * 4u, c{y}_{z});\n");
         }
     }
     let weights: String = (0..EACH_N / 4)
         .map(|z| {
             let at = |l: usize| format!("tw[(r + {}u) * {BQ}u + q]", z * 4 + l);
-            format!("let w{z} = mat4x4<f32>({}, {}, {}, {});\n", at(0), at(1), at(2), at(3))
+            format!("let w{z} = mat4x4<{t}>({}, {}, {}, {});\n", at(0), at(1), at(2), at(3))
         })
         .collect();
     format!(
         r"
-var<workgroup> tx: array<vec4<f32>, {xs}>;
-var<workgroup> tw: array<vec4<f32>, {ws}>;
+var<workgroup> tx: array<vec4<{t}>, {xs}>;
+var<workgroup> tw: array<vec4<{t}>, {ws}>;
 
 fn put(line: u32, row: u32, sum: vec4<f32>) {{
     if (line >= p.m) {{ return; }}
@@ -143,15 +147,15 @@ fn mul(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index)
         for (var at = t; at < {xs}u; at += {threads}u) {{
             let line = first + at / {bq}u;
             let j = k0 + at % {bq}u;
-            var x = vec4<f32>(0.0);
-            if (j < quads && line < p.m) {{ x = x4[(p.a + line) * quads + j]; }}
+            var x = vec4<{t}>({zero});
+            if (j < quads && line < p.m) {{ x = vec4<{t}>(x4[(p.a + line) * quads + j]); }}
             tx[at] = x;
         }}
         for (var at = t; at < {ws}u; at += {threads}u) {{
             let line = row + at / {bq}u;
             let j = k0 + at % {bq}u;
-            var v = vec4<f32>(0.0);
-            if (j < quads && line < p.n) {{ v = quad(line, j); }}
+            var v = vec4<{t}>({zero});
+            if (j < quads && line < p.n) {{ v = vec4<{t}>(quad(line, j)); }}
             tw[at] = v;
         }}
         workgroupBarrier();
@@ -713,9 +717,10 @@ mod tests {
 
     #[test]
     fn every_module_is_valid() {
-        let weighted = [F16, Q8, Q5, Q4].map(|quad| [COMMON, BINDINGS, WEIGHTED, &product(), quad].concat());
+        let weighted = [F16, Q8, Q5, Q4].map(|quad| [COMMON, BINDINGS, WEIGHTED, &product(false), quad].concat());
+        let halved = [F16, Q8, Q5, Q4].map(|quad| ["enable f16;\n", COMMON, BINDINGS, WEIGHTED, &product(true), quad].concat());
         let tiled = [coop_product(), coop_attention()];
-        for source in weighted.into_iter().chain(tiled).chain([[COMMON, OPS].concat()]) {
+        for source in weighted.into_iter().chain(halved).chain(tiled).chain([[COMMON, OPS].concat()]) {
             let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
             let flags = naga::valid::ValidationFlags::all();
             let mut validator = naga::valid::Validator::new(flags, naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32
