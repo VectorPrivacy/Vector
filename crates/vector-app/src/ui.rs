@@ -23758,6 +23758,7 @@ impl VectorApp {
             },
             overlay_query: String::new(),
             overlay_steam: Vec::new(),
+            overlay_art: Default::default(),
             slim_shut: Vec::new(),
             slim_scroll: gpui::ScrollHandle::new(),
         });
@@ -26316,20 +26317,42 @@ impl VectorApp {
     }
 
     /// A synced toggle shows what stuck once the save answers.
-    /// The Steam games installed here, for the overlay's list, read off the UI thread.
+    /// The Steam games installed here and every listed game's icon, read off the UI thread.
     fn load_overlay_games(&mut self, cx: &mut Context<Self>) {
-        let read = cx.background_executor().spawn(async {
-            crate::steam::installed()
+        let seen: Vec<String> = crate::overlay::saved().borrow().seen.keys().cloned().collect();
+        let media_root = self.store.borrow().media_root.clone();
+        let read = cx.background_executor().spawn(async move {
+            let mut art = std::collections::HashMap::new();
+            let games = crate::steam::installed()
                 .into_iter()
                 .filter(|g| backend::steamapps::is_game(g.app))
-                .map(|g| (vector_core::presence::steam::game_id(g.app), g.name))
-                .collect::<Vec<_>>()
+                .map(|g| {
+                    let key = vector_core::presence::steam::game_id(g.app);
+                    art.extend(crate::steam::tile_art(g.app).map(|p| (key.clone(), p)));
+                    (key, g.name)
+                })
+                .collect::<Vec<_>>();
+            for key in seen {
+                if key.starts_with("steam:") || crate::programs::is_program(&key) {
+                    continue;
+                }
+                // Seen by its store id, or by its package hash.
+                let listing = backend::market::find(&key).or_else(|| backend::market::id_of_hash(&key).and_then(|id| backend::market::find(&id)));
+                let icon = listing
+                    .and_then(|app| app.icon_cached)
+                    .map(|p| media_root.join(p))
+                    .filter(|p| p.is_file())
+                    .or_else(|| crate::miniapp::cached_icon(&key));
+                art.extend(icon.map(|p| (key, p)));
+            }
+            (games, art)
         });
         cx.spawn(async move |this, cx| {
-            let games = read.await;
+            let (games, art) = read.await;
             this.update(cx, |this, cx| {
                 if let Some(s) = this.settings.as_mut() {
                     s.overlay_steam = games;
+                    s.overlay_art = art;
                     crate::pane::notify(&this.panes.settings, cx);
                     cx.notify();
                 }
