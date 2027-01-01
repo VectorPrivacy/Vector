@@ -66,7 +66,8 @@ they stand for. Mentions have a line of their own and never wait behind them.
 | Hacked and logging, or a curious operator | Which anonymous phones ring together, and the same phone across Communities; with a member's keys, the row above |
 
 Whoever floods it with made-up Communities pushes out their own first: it keeps to a memory budget,
-drops what came in the last day (most plentiful kind first), and serves whoever has asked least.
+drops from what came in the last day or the newer half of all there is, whichever reaches further back
+(most plentiful kind first, then by lot), and serves whoever has asked least.
 
 ## Known limits
 
