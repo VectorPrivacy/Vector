@@ -42,17 +42,28 @@ impl Gpu {
             })
             .await
             .map_err(|_| Error::Gpu("there is no graphics card to use".into()))?;
+        let info = adapter.get_info();
+        let passthrough = adapter.features() & wgpu::Features::PASSTHROUGH_SHADERS;
+        // The Metal kernels need `simdgroup_matrix` and SIMD groups of 32, which Apple's own
+        // cards have and the others in a Mac may not.
+        let metal = info.backend == wgpu::Backend::Metal
+            && info.name.starts_with("Apple")
+            && !passthrough.is_empty()
+            && adapter.features().contains(wgpu::Features::EXPERIMENTAL_COOPERATIVE_MATRIX);
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("whisper"),
+                required_features: passthrough,
+                // SAFETY: passthrough is used for our own Metal kernels only.
+                experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
                 required_limits: adapter.limits(),
                 memory_hints: wgpu::MemoryHints::Performance,
                 ..Default::default()
             })
             .await
             .map_err(|e| Error::Gpu(e.to_string()))?;
-        let pipelines = Pipelines::new(&device);
-        Ok(Gpu { inner: Arc::new(Inner { device, queue, pipelines, name: adapter.get_info().name }) })
+        let pipelines = Pipelines::new(&device, metal);
+        Ok(Gpu { inner: Arc::new(Inner { device, queue, pipelines, name: info.name }) })
     }
 
     pub fn name(&self) -> &str {
@@ -124,6 +135,90 @@ mod tests {
                     let want: f32 = (0..cols).map(|c| floats[r * cols + c] * x[i * cols + c]).sum();
                     let got = got[i * rows + r];
                     assert!((got - want).abs() <= 1e-4 * (1.0 + want.abs()), "{kind:?} [{i}][{r}]: {got} not {want}");
+                }
+            }
+        }
+    }
+
+    /// Runs one op and reads its output back.
+    fn floats(g: &Arc<Inner>, op: Op, bound: [Option<&wgpu::Buffer>; 3], len: usize, numbers: Numbers, groups: [u32; 3]) -> Vec<f32> {
+        let buffer = |usage| {
+            g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 4 * len as u64, usage, mapped_at_creation: false })
+        };
+        let out = buffer(wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
+        let staging = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+        let mut queue = Queue::new(g.clone());
+        queue.run(op, [bound[0], bound[1], bound[2], Some(&out)], numbers, groups);
+        queue.copy(&out, 0, &staging, 0, out.size());
+        let mut bytes = Vec::new();
+        crate::block_on(queue.read(&staging, out.size(), &mut bytes)).unwrap();
+        bytemuck::pod_collect_to_vec(&bytes)
+    }
+
+    fn values(len: usize, step: usize) -> Vec<f32> {
+        (0..len).map(|i| ((i * step % 101) as f32 - 50.0) / 50.0).collect()
+    }
+
+    /// The tiled product over sizes that aren't whole tiles.
+    #[test]
+    fn tiled_products_match_plain_arithmetic() {
+        let Ok(gpu) = Gpu::new() else { return };
+        let g = &gpu.inner;
+        if !g.pipelines.has_metal() {
+            return;
+        }
+        let (rows, cols, m) = (96 + 32, 160, 150);
+        let x = values(m * cols, 37);
+        let bias = values(rows, 11);
+        for kind in [Kind::F16, Kind::Q8_0, Kind::Q5_0, Kind::Q4_0] {
+            let data = noise(kind, rows * cols);
+            let tensor = Tensor { kind, ne: [cols, rows, 1], data: &data };
+            let floats_ = crate::weights::floats(&tensor);
+            let w = weights::weight(g, &tensor, rows, cols);
+            let input = weights::upload(g, bytemuck::cast_slice(&x));
+            let added = weights::upload(g, bytemuck::cast_slice(&bias));
+            let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, c: 1, ..Default::default() };
+            let groups = [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1];
+            let bound = [Some(&w.buffer), Some(&input), Some(&added)];
+            let got = floats(g, Op::Product(w.format), bound, m * rows, numbers, groups);
+            for i in 0..m {
+                for r in 0..rows {
+                    let want: f32 = bias[r] + (0..cols).map(|c| floats_[r * cols + c] * x[i * cols + c]).sum::<f32>();
+                    let got = got[i * rows + r];
+                    assert!((got - want).abs() <= 2e-3 * (1.0 + want.abs()), "{kind:?} [{i}][{r}]: {got} not {want}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn attention_matches_plain_arithmetic() {
+        let Ok(gpu) = Gpu::new() else { return };
+        let g = &gpu.inner;
+        if !g.pipelines.has_metal() {
+            return;
+        }
+        let (m, heads, d) = (203, 3, 64);
+        let n = heads * d;
+        let padded = |step| values((m + 64) * n, step);
+        let (q, k, v) = (padded(37), padded(53), padded(29));
+        let up = |x: &[f32]| weights::upload(g, bytemuck::cast_slice(x));
+        let (qb, kb, vb) = (up(&q), up(&k), up(&v));
+        let numbers = Numbers { m: m as u32, n: n as u32, k: m as u32, s: 1.0 / (d as f32).sqrt(), ..Default::default() };
+        let groups = [m.div_ceil(16) as u32, heads as u32, 1];
+        let got = floats(g, Op::Attention, [Some(&qb), Some(&kb), Some(&vb)], m * n, numbers, groups);
+        for query in 0..m {
+            for head in 0..heads {
+                let at = |row: usize, i: usize| row * n + head * d + i;
+                let mut scores: Vec<f32> =
+                    (0..m).map(|key| (0..d).map(|i| q[at(query, i)] * k[at(key, i)]).sum::<f32>() / 8.0).collect();
+                let top = scores.iter().fold(f32::MIN, |a, &b| a.max(b));
+                scores.iter_mut().for_each(|s| *s = (*s - top).exp());
+                let total: f32 = scores.iter().sum();
+                for i in 0..d {
+                    let want: f32 = (0..m).map(|key| scores[key] * v[at(key, i)]).sum::<f32>() / total;
+                    let got = got[at(query, i)];
+                    assert!((got - want).abs() <= 2e-3, "[{query}][{head}][{i}]: {got} not {want}");
                 }
             }
         }

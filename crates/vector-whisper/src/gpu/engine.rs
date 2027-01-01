@@ -41,6 +41,12 @@ struct Room {
     staging: Buffer,
 }
 
+/// Rows of slack after a matrix, which Metal's tiles may read past its end.
+const SLACK: usize = 64;
+
+/// Rows from which a product is worth tiling.
+const TILED: usize = 16;
+
 /// Queries over the audio whose scores are held at once.
 const QUERY_CHUNK: usize = 128;
 
@@ -77,11 +83,11 @@ impl Room {
         let hp = loaded.model.hparams;
         let (n, frames) = (hp.n_audio_state, hp.n_audio_ctx);
         let rows = frames.max(hp.n_text_ctx);
-        let wide = || buffer(loaded, rows * n);
+        let wide = || buffer(loaded, (rows + SLACK) * n);
         let layers = |values: usize| (0..hp.n_text_layer).map(|_| buffer(loaded, values)).collect::<Vec<_>>();
         Room {
-            input: buffer(loaded, (2 * frames * hp.n_mels * 3).max(frames * n * 3)),
-            first: buffer(loaded, 2 * frames * n),
+            input: buffer(loaded, ((2 * frames + SLACK) * hp.n_mels * 3).max((frames + SLACK) * n * 3)),
+            first: buffer(loaded, (2 * frames + SLACK) * n),
             x: wide(),
             h: wide(),
             q: wide(),
@@ -89,7 +95,7 @@ impl Room {
             v: wide(),
             attended: wide(),
             out: wide(),
-            up: buffer(loaded, rows * n * 4),
+            up: buffer(loaded, (rows + SLACK) * n * 4),
             scores: buffer(loaded, hp.n_audio_head * QUERY_CHUNK * frames),
             ids: buffer(loaded, 2 * hp.n_text_ctx),
             meta: buffer(loaded, 4),
@@ -121,6 +127,17 @@ struct Record<'a> {
     to: &'a Buffer,
 }
 
+/// What follows a product.
+#[derive(Clone, Copy)]
+enum Then<'a> {
+    Keep,
+    Gelu,
+    /// Add the result to these rows; `out` is then only a way there.
+    AddTo(&'a Buffer),
+    /// Round the result to half floats, from row `at` of `to`.
+    Halves { to: &'a Buffer, at: usize },
+}
+
 /// The dispatches of the network's steps.
 struct Steps<'a> {
     queue: &'a mut Queue,
@@ -130,9 +147,39 @@ impl Steps<'_> {
     /// `out[b + i][rows] = x[a + i][cols] · wᵀ`, plus `bias`.
     #[allow(clippy::too_many_arguments)]
     fn mul(&mut self, w: &Weight, rows: usize, cols: usize, x: &Buffer, bias: Option<&Buffer>, out: &Buffer, m: usize) {
-        let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, c: bias.is_some().into(), ..Default::default() };
-        let groups = [rows.div_ceil(64) as u32, m.div_ceil(4) as u32, 1];
-        self.queue.run(Op::Mul(w.format), [Some(&w.buffer), Some(x), bias, Some(out)], numbers, groups);
+        self.product(w, rows, cols, x, bias, out, m, Then::Keep);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn product(&mut self, w: &Weight, rows: usize, cols: usize, x: &Buffer, bias: Option<&Buffer>, out: &Buffer, m: usize, then: Then) {
+        let fused = self.queue.has_metal() && cols % 32 == 0;
+        let halved = fused && m < TILED && matches!(then, Then::Halves { .. });
+        let (to, flags, at) = match then {
+            Then::AddTo(sum) if fused => (sum, 2, 0),
+            Then::Halves { to, at } if halved => (to, 4, at),
+            _ => (out, 0, 0),
+        };
+        let numbers = Numbers {
+            m: m as u32,
+            n: rows as u32,
+            k: cols as u32,
+            c: u32::from(bias.is_some()) | flags,
+            b: at as u32,
+            d: u32::from(fused && matches!(then, Then::Gelu)),
+            ..Default::default()
+        };
+        let (op, groups) = match fused {
+            true if m >= TILED => (Op::Product(w.format), [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
+            true => (Op::Matvec(w.format), [rows.div_ceil(4) as u32, m as u32, 1]),
+            false => (Op::Mul(w.format), [rows.div_ceil(64) as u32, m.div_ceil(4) as u32, 1]),
+        };
+        self.queue.run(op, [Some(&w.buffer), Some(x), bias, Some(to)], numbers, groups);
+        match then {
+            Then::AddTo(sum) if !fused => self.add(out, sum, m * rows),
+            Then::Gelu if !fused => self.gelu(out, m * rows),
+            Then::Halves { to, at } if !halved => self.pack(out, to, at, m, rows),
+            _ => {}
+        }
     }
 
     fn each(&mut self, op: Op, from: Option<&Buffer>, to: &Buffer, values: usize) {
@@ -159,26 +206,15 @@ impl Steps<'_> {
         self.queue.run(Op::Pack, [Some(x), None, None, Some(to)], numbers, [(n / 2).div_ceil(64) as u32, m as u32, 1]);
     }
 
-    /// `q`, `k` and `v` from `x`, normed first.
-    fn project(&mut self, room: &Room, attn: &Attention<Weight>, biases: &AttentionBiases, m: usize, n: usize) {
-        self.norm(&biases.norm, &room.x, &room.h, m, n);
-        self.mul(&attn.q.weight, n, n, &room.h, Some(&biases.q), &room.q, m);
-        self.mul(&attn.k, n, n, &room.h, None, &room.k, m);
-        self.mul(&attn.v.weight, n, n, &room.h, Some(&biases.v), &room.v, m);
-    }
-
     /// Adds `attn`'s output projection of the attended values to `x`.
     fn finish(&mut self, room: &Room, attn: &Attention<Weight>, biases: &AttentionBiases, m: usize, n: usize) {
-        self.mul(&attn.out.weight, n, n, &room.attended, Some(&biases.out), &room.out, m);
-        self.add(&room.out, &room.x, m * n);
+        self.product(&attn.out.weight, n, n, &room.attended, Some(&biases.out), &room.out, m, Then::AddTo(&room.x));
     }
 
     fn feed_forward(&mut self, room: &Room, mlp: &Mlp<Weight>, biases: &MlpBiases, m: usize, n: usize) {
         self.norm(&biases.norm, &room.x, &room.h, m, n);
-        self.mul(&mlp.up.weight, 4 * n, n, &room.h, Some(&biases.up), &room.up, m);
-        self.gelu(&room.up, m * 4 * n);
-        self.mul(&mlp.down.weight, n, 4 * n, &room.up, Some(&biases.down), &room.out, m);
-        self.add(&room.out, &room.x, m * n);
+        self.product(&mlp.up.weight, 4 * n, n, &room.h, Some(&biases.up), &room.up, m, Then::Gelu);
+        self.product(&mlp.down.weight, n, 4 * n, &room.up, Some(&biases.down), &room.out, m, Then::AddTo(&room.x));
     }
 
     /// Attention of the `m` queries in `room.q` over `keys`, into `room.attended`, a few queries
@@ -186,6 +222,42 @@ impl Steps<'_> {
     #[allow(clippy::too_many_arguments)]
     fn attend(&mut self, room: &Room, keys: Keys, m: usize, count: usize, n: usize, heads: usize, record: Option<Record>) {
         let d = n / heads;
+        if let Keys::Audio { k, v } = keys
+            && record.is_none()
+            && self.queue.has_metal()
+            && d == 64
+            && m >= TILED
+        {
+            let numbers = Numbers { m: m as u32, n: n as u32, k: count as u32, s: 1.0 / (d as f32).sqrt(), ..Default::default() };
+            let bound = [Some(&room.q), Some(k), Some(v), Some(&room.attended)];
+            self.queue.run(Op::Attention, bound, numbers, [m.div_ceil(16) as u32, heads as u32, 1]);
+            return;
+        }
+        if !matches!(keys, Keys::Audio { .. })
+            && record.as_ref().is_none_or(|r| r.heads.is_empty())
+            && self.queue.has_metal()
+            && d == 64
+            && m < TILED
+            && count <= 4096
+        {
+            let (k, v, meta, f) = match keys {
+                Keys::Cross { k, v } => (k, v, None, None),
+                Keys::Cached { k, v, meta, queries } => (k, v, Some(meta), Some(queries)),
+                Keys::Audio { .. } => unreachable!(),
+            };
+            let numbers = Numbers {
+                m: m as u32,
+                n: n as u32,
+                k: count as u32,
+                d: meta.is_some().into(),
+                f: f.unwrap_or(0) as u32,
+                s: 1.0 / (d as f32).sqrt(),
+                ..Default::default()
+            };
+            let bound = [Some(&room.q), Some(k), Some(v), Some(&room.attended), meta];
+            self.queue.run_five(Op::AttendOne, bound, numbers, [m as u32, heads as u32, 1]);
+            return;
+        }
         let stride = count.next_multiple_of(4);
         let chunk = (room.scores.size() as usize / 4 / (heads * stride)).clamp(1, m);
         for first in (0..m).step_by(chunk) {
@@ -221,7 +293,10 @@ impl Steps<'_> {
                 }
             }
             let weigh = if matches!(keys, Keys::Audio { .. }) { Op::WeighF32 } else { Op::WeighF16 };
-            let groups = [(d / 4).div_ceil(16) as u32, rows, h];
+            let groups = match self.queue.has_metal() {
+                true => [rows, h, 1],
+                false => [(d / 4).div_ceil(16) as u32, rows, h],
+            };
             self.queue.run(weigh, [Some(scores), Some(v), None, Some(&room.attended)], numbers, groups);
         }
     }
@@ -269,7 +344,10 @@ impl Engine {
             if stop() {
                 return Err(Error::Aborted);
             }
-            steps.project(room, &layer.attn, &biases.attn, n_ctx, n);
+            steps.norm(&biases.attn.norm, &room.x, &room.h, n_ctx, n);
+            steps.mul(&layer.attn.q.weight, n, n, &room.h, Some(&biases.attn.q), &room.q, n_ctx);
+            steps.mul(&layer.attn.k, n, n, &room.h, None, &room.k, n_ctx);
+            steps.mul(&layer.attn.v.weight, n, n, &room.h, Some(&biases.attn.v), &room.v, n_ctx);
             let keys = Keys::Audio { k: &room.k, v: &room.v };
             steps.attend(room, keys, n_ctx, n_ctx, n, hp.n_audio_head, None);
             steps.finish(room, &layer.attn, &biases.attn, n_ctx, n);
@@ -365,9 +443,12 @@ impl Engine {
             if stop() {
                 return Err(Error::Aborted);
             }
-            steps.project(room, &layer.attn, &biases.attn, m, n);
-            steps.pack(&room.k, &room.cache_k[il], start, m, n);
-            steps.pack(&room.v, &room.cache_v[il], start, m, n);
+            steps.norm(&biases.attn.norm, &room.x, &room.h, m, n);
+            steps.mul(&layer.attn.q.weight, n, n, &room.h, Some(&biases.attn.q), &room.q, m);
+            let into = Then::Halves { to: &room.cache_k[il], at: start };
+            steps.product(&layer.attn.k, n, n, &room.h, None, &room.k, m, into);
+            let into = Then::Halves { to: &room.cache_v[il], at: start };
+            steps.product(&layer.attn.v.weight, n, n, &room.h, Some(&biases.attn.v), &room.v, m, into);
             let keys = Keys::Cached { k: &room.cache_k[il], v: &room.cache_v[il], meta: &room.meta, queries: 2 * used };
             steps.attend(room, keys, m, used, n, heads, None);
             steps.finish(room, &layer.attn, &biases.attn, m, n);

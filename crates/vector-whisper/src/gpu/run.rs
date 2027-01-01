@@ -26,6 +26,14 @@ pub enum Op {
     Softmax,
     WeighF32,
     WeighF16,
+    /// [`Op::Mul`] a tile at a time, in Metal.
+    Product(Format),
+    /// Attention over the audio in one pass, in Metal.
+    Attention,
+    /// [`Op::Mul`] of a few rows, in Metal.
+    Matvec(Format),
+    /// A query's whole attention over half-float keys, in Metal.
+    AttendOne,
 }
 
 /// How a weight is packed on the card.
@@ -58,12 +66,82 @@ pub struct Pipelines {
     layout: wgpu::BindGroupLayout,
     weighted: [[wgpu::ComputePipeline; 2]; 4],
     plain: Vec<wgpu::ComputePipeline>,
+    metal: Option<Metal>,
     /// Bound where a shader reads nothing.
     empty: Buffer,
 }
 
+struct Metal {
+    products: [wgpu::ComputePipeline; 4],
+    matvecs: [wgpu::ComputePipeline; 4],
+    attention: wgpu::ComputePipeline,
+    norm: wgpu::ComputePipeline,
+    softmax: wgpu::ComputePipeline,
+    weigh_f32: wgpu::ComputePipeline,
+    weigh_f16: wgpu::ComputePipeline,
+    attend_one: wgpu::ComputePipeline,
+}
+
+impl Metal {
+    const SOURCE: &str = include_str!("kernels.metal");
+    const PRODUCTS: [&str; 4] = ["product_f16", "product_q8", "product_q5", "product_q4"];
+    const MATVECS: [&str; 4] = ["matvec_f16", "matvec_q8", "matvec_q5", "matvec_q4"];
+    /// Kernels a single SIMD group runs.
+    const SINGLE: [&str; 6] = ["attention", "norm", "softmax_rows", "weigh_rows_f32", "weigh_rows_f16", "matvec_f16"];
+
+    fn new(device: &wgpu::Device, layout: &wgpu::PipelineLayout) -> Metal {
+        let entry = |name: &'static str, width| wgpu::PassthroughShaderEntryPoint { name: name.into(), workgroup_size: (width, 1, 1) };
+        let products = Self::PRODUCTS.into_iter().map(|name| entry(name, 128)).chain([entry("attend_one", 256)]);
+        let single = Self::SINGLE.into_iter().chain(Self::MATVECS.into_iter().skip(1)).map(|name| entry(name, 32));
+        // SAFETY: the source is ours, and its bindings are the layout's.
+        let module = unsafe {
+            device.create_shader_module_passthrough(wgpu::ShaderModuleDescriptorPassthrough {
+                label: None,
+                entry_points: products.chain(single).collect::<Vec<_>>().into(),
+                msl: Some(Self::SOURCE.into()),
+                ..Default::default()
+            })
+        };
+        let pipeline = |entry: &str| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(entry),
+                layout: Some(layout),
+                module: &module,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        Metal {
+            products: Self::PRODUCTS.map(pipeline),
+            matvecs: Self::MATVECS.map(pipeline),
+            attention: pipeline("attention"),
+            norm: pipeline("norm"),
+            softmax: pipeline("softmax_rows"),
+            weigh_f32: pipeline("weigh_rows_f32"),
+            weigh_f16: pipeline("weigh_rows_f16"),
+            attend_one: pipeline("attend_one"),
+        }
+    }
+
+    /// The kernel run in place of a WGSL one, over the same workgroups but for the weighing.
+    fn replaces(&self, op: Op) -> Option<&wgpu::ComputePipeline> {
+        Some(match op {
+            Op::Product(f) => &self.products[f as usize],
+            Op::Matvec(f) => &self.matvecs[f as usize],
+            Op::Attention => &self.attention,
+            Op::Norm => &self.norm,
+            Op::Softmax => &self.softmax,
+            Op::WeighF32 => &self.weigh_f32,
+            Op::WeighF16 => &self.weigh_f16,
+            Op::AttendOne => &self.attend_one,
+            _ => return None,
+        })
+    }
+}
+
 impl Pipelines {
-    pub fn new(device: &wgpu::Device) -> Pipelines {
+    pub fn new(device: &wgpu::Device, metal: bool) -> Pipelines {
         let entry = |binding, ty, dynamic| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::COMPUTE,
@@ -79,6 +157,7 @@ impl Pipelines {
                 entry(2, read, false),
                 entry(3, read, false),
                 entry(4, wgpu::BufferBindingType::Storage { read_only: false }, false),
+                entry(5, read, false),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -87,10 +166,10 @@ impl Pipelines {
             immediate_size: 0,
         });
         let module = |source: String| {
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: None,
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            })
+            let descriptor = wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(source.into()) };
+            // SAFETY: every index the shaders form is bounded by the numbers they are told, which
+            // the engine takes from the sizes of the buffers it binds.
+            unsafe { device.create_shader_module_trusted(descriptor, wgpu::ShaderRuntimeChecks::unchecked()) }
         };
         let pipeline = |module: &wgpu::ShaderModule, entry: &str| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -114,13 +193,23 @@ impl Pipelines {
             usage: BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
-        Pipelines { layout, weighted, plain, empty }
+        let metal = metal.then(|| Metal::new(device, &pipeline_layout));
+        Pipelines { layout, weighted, plain, metal, empty }
+    }
+
+    /// Whether the ops only Metal has may be run.
+    pub fn has_metal(&self) -> bool {
+        self.metal.is_some()
     }
 
     fn get(&self, op: Op) -> &wgpu::ComputePipeline {
+        if let Some(pipeline) = self.metal.as_ref().and_then(|metal| metal.replaces(op)) {
+            return pipeline;
+        }
         let plain = match op {
             Op::Mul(f) => return &self.weighted[f as usize][0],
             Op::Embed(f) => return &self.weighted[f as usize][1],
+            Op::Product(_) | Op::Matvec(_) | Op::Attention | Op::AttendOne => unreachable!("only chosen where Metal is"),
             Op::Gelu => 0,
             Op::Add => 1,
             Op::Norm => 2,
@@ -160,10 +249,10 @@ const STRIDE: usize = 256;
 /// Dispatches one submission holds.
 const STEPS: usize = 2048;
 
-type Bound = [Option<Buffer>; 4];
+type Bound = [Option<Buffer>; 5];
 
 enum Step {
-    Run { op: Op, bound: [Buffer; 4], groups: [u32; 3] },
+    Run { op: Op, bound: [Buffer; 5], groups: [u32; 3] },
     Copy { from: Buffer, at: u64, to: Buffer, into: u64, len: u64 },
 }
 
@@ -173,7 +262,7 @@ pub struct Queue {
     steps: Vec<Step>,
     numbers: Vec<u8>,
     uniforms: Buffer,
-    groups: HashMap<[Buffer; 4], wgpu::BindGroup>,
+    groups: HashMap<[Buffer; 5], wgpu::BindGroup>,
 }
 
 impl Queue {
@@ -187,6 +276,10 @@ impl Queue {
         Queue { gpu, steps: Vec::new(), numbers: Vec::new(), uniforms, groups: HashMap::new() }
     }
 
+    pub fn has_metal(&self) -> bool {
+        self.gpu.pipelines.has_metal()
+    }
+
     /// Forgets the bind groups, for when buffers they name are replaced.
     pub fn forget(&mut self) {
         self.groups.clear();
@@ -194,6 +287,12 @@ impl Queue {
 
     /// Runs `op` over `groups` workgroups; `bound` are the shader's bindings 1 to 4.
     pub fn run(&mut self, op: Op, bound: [Option<&Buffer>; 4], numbers: Numbers, groups: [u32; 3]) {
+        let [a, b, c, d] = bound;
+        self.run_five(op, [a, b, c, d, None], numbers, groups);
+    }
+
+    /// [`Queue::run`] with a fifth binding.
+    pub fn run_five(&mut self, op: Op, bound: [Option<&Buffer>; 5], numbers: Numbers, groups: [u32; 3]) {
         if self.numbers.len() == STEPS * STRIDE {
             self.submit();
         }

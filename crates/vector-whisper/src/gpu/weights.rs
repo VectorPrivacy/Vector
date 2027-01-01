@@ -66,6 +66,22 @@ pub(super) fn upload(gpu: &Inner, bytes: &[u8]) -> Buffer {
     gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage: BufferUsages::STORAGE })
 }
 
+/// An upload is held twice until the card takes it, so a model goes across this much at a time.
+const STAGED: u64 = 64 << 20;
+
+/// Sends the uploads waiting once they add up to [`STAGED`].
+fn flush(gpu: &Inner, staged: &mut u64, added: u64) -> Result<(), Error> {
+    *staged += added;
+    if *staged >= STAGED {
+        *staged = 0;
+        gpu.queue.submit([]);
+        // A browser drives this from its event loop.
+        #[cfg(not(target_family = "wasm"))]
+        gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| Error::Gpu(e.to_string()))?;
+    }
+    Ok(())
+}
+
 /// Blocks repacked into words: the scale as a float's bits, then the values' bytes.
 fn blocks(kind: Kind, data: &[u8]) -> Vec<u8> {
     let (_, bytes) = kind.block();
@@ -105,7 +121,12 @@ impl Loaded {
     pub fn new(gpu: &Gpu, file: &File) -> Result<Loaded, Error> {
         let inner = gpu.inner.clone();
         let g = &*inner;
-        let model = Model::new(file, &mut |t: &Tensor, rows, cols| Ok(weight(g, t, rows, cols)))?;
+        let mut staged = 0;
+        let model = Model::new(file, &mut |t: &Tensor, rows, cols| {
+            let w = weight(g, t, rows, cols);
+            flush(g, &mut staged, w.buffer.size())?;
+            Ok(w)
+        })?;
         let vector = |v: &[f32]| upload(g, bytemuck::cast_slice(v));
         let scale = |n: &Norm| Scale { gain: vector(&n.gain), bias: vector(&n.bias) };
         let bias = |l: &Linear<Weight>| vector(&l.bias);
