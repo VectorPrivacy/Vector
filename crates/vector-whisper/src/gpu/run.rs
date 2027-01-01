@@ -48,7 +48,7 @@ pub enum Format {
 const FORMATS: [(Format, &str); 4] =
     [(Format::F16, shaders::F16), (Format::Q8, shaders::Q8), (Format::Q5, shaders::Q5), (Format::Q4, shaders::Q4)];
 
-const PLAIN: [&str; 11] = [
+const PLAIN: [&str; 12] = [
     "gelu",
     "add",
     "norm",
@@ -60,15 +60,24 @@ const PLAIN: [&str; 11] = [
     "softmax",
     "weigh_f32",
     "weigh_f16",
+    "attend_one",
 ];
 
 pub struct Pipelines {
     layout: wgpu::BindGroupLayout,
-    weighted: [[wgpu::ComputePipeline; 2]; 4],
+    weighted: [[wgpu::ComputePipeline; 3]; 4],
     plain: Vec<wgpu::ComputePipeline>,
     metal: Option<Metal>,
+    /// [`Op::Product`] on the card's matrix units.
+    /// [`Op::Product`] and [`Op::Attention`] on the card's matrix units.
+    tiled: Option<Tiled>,
     /// Bound where a shader reads nothing.
     empty: Buffer,
+}
+
+struct Tiled {
+    products: [wgpu::ComputePipeline; 4],
+    attention: wgpu::ComputePipeline,
 }
 
 struct Metal {
@@ -141,7 +150,7 @@ impl Metal {
 }
 
 impl Pipelines {
-    pub fn new(device: &wgpu::Device, metal: bool) -> Pipelines {
+    pub fn new(device: &wgpu::Device, metal: bool, tiles: bool) -> Pipelines {
         let entry = |binding, ty, dynamic| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::COMPUTE,
@@ -182,8 +191,8 @@ impl Pipelines {
             })
         };
         let weighted = FORMATS.map(|(_, quad)| {
-            let module = module([shaders::COMMON, shaders::WEIGHTED, quad].concat());
-            [pipeline(&module, "mul"), pipeline(&module, "embed")]
+            let module = module([shaders::COMMON, shaders::BINDINGS, shaders::WEIGHTED, quad].concat());
+            [pipeline(&module, "mul"), pipeline(&module, "embed"), pipeline(&module, "matvec")]
         });
         let ops = module([shaders::COMMON, shaders::OPS].concat());
         let plain = PLAIN.iter().map(|entry| pipeline(&ops, entry)).collect();
@@ -194,7 +203,21 @@ impl Pipelines {
             mapped_at_creation: false,
         });
         let metal = metal.then(|| Metal::new(device, &pipeline_layout));
-        Pipelines { layout, weighted, plain, metal, empty }
+        let tiled = tiles.then(|| Tiled {
+            products: FORMATS.map(|(_, quad)| pipeline(&module(shaders::coop_product(quad)), "product")),
+            attention: pipeline(&module(shaders::coop_attention()), "attention"),
+        });
+        Pipelines { layout, weighted, plain, metal, tiled, empty }
+    }
+
+    /// Whether [`Op::Product`] runs on matrix units, for a matrix `k` wide.
+    pub fn has_tiles(&self, k: usize) -> bool {
+        self.tiled.is_some() && k % 16 == 0
+    }
+
+    /// Whether [`Op::Attention`] may be run.
+    pub fn has_attention(&self) -> bool {
+        self.metal.is_some() || self.tiled.is_some()
     }
 
     /// Whether the ops only Metal has may be run.
@@ -206,10 +229,18 @@ impl Pipelines {
         if let Some(pipeline) = self.metal.as_ref().and_then(|metal| metal.replaces(op)) {
             return pipeline;
         }
+        if let (Op::Product(f), Some(tiled)) = (op, &self.tiled) {
+            return &tiled.products[f as usize];
+        }
+        if let (Op::Attention, Some(tiled)) = (op, &self.tiled) {
+            return &tiled.attention;
+        }
         let plain = match op {
             Op::Mul(f) => return &self.weighted[f as usize][0],
             Op::Embed(f) => return &self.weighted[f as usize][1],
-            Op::Product(_) | Op::Matvec(_) | Op::Attention | Op::AttendOne => unreachable!("only chosen where Metal is"),
+            Op::Matvec(f) => return &self.weighted[f as usize][2],
+            Op::Product(_) | Op::Attention => unreachable!("only chosen where there is one"),
+            Op::AttendOne => 11,
             Op::Gelu => 0,
             Op::Add => 1,
             Op::Norm => 2,
@@ -274,6 +305,14 @@ impl Queue {
             mapped_at_creation: false,
         });
         Queue { gpu, steps: Vec::new(), numbers: Vec::new(), uniforms, groups: HashMap::new() }
+    }
+
+    pub fn has_tiles(&self, k: usize) -> bool {
+        self.gpu.pipelines.has_tiles(k)
+    }
+
+    pub fn has_attention(&self) -> bool {
+        self.gpu.pipelines.has_attention()
     }
 
     pub fn has_metal(&self) -> bool {

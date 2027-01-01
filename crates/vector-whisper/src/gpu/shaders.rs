@@ -7,15 +7,21 @@ struct P { m: u32, n: u32, k: u32, a: u32, b: u32, c: u32, d: u32, e: u32, s: f3
 @group(0) @binding(0) var<uniform> p: P;
 ";
 
-/// Matrix products and the token lookup, each written once over `quad(r, j)`: the four weights of
-/// row `r` from column `4j`.
-pub const WEIGHTED: &str = r"
+/// What the weighted shaders bind.
+pub const BINDINGS: &str = r"
 @group(0) @binding(1) var<storage, read> w: array<u32>;
 @group(0) @binding(2) var<storage, read> x4: array<vec4<f32>>;
 @group(0) @binding(2) var<storage, read> ids: array<u32>;
 @group(0) @binding(3) var<storage, read> add1: array<f32>;
 @group(0) @binding(4) var<storage, read_write> out1: array<f32>;
 @group(0) @binding(4) var<storage, read_write> out4: array<vec4<f32>>;
+
+";
+
+/// Matrix products and the token lookup, each written once over `quad(r, j)`: the four weights of
+/// row `r` from column `4j`.
+pub const WEIGHTED: &str = r"
+var<workgroup> part: array<f32, 32>;
 
 // out[(b + i) * n + r] = x[a + i] . w[r], plus a bias when c is set.
 @compute @workgroup_size(64)
@@ -40,6 +46,30 @@ fn mul(@builtin(global_invocation_id) id: vec3<u32>) {
     for (var i = 0u; i < 4u && first + i < p.m; i++) {
         out1[(p.b + first + i) * p.n + r] = acc[i];
     }
+}
+
+// A few rows of `x`, a workgroup to each output so a token's products run wide: adds the bias
+// when `c & 1`, adds to `out` when `c & 2`, through GELU when `d`.
+@compute @workgroup_size(32)
+fn matvec(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+    let r = id.x;
+    let quads = p.k / 4u;
+    let row = (p.a + id.y) * quads;
+    var acc = 0.0;
+    for (var j = t; j < quads; j += 32u) { acc += dot(quad(r, j), x4[row + j]); }
+    part[t] = acc;
+    workgroupBarrier();
+    if (t != 0u) { return; }
+    var v = 0.0;
+    for (var i = 0u; i < 32u; i++) { v += part[i]; }
+    if ((p.c & 1u) != 0u) { v += add1[r]; }
+    if (p.d != 0u) {
+        let z = 0.7978845608 * v * (1.0 + 0.044715 * v * v);
+        v = v / (1.0 + exp(-2.0 * z));
+    }
+    let to = (p.b + id.y) * p.n + r;
+    if ((p.c & 2u) != 0u) { v += out1[to]; }
+    out1[to] = v;
 }
 
 // out[t] = w[ids[2t]] + positions[ids[2t + 1]], `k` wide.
@@ -103,6 +133,10 @@ pub const OPS: &str = r"
 @group(0) @binding(4) var<storage, read_write> o1: array<f32>;
 @group(0) @binding(4) var<storage, read_write> o4: array<vec4<f32>>;
 @group(0) @binding(4) var<storage, read_write> ou: array<u32>;
+@group(0) @binding(5) var<storage, read> mt: array<u32>;
+var<workgroup> part: array<f32, 64>;
+var<workgroup> other: array<f32, 64>;
+var<workgroup> line: array<f32, 4096>;
 
 // The activation whisper.cpp's CPU and GPU kernels both approximate.
 @compute @workgroup_size(64)
@@ -121,21 +155,29 @@ fn add(@builtin(global_invocation_id) id: vec3<u32>) {
     o1[i] = o1[i] + a1[i];
 }
 
-// Layer norm of `m` rows `n` wide: b is the gain, c the bias.
-@compute @workgroup_size(1)
-fn norm(@builtin(global_invocation_id) id: vec3<u32>) {
+// Layer norm of `m` rows `n` wide: b is the gain, c the bias. A workgroup a row.
+@compute @workgroup_size(64)
+fn norm(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index) t: u32) {
     let quads = p.n / 4u;
     let row = id.x * quads;
     var sum = vec4<f32>(0.0);
-    for (var j = 0u; j < quads; j++) { sum += a4[row + j]; }
-    let mean = (sum.x + sum.y + sum.z + sum.w) / f32(p.n);
+    for (var j = t; j < quads; j += 64u) { sum += a4[row + j]; }
+    part[t] = sum.x + sum.y + sum.z + sum.w;
+    workgroupBarrier();
+    var total = 0.0;
+    for (var i = 0u; i < 64u; i++) { total += part[i]; }
+    let mean = total / f32(p.n);
     var squares = vec4<f32>(0.0);
-    for (var j = 0u; j < quads; j++) {
+    for (var j = t; j < quads; j += 64u) {
         let v = a4[row + j] - mean;
         squares += v * v;
     }
-    let scale = inverseSqrt((squares.x + squares.y + squares.z + squares.w) / f32(p.n) + 1e-5);
-    for (var j = 0u; j < quads; j++) {
+    other[t] = squares.x + squares.y + squares.z + squares.w;
+    workgroupBarrier();
+    var spread = 0.0;
+    for (var i = 0u; i < 64u; i++) { spread += other[i]; }
+    let scale = inverseSqrt(spread / f32(p.n) + 1e-5);
+    for (var j = t; j < quads; j += 64u) {
         let gain = vec4<f32>(b1[4u * j], b1[4u * j + 1u], b1[4u * j + 2u], b1[4u * j + 3u]);
         let bias = vec4<f32>(c1[4u * j], c1[4u * j + 1u], c1[4u * j + 2u], c1[4u * j + 3u]);
         o4[row + j] = (a4[row + j] - mean) * scale * gain + bias;
@@ -161,13 +203,15 @@ fn columns(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 }
 
-// Rows of `n` from `b` on, rounded to half floats into rows from `a` on.
+// Rows of `n` from `b` on, rounded to half floats into rows from `a` on; zeros past `m` rows.
 @compute @workgroup_size(64)
 fn pack(@builtin(global_invocation_id) id: vec3<u32>) {
     let j = id.x;
     if (j >= p.n / 2u) { return; }
     let row = (p.b + id.y) * p.n + 2u * j;
-    ou[(p.a + id.y) * (p.n / 2u) + j] = pack2x16float(vec2<f32>(a1[row], a1[row + 1u]));
+    var v = vec2<f32>(0.0);
+    if (id.y < p.m) { v = vec2<f32>(a1[row], a1[row + 1u]); }
+    ou[(p.a + id.y) * (p.n / 2u) + j] = pack2x16float(v);
 }
 
 // Attention scores into `o[head][query][key]`, keys `e` apart: queries are rows of `a` from `a` on,
@@ -220,20 +264,27 @@ fn scores_cached(@builtin(global_invocation_id) id: vec3<u32>) {
     o1[(id.z * p.m + id.y) * p.e + key] = s;
 }
 
-// Softmax over each row of `k` scores, rows `e` apart, in place.
-@compute @workgroup_size(1)
-fn softmax(@builtin(global_invocation_id) id: vec3<u32>) {
+// Softmax over each row of `k` scores, rows `e` apart, in place. A workgroup a row.
+@compute @workgroup_size(64)
+fn softmax(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index) t: u32) {
     let row = (id.y * p.m + id.x) * p.e;
-    var top = o1[row];
-    for (var i = 1u; i < p.k; i++) { top = max(top, o1[row + i]); }
+    var top = -3e38;
+    for (var i = t; i < p.k; i += 64u) { top = max(top, o1[row + i]); }
+    part[t] = top;
+    workgroupBarrier();
+    for (var i = 0u; i < 64u; i++) { top = max(top, part[i]); }
     var sum = 0.0;
-    for (var i = 0u; i < p.k; i++) {
+    for (var i = t; i < p.k; i += 64u) {
         let v = exp(o1[row + i] - top);
         o1[row + i] = v;
         sum += v;
     }
-    let scale = 1.0 / sum;
-    for (var i = 0u; i < p.k; i++) { o1[row + i] *= scale; }
+    other[t] = sum;
+    workgroupBarrier();
+    var total = 0.0;
+    for (var i = 0u; i < 64u; i++) { total += other[i]; }
+    let scale = 1.0 / total;
+    for (var i = t; i < p.k; i += 64u) { o1[row + i] *= scale; }
 }
 
 // Each query's weighted sum of values, into rows from `a` on: `a` holds the scores.
@@ -258,7 +309,270 @@ fn weigh_f16(@builtin(global_invocation_id) id: vec3<u32>) {
     for (var i = 0u; i < p.k; i++) { acc += a1[row + i] * key_quad(i, id.z, q); }
     o4[(p.a + id.y) * (p.n / 4u) + id.z * (p.b / 4u) + q] = acc;
 }
+
+// One query's attention over half-float keys 64 wide a head, a workgroup to each: `k` keys, seen
+// through `mt` from `f` on when `d`.
+@compute @workgroup_size(64)
+fn attend_one(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+    let query = id.x;
+    let head = id.y;
+    let at = query * (p.n / 4u) + head * 16u;
+    var top = -3e38;
+    for (var key = t; key < p.k; key += 64u) {
+        var seen = true;
+        if (p.d != 0u) {
+            let q = p.f + 2u * query;
+            seen = mt[2u * key] <= mt[q] && (mt[2u * key + 1u] & (1u << mt[q + 1u])) != 0u;
+        }
+        var s = -1e30;
+        if (seen) {
+            let base = key * (p.n / 2u) + head * 32u;
+            var acc = vec4<f32>(0.0);
+            for (var q = 0u; q < 16u; q++) {
+                acc += a4[at + q] * vec4<f32>(unpack2x16float(bh[base + 2u * q]), unpack2x16float(bh[base + 2u * q + 1u]));
+            }
+            s = (acc.x + acc.y + acc.z + acc.w) * p.s;
+        }
+        line[key] = s;
+        top = max(top, s);
+    }
+    part[t] = top;
+    workgroupBarrier();
+    for (var i = 0u; i < 64u; i++) { top = max(top, part[i]); }
+    var sum = 0.0;
+    for (var key = t; key < p.k; key += 64u) {
+        let v = exp(line[key] - top);
+        line[key] = v;
+        sum += v;
+    }
+    other[t] = sum;
+    workgroupBarrier();
+    var total = 0.0;
+    for (var i = 0u; i < 64u; i++) { total += other[i]; }
+    // Four threads to each four values, a quarter of the keys each.
+    let q = t % 16u;
+    var acc = vec4<f32>(0.0);
+    for (var key = t / 16u; key < p.k; key += 4u) {
+        let base = key * (p.n / 2u) + head * 32u + 2u * q;
+        acc += line[key] * vec4<f32>(unpack2x16float(cu[base]), unpack2x16float(cu[base + 1u]));
+    }
+    acc /= total;
+    part[t] = acc.x;
+    other[t] = acc.y;
+    line[t] = acc.z;
+    line[64u + t] = acc.w;
+    workgroupBarrier();
+    if (t < 16u) {
+        var out = vec4<f32>(0.0);
+        for (var i = t; i < 64u; i += 16u) { out += vec4<f32>(part[i], other[i], line[i], line[64u + i]); }
+        o4[at + t] = out;
+    }
+}
 ";
+
+
+/// Whether the card multiplies the 16 by 16 half-float tiles [`coop_product`] is written for.
+pub fn has_tiles(adapter: &wgpu::Adapter) -> bool {
+    use wgpu::CooperativeScalarType::{F16, F32};
+    adapter.features().contains(wgpu::Features::EXPERIMENTAL_COOPERATIVE_MATRIX | wgpu::Features::SHADER_F16)
+        && adapter.cooperative_matrix_properties().iter().any(|p| {
+            (p.m_size, p.n_size, p.k_size, p.ab_type, p.cr_type) == (16, 16, 16, F16, F32)
+        })
+}
+
+/// Rows of `x` and of the weights one workgroup multiplies, and how many columns it holds.
+pub const TILE_M: u32 = 32;
+pub const TILE_N: u32 = 32;
+const TILE_K: u32 = 16;
+
+/// `out[b + i][r] = x[a + i] . w[r]` on the card's matrix units, plus a bias when `c & 1`, added
+/// to what `out` holds when `c & 2`, through GELU when `d`.
+pub fn coop_product(quad: &str) -> String {
+    let (m, n, k) = (TILE_M, TILE_N, TILE_K);
+    let (mt, nt) = (m / 16, n / 16);
+    let mut declare = String::new();
+    let mut multiply = String::new();
+    let mut store = String::new();
+    for i in 0..mt {
+        multiply += &format!("let a{i} = coopLoadT<coop_mat16x16<f16, A>>(&xs[{i}u * 16u * {k}u + s * 16u], {k}u);\n");
+    }
+    for j in 0..nt {
+        multiply += &format!("let b{j} = coopLoadT<coop_mat16x16<f16, B>>(&ws[s * 16u * {n}u + {j}u * 16u], {n}u);\n");
+    }
+    for i in 0..mt {
+        for j in 0..nt {
+            declare += &format!("var c{i}{j} = coop_mat16x16<f32, C>();\n");
+            multiply += &format!("c{i}{j} = coopMultiplyAdd(a{i}, b{j}, c{i}{j});\n");
+            store += &format!("coopStoreT(c{i}{j}, &cs[{i}u * 16u * {n}u + {j}u * 16u], {n}u);\n");
+        }
+    }
+    let tiles = format!(
+        r"
+var<workgroup> xs: array<f16, {xl}>;
+var<workgroup> ws: array<f16, {wl}>;
+var<workgroup> cs: array<f32, {cl}>;
+
+@compute @workgroup_size(32)
+fn product(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) t: u32) {{
+    let row = group.x * {n}u;
+    let first = group.y * {m}u;
+    let quads = p.k / 4u;
+    {declare}
+    for (var k0 = 0u; k0 < quads; k0 += {kq}u) {{
+        workgroupBarrier();
+        for (var at = t; at < {xl}u / 4u; at += 32u) {{
+            let i = at / {kq}u;
+            let q = at % {kq}u;
+            var v = vec4<f32>(0.0);
+            if (first + i < p.m && k0 + q < quads) {{ v = x4[(p.a + first + i) * quads + k0 + q]; }}
+            for (var e = 0u; e < 4u; e++) {{ xs[i * {k}u + 4u * q + e] = f16(v[e]); }}
+        }}
+        for (var at = t; at < {wl}u / 4u; at += 32u) {{
+            let r = at / {kq}u;
+            let q = at % {kq}u;
+            var v = vec4<f32>(0.0);
+            if (row + r < p.n && k0 + q < quads) {{ v = quad(row + r, k0 + q); }}
+            for (var e = 0u; e < 4u; e++) {{ ws[(4u * q + e) * {n}u + r] = f16(v[e]); }}
+        }}
+        workgroupBarrier();
+        for (var s = 0u; s < {steps}u; s++) {{
+            {multiply}
+        }}
+    }}
+    {store}
+    workgroupBarrier();
+    for (var at = t; at < {cl}u; at += 32u) {{
+        let i = at / {n}u;
+        let r = row + at % {n}u;
+        if (first + i >= p.m || r >= p.n) {{ continue; }}
+        var v = cs[at];
+        if ((p.c & 1u) != 0u) {{ v += add1[r]; }}
+        if (p.d != 0u) {{
+            let z = 0.7978845608 * v * (1.0 + 0.044715 * v * v);
+            v = v / (1.0 + exp(-2.0 * z));
+        }}
+        let to = (p.b + first + i) * p.n + r;
+        if ((p.c & 2u) != 0u) {{ v += out1[to]; }}
+        out1[to] = v;
+    }}
+}}
+",
+        xl = m * k,
+        wl = n * k,
+        cl = m * n,
+        kq = k / 4,
+        steps = k / 16,
+    );
+    ["enable f16;\nenable wgpu_cooperative_matrix;\n", COMMON, BINDINGS, quad, &tiles].concat()
+}
+
+
+/// Keys an attention workgroup takes at once.
+const KEYS: u32 = 32;
+
+/// Attention over the audio on the matrix units, 64 wide a head: queries, keys and values are half
+/// floats in one buffer, rows of keys from `a` on and of values from `b` on. A workgroup takes 16
+/// queries of one head through the keys a block at a time, rescaling its sums as the top rises.
+pub fn coop_attention() -> String {
+    let kb = KEYS;
+    let keys = kb / 16;
+    let mut scores = String::new();
+    for j in 0..keys {
+        scores += &format!("var c{j} = coop_mat16x16<f32, C>();\n");
+    }
+    scores += "for (var s = 0u; s < 4u; s++) {\nlet a = coopLoadT<coop_mat16x16<f16, A>>(&hs[first * p.n + column + s * 16u], p.n);\n";
+    for j in 0..keys {
+        // Column by column, which reads the keys transposed.
+        scores += &format!(
+            "c{j} = coopMultiplyAdd(a, coopLoad<coop_mat16x16<f16, B>>(&hs[(p.a + k0 + {j}u * 16u) * p.n + column + s * 16u], p.n), c{j});\n"
+        );
+    }
+    scores += "}\n";
+    for j in 0..keys {
+        scores += &format!("coopStoreT(c{j}, &ws[{j}u * 16u], {kb}u);\n");
+    }
+    let mut weigh = String::new();
+    for j in 0..4 {
+        weigh += &format!("var o{j} = coopLoadT<coop_mat16x16<f32, C>>(&wo[{j}u * 16u], 64u);\n");
+    }
+    weigh += &format!("for (var s = 0u; s < {keys}u; s++) {{\nlet a = coopLoadT<coop_mat16x16<f16, A>>(&wp[s * 16u], {kb}u);\n");
+    for j in 0..4 {
+        weigh += &format!(
+            "o{j} = coopMultiplyAdd(a, coopLoadT<coop_mat16x16<f16, B>>(&hs[(p.b + k0 + s * 16u) * p.n + column + {j}u * 16u], p.n), o{j});\n"
+        );
+    }
+    weigh += "}\n";
+    for j in 0..4 {
+        weigh += &format!("coopStoreT(o{j}, &wo[{j}u * 16u], 64u);\n");
+    }
+    let body = format!(
+        r"
+@group(0) @binding(1) var<storage, read> hs: array<f16>;
+@group(0) @binding(4) var<storage, read_write> out4: array<vec4<f32>>;
+var<workgroup> ws: array<f32, {scored}>;
+var<workgroup> wp: array<f16, {scored}>;
+var<workgroup> wo: array<f32, 1024>;
+var<workgroup> part: array<f32, 32>;
+var<workgroup> tops: array<f32, 16>;
+var<workgroup> sums: array<f32, 16>;
+// How far a block shrinks a row's sum so far, and its top after it.
+var<workgroup> rise: array<vec2<f32>, 16>;
+
+@compute @workgroup_size(32)
+fn attention(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) t: u32) {{
+    let first = group.x * 16u;
+    let column = group.y * 64u;
+    // This thread's row of scores, and which half of a block of keys.
+    let row = t / 2u;
+    let half = (t % 2u) * {kh}u;
+    for (var at = t; at < 1024u; at += 32u) {{ wo[at] = 0.0; }}
+    if (t < 16u) {{
+        tops[t] = -3e38;
+        sums[t] = 0.0;
+    }}
+    for (var k0 = 0u; k0 < p.k; k0 += {kb}u) {{
+        {scores}
+        workgroupBarrier();
+        var top = -3e38;
+        for (var i = half; i < half + {kh}u && k0 + i < p.k; i++) {{ top = max(top, ws[row * {kb}u + i] * p.s); }}
+        part[t] = top;
+        workgroupBarrier();
+        let high = max(tops[row], max(part[2u * row], part[2u * row + 1u]));
+        let shrink = exp(tops[row] - high);
+        if (t % 2u == 0u) {{ rise[row] = vec2<f32>(shrink, high); }}
+        workgroupBarrier();
+        var sum = 0.0;
+        for (var i = half; i < half + {kh}u; i++) {{
+            var v = 0.0;
+            if (k0 + i < p.k) {{ v = exp(ws[row * {kb}u + i] * p.s - high); }}
+            wp[row * {kb}u + i] = f16(v);
+            sum += v;
+        }}
+        part[t] = sum;
+        for (var i = (t % 2u) * 32u; i < (t % 2u) * 32u + 32u; i++) {{ wo[row * 64u + i] *= shrink; }}
+        workgroupBarrier();
+        if (t < 16u) {{
+            tops[t] = rise[t].y;
+            sums[t] = sums[t] * rise[t].x + part[2u * t] + part[2u * t + 1u];
+        }}
+        workgroupBarrier();
+        {weigh}
+    }}
+    workgroupBarrier();
+    for (var at = t; at < 256u; at += 32u) {{
+        let i = at / 16u;
+        if (first + i >= p.m) {{ continue; }}
+        let q = at % 16u;
+        let base = i * 64u + 4u * q;
+        out4[(first + i) * (p.n / 4u) + group.y * 16u + q] = vec4<f32>(wo[base], wo[base + 1u], wo[base + 2u], wo[base + 3u]) / sums[i];
+    }}
+}}
+",
+        scored = kb * 16,
+        kh = kb / 2,
+    );
+    ["enable f16;\nenable wgpu_cooperative_matrix;\n", COMMON, &body].concat()
+}
 
 #[cfg(test)]
 mod tests {
@@ -266,11 +580,14 @@ mod tests {
 
     #[test]
     fn every_module_is_valid() {
-        let weighted = [F16, Q8, Q5, Q4].map(|quad| [COMMON, WEIGHTED, quad].concat());
-        for source in weighted.into_iter().chain([[COMMON, OPS].concat()]) {
+        let weighted = [F16, Q8, Q5, Q4].map(|quad| [COMMON, BINDINGS, WEIGHTED, quad].concat());
+        let tiled = [F16, Q8, Q5, Q4].map(coop_product).into_iter().chain([coop_attention()]);
+        for source in weighted.into_iter().chain(tiled).chain([[COMMON, OPS].concat()]) {
             let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
             let flags = naga::valid::ValidationFlags::all();
-            let mut validator = naga::valid::Validator::new(flags, naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32);
+            let mut validator = naga::valid::Validator::new(flags, naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32
+                | naga::valid::Capabilities::SHADER_FLOAT16
+                | naga::valid::Capabilities::COOPERATIVE_MATRIX);
             validator.validate(&module).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
         }
     }

@@ -168,15 +168,25 @@ impl Steps<'_> {
             d: u32::from(fused && matches!(then, Then::Gelu)),
             ..Default::default()
         };
+        let coop = !fused && m >= TILED && self.queue.has_tiles(cols);
+        // Without Metal's kernels, a few rows still go a workgroup to each output.
+        let wide = !fused && m < TILED;
+        let (to, flags) = match then {
+            Then::AddTo(sum) if coop || wide => (sum, 2),
+            _ => (to, flags),
+        };
+        let numbers = Numbers { c: numbers.c | flags, d: numbers.d | u32::from((coop || wide) && matches!(then, Then::Gelu)), ..numbers };
         let (op, groups) = match fused {
             true if m >= TILED => (Op::Product(w.format), [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
             true => (Op::Matvec(w.format), [rows.div_ceil(4) as u32, m as u32, 1]),
+            false if coop => (Op::Product(w.format), [rows.div_ceil(32) as u32, m.div_ceil(32) as u32, 1]),
+            false if wide => (Op::Matvec(w.format), [rows as u32, m as u32, 1]),
             false => (Op::Mul(w.format), [rows.div_ceil(64) as u32, m.div_ceil(4) as u32, 1]),
         };
         self.queue.run(op, [Some(&w.buffer), Some(x), bias, Some(to)], numbers, groups);
         match then {
-            Then::AddTo(sum) if !fused => self.add(out, sum, m * rows),
-            Then::Gelu if !fused => self.gelu(out, m * rows),
+            Then::AddTo(sum) if !fused && !coop && !wide => self.add(out, sum, m * rows),
+            Then::Gelu if !fused && !coop && !wide => self.gelu(out, m * rows),
             Then::Halves { to, at } if !halved => self.pack(out, to, at, m, rows),
             _ => {}
         }
@@ -224,18 +234,32 @@ impl Steps<'_> {
         let d = n / heads;
         if let Keys::Audio { k, v } = keys
             && record.is_none()
-            && self.queue.has_metal()
+            && self.queue.has_attention()
             && d == 64
             && m >= TILED
         {
             let numbers = Numbers { m: m as u32, n: n as u32, k: count as u32, s: 1.0 / (d as f32).sqrt(), ..Default::default() };
             let bound = [Some(&room.q), Some(k), Some(v), Some(&room.attended)];
-            self.queue.run(Op::Attention, bound, numbers, [m.div_ceil(16) as u32, heads as u32, 1]);
+            let groups = [m.div_ceil(16) as u32, heads as u32, 1];
+            if self.queue.has_metal() {
+                self.queue.run(Op::Attention, bound, numbers, groups);
+                return;
+            }
+            // The matrix units read half floats: pack the three into the feed forward's room.
+            let rows = count.max(m) + SLACK;
+            // A last block reads past the audio, where nothing may be left that is not a number.
+            let padded = count.next_multiple_of(32);
+            for (at, from, real) in [(0, &room.q, m), (rows, k, count), (2 * rows, v, count)] {
+                let numbers = Numbers { m: real as u32, n: n as u32, a: at as u32, ..Default::default() };
+                let groups = [(n / 2).div_ceil(64) as u32, padded as u32, 1];
+                self.queue.run(Op::Pack, [Some(from), None, None, Some(&room.up)], numbers, groups);
+            }
+            let numbers = Numbers { a: rows as u32, b: 2 * rows as u32, ..numbers };
+            self.queue.run(Op::Attention, [Some(&room.up), None, None, Some(&room.attended)], numbers, groups);
             return;
         }
         if !matches!(keys, Keys::Audio { .. })
             && record.as_ref().is_none_or(|r| r.heads.is_empty())
-            && self.queue.has_metal()
             && d == 64
             && m < TILED
             && count <= 4096

@@ -50,11 +50,14 @@ impl Gpu {
             && info.name.starts_with("Apple")
             && !passthrough.is_empty()
             && adapter.features().contains(wgpu::Features::EXPERIMENTAL_COOPERATIVE_MATRIX);
+        let tiles = !metal && shaders::has_tiles(&adapter);
+        let wanted = if tiles { wgpu::Features::EXPERIMENTAL_COOPERATIVE_MATRIX | wgpu::Features::SHADER_F16 } else { wgpu::Features::empty() };
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("whisper"),
-                required_features: passthrough,
-                // SAFETY: passthrough is used for our own Metal kernels only.
+                required_features: passthrough | wanted,
+                // SAFETY: passthrough is used for our own Metal kernels only, and cooperative matrices by
+                // shaders that stay inside their bindings.
                 experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
                 required_limits: adapter.limits(),
                 memory_hints: wgpu::MemoryHints::Performance,
@@ -62,7 +65,7 @@ impl Gpu {
             })
             .await
             .map_err(|e| Error::Gpu(e.to_string()))?;
-        let pipelines = Pipelines::new(&device, metal);
+        let pipelines = Pipelines::new(&device, metal, tiles);
         Ok(Gpu { inner: Arc::new(Inner { device, queue, pipelines, name: info.name }) })
     }
 
@@ -195,7 +198,7 @@ mod tests {
     fn attention_matches_plain_arithmetic() {
         let Ok(gpu) = Gpu::new() else { return };
         let g = &gpu.inner;
-        if !g.pipelines.has_metal() {
+        if !g.pipelines.has_attention() {
             return;
         }
         let (m, heads, d) = (203, 3, 64);
@@ -206,7 +209,16 @@ mod tests {
         let (qb, kb, vb) = (up(&q), up(&k), up(&v));
         let numbers = Numbers { m: m as u32, n: n as u32, k: m as u32, s: 1.0 / (d as f32).sqrt(), ..Default::default() };
         let groups = [m.div_ceil(16) as u32, heads as u32, 1];
-        let got = floats(g, Op::Attention, [Some(&qb), Some(&kb), Some(&vb)], m * n, numbers, groups);
+        let got = if g.pipelines.has_metal() {
+            floats(g, Op::Attention, [Some(&qb), Some(&kb), Some(&vb)], m * n, numbers, groups)
+        } else {
+            // One buffer of half floats: queries, then keys, then values.
+            let halves: Vec<u16> = [&q, &k, &v].into_iter().flatten().map(|&x| vector_ai::q4::to_half(x)).collect();
+            let all = weights::upload(g, bytemuck::cast_slice(&halves));
+            let rows = (m + 64) as u32;
+            let numbers = Numbers { a: rows, b: 2 * rows, ..numbers };
+            floats(g, Op::Attention, [Some(&all), None, None], m * n, numbers, groups)
+        };
         for query in 0..m {
             for head in 0..heads {
                 let at = |row: usize, i: usize| row * n + head * d + i;
