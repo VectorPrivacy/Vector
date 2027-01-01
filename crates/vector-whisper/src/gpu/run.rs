@@ -15,6 +15,10 @@ use crate::Error;
 pub enum Op {
     Mul(Format),
     Embed(Format),
+    /// [`Op::Mul`] of one row against very many.
+    Long(Format),
+    /// A weight written out as half floats.
+    Unpacked(Format),
     Gelu,
     Add,
     Norm,
@@ -65,7 +69,7 @@ const PLAIN: [&str; 12] = [
 
 pub struct Pipelines {
     layout: wgpu::BindGroupLayout,
-    weighted: [[wgpu::ComputePipeline; 3]; 4],
+    weighted: [[wgpu::ComputePipeline; 5]; 4],
     plain: Vec<wgpu::ComputePipeline>,
     metal: Option<Metal>,
     /// [`Op::Product`] on the card's matrix units.
@@ -76,7 +80,7 @@ pub struct Pipelines {
 }
 
 struct Tiled {
-    products: [wgpu::ComputePipeline; 4],
+    product: wgpu::ComputePipeline,
     attention: wgpu::ComputePipeline,
 }
 
@@ -192,7 +196,7 @@ impl Pipelines {
         };
         let weighted = FORMATS.map(|(_, quad)| {
             let module = module([shaders::COMMON, shaders::BINDINGS, shaders::WEIGHTED, quad].concat());
-            [pipeline(&module, "mul"), pipeline(&module, "embed"), pipeline(&module, "matvec")]
+            [pipeline(&module, "mul"), pipeline(&module, "embed"), pipeline(&module, "matvec"), pipeline(&module, "long"), pipeline(&module, "unpacked")]
         });
         let ops = module([shaders::COMMON, shaders::OPS].concat());
         let plain = PLAIN.iter().map(|entry| pipeline(&ops, entry)).collect();
@@ -204,7 +208,7 @@ impl Pipelines {
         });
         let metal = metal.then(|| Metal::new(device, &pipeline_layout));
         let tiled = tiles.then(|| Tiled {
-            products: FORMATS.map(|(_, quad)| pipeline(&module(shaders::coop_product(quad)), "product")),
+            product: pipeline(&module(shaders::coop_product()), "product"),
             attention: pipeline(&module(shaders::coop_attention()), "attention"),
         });
         Pipelines { layout, weighted, plain, metal, tiled, empty }
@@ -229,8 +233,8 @@ impl Pipelines {
         if let Some(pipeline) = self.metal.as_ref().and_then(|metal| metal.replaces(op)) {
             return pipeline;
         }
-        if let (Op::Product(f), Some(tiled)) = (op, &self.tiled) {
-            return &tiled.products[f as usize];
+        if let (Op::Product(_), Some(tiled)) = (op, &self.tiled) {
+            return &tiled.product;
         }
         if let (Op::Attention, Some(tiled)) = (op, &self.tiled) {
             return &tiled.attention;
@@ -239,6 +243,8 @@ impl Pipelines {
             Op::Mul(f) => return &self.weighted[f as usize][0],
             Op::Embed(f) => return &self.weighted[f as usize][1],
             Op::Matvec(f) => return &self.weighted[f as usize][2],
+            Op::Long(f) => return &self.weighted[f as usize][3],
+            Op::Unpacked(f) => return &self.weighted[f as usize][4],
             Op::Product(_) | Op::Attention => unreachable!("only chosen where there is one"),
             Op::AttendOne => 11,
             Op::Gelu => 0,

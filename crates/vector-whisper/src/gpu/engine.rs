@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use wgpu::{Buffer, BufferUsages};
 
-use super::run::{Numbers, Op, Queue};
+use super::run::{Format, Numbers, Op, Queue};
 use super::shaders::{KEYS, TILE_M, TILE_N};
 use super::weights::{AttentionBiases, Loaded, MlpBiases, Scale, Weight};
 use crate::Error;
@@ -28,6 +28,7 @@ struct Room {
     out: Buffer,
     up: Buffer,
     halves: Buffer,
+    weights: Buffer,
     scores: Buffer,
     /// Token ids and positions of a decode.
     ids: Buffer,
@@ -99,6 +100,7 @@ impl Room {
             out: wide(),
             up: buffer(loaded, (rows + SLACK) * n * 4),
             halves: buffer(loaded, (rows + SLACK) * n * 2),
+            weights: buffer(loaded, n * n * 2),
             scores: buffer(loaded, hp.n_audio_head * QUERY_CHUNK * frames),
             ids: buffer(loaded, 2 * hp.n_text_ctx),
             meta: buffer(loaded, 4),
@@ -146,6 +148,8 @@ struct Steps<'a> {
     queue: &'a mut Queue,
     /// Room for a product's input as half floats.
     halves: &'a Buffer,
+    /// Room for a product's weights as half floats.
+    weights: &'a Buffer,
 }
 
 impl Steps<'_> {
@@ -196,13 +200,21 @@ impl Steps<'_> {
             false => (Op::Mul(w.format), [rows.div_ceil(64) as u32, m.div_ceil(4) as u32, 1]),
         };
         if coop {
-            // The matrix units read half floats, zeros where a tile runs past the rows.
+            // The matrix units read half floats: the weights as the file has them, or written out
+            // once for all the tiles.
+            if w.format != Format::F16 {
+                let numbers = Numbers { n: rows as u32, k: cols as u32, ..Default::default() };
+                let groups = [(cols / 4).div_ceil(64) as u32, rows as u32, 1];
+                self.queue.run(Op::Unpacked(w.format), [Some(&w.buffer), None, None, Some(self.weights)], numbers, groups);
+            }
+            // Zeros where a tile runs past the rows.
             let packed = Numbers { m: m as u32, n: cols as u32, ..Default::default() };
             let padded = [(cols / 2).div_ceil(64) as u32, m.next_multiple_of(TILE_M) as u32, 1];
             self.queue.run(Op::Pack, [Some(x), None, None, Some(self.halves)], packed, padded);
         }
         let x = if coop { self.halves } else { x };
-        self.queue.run(op, [Some(&w.buffer), Some(x), bias, Some(to)], numbers, groups);
+        let held = if coop && w.format != Format::F16 { self.weights } else { &w.buffer };
+        self.queue.run(op, [Some(held), Some(x), bias, Some(to)], numbers, groups);
         match then {
             Then::AddTo(sum) if !fused && !coop && !wide => self.add(out, sum, m * rows),
             Then::Gelu if !fused && !coop && !wide => self.gelu(out, m * rows),
@@ -373,7 +385,7 @@ impl Engine {
         let room = &self.room;
         loaded.gpu.queue.write_buffer(&room.input, 0, bytemuck::cast_slice(&conv_columns(mel, mels, t)));
 
-        let mut steps = Steps { queue: &mut self.queue, halves: &room.halves };
+        let mut steps = Steps { queue: &mut self.queue, halves: &room.halves, weights: &room.weights };
         steps.mul(&model.conv[0].weight, n, mels * 3, &room.input, Some(&loaded.conv[0]), &room.first, t);
         steps.gelu(&room.first, t * n);
         let numbers = Numbers { m: n_ctx as u32, n: n as u32, b: t as u32, ..Default::default() };
@@ -475,7 +487,7 @@ impl Engine {
             .collect();
         write(&room.meta, &meta);
 
-        let mut steps = Steps { queue: &mut self.queue, halves: &room.halves };
+        let mut steps = Steps { queue: &mut self.queue, halves: &room.halves, weights: &room.weights };
         let numbers = Numbers { m: m as u32, k: n as u32, ..Default::default() };
         let embed = &model.token_embedding;
         let bound = [Some(&embed.buffer), Some(&room.ids), Some(&loaded.text_positions), Some(&room.x)];

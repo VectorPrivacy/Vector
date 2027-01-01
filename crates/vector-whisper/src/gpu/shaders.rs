@@ -15,6 +15,7 @@ pub const BINDINGS: &str = r"
 @group(0) @binding(3) var<storage, read> add1: array<f32>;
 @group(0) @binding(4) var<storage, read_write> out1: array<f32>;
 @group(0) @binding(4) var<storage, read_write> out4: array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read_write> ou: array<u32>;
 
 ";
 
@@ -70,6 +71,17 @@ fn matvec(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index)
     let to = (p.b + id.y) * p.n + r;
     if ((p.c & 2u) != 0u) { v += out1[to]; }
     out1[to] = v;
+}
+
+// The weights as half floats, rows of `k`, for the matrix units to read.
+@compute @workgroup_size(64)
+fn unpacked(@builtin(global_invocation_id) id: vec3<u32>) {
+    let j = id.x;
+    if (j >= p.k / 4u || id.y >= p.n) { return; }
+    let v = quad(id.y, j);
+    let at = id.y * (p.k / 2u) + 2u * j;
+    ou[at] = pack2x16float(v.xy);
+    ou[at + 1u] = pack2x16float(v.zw);
 }
 
 // One row of `x` against more rows of weights than the card has threads: a thread to each.
@@ -394,63 +406,50 @@ pub fn has_tiles(adapter: &wgpu::Adapter) -> bool {
         })
 }
 
-/// Rows of `x` and of the weights one workgroup multiplies, and how many columns it holds.
-pub const TILE_M: usize = 64;
+/// Rows of `x` and of the weights one workgroup multiplies.
+pub const TILE_M: usize = 128;
 pub const TILE_N: usize = 32;
-const TILE_K: u32 = 16;
 
-/// `out[b + i][r] = x[a + i] . w[r]` on the card's matrix units, plus a bias when `c & 1`, added
-/// to what `out` holds when `c & 2`, through GELU when `d`.
-pub fn coop_product(quad: &str) -> String {
-    let (m, n, k) = (TILE_M as u32, TILE_N as u32, TILE_K);
-    let (mt, nt) = (m / 16, n / 16);
-    let mut declare = String::new();
-    let mut multiply = String::new();
-    let mut store = String::new();
+/// `out[b + i][r] = x[a + i] . w[r]` on the card's matrix units, both sides half floats read where
+/// they lie, plus a bias when `c & 1`, added to what `out` holds when `c & 2`, through GELU when `d`.
+pub fn coop_product() -> String {
+    let (mt, nt) = (TILE_M / 16, TILE_N / 16);
+    let (mut declare, mut multiply, mut store) = (String::new(), String::new(), String::new());
     for i in 0..mt {
-        multiply += &format!("let a{i} = coopLoadT<coop_mat16x16<f16, A>>(&hx[(first + {i}u * 16u) * p.k + 4u * k0 + s * 16u], p.k);\n");
+        multiply += &format!("let a{i} = coopLoadT<coop_mat16x16<f16, A>>(&hx[(first + {i}u * 16u) * p.k + k0], p.k);\n");
     }
     for j in 0..nt {
-        multiply += &format!("let b{j} = coopLoadT<coop_mat16x16<f16, B>>(&ws[s * 16u * {n}u + {j}u * 16u], {n}u);\n");
+        // Column by column, which reads the weights transposed.
+        multiply += &format!("let b{j} = coopLoad<coop_mat16x16<f16, B>>(&hw[(row + {j}u * 16u) * p.k + k0], p.k);\n");
     }
     for i in 0..mt {
         for j in 0..nt {
             declare += &format!("var c{i}{j} = coop_mat16x16<f32, C>();\n");
             multiply += &format!("c{i}{j} = coopMultiplyAdd(a{i}, b{j}, c{i}{j});\n");
-            store += &format!("coopStoreT(c{i}{j}, &cs[{i}u * 16u * {n}u + {j}u * 16u], {n}u);\n");
+            store += &format!("coopStoreT(c{i}{j}, &cs[{i}u * 16u * {TILE_N}u + {j}u * 16u], {TILE_N}u);\n");
         }
     }
-    let tiles = format!(
+    let body = format!(
         r"
+@group(0) @binding(1) var<storage, read> hw: array<f16>;
 @group(0) @binding(2) var<storage, read> hx: array<f16>;
-var<workgroup> ws: array<f16, {wl}>;
-var<workgroup> cs: array<f32, {cl}>;
+@group(0) @binding(3) var<storage, read> add1: array<f32>;
+@group(0) @binding(4) var<storage, read_write> out1: array<f32>;
+var<workgroup> cs: array<f32, {held}>;
 
 @compute @workgroup_size(32)
 fn product(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) t: u32) {{
-    let row = group.x * {n}u;
-    let first = group.y * {m}u;
-    let quads = p.k / 4u;
+    let row = group.x * {TILE_N}u;
+    let first = group.y * {TILE_M}u;
     {declare}
-    for (var k0 = 0u; k0 < quads; k0 += {kq}u) {{
-        workgroupBarrier();
-        for (var at = t; at < {wl}u / 4u; at += 32u) {{
-            let r = at / {kq}u;
-            let q = at % {kq}u;
-            var v = vec4<f32>(0.0);
-            if (row + r < p.n && k0 + q < quads) {{ v = quad(row + r, k0 + q); }}
-            for (var e = 0u; e < 4u; e++) {{ ws[(4u * q + e) * {n}u + r] = f16(v[e]); }}
-        }}
-        workgroupBarrier();
-        for (var s = 0u; s < {steps}u; s++) {{
-            {multiply}
-        }}
+    for (var k0 = 0u; k0 < p.k; k0 += 16u) {{
+        {multiply}
     }}
     {store}
     workgroupBarrier();
-    for (var at = t; at < {cl}u; at += 32u) {{
-        let i = at / {n}u;
-        let r = row + at % {n}u;
+    for (var at = t; at < {held}u; at += 32u) {{
+        let i = at / {TILE_N}u;
+        let r = row + at % {TILE_N}u;
         if (first + i >= p.m || r >= p.n) {{ continue; }}
         var v = cs[at];
         if ((p.c & 1u) != 0u) {{ v += add1[r]; }}
@@ -464,14 +463,10 @@ fn product(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_in
     }}
 }}
 ",
-        wl = n * k,
-        cl = m * n,
-        kq = k / 4,
-        steps = k / 16,
+        held = TILE_M * TILE_N,
     );
-    ["enable f16;\nenable wgpu_cooperative_matrix;\n", COMMON, BINDINGS, quad, &tiles].concat()
+    ["enable f16;\nenable wgpu_cooperative_matrix;\n", COMMON, &body].concat()
 }
-
 
 /// Keys an attention workgroup takes at once.
 pub const KEYS: u32 = 128;
@@ -587,7 +582,7 @@ mod tests {
     #[test]
     fn every_module_is_valid() {
         let weighted = [F16, Q8, Q5, Q4].map(|quad| [COMMON, BINDINGS, WEIGHTED, quad].concat());
-        let tiled = [F16, Q8, Q5, Q4].map(coop_product).into_iter().chain([coop_attention()]);
+        let tiled = [coop_product(), coop_attention()];
         for source in weighted.into_iter().chain(tiled).chain([[COMMON, OPS].concat()]) {
             let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
             let flags = naga::valid::ValidationFlags::all();

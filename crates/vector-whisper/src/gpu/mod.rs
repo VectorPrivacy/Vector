@@ -218,6 +218,21 @@ mod tests {
             let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, c: 1, ..Default::default() };
             let groups = [rows.div_ceil(shaders::TILE_N) as u32, m.div_ceil(shaders::TILE_M) as u32, 1];
             let bound = [Some(&w.buffer), Some(&input), Some(&added)];
+            let held = g.device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: (2 * rows * cols) as u64,
+                usage: wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            });
+            let mut bound = bound;
+            if w.format != run::Format::F16 {
+                let numbers = Numbers { n: rows as u32, k: cols as u32, ..Default::default() };
+                let mut queue = Queue::new(g.clone());
+                let groups = [(cols / 4).div_ceil(64) as u32, rows as u32, 1];
+                queue.run(Op::Unpacked(w.format), [Some(&w.buffer), None, None, Some(&held)], numbers, groups);
+                queue.submit();
+                bound[0] = Some(&held);
+            }
             let got = floats(g, Op::Product(w.format), bound, m * rows, numbers, groups);
             for i in 0..m {
                 for r in 0..rows {
