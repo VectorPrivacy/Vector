@@ -196,6 +196,12 @@ impl StyledImage for Img {
 }
 
 impl Stateful<Img> {
+    /// See [`Img::on_data`].
+    pub fn on_data(mut self, f: impl Fn(&Arc<RenderImage>) + 'static) -> Self {
+        self.element.on_data = Some(Box::new(f));
+        self
+    }
+
     /// See [`Plate`].
     pub fn plate(mut self, plate: Plate) -> Self {
         self.element.plate = Some(Box::new(plate));
@@ -223,6 +229,7 @@ pub struct Img {
     image_cache: Option<AnyImageCache>,
     face: bool,
     plate: Option<Box<Plate>>,
+    on_data: Option<Box<dyn Fn(&Arc<RenderImage>)>>,
     /// The source this frame draws: a face's first frame alone until it may move.
     shown: Option<ImageSource>,
 }
@@ -237,6 +244,7 @@ pub fn img(source: impl Into<ImageSource>) -> Img {
         image_cache: None,
         face: false,
         plate: None,
+        on_data: None,
         shown: None,
     }
 }
@@ -252,6 +260,12 @@ impl Img {
     /// See [`Plate`].
     pub fn plate(mut self, plate: Plate) -> Self {
         self.plate = Some(Box::new(plate));
+        self
+    }
+
+    /// Told the decoded picture each time it paints.
+    pub fn on_data(mut self, f: impl Fn(&Arc<RenderImage>) + 'static) -> Self {
+        self.on_data = Some(Box::new(f));
         self
     }
 
@@ -699,6 +713,9 @@ impl Element for Img {
                 if let Some(Ok(data)) = data {
                     if data.frame_count() == 0 {
                         return;
+                    }
+                    if let Some(told) = &self.on_data {
+                        told(&data);
                     }
                     let new_bounds = self
                         .style

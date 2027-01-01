@@ -223,6 +223,9 @@ enum Touched {
 }
 
 pub struct Clip {
+    /// Where its bytes are read from, for the browser's menu.
+    #[cfg(target_family = "wasm")]
+    source: Option<AudioInputSpec>,
     touched: Option<Touched>,
     pub info: Option<Info>,
     play: Option<Play>,
@@ -288,6 +291,8 @@ const SHRINKS_AFTER: Duration = Duration::from_millis(750);
 impl Default for Clip {
     fn default() -> Self {
         Self {
+            #[cfg(target_family = "wasm")]
+            source: None,
             touched: None,
             info: None,
             play: None,
@@ -466,6 +471,12 @@ impl Videos {
             }
         }
         if self.clips.contains_key(att) {
+            #[cfg(target_family = "wasm")]
+            if let Some(c) = self.clips.get_mut(att)
+                && (c.source.is_none() || matches!(input, AudioInputSpec::Stream(_)))
+            {
+                c.source = Some(input.clone());
+            }
             self.follow(att, Some(input));
             return;
         }
@@ -1872,6 +1883,8 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let level = if clip.muted { 0. } else { clip.volume };
     let full = extra.full;
     let o9 = on.clone();
+    #[cfg(target_family = "wasm")]
+    let (menu_source, menu_on, was_playing) = (clip.source.clone(), on.clone(), clip.playing);
     let time: SharedString = format!("{} / {}", crate::audio::format_time(pos), crate::audio::format_time(duration)).into();
     // A clip past an hour has a longer time readout; the seek bar keeps its room.
     let long = if duration >= 3_600_000 { 60. } else { 0. };
@@ -2139,7 +2152,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
                     .child(format!("{sign}{}", crate::audio::format_time(s.secs * 1000))),
             )
     });
-    div()
+    let player = div()
         .id(SharedString::from(format!("video-{id}")))
         .relative()
         .w(px(w))
@@ -2172,7 +2185,15 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
         .children(mark)
         .when(shown, |d| d.child(bar))
         .children(cc_corner)
-        .children(cc_panel)
+        .children(cc_panel);
+    // Its own Play takes over, so ours pauses as its menu opens.
+    #[cfg(target_family = "wasm")]
+    let player = crate::nativemenu::video(player, menu_source, pos, move |w, cx| {
+        if was_playing {
+            menu_on(Act::Toggle, w, cx)
+        }
+    });
+    player
         .into_any_element()
 }
 

@@ -21,7 +21,7 @@ pub fn img_fit(source: impl Into<ImageSource>, px: f32) -> Stateful<gpui::Img> {
 
 /// [`img_fit`] for a face: cut to its centred square, the only part a circle or tile shows.
 pub fn img_face(source: impl Into<ImageSource>, px: f32) -> Stateful<gpui::Img> {
-    fitted(source.into(), px, true)
+    crate::nativemenu::face(fitted(source.into(), px, true))
 }
 
 /// The device pixels a picture drawn at most `px` points a side is decoded to.

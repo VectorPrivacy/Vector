@@ -622,6 +622,7 @@ pub fn run_web(json: &'static [u8]) {
     applog::init_web();
     gpui_platform::web_init();
     lang::init(None);
+    nativemenu::answer_for_selection();
     let query = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
     if query.contains("fixtures") || query.contains("probe") {
         let store = data::Store::from_fixture_json(json, std::path::Path::new("fixtures")).expect("fixtures");

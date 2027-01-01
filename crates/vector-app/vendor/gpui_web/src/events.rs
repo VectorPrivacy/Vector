@@ -1264,7 +1264,10 @@ impl WebWindowInner {
         let (x, y) = (event.client_x() as f32, event.client_y() as f32);
         match under {
             Some(crate::native_menu::Under::Field) => self.ime_mirror.offer_menu(x, y),
-            under => crate::native_menu::stand(self.ime_mirror.event_target(), under, x.into(), y.into()),
+            under => {
+                let origin = (f64::from(x - f32::from(position.x)), f64::from(y - f32::from(position.y)));
+                crate::native_menu::stand(self.ime_mirror.event_target(), under, x.into(), y.into(), origin)
+            }
         }
     }
 

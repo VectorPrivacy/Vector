@@ -1062,6 +1062,19 @@ mod loose {
     }
 }
 
+/// [`resident`] for a caller that can't wait: only what memory holds already.
+#[cfg(target_family = "wasm")]
+pub(crate) fn peek(input: &AudioInputSpec) -> Option<AudioInput> {
+    if let AudioInputSpec::File(p) | AudioInputSpec::Sealed(p, _) = input {
+        let key = vector_core::media::url_key("audio", &p.to_string_lossy());
+        let held = loose::get(&key).map(|b| b as _).or_else(|| vector_core::media::open(&key).map(|e| e as _));
+        if let Some(held) = held {
+            return Some(AudioInput::Held(held));
+        }
+    }
+    input.open().ok()
+}
+
 /// The input with its bytes in memory: the browser's files and kept media read asynchronously.
 #[cfg(target_family = "wasm")]
 pub(crate) async fn resident(input: &AudioInputSpec) -> Result<AudioInput, String> {
