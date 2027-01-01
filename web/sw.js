@@ -95,9 +95,57 @@ async function serve(request, path) {
     return new Response(file, { headers: { ...headers, 'Content-Length': String(file.size) } });
 }
 
+// A video or sound played while it downloads: the page that opened the stream holds its
+// bytes (backend/stream_web.rs) and hands them over a block at a time.
+const STREAM = '/__vector/stream/';
+const OPEN_ENDED = 4 * 1024 * 1024;
+
+function askPage(client, message) {
+    return new Promise((resolve) => {
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => resolve(null), 45000);
+        channel.port1.onmessage = (e) => { clearTimeout(timer); resolve(e.data); };
+        client.postMessage(message, [channel.port2]);
+    });
+}
+
+async function serveStream(e, id) {
+    const client = await self.clients.get(e.clientId);
+    if (!client) return new Response('Not found', { status: 404, headers: SANDBOX });
+    const ask = (at) => askPage(client, { type: 'vector-stream', id, at });
+    const range = /bytes=(\d+)-(\d*)/.exec(e.request.headers.get('Range') || '');
+    const start = range ? Number(range[1]) : 0;
+    let chunk = await ask(start);
+    if (!chunk?.bytes) return new Response('Not found', { status: 404, headers: SANDBOX });
+    const { total, mime } = chunk;
+    if (start >= total) return new Response(null, { status: 416, headers: { ...SANDBOX, 'Content-Range': `bytes */${total}` } });
+    // An open-ended read is answered in part, so no one response outlives this worker.
+    const end = !range ? total - 1 : Math.min(total - 1, range[2] ? Number(range[2]) : start + OPEN_ENDED - 1);
+    let at = start;
+    const body = new ReadableStream({
+        async pull(out) {
+            chunk ??= await ask(at);
+            if (!chunk?.bytes) return out.error(new Error('stream ended'));
+            const part = chunk.bytes.subarray(0, end + 1 - at);
+            chunk = null;
+            at += part.length;
+            out.enqueue(part);
+            if (at > end) out.close();
+        },
+    }, { highWaterMark: 0 });
+    const headers = { ...SANDBOX, 'Cache-Control': 'no-store', 'Content-Type': /^(video|audio)\//.test(mime) ? mime : 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1) };
+    if (range) headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
+    return new Response(body, { status: range ? 206 : 200, headers });
+}
+
+self.addEventListener('message', (e) => {
+    if (e.data?.type === 'vector-stream-ping') e.ports[0]?.postMessage(true);
+});
+
 self.addEventListener('fetch', (e) => {
     const url = new URL(e.request.url);
     if (url.origin !== location.origin) return;
+    if (url.pathname.startsWith(STREAM)) return e.respondWith(serveStream(e, url.pathname.slice(STREAM.length)));
     if (e.request.method === 'GET' && ASSET_DIRS.some((d) => url.pathname.startsWith(d))) return e.respondWith(cachedAsset(e.request));
     if (!url.pathname.startsWith(PREFIX)) return;
     let path;

@@ -28,6 +28,10 @@ pub trait MediaSource: Send + Sync {
     fn seek_afresh(&self) -> bool {
         false
     }
+    /// Where a browser's player reads it from, when the page can't hand it the bytes.
+    fn url(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// "Keep Files on This Device": every file received is kept in the store too, not only held.

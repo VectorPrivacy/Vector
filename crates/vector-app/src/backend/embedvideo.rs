@@ -179,8 +179,6 @@ pub async fn play(url: String, size: Option<u64>, sha256: Option<String>, fallba
     if let Some(done) = cached(&dir, &stem).await {
         return Ok(Playable::Fetched(done));
     }
-    // The browser's copy is fetched whole.
-    #[cfg(not(target_family = "wasm"))]
     match super::stream::open(super::stream::Web::new(&url)?, sha256.clone()).await {
         Ok(s) => return Ok(Playable::Stream(s)),
         Err(super::stream::Open::NoRanges) => {}

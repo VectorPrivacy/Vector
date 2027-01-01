@@ -209,6 +209,23 @@ export async function load(view, mime, waves) {
     if (waves) analyse(id, bytes);
     return [id, duration(el)];
 }
+export async function load_url(url) {
+    const el = await element(url);
+    el.preload = 'auto';
+    const id = next++;
+    players.set(id, { el, url, used: performance.now() });
+    el.onended = () => sink?.('audio_ended', JSON.stringify({ id }));
+    return [id, duration(el)];
+}
+export async function probe_url(url) {
+    try {
+        const el = await element(url);
+        const ms = duration(el);
+        el.removeAttribute('src');
+        el.load();
+        return ms;
+    } catch { return 0; }
+}
 export async function probe(view, mime) {
     let bytes;
     [bytes, mime] = await playable(view.slice(), mime);
@@ -263,6 +280,10 @@ export function evict_idle() {
         async fn js_load(view: &[u8], mime: &str, waves: bool) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
         #[wasm_bindgen(js_name = rate)]
         fn js_rate(id: u32, r: f32);
+        #[wasm_bindgen(catch, js_name = load_url)]
+        async fn js_load_url(url: &str) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
+        #[wasm_bindgen(js_name = probe_url)]
+        async fn js_probe_url(url: &str) -> wasm_bindgen::JsValue;
         #[wasm_bindgen(js_name = probe)]
         async fn js_probe(view: &[u8], mime: &str) -> wasm_bindgen::JsValue;
         #[wasm_bindgen(js_name = play)]
@@ -308,6 +329,13 @@ export function evict_idle() {
         }
     }
 
+    fn url_of(input: &AudioInput) -> Option<&str> {
+        match input {
+            AudioInput::Held(src) => src.url(),
+            AudioInput::File(_) => None,
+        }
+    }
+
     fn found(at: f64) -> Result<u64, String> {
         if at < 0. { Err(super::UNAVAILABLE.into()) } else { Ok(at as u64) }
     }
@@ -325,12 +353,19 @@ export function evict_idle() {
 
         /// Load `input` into a player: its bytes must already be in memory.
         pub async fn load(&self, input: &AudioInput) -> Result<AudioLoadResult, String> {
-            self.load_bytes(input.read_all()?, &mime_of(input)).await
+            match url_of(input) {
+                Some(url) => self.open_url(url).await,
+                None => self.load_bytes(input.read_all()?, &mime_of(input)).await,
+            }
         }
 
         /// A video's sound: no waveform, which would decode the whole file again.
         pub async fn load_track(&self, input: &AudioInput) -> Result<u32, String> {
-            self.open(input.read_all()?, &mime_of(input), false).await.map(|r| r.id)
+            match url_of(input) {
+                Some(url) => self.open_url(url).await,
+                None => self.open(input.read_all()?, &mime_of(input), false).await,
+            }
+            .map(|r| r.id)
         }
 
         pub async fn load_bytes(&self, bytes: Vec<u8>, mime: &str) -> Result<AudioLoadResult, String> {
@@ -343,7 +378,16 @@ export function evict_idle() {
         }
 
         async fn open(&self, bytes: Vec<u8>, mime: &str, waves: bool) -> Result<AudioLoadResult, String> {
-            let r = js_load(&bytes, mime, waves).await.map_err(|e| e.as_string().unwrap_or_else(|| "Failed to load audio".into()))?; // i18n-exempt: developer error
+            Self::loaded(js_load(&bytes, mime, waves).await)
+        }
+
+        /// A stream: no waveform, which would need all of it.
+        async fn open_url(&self, url: &str) -> Result<AudioLoadResult, String> {
+            Self::loaded(js_load_url(url).await)
+        }
+
+        fn loaded(r: Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>) -> Result<AudioLoadResult, String> {
+            let r = r.map_err(|e| e.as_string().unwrap_or_else(|| "Failed to load audio".into()))?; // i18n-exempt: developer error
             let r = js_sys::Array::from(&r);
             Ok(AudioLoadResult {
                 id: r.get(0).as_f64().unwrap_or(0.) as u32,
@@ -410,6 +454,9 @@ export function evict_idle() {
 
     /// The length a player would report for `input`, read from its bytes in memory.
     pub async fn probe(input: &AudioInput) -> u64 {
+        if let Some(url) = url_of(input) {
+            return js_probe_url(url).await.as_f64().unwrap_or(0.) as u64;
+        }
         let Ok(bytes) = input.read_all() else { return 0 };
         js_probe(&bytes, &mime_of(input)).await.as_f64().unwrap_or(0.) as u64
     }

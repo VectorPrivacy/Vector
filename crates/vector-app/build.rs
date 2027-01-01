@@ -255,7 +255,6 @@ const WEB_STUBS: &[&str] = &[
     "backend/archive",
     "backend/mediaport",
     "backend/biometric",
-    "backend/stream",
     "backend/standby",
     "backend/updates",
     "fileclip",
