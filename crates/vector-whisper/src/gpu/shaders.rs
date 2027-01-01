@@ -89,6 +89,7 @@ pub const BLOCK_N: usize = 64;
 const EACH_M: usize = 8;
 const EACH_N: usize = 8;
 const BQ: usize = 8;
+const STR: usize = BQ + 1;
 
 /// `mul`: `out[(b + i) * n + r] = x[a + i] . w[r]`, plus a bias when `c & 1`, added to what `out`
 /// holds when `c & 2`, through GELU when `d`. The weights are decoded into shared memory, once
@@ -103,20 +104,20 @@ pub fn product(half: bool) -> String {
     for y in 0..EACH_M {
         for z in 0..EACH_N / 4 {
             declare += &format!("var c{y}_{z} = vec4<f32>(0.0);\n");
-            multiply += &format!("c{y}_{z} += {wide}(tx[(i + {y}u) * {BQ}u + q] * w{z});\n");
+            multiply += &format!("c{y}_{z} += {wide}(tx[(i + {y}u) * {STR}u + q] * w{z});\n");
             store += &format!("put(first + i + {y}u, row + r + {z}u * 4u, c{y}_{z});\n");
         }
     }
     let weights: String = (0..EACH_N / 4)
         .map(|z| {
-            let at = |l: usize| format!("tw[(r + {}u) * {BQ}u + q]", z * 4 + l);
+            let at = |l: usize| format!("tw[(r + {}u) * {STR}u + q]", z * 4 + l);
             format!("let w{z} = mat4x4<{t}>({}, {}, {}, {});\n", at(0), at(1), at(2), at(3))
         })
         .collect();
     format!(
         r"
-var<workgroup> tx: array<vec4<{t}>, {xs}>;
-var<workgroup> tw: array<vec4<{t}>, {ws}>;
+var<workgroup> tx: array<vec4<{t}>, {xp}>;
+var<workgroup> tw: array<vec4<{t}>, {wp}>;
 
 fn put(line: u32, row: u32, sum: vec4<f32>) {{
     if (line >= p.m) {{ return; }}
@@ -149,14 +150,14 @@ fn mul(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index)
             let j = k0 + at % {bq}u;
             var x = vec4<{t}>({zero});
             if (j < quads && line < p.m) {{ x = vec4<{t}>(x4[(p.a + line) * quads + j]); }}
-            tx[at] = x;
+            tx[(at / {bq}u) * {str}u + at % {bq}u] = x;
         }}
         for (var at = t; at < {ws}u; at += {threads}u) {{
             let line = row + at / {bq}u;
             let j = k0 + at % {bq}u;
             var v = vec4<{t}>({zero});
             if (j < quads && line < p.n) {{ v = vec4<{t}>(quad(line, j)); }}
-            tw[at] = v;
+            tw[(at / {bq}u) * {str}u + at % {bq}u] = v;
         }}
         workgroupBarrier();
         for (var q = 0u; q < {bq}u; q++) {{
@@ -169,6 +170,9 @@ fn mul(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index)
 ",
         xs = BLOCK_M * BQ,
         bq = BQ,
+        str = STR,
+        xp = BLOCK_M * STR,
+        wp = BLOCK_N * STR,
         ws = BLOCK_N * BQ,
         bm = BLOCK_M,
         bn = BLOCK_N,
