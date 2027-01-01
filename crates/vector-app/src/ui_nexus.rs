@@ -63,11 +63,10 @@ impl VectorApp {
     fn nexus_steam(&mut self, cx: &mut Context<Self>) {
         let rx = backend::run(async {
             let games = vector_core::rt::spawn_blocking(|| {
-                use vector_core::presence::steam::Art;
                 crate::steam::installed()
                     .into_iter()
                     .map(|g| {
-                        let art = crate::steam::local_art(g.app, Art::Portrait).or_else(|| crate::steam::local_art(g.app, Art::Header));
+                        let art = crate::steam::tile_art(g.app);
                         crate::nexus::SteamApp { app: g.app, name: g.name, last_played: g.last_played, art }
                     })
                     .collect::<Vec<_>>()

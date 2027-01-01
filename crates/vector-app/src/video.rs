@@ -108,6 +108,8 @@ pub enum Act {
     Fullscreen,
     /// The next playback speed.
     Speed,
+    /// What the browser's own menu asks for, on Vector Web.
+    Set(Set),
     Hover(bool),
     Moved,
     /// The pointer on the volume button (0) or the level that pops up over it (1).
@@ -116,6 +118,17 @@ pub enum Act {
     PopOut,
     /// Captions: the buttons and their panel.
     Captions(CcAct),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+pub enum Set {
+    Playing(bool),
+    Muted(bool),
+    Speed(f32),
+    Loop(bool),
+    /// This many milliseconds in, playing on or not.
+    At(u64, bool),
 }
 
 pub enum Work {
@@ -259,6 +272,8 @@ pub struct Clip {
     /// Since when it has been loading: a wait too short to notice shows no spinner.
     waiting: Option<Instant>,
     pub(crate) cc: Cc,
+    /// Starts over at its end.
+    looped: bool,
     skipped: Option<Skipped>,
 }
 
@@ -293,6 +308,7 @@ impl Default for Clip {
         Self {
             #[cfg(target_family = "wasm")]
             source: None,
+            looped: false,
             touched: None,
             info: None,
             play: None,
@@ -581,9 +597,9 @@ impl Videos {
 
     /// Returns true when this started a clip, so other sound stops.
     pub fn act(&mut self, att: &str, input: Option<AudioInputSpec>, act: Act) -> bool {
-        let sync = matches!(act, Act::Toggle | Act::Seek(_, true) | Act::SideTap(_, 2..) | Act::Speed | Act::Captions(_));
+        let sync = matches!(act, Act::Set(_) | Act::Toggle | Act::Seek(_, true) | Act::SideTap(_, 2..) | Act::Speed | Act::Captions(_));
         let held = if sync { input.clone() } else { None };
-        if matches!(act, Act::Toggle | Act::Seek(..) | Act::Mute | Act::Volume(..) | Act::Speed)
+        if matches!(act, Act::Set(_) | Act::Toggle | Act::Seek(..) | Act::Mute | Act::Volume(..) | Act::Speed)
             && let Some(c) = self.clips.get_mut(att)
         {
             c.linger();
@@ -692,6 +708,37 @@ impl Videos {
                     let at = SPEEDS.iter().position(|s| (s - c.speed).abs() < 1e-3).unwrap_or(0);
                     c.speed = SPEEDS[(at + 1) % SPEEDS.len()];
                     respeed(c, input);
+                }
+                false
+            }
+            Act::Set(set) => {
+                let Some(c) = self.clips.get(att) else { return false };
+                let (playing, muted) = (c.playing || c.loading, c.muted);
+                match set {
+                    Set::Playing(on) if on != playing => {
+                        // Asked of the clip itself, past any open panel.
+                        if let Some(c) = self.clips.get_mut(att) {
+                            c.cc.page = None;
+                        }
+                        return self.act_inner(att, input, Act::Toggle);
+                    }
+                    Set::Muted(on) if on != muted => return self.act_inner(att, input, Act::Mute),
+                    Set::Speed(speed) => {
+                        if let Some(c) = self.clips.get_mut(att) {
+                            c.speed = speed;
+                            respeed(c, input);
+                        }
+                    }
+                    Set::Loop(on) => {
+                        if let Some(c) = self.clips.get_mut(att) {
+                            c.looped = on;
+                        }
+                    }
+                    Set::At(ms, on) => {
+                        self.land(att, input.clone(), ms);
+                        return self.act_inner(att, input, Act::Set(Set::Playing(on)));
+                    }
+                    Set::Playing(_) | Set::Muted(_) => {}
                 }
                 false
             }
@@ -1291,7 +1338,16 @@ impl Videos {
             }
             let over = (duration > 0 && now >= duration)
                 || (p.ended && p.next.is_none() && (duration == 0 || now + 40 >= duration));
-            if !scrubbing && c.playing && p.started && over {
+            if !scrubbing && c.playing && p.started && over && c.looped {
+                c.position = 0;
+                p.ended = false;
+                restart(p, 0);
+                p.clock = Clock { anchor: 0, at: Some(Instant::now()), rate: p.speed };
+                if let (Some(id), Ok(e)) = (p.source, crate::audio::engine()) {
+                    let _ = e.seek(id, 0);
+                    let _ = e.play(id);
+                }
+            } else if !scrubbing && c.playing && p.started && over {
                 c.playing = false;
                 c.touched = None;
                 c.position = duration;
@@ -1884,7 +1940,16 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let full = extra.full;
     let o9 = on.clone();
     #[cfg(target_family = "wasm")]
-    let (menu_source, menu_on, was_playing) = (clip.source.clone(), on.clone(), clip.playing);
+    let menu_on = on.clone();
+    #[cfg(target_family = "wasm")]
+    let menu = crate::nativemenu::Clip {
+        source: clip.source.clone(),
+        at: pos,
+        playing: clip.playing,
+        muted: clip.muted,
+        rate: clip.speed,
+        looped: clip.looped,
+    };
     let time: SharedString = format!("{} / {}", crate::audio::format_time(pos), crate::audio::format_time(duration)).into();
     // A clip past an hour has a longer time readout; the seek bar keeps its room.
     let long = if duration >= 3_600_000 { 60. } else { 0. };
@@ -2186,12 +2251,20 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
         .when(shown, |d| d.child(bar))
         .children(cc_corner)
         .children(cc_panel);
-    // Its own Play takes over, so ours pauses as its menu opens.
     #[cfg(target_family = "wasm")]
-    let player = crate::nativemenu::video(player, menu_source, pos, move |w, cx| {
-        if was_playing {
-            menu_on(Act::Toggle, w, cx)
-        }
+    let player = crate::nativemenu::video(player, menu, move |said, w, cx| {
+        use crate::nativemenu::Said;
+        let act = match said {
+            Said::Play(on) => Act::Set(Set::Playing(on)),
+            Said::Muted(on) => Act::Set(Set::Muted(on)),
+            Said::Rate(speed) => Act::Set(Set::Speed(speed)),
+            Said::Loop(on) => Act::Set(Set::Loop(on)),
+            Said::Controls => Act::Reveal,
+            // The browser's element plays on, full screen, until it is left.
+            Said::Full => Act::Set(Set::Playing(false)),
+            Said::Left(ms, playing) => Act::Set(Set::At(ms, playing)),
+        };
+        menu_on(act, w, cx)
     });
     player
         .into_any_element()

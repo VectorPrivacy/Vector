@@ -731,6 +731,8 @@ pub struct Settings {
     pub overlay_query: String,
     /// Steam games installed here, by overlay key and name, once read.
     pub overlay_steam: Vec<(String, String)>,
+    /// Each listed game's icon on disk, by its overlay key: looked up once, as the list loads.
+    pub overlay_art: std::collections::HashMap<String, std::path::PathBuf>,
 }
 
 /// The Message Translation section's own state; the rest is read from the models folder.
@@ -5661,6 +5663,28 @@ fn overlay_grant(need: Vec<&'static str>, on: &OnAct) -> AnyElement {
         .into_any_element()
 }
 
+/// A game's icon as the App Store draws it, loaded only near the screen.
+fn overlay_icon(g: &OverlayGame, art: Option<&std::path::PathBuf>) -> AnyElement {
+    const SIZE: f32 = 32.;
+    let face = if crate::programs::is_program(&g.key) {
+        div()
+            .size(px(SIZE))
+            .rounded(px(8.))
+            .bg(c(0x161616))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(svg().path("ui/device-desktop.svg").size(px(16.)).text_color(white_a(0.45)))
+    } else {
+        crate::nexus::icon_of(art.cloned(), &g.name, SIZE)
+    };
+    let mut slot = gpui::StyleRefinement::default();
+    slot.size.width = Some(px(SIZE).into());
+    slot.size.height = Some(px(SIZE).into());
+    slot.flex_shrink = Some(0.);
+    crate::lazy::lazy(slot, face.into_any_element()).into_any_element()
+}
+
 /// The main switch, and each game's own under it.
 fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
     let enabled = s.on.get(GAME_OVERLAY.key).copied().unwrap_or(true);
@@ -5698,6 +5722,7 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
             t::settings_overlay_miniapp()
         };
         let (key, name, off) = (g.key.clone(), g.name.clone(), g.off);
+        let icon = overlay_icon(&g, s.overlay_art.get(&g.key));
         let switch = toggle(
             SharedString::from(format!("tg-overlay-{}", g.key)),
             !off,
@@ -5736,12 +5761,13 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
         });
         list = list.child(
             div()
-                .min_h(px(48.))
+                .min_h(px(52.))
                 .flex()
                 .items_center()
                 .gap(px(12.))
                 .border_b_1()
                 .border_color(c(0x1c1c1c))
+                .child(icon)
                 .child(
                     div()
                         .flex_1()
