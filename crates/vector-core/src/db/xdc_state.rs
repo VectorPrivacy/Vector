@@ -48,7 +48,7 @@ pub struct Incoming<'a> {
 pub fn upsert_instance(topic: &str, chat_id: &str, message_id: &str, app: &str, expires: Option<u64>) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "INSERT INTO xdc_instances (topic, chat_id, message_id, app, expires) VALUES (?1, ?2, ?3, ?4, ?5)
+        "INSERT INTO xdc_instances (topic, chat_id, message_id, app, expires) VALUES (?1, hide(?2), ?3, ?4, ?5)
          ON CONFLICT(topic) DO UPDATE SET chat_id = excluded.chat_id, message_id = excluded.message_id,
              app = excluded.app, expires = excluded.expires",
         params![topic, chat_id, message_id, app, expires.map(|e| e as i64)],
@@ -60,7 +60,7 @@ pub fn upsert_instance(topic: &str, chat_id: &str, message_id: &str, app: &str, 
 pub fn instance(topic: &str) -> Result<Option<Instance>, String> {
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
-        "SELECT topic, chat_id, message_id, app, expires, summary, summary_ms, document, document_ms FROM xdc_instances WHERE topic = ?1",
+        "SELECT topic, show(chat_id), message_id, app, expires, summary, summary_ms, document, document_ms FROM xdc_instances WHERE topic = ?1",
         params![topic],
         |r| {
             Ok(Instance {
@@ -132,7 +132,7 @@ fn read_rows(sql: &str, args: impl rusqlite::Params) -> Result<Vec<Stored>, Stri
 
 /// Every update above `serial`, oldest first: what `setUpdateListener(cb, serial)` replays.
 pub fn updates_after(topic: &str, serial: u64) -> Result<Vec<Stored>, String> {
-    read_rows("SELECT serial, author, body FROM xdc_updates WHERE topic = ?1 AND serial > ?2 ORDER BY serial", params![topic, serial as i64])
+    read_rows("SELECT serial, show(author), body FROM xdc_updates WHERE topic = ?1 AND serial > ?2 ORDER BY serial", params![topic, serial as i64])
 }
 
 /// The highest serial stored for an instance, 0 for none.
@@ -156,7 +156,7 @@ pub fn has_unsent(topic: &str) -> Result<bool, String> {
 }
 
 pub fn unsent(topic: &str) -> Result<Vec<Stored>, String> {
-    read_rows("SELECT serial, author, body FROM xdc_updates WHERE topic = ?1 AND unsent = 1 ORDER BY serial", params![topic])
+    read_rows("SELECT serial, show(author), body FROM xdc_updates WHERE topic = ?1 AND unsent = 1 ORDER BY serial", params![topic])
 }
 
 /// Instances with anything unsent.
@@ -216,7 +216,7 @@ pub fn set_card(topic: &str, chat_id: &str, message_id: &str, summary: Option<&s
     let _seal = crate::crypto::gate::sealing();
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "INSERT OR IGNORE INTO xdc_instances (topic, chat_id, message_id, app) VALUES (?1, ?2, ?3, '')",
+        "INSERT OR IGNORE INTO xdc_instances (topic, chat_id, message_id, app) VALUES (?1, hide(?2), ?3, '')",
         params![topic, chat_id, message_id],
     )
     .map_err(|e| format!("xdc instance: {e}"))?;
@@ -245,7 +245,7 @@ pub fn set_card(topic: &str, chat_id: &str, message_id: &str, summary: Option<&s
 /// Every instance this device knows in a chat.
 pub fn topics_in_chat(chat_id: &str) -> Result<Vec<String>, String> {
     let conn = super::get_db_connection_guard_static()?;
-    let mut st = conn.prepare("SELECT topic FROM xdc_instances WHERE chat_id = ?1").map_err(|e| e.to_string())?;
+    let mut st = conn.prepare("SELECT topic FROM xdc_instances WHERE chat_id = hide(?1)").map_err(|e| e.to_string())?;
     let rows = st.query_map(params![chat_id], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
 }
@@ -422,7 +422,7 @@ pub fn store_controls(topic: &str, controls: &[(String, StoredControl)]) -> Resu
 pub fn controls(topic: &str, t: &str) -> Result<Vec<StoredControl>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut st = conn
-        .prepare("SELECT author, plane, at_ms, body FROM xdc_controls WHERE topic = ?1 AND t = ?2 ORDER BY at_ms")
+        .prepare("SELECT show(author), plane, at_ms, body FROM xdc_controls WHERE topic = ?1 AND t = ?2 ORDER BY at_ms")
         .map_err(|e| format!("xdc controls: {e}"))?;
     let rows = st
         .query_map(params![topic, t], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?)))
@@ -467,7 +467,7 @@ pub fn save_guest(g: &Guest) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     let invite = enc(&serde_json::to_string(&g.invite).map_err(|e| e.to_string())?)?;
     conn.execute(
-        "INSERT INTO xdc_guest (topic, invite, chat_id, message_id, joined_at) VALUES (?1, ?2, ?3, ?4, ?5)
+        "INSERT INTO xdc_guest (topic, invite, chat_id, message_id, joined_at) VALUES (?1, ?2, hide(?3), ?4, ?5)
          ON CONFLICT(topic) DO UPDATE SET invite = excluded.invite, chat_id = excluded.chat_id, message_id = excluded.message_id",
         params![g.invite.topic, invite, g.chat_id, g.message_id, g.joined_at as i64],
     )
@@ -478,7 +478,7 @@ pub fn save_guest(g: &Guest) -> Result<(), String> {
 pub fn guest(topic: &str) -> Result<Option<Guest>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let row = conn
-        .query_row("SELECT invite, chat_id, message_id, joined_at FROM xdc_guest WHERE topic = ?1", params![topic], |r| {
+        .query_row("SELECT invite, show(chat_id), message_id, joined_at FROM xdc_guest WHERE topic = ?1", params![topic], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?))
         })
         .optional()

@@ -348,7 +348,7 @@ fn load_stored(pubkey: &PublicKey) -> Option<CachedRelays> {
     let conn = crate::db::get_db_connection_guard_static().ok()?;
     let (relays, fetched_at, event_at): (String, i64, i64) = conn
         .query_row(
-            "SELECT relays, fetched_at, event_at FROM inbox_relays WHERE pubkey = ?1",
+            "SELECT relays, fetched_at, event_at FROM inbox_relays WHERE pubkey = hide_all(?1)",
             [pubkey.to_hex()],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
@@ -366,7 +366,7 @@ fn store(pubkey: &PublicKey, entry: &CachedRelays) {
     let Ok(conn) = crate::db::get_write_connection_guard_static() else { return };
     let Ok(json) = serde_json::to_string(&entry.relays) else { return };
     if let Err(e) = conn.execute(
-        "INSERT INTO inbox_relays (pubkey, relays, fetched_at, event_at) VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO inbox_relays (pubkey, relays, fetched_at, event_at) VALUES (hide_all(?1), ?2, ?3, ?4)
          ON CONFLICT(pubkey) DO UPDATE SET relays = excluded.relays, fetched_at = excluded.fetched_at, event_at = excluded.event_at",
         rusqlite::params![pubkey.to_hex(), json, entry.fetched_at as i64, entry.event_at as i64],
     ) {

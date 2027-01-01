@@ -66,7 +66,7 @@ pub fn store_wrap_key(
     conn.execute(
         "INSERT OR REPLACE INTO nip17_wrap_keys
             (wrap_event_id, rumor_id, recipient_pubkey, role, secret, relay_urls, created_at)
-         VALUES (pack(?1), pack(?2), pack(?3), ?4, ?5, ?6, ?7)",
+         VALUES (pack(?1), pack(?2), pack(hide_all(?3)), ?4, ?5, ?6, ?7)",
         params![
             wrap_event_id.to_hex(),
             rumor_id.to_hex(),
@@ -118,7 +118,7 @@ pub fn get_wrap_keys_for_rumor(rumor_id: &EventId) -> Result<Vec<StoredWrapKey>,
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare(
-            "SELECT unpack(wrap_event_id), unpack(rumor_id), unpack(recipient_pubkey), role, secret, relay_urls
+            "SELECT unpack(wrap_event_id), unpack(rumor_id), show(unpack(recipient_pubkey)), role, secret, relay_urls
              FROM nip17_wrap_keys WHERE rumor_id = pack(?1)",
         )
         .map_err(|e| format!("Failed to prepare query: {}", e))?;
@@ -240,7 +240,7 @@ pub fn stash_resend_payload(
     let rumor_json = crate::crypto::maybe_encrypt_text(&rumor.as_json())?;
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "UPDATE nip17_wrap_keys SET wrap_json = ?1, rumor_json = ?2, pending_id = ?3
+        "UPDATE nip17_wrap_keys SET wrap_json = hide_all(?1), rumor_json = ?2, pending_id = ?3
          WHERE wrap_event_id = pack(?4)",
         params![
             wrap_event.as_json(),
@@ -261,7 +261,7 @@ pub fn get_resend_payload_by_pending(pending_id: &str) -> Result<Option<ResendPa
     // role 0 = Recipient — the only wrap a manual retry republishes.
     let row = conn
         .query_row(
-            "SELECT unpack(rumor_id), unpack(recipient_pubkey), secret, relay_urls, wrap_json, rumor_json
+            "SELECT unpack(rumor_id), show(unpack(recipient_pubkey)), secret, relay_urls, show(wrap_json), rumor_json
              FROM nip17_wrap_keys
              WHERE pending_id = ?1 AND role = 0
                AND wrap_json IS NOT NULL AND rumor_json IS NOT NULL

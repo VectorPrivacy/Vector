@@ -678,7 +678,7 @@ async fn save_system_event_inner(
         r#"INSERT OR IGNORE INTO events (
             id, kind, chat_id, user_id, content, tags, reference_id,
             created_at, received_at, mine, pending, failed, wrapper_event_id, npub
-        ) VALUES (pack(?1), ?2, ?3, ?4, pack(hide_line(?5)), hide_tags(?6), ?7, ?8, ?9, ?10, ?11, ?12, ?13, hide(?14))"#,
+        ) VALUES (pack(?1), ?2, ?3, ?4, pack(hide_all(?5)), hide_tags(?6), ?7, ?8, ?9, ?10, ?11, ?12, ?13, hide(?14))"#,
         rusqlite::params![
             event_id,
             event_kind::APPLICATION_SPECIFIC as i32,
@@ -881,7 +881,7 @@ pub fn park_pending_deletion(target: &str, requester: &str, expires_at: u64) -> 
     let conn = super::get_write_connection_guard_static()?;
     let now = crate::clock::now_secs() as i64;
     conn.execute(
-        "INSERT OR REPLACE INTO pending_deletions (target, requester, expires_at) VALUES (?1, ?2, ?3)",
+        "INSERT OR REPLACE INTO pending_deletions (target, requester, expires_at) VALUES (?1, hide_all(?2), ?3)",
         rusqlite::params![target, requester, expires_at as i64],
     )
     .map_err(|e| format!("Failed to hold a pending deletion: {}", e))?;
@@ -900,7 +900,7 @@ pub fn take_pending_deletion(target: &str) -> Option<String> {
     // Read first: every message a sync brings asks, and almost none is held.
     let (requester, expires_at) = super::get_db_connection_guard_static()
         .ok()?
-        .prepare_cached("SELECT requester, expires_at FROM pending_deletions WHERE target = ?1")
+        .prepare_cached("SELECT show(requester), expires_at FROM pending_deletions WHERE target = ?1")
         .and_then(|mut stmt| stmt.query_row(rusqlite::params![target], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))))
         .optional()
         .ok()

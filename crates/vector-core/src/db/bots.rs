@@ -16,7 +16,7 @@ pub fn upsert_bot_manifest(pubkey_hex: &str, manifest_json: &str, event_created_
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
         "INSERT INTO bot_manifests (pubkey, manifest, event_created_at, fetched_at)
-         VALUES (?1, ?2, ?3, ?4)
+         VALUES (hide_all(?1), ?2, ?3, ?4)
          ON CONFLICT(pubkey) DO UPDATE SET
              manifest = excluded.manifest,
              event_created_at = excluded.event_created_at,
@@ -32,7 +32,7 @@ pub fn upsert_bot_manifest(pubkey_hex: &str, manifest_json: &str, event_created_
 pub fn get_bot_manifest(pubkey_hex: &str) -> Result<Option<(String, u64)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
-        "SELECT manifest, event_created_at FROM bot_manifests WHERE pubkey = ?1",
+        "SELECT manifest, event_created_at FROM bot_manifests WHERE pubkey = hide_all(?1)",
         params![pubkey_hex],
         |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64)),
     )
@@ -47,8 +47,8 @@ pub fn get_bot_manifests(pubkeys: &[String]) -> Result<Vec<(String, String)>, St
         return Ok(Vec::new());
     }
     let conn = super::get_db_connection_guard_static()?;
-    let placeholders = vec!["?"; pubkeys.len()].join(",");
-    let sql = format!("SELECT pubkey, manifest FROM bot_manifests WHERE pubkey IN ({placeholders})");
+    let placeholders = vec!["hide_all(?)"; pubkeys.len()].join(",");
+    let sql = format!("SELECT show(pubkey), manifest FROM bot_manifests WHERE pubkey IN ({placeholders})");
     let mut stmt = conn.prepare(&sql).map_err(|e| format!("get bot manifests: {e}"))?;
     let rows = stmt
         .query_map(rusqlite::params_from_iter(pubkeys.iter()), |r| {

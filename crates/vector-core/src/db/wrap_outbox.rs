@@ -21,7 +21,7 @@ pub fn put(wrap_id: &str, wrap_json: &str, relays: &[String], next_at: u64) -> R
     let relays = serde_json::to_string(relays).map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT OR REPLACE INTO wrap_outbox (wrap_id, wrap_json, relays, attempts, next_at, created_at)
-         VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+         VALUES (?1, hide_all(?2), ?3, 0, ?4, ?5)",
         params![wrap_id, wrap_json, relays, next_at as i64, crate::clock::now_secs() as i64],
     )
     .map_err(|e| format!("Failed to queue wrap: {e}"))?;
@@ -70,8 +70,8 @@ pub fn due(now: u64, limit: usize) -> Result<Vec<Owed>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare(
-            "SELECT wrap_id, wrap_json, relays, attempts, created_at FROM wrap_outbox
-             WHERE next_at <= ?1 ORDER BY created_at, rowid LIMIT ?2",
+            "SELECT wrap_id, show(wrap_json), relays, attempts, created_at FROM wrap_outbox
+             WHERE next_at <= ?1 AND show(wrap_json) != '' ORDER BY created_at, rowid LIMIT ?2",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt

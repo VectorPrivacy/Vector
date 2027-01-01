@@ -1431,7 +1431,7 @@ fn stored_observed(community_id: &str, strict: bool, generation: i64) -> Option<
     use rusqlite::OptionalExtension;
     let conn = super::get_db_connection_guard_static().ok()?;
     let data: Vec<u8> = conn
-        .prepare_cached("SELECT data FROM community_observed WHERE community_id = ?1 AND strict = ?2 AND gen = ?3")
+        .prepare_cached("SELECT show_blob(data) FROM community_observed WHERE community_id = ?1 AND strict = ?2 AND gen = ?3")
         .and_then(|mut s| s.query_row(params![community_id, strict, generation], |r| r.get(0)).optional())
         .ok()??;
     drop(conn);
@@ -1479,7 +1479,7 @@ fn store_observed_once_still(community_id: &str, strict: bool) {
 fn write_observed(community_id: &str, strict: bool, generation: i64, observed: &Observed) -> bool {
     let Ok(conn) = super::get_write_connection_guard_static() else { return false };
     conn.execute(
-        "INSERT OR REPLACE INTO community_observed (community_id, strict, gen, data) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT OR REPLACE INTO community_observed (community_id, strict, gen, data) VALUES (?1, ?2, ?3, hide_blob(?4))",
         params![community_id, strict, generation, observed_to_bytes(observed)],
     )
     .is_ok()
@@ -2410,7 +2410,7 @@ pub fn set_family_head_at_epoch(community_id: &str, entity_id: &str, version: u6
 fn set_family_head_on(conn: &rusqlite::Connection, community_id: &str, entity_id: &str, version: u64, self_hash: &[u8; 32], inner_id: &[u8; 32], author: &[u8; 32], epoch: u64, family: &str) -> Result<(), String> {
     conn.execute(
         "INSERT INTO community_edition_heads (community_id, entity_id, version, self_hash, inner_id, epoch, author, family)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, hide_blob(?7), ?8)
          ON CONFLICT(community_id, entity_id) DO UPDATE SET
             version = excluded.version,
             self_hash = excluded.self_hash,
@@ -2485,7 +2485,7 @@ pub fn write_folded_heads(community_id: &str, write: impl FnOnce(&mut FloorWrite
     let tx = conn.unchecked_transaction().map_err(|e| format!("floor writes tx: {e}"))?;
     let held = {
         let mut stmt = tx
-            .prepare_cached("SELECT entity_id, epoch, version, self_hash, inner_id, author, family FROM community_edition_heads WHERE community_id = ?1")
+            .prepare_cached("SELECT entity_id, epoch, version, self_hash, inner_id, show_blob(author), family FROM community_edition_heads WHERE community_id = ?1")
             .map_err(|e| format!("floor writes: {e}"))?;
         let rows = stmt
             .query_map(params![community_id], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as u64, r.get::<_, i64>(2)? as u64, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))))
@@ -2523,7 +2523,7 @@ fn set_edition_head_inner(community_id: &str, entity_id: &str, version: u64, sel
     // stale/hostile rollback can lower neither the epoch nor the in-epoch version.
     conn.execute(
         "INSERT INTO community_edition_heads (community_id, entity_id, version, self_hash, inner_id, epoch, author)
-         VALUES (?1, ?2, ?3, ?4, ?5, COALESCE(?6, (SELECT server_root_epoch FROM communities WHERE community_id = ?1), 0), ?7)
+         VALUES (?1, ?2, ?3, ?4, ?5, COALESCE(?6, (SELECT server_root_epoch FROM communities WHERE community_id = ?1), 0), hide_blob(?7))
          ON CONFLICT(community_id, entity_id) DO UPDATE SET
             version = excluded.version,
             self_hash = excluded.self_hash,
@@ -2558,12 +2558,12 @@ pub fn converge_family_head_at_epoch(community_id: &str, entity_id: &str, versio
 fn converge_family_head_on(conn: &rusqlite::Connection, community_id: &str, entity_id: &str, version: u64, self_hash: &[u8; 32], inner_id: &[u8; 32], author: &[u8; 32], epoch: u64, family: Option<&str>) -> Result<(), String> {
     conn.execute(
         "UPDATE community_edition_heads
-            SET self_hash = ?4, inner_id = ?5, author = ?7
+            SET self_hash = ?4, inner_id = ?5, author = hide_blob(?7)
           WHERE community_id = ?1 AND entity_id = ?2
             AND version = ?3
             AND epoch = ?6
             AND (?8 IS NULL OR family IS NULL OR family = ?8)
-            AND (self_hash IS NOT ?4 OR inner_id IS NOT ?5 OR author IS NOT ?7)",
+            AND (self_hash IS NOT ?4 OR inner_id IS NOT ?5 OR author IS NOT hide_blob(?7))",
         params![community_id, entity_id, version as i64, self_hash.as_slice(), inner_id.as_slice(), epoch as i64, author.as_slice(), family],
     )
     .map_err(|e| format!("converge edition head: {e}"))?;
@@ -2584,7 +2584,7 @@ pub fn rebase_edition_head_at_epoch(community_id: &str, entity_id: &str, version
 fn rebase_edition_head_on(conn: &rusqlite::Connection, community_id: &str, entity_id: &str, version: u64, self_hash: &[u8; 32], inner_id: &[u8; 32], author: &[u8; 32], epoch: u64, family: &str) -> Result<(), String> {
     conn.execute(
         "UPDATE community_edition_heads
-            SET version = ?3, self_hash = ?4, inner_id = ?5, author = ?7, family = COALESCE(family, ?8)
+            SET version = ?3, self_hash = ?4, inner_id = ?5, author = hide_blob(?7), family = COALESCE(family, ?8)
           WHERE community_id = ?1 AND entity_id = ?2 AND epoch = ?6 AND (family IS NULL OR family = ?8)",
         params![community_id, entity_id, version as i64, self_hash.as_slice(), inner_id.as_slice(), epoch as i64, author.as_slice(), family],
     )
@@ -2599,7 +2599,7 @@ fn rebase_edition_head_on(conn: &rusqlite::Connection, community_id: &str, entit
 pub fn heal_edition_head(community_id: &str, entity_id: &str, epoch: u64, version: u64, unsigned: &[u8; 32], self_hash: &[u8; 32], inner_id: &[u8; 32], author: &[u8; 32]) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "UPDATE community_edition_heads SET self_hash = ?6, inner_id = ?7, author = ?8
+        "UPDATE community_edition_heads SET self_hash = ?6, inner_id = ?7, author = hide_blob(?8)
           WHERE community_id = ?1 AND entity_id = ?2 AND epoch = ?3 AND version = ?4 AND self_hash = ?5",
         params![community_id, entity_id, epoch as i64, version as i64, unsigned.as_slice(), self_hash.as_slice(), inner_id.as_slice(), author.as_slice()],
     )
@@ -2704,7 +2704,7 @@ type EditionHead = (u64, u64, [u8; 32]);
 pub fn get_all_edition_heads_full(community_id: &str) -> Result<std::collections::HashMap<String, EditionHeadFull>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare("SELECT entity_id, epoch, version, self_hash, inner_id, author, family FROM community_edition_heads WHERE community_id = ?1")
+        .prepare("SELECT entity_id, epoch, version, self_hash, inner_id, show_blob(author), family FROM community_edition_heads WHERE community_id = ?1")
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params![community_id], |r| {
@@ -7122,14 +7122,14 @@ pub fn hold_wrap(community_id: &str, channel_id: &str, wrap_id: &str, wrap: &str
     let enc = enc_txt(wrap)?;
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "INSERT OR IGNORE INTO community_held_wraps (wrap_id, community_id, channel_id, wrap, at_ms, author, bytes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT OR IGNORE INTO community_held_wraps (wrap_id, community_id, channel_id, wrap, at_ms, author, bytes) VALUES (?1, ?2, ?3, ?4, ?5, hide_all(?6), ?7)",
         params![wrap_id, community_id, channel_id, enc, at_ms as i64, author, enc.len() as i64],
     )
     .map_err(|e| format!("hold wrap: {e}"))?;
     // Nearest now first, across the Community; each row counts against its Channel and author.
     let ranked: Vec<(String, String, String, usize)> = {
         let mut stmt = conn
-            .prepare("SELECT wrap_id, channel_id, author, bytes FROM community_held_wraps WHERE community_id = ?1 ORDER BY ABS(at_ms - ?2), wrap_id")
+            .prepare("SELECT wrap_id, channel_id, show(author), bytes FROM community_held_wraps WHERE community_id = ?1 ORDER BY ABS(at_ms - ?2), wrap_id")
             .map_err(|e| format!("rank held wraps: {e}"))?;
         let rows = stmt
             .query_map(params![community_id, now as i64], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?.max(0) as usize)))
@@ -7479,7 +7479,7 @@ pub fn holds_wraps(community_id: &str) -> bool {
 pub fn holds_wraps_at(community_id: &str, channel_id: &str, author: &str, address: &[u8; 32]) -> bool {
     let wraps: Vec<String> = {
         let Ok(conn) = super::get_db_connection_guard_static() else { return false };
-        let Ok(mut stmt) = conn.prepare("SELECT wrap FROM community_held_wraps WHERE community_id = ?1 AND channel_id = ?2 AND author = ?3") else { return false };
+        let Ok(mut stmt) = conn.prepare("SELECT wrap FROM community_held_wraps WHERE community_id = ?1 AND channel_id = ?2 AND author = hide_all(?3)") else { return false };
         let Ok(rows) = stmt.query_map(params![community_id, channel_id, author], |r| r.get::<_, String>(0)) else { return false };
         rows.flatten().collect()
     };

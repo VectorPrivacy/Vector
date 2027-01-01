@@ -114,6 +114,27 @@ pub(crate) fn hide_text(text: &str) -> Result<String, String> {
     }
 }
 
+/// First byte of a hidden blob. The tag, checked on opening, is what really tells one apart.
+const BLOB_MARK: u8 = b'~';
+
+fn hide_bytes(key: &[u8; 32], plain: &[u8]) -> Vec<u8> {
+    let tag = tag_of(key, plain);
+    let mut out = Vec::with_capacity(1 + TAG + plain.len());
+    out.push(BLOB_MARK);
+    out.extend_from_slice(&tag);
+    out.extend_from_slice(plain);
+    stream(key, &tag, &mut out[1 + TAG..]);
+    out
+}
+
+fn show_bytes(key: &[u8; 32], hidden: &[u8]) -> Option<Vec<u8>> {
+    let (tag, sealed) = hidden.strip_prefix(&[BLOB_MARK])?.split_at_checked(TAG)?;
+    let tag: [u8; TAG] = tag.try_into().ok()?;
+    let mut plain = sealed.to_vec();
+    stream(key, &tag, &mut plain);
+    (tag_of(key, &plain) == tag).then_some(plain)
+}
+
 /// `text` hidden whole whatever it says: for lines that name people by nickname.
 fn hide_any(text: &str) -> rusqlite::Result<Option<String>> {
     if text.is_empty() || is_own(text) {
@@ -221,6 +242,7 @@ pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Opt
     let (enc, dec) = (enc.map(|k| Zeroizing::new(*k)), dec.map(|k| Zeroizing::new(*k)));
     let sealing = enc.is_some();
     let (enc_tags, dec_tags, enc_line, dec_line) = (enc.clone(), dec.clone(), enc.clone(), dec.clone());
+    let enc_line_blob = (enc.clone(), dec.clone());
     let own = crate::db::current_account_dir().ok().and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned()));
     tx.create_scalar_function("move_identity", 1, FunctionFlags::SQLITE_UTF8, move |ctx| {
         let raw = ctx.get_raw(0);
@@ -262,6 +284,17 @@ pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Opt
     })
     .map_err(fail)?;
 
+    let (enc_blob, dec_blob) = enc_line_blob;
+    tx.create_scalar_function("move_blob", 1, FunctionFlags::SQLITE_UTF8, move |ctx| {
+        let ValueRef::Blob(held) = ctx.get_raw(0) else { return owned(ctx.get_raw(0)) };
+        let clear = dec_blob.as_deref().and_then(|k| show_bytes(k, held)).unwrap_or_else(|| held.to_vec());
+        Ok(Value::Blob(match enc_blob.as_deref() {
+            Some(k) if show_bytes(k, &clear).is_none() => hide_bytes(k, &clear),
+            _ => clear,
+        }))
+    })
+    .map_err(fail)?;
+
     // The member activity table is a copy the message triggers keep: emptied, it refills when
     // next read, and the triggers stand aside while every row's author is rewritten.
     let triggers: Vec<(String, String)> = tx
@@ -293,6 +326,14 @@ pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Opt
             [],
         )
         .map_err(|e| format!("identity sweep of system lines: {e}"))?;
+    }
+    for (table, col, f, packed) in WHOLE {
+        if tx.query_row("SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2", [table, col], |_| Ok(())).is_err() {
+            continue;
+        }
+        let (held, next) = if *packed { (format!("unpack({col})"), format!("pack({f}(unpack({col})))")) } else { (col.to_string(), format!("{f}({col})")) };
+        tx.execute(&format!("UPDATE {table} SET {col} = {next} WHERE {held} IS NOT {f}({held})"), [])
+            .map_err(|e| format!("identity sweep of {table}.{col}: {e}"))?;
     }
     if has("settings") {
         for name in KEYED_SETTINGS {
@@ -335,11 +376,27 @@ pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Opt
             tx.execute("DELETE FROM settings WHERE key = ?1", [SEALED_MARK]).map_err(fail)?;
         }
     }
-    for name in ["move_identity", "move_tags", "move_line"] {
+    for name in ["move_identity", "move_tags", "move_line", "move_blob"] {
         tx.remove_function(name, 1).map_err(fail)?;
     }
     Ok(())
 }
+
+/// Columns hidden whole: keys in hex or bytes, which no `npub1` marks, and blobs of them.
+/// `(table, column, sweep function, stored packed)`.
+const WHOLE: &[(&str, &str, &str, bool)] = &[
+    ("nip17_wrap_keys", "recipient_pubkey", "move_line", true),
+    ("nip17_wrap_keys", "wrap_json", "move_line", false),
+    ("wrap_outbox", "wrap_json", "move_line", false),
+    ("inbox_relays", "pubkey", "move_line", false),
+    ("bot_manifests", "pubkey", "move_line", false),
+    ("pending_deletions", "requester", "move_line", false),
+    ("community_held_wraps", "author", "move_line", false),
+    ("xdc_updates", "author", "move_line", false),
+    ("xdc_controls", "author", "move_line", false),
+    ("community_edition_heads", "author", "move_blob", false),
+    ("community_observed", "data", "move_blob", false),
+];
 
 /// Every column holding an identity as its whole value, or JSON naming some.
 const IDENTITIES: &[(&str, &[&str])] = &[
@@ -349,6 +406,8 @@ const IDENTITIES: &[(&str, &[&str])] = &[
     ("thread_states", &["npub"]),
     ("dm_held_wallpapers", &["chat_id"]),
     ("notify_prefs", &["scope_id"]),
+    ("xdc_instances", &["chat_id"]),
+    ("xdc_guest", &["chat_id"]),
 ];
 
 /// `VECTOR_SEAL_IDENTITIES=1` seals every identity in the test suite, so a statement that
@@ -402,13 +461,31 @@ pub(crate) fn install(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
             _ => owned(raw),
         }
     })?;
-    conn.create_scalar_function("hide_line", 1, flags, |ctx| {
+    conn.create_scalar_function("hide_all", 1, flags, |ctx| {
         let raw = ctx.get_raw(0);
         let moved = match text_of(raw) {
             Some(text) => hide_any(text)?,
             None => None,
         };
         moved.map_or_else(|| owned(raw), |t| Ok(Value::Text(t)))
+    })?;
+    conn.create_scalar_function("hide_blob", 1, flags, |ctx| {
+        let raw = ctx.get_raw(0);
+        let ValueRef::Blob(plain) = raw else { return owned(raw) };
+        Ok(match forced() {
+            Some(key) => Value::Blob(hide_bytes(&key, plain)),
+            None if sealed() => Value::Blob(live_key(|k| hide_bytes(k, plain))?),
+            None => return owned(raw),
+        })
+    })?;
+    conn.create_scalar_function("show_blob", 1, flags, |ctx| {
+        let raw = ctx.get_raw(0);
+        let ValueRef::Blob(held) = raw else { return owned(raw) };
+        let opened = match forced() {
+            Some(key) => show_bytes(&key, held),
+            None => crate::state::ENCRYPTION_KEY.with_key(|k| show_bytes(k, held)).flatten(),
+        };
+        opened.map_or_else(|| owned(raw), |p| Ok(Value::Blob(p)))
     })?;
     conn.create_scalar_function("show", 1, flags, |ctx| {
         let raw = ctx.get_raw(0);
@@ -459,12 +536,33 @@ mod tests {
 }
 
 #[cfg(test)]
-mod canary {
+mod disk_scan {
     use nostr_sdk::prelude::{Keys, ToBech32};
 
-    /// A contact used the ways an account uses one, then a PIN: which cells still name them.
+    /// Every cell of the store that spells `friend` as an npub, as hex or as raw bytes.
+    fn naming(friend: &nostr_sdk::prelude::PublicKey) -> Vec<String> {
+        let (npub, hex) = (friend.to_bech32().unwrap(), friend.to_hex());
+        let conn = crate::db::get_db_connection_guard_static().unwrap();
+        let cols: Vec<(String, String)> = conn
+            .prepare("SELECT m.name, p.name FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table'")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        cols.into_iter()
+            .filter(|(t, c)| {
+                let sql = format!("SELECT EXISTS(SELECT 1 FROM {t} WHERE instr({c}, ?1) OR instr({c}, ?2) OR instr(unpack({c}), ?1) OR instr(unpack({c}), ?2) OR instr({c}, x'{hex}'))");
+                conn.query_row(&sql, [&npub, &hex], |r| r.get(0)).unwrap()
+            })
+            .map(|(t, c)| format!("{t}.{c}"))
+            .collect()
+    }
+
+    /// A contact used the ways an account uses one names nobody on disk once a PIN is set, and
+    /// everything reads back, sealed and after the PIN is removed.
     #[tokio::test]
-    async fn canary() {
+    async fn a_pin_leaves_no_cell_naming_a_contact() {
         let _guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
         crate::db::close_database();
         crate::db::clear_id_caches();
@@ -481,36 +579,42 @@ mod canary {
         crate::db::events::save_message(&npub, &msg).await.unwrap();
         crate::db::events::save_system_event_by_id(&"cd".repeat(32), &npub, crate::stored_event::SystemEventType::MemberJoined, &npub, None).await.unwrap();
         let chat = crate::db::id_cache::get_chat_id_by_identifier(&npub).unwrap();
-        let raw = crate::StoredEventBuilder::new().id("ef".repeat(32)).kind(7).chat_id(chat)
-            .tags(vec![vec!["p".into(), hex.clone()], vec!["bot".into(), npub.clone()]]).build();
+        let raw = crate::StoredEventBuilder::new()
+            .id("ef".repeat(32))
+            .kind(7)
+            .chat_id(chat)
+            .tags(vec![vec!["p".into(), hex.clone()], vec!["bot".into(), npub.clone()]])
+            .build();
         crate::db::events::save_event(&raw).await.unwrap();
         crate::notify::set_mute(&npub, -1).unwrap();
         crate::push::prepare(std::slice::from_ref(&npub)).await.unwrap();
+        crate::db::bots::upsert_bot_manifest(&hex, "{}", 1).unwrap();
+        crate::db::wrap_outbox::put(&"12".repeat(32), &format!(r#"{{"tags":[["p","{hex}"]]}}"#), &["wss://a".into()], 0).unwrap();
+        crate::db::events::park_pending_deletion(&"34".repeat(32), &hex, u32::MAX as u64).unwrap();
+        crate::db::community::set_edition_head("c", "e", 1, &[1; 32]).unwrap();
         for key in ["self_destruct:", "dm_pins:", "dm_pin_stamp:", "history_read:", "unsent:"] {
             crate::db::settings::set_sql_setting(format!("{key}{npub}"), "1".into()).unwrap();
         }
 
-        let key = [0x51; 32];
-        crate::db::at_rest::enable(&key, &crate::crypto::Kdf::fresh(), "pin", None, None, &|_| {}).unwrap();
-        {
-            let conn = crate::db::get_db_connection_guard_static().unwrap();
-            let cols: Vec<(String, String)> = conn
-                .prepare("SELECT m.name, p.name FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table'")
-                .unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
-            for (t, c) in cols {
-                let n: i64 = conn
-                    .query_row(&format!("SELECT COUNT(*) FROM {t} WHERE instr(unpack({c}), ?1) OR instr(unpack({c}), ?2) OR instr({c}, x'{hex}')"), [&npub, &hex], |r| r.get(0))
-                    .unwrap();
-                if n > 0 {
-                    println!("LEAK {t}.{c}: {n}");
-                }
-            }
-            let keys: Vec<String> = conn.prepare("SELECT key FROM settings").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
-            println!("settings keys: {keys:?}");
-            drop(conn);
+        let reads_back = || async {
             assert_eq!(crate::db::get_sql_setting(format!("dm_pins:{npub}")).unwrap().as_deref(), Some("1"));
             assert_eq!(crate::db::settings::settings_under("self_destruct:"), vec![(npub.clone(), "1".to_string())]);
-        }
+            assert!(crate::db::bots::get_bot_manifest(&hex).unwrap().is_some());
+            assert_eq!(crate::db::events::take_pending_deletion(&"34".repeat(32)).as_deref(), Some(hex.as_str()));
+            crate::db::events::park_pending_deletion(&"34".repeat(32), &hex, u32::MAX as u64).unwrap();
+            assert!(crate::db::wrap_outbox::due(u32::MAX as u64, 8).unwrap()[0].wrap_json.contains(&hex));
+            assert_eq!(crate::db::events::get_system_events_for_chat(&npub).unwrap()[0].content, format!("{npub} has joined"));
+        };
+
+        let key = [0x51; 32];
+        crate::db::at_rest::enable(&key, &crate::crypto::Kdf::fresh(), "pin", None, None, &|_| {}).unwrap();
+        assert_eq!(naming(&friend), Vec::<String>::new());
+        reads_back().await;
+
+        crate::db::at_rest::disable(&key, &|_| {}).unwrap();
+        assert!(!naming(&friend).is_empty(), "nothing moved back");
+        reads_back().await;
+
         crate::state::ENCRYPTION_KEY.clear(&[]);
         crate::state::set_encryption_enabled(false);
     }
