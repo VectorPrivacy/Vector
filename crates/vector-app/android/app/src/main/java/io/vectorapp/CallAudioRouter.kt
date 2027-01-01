@@ -37,6 +37,8 @@ object CallAudioRouter {
     private val lock = Any()
     private var mode = OFF
     private var picked: String? = null
+    /** The route selected last. */
+    private var now = ""
     private var focus: AudioFocusRequest? = null
     private var proximity: PowerManager.WakeLock? = null
     private var devices: AudioDeviceCallback? = null
@@ -67,6 +69,17 @@ object CallAudioRouter {
             picked = route
             route(am)
             return true
+        }
+    }
+
+    /** The route after the current one, and the current; null with nowhere else to go. */
+    fun routes(context: Context): Pair<String, String>? {
+        synchronized(lock) {
+            if (mode == OFF) return null
+            val am = context.getSystemService(AudioManager::class.java) ?: return null
+            val all = available(am)
+            if (all.size < 2) return null
+            return now to all[(all.indexOf(now) + 1) % all.size]
         }
     }
 
@@ -136,8 +149,10 @@ object CallAudioRouter {
             else -> EARPIECE
         }
         select(am, current)
+        now = current
         holdProximity(current == EARPIECE)
         nativeRouteChanged(current, routes.joinToString(","))
+        IncomingCall.onChange?.invoke()
     }
 
     @Suppress("DEPRECATION")

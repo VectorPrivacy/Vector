@@ -12,6 +12,8 @@ pub mod screen;
 mod camera;
 #[cfg(target_family = "wasm")]
 pub use camera::screen;
+#[cfg(target_os = "android")]
+pub mod cover;
 #[cfg(not(target_family = "wasm"))]
 pub mod hw;
 #[cfg(all(feature = "devctl", not(target_family = "wasm")))]

@@ -244,7 +244,7 @@ async fn main() {
 
     println!("-- at-rest AEAD: ChaCha20-Poly1305 seal, ours vs RustCrypto");
     {
-        use chacha20poly1305::{AeadInPlace, KeyInit};
+        use chacha20poly1305::{aead::AeadInOut, KeyInit};
         let key = [7u8; 32];
         let nonce = [1u8; 12];
         let theirs = chacha20poly1305::ChaCha20Poly1305::new(&key.into());
@@ -253,7 +253,7 @@ async fn main() {
             let mut buf = vec![0x61u8; size];
             let iters = (4_000_000 / (size as u64 + 256)).max(50);
             let a = bench(&format!("  RustCrypto {size} B"), iters, || {
-                black_box(theirs.encrypt_in_place_detached((&nonce).into(), &[], black_box(&mut buf[..])).unwrap());
+                black_box(theirs.encrypt_inout_detached((&nonce).into(), &[], black_box(&mut buf[..]).into()).unwrap());
             });
             let b = bench(&format!("  ours       {size} B"), iters, || {
                 black_box(ours.seal_in_place(&nonce, &[], black_box(&mut buf[..])).unwrap());

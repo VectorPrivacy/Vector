@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.RingtoneManager
@@ -14,6 +15,7 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
+import java.nio.ByteBuffer
 
 /**
  * A call ringing while Vector isn't on screen: full screen over the lock screen where the
@@ -45,7 +47,10 @@ object IncomingCall {
     private var ringing: Ringing? = null
 
     /** What the lock screen may show of a call; held in memory only. */
-    data class Call(val name: String = "", val avatar: String = "", val video: Boolean = false, val phase: Int = RINGING, val muted: Boolean = false, val since: Long = 0)
+    data class Call(
+        val name: String = "", val avatar: String = "", val video: Boolean = false, val phase: Int = RINGING,
+        val muted: Boolean = false, val since: Long = 0, val canVideo: Boolean = false, val camera: Boolean = false,
+    )
 
     private val calls = java.util.concurrent.ConcurrentHashMap<String, Call>()
 
@@ -69,8 +74,36 @@ object IncomingCall {
 
     /** Every change to a call this process runs. */
     @JvmStatic
-    fun state(callId: String, phase: Int, muted: Boolean, activeMs: Long) = update(callId) {
-        it.copy(phase = phase, muted = muted, since = SystemClock.elapsedRealtime() - activeMs)
+    fun state(callId: String, phase: Int, muted: Boolean, activeMs: Long, canVideo: Boolean, camera: Boolean) = update(callId) {
+        it.copy(phase = phase, muted = muted, since = SystemClock.elapsedRealtime() - activeMs, canVideo = canVideo, camera = camera)
+    }
+
+    /** Their picture and ours, as [picture] numbers them. */
+    const val PEER = 0
+    const val MINE = 1
+
+    /** The window showing a call takes its pictures. */
+    @Volatile
+    var onPicture: ((Int, Bitmap?) -> Unit)? = null
+
+    /** Two a side, filled in turn, so the one on screen is never written to. */
+    private val frames = arrayOf(arrayOfNulls<Bitmap>(2), arrayOfNulls<Bitmap>(2))
+    private val next = intArrayOf(0, 0)
+
+    /**
+     * A call picture while the lock screen shows one: BGRA bytes, valid only during this call.
+     * None clears it.
+     */
+    @JvmStatic
+    fun picture(which: Int, pixels: ByteBuffer?, width: Int, height: Int) {
+        val show = onPicture ?: return
+        if (pixels == null) return show(which, null)
+        val i = next[which]
+        next[which] = 1 - i
+        val held = frames[which][i]?.takeIf { it.width == width && it.height == height }
+        val bitmap = held ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { frames[which][i] = it }
+        bitmap.copyPixelsFromBuffer(pixels)
+        show(which, bitmap)
     }
 
     /**

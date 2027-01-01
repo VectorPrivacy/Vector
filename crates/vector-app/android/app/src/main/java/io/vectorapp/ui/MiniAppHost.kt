@@ -31,12 +31,15 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.SslErrorHandler
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.Insets
@@ -229,6 +232,51 @@ object MiniAppHost {
         val p = page ?: return@post
         if (paused) p.sleep() else if (!p.parked && !p.overlay) p.wake()
     } }
+
+    /** A dialog is a window of its own, which would stand over a call's lock screen. */
+    private val dialogs = mutableListOf<AlertDialog>()
+    private var barred = false
+
+    /** While a call covers a locked phone, no page may put a window over it. */
+    fun bar(on: Boolean) {
+        barred = on
+        if (on) dialogs.toList().forEach { it.dismiss() }
+    }
+
+    /** Shows `dialog`, calling `closed` once it is gone, however it went. */
+    private fun show(dialog: AlertDialog.Builder, closed: () -> Unit) {
+        val shown = dialog.create()
+        shown.setOnDismissListener {
+            dialogs.remove(shown)
+            closed()
+        }
+        dialogs.add(shown)
+        shown.show()
+    }
+
+    /** A page's alert, confirm and prompt, as dialogs that can be taken down. */
+    private open class Dialogs : WebChromeClient() {
+        override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult) = question(view, message, result, null, false)
+        override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult) = question(view, message, result, null, true)
+        override fun onJsPrompt(view: WebView, url: String?, message: String?, value: String?, result: JsPromptResult) =
+            question(view, message, result, EditText(view.context).apply { setText(value) }, true)
+
+        private fun question(view: WebView, message: String?, result: JsResult, field: EditText?, cancel: Boolean): Boolean {
+            val act = activity.get()
+            if (act == null || barred) {
+                result.cancel()
+                return true
+            }
+            var answered = false
+            val dialog = AlertDialog.Builder(act).setMessage(message).setView(field).setPositiveButton(android.R.string.ok) { _, _ ->
+                answered = true
+                if (field != null) (result as JsPromptResult).confirm(field.text.toString()) else result.confirm()
+            }
+            if (cancel) dialog.setNegativeButton(android.R.string.cancel, null)
+            show(dialog) { if (!answered) result.cancel() }
+            return true
+        }
+    }
 
     fun onPermissionResult(code: Int, results: IntArray): Boolean {
         if (code != PERMISSIONS) return false
@@ -676,7 +724,7 @@ object MiniAppHost {
     /** The host's own question over a game, which its page can't reach: answered once, by [nativeAnswer]. */
     @JvmStatic fun ask(label: String, title: String, text: String, yes: String, no: String) { main.post {
         val act = activity.get()
-        if (act == null || page?.label != label) {
+        if (act == null || barred || page?.label != label) {
             nativeAnswer(label, false)
             return@post
         }
@@ -687,13 +735,12 @@ object MiniAppHost {
                 nativeAnswer(label, said)
             }
         }
-        AlertDialog.Builder(act)
+        val dialog = AlertDialog.Builder(act)
             .setTitle(title)
             .setMessage(text)
             .setPositiveButton(yes) { _, _ -> answer(true) }
             .setNegativeButton(no) { _, _ -> answer(false) }
-            .setOnDismissListener { answer(false) }
-            .show()
+        show(dialog) { answer(false) }
     } }
 
     /** A message slides out of the page's edge tab; a tap opens the overlay on its chat. */
@@ -922,7 +969,7 @@ object MiniAppHost {
 
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) = handler.cancel()
         }
-        web.webChromeClient = object : WebChromeClient() {
+        web.webChromeClient = object : Dialogs() {
             override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
                 if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.w(TAG, "[MiniApp] ${msg.message()}")
                 return true
@@ -964,7 +1011,7 @@ object MiniAppHost {
                 return true
             }
         }
-        web.webChromeClient = object : WebChromeClient() {
+        web.webChromeClient = object : Dialogs() {
             override fun onShowCustomView(view: View, callback: CustomViewCallback) = custom(view, callback)
             override fun onHideCustomView() = uncustom()
         }
@@ -1043,7 +1090,7 @@ object MiniAppHost {
 
     /** Camera and microphone only where the user granted the app them in Vector, then Android. */
     private fun permit(label: String, request: PermissionRequest) {
-        val act = activity.get() ?: return request.deny()
+        val act = activity.get()?.takeIf { !barred } ?: return request.deny()
         val vector = (nativeGranted(label) ?: "").split(',').map { it.trim() }.toSet()
         val grant = ArrayList<String>()
         val ask = ArrayList<String>()
