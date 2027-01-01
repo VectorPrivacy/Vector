@@ -34,7 +34,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::StreamExt;
 use nostr_sdk::prelude::*;
-use vector_push::bell::{courier::{Pool, Ready}, wire, Op};
+use vector_push::bell::{courier::{Pool, Ready}, wire, Answer, Op};
 
 use deliver::Try;
 use vector_push::{request, ticket, vapid, webpush, Incoming, Request, HOLD_FOREVER};
@@ -60,6 +60,8 @@ const UNTRIED_WAIT: Duration = Duration::from_secs(5);
 /// Parts of long lists being published at once, everyone's in turn, and the length up to which
 /// one needn't wait: a moderator's app gives up after 12 seconds.
 const LISTS_AT_ONCE: usize = 8;
+/// Short answers on their way to the relays at once.
+const ANSWERS_AT_ONCE: usize = 512;
 /// How long a relay may take to confirm an answer before the next one goes.
 const ANSWER_WAIT: Duration = Duration::from_secs(2);
 /// Bells waiting out a push service's "slow down".
@@ -115,6 +117,7 @@ struct Pusher {
     bell_pending: AtomicUsize,
     resting: AtomicUsize,
     lists: tokio::sync::Semaphore,
+    answering: tokio::sync::Semaphore,
     known: deliver::Turns,
     proven: deliver::Turns,
     untried: deliver::Turns,
@@ -188,6 +191,7 @@ async fn main() {
         proven: deliver::Turns::new(PROVEN_EACH),
         untried: deliver::Turns::new(UNTRIED_EACH),
         lists: tokio::sync::Semaphore::new(LISTS_AT_ONCE),
+        answering: tokio::sync::Semaphore::new(ANSWERS_AT_ONCE),
     });
     pusher.deliver(due);
 
@@ -198,11 +202,9 @@ async fn main() {
         }
     }
     client.connect().await;
-    let mine = SubscriptionId::generate();
-    subscribe(&client, &mine, keys.public_key()).await;
     // A relay may drop a subscription and keep the connection, with or without saying so.
-    let mut renew = tokio::time::interval(RENEW);
-    renew.tick().await;
+    let mut subscription = Subscription::new(client.clone(), keys.public_key());
+    subscription.renew().await;
 
     let reporter = pusher.clone();
     tokio::spawn(async move {
@@ -222,9 +224,9 @@ async fn main() {
                 let Some(n) = n else { break };
                 if let ClientNotification::Message { relay_url, message } = &n {
                     if let RelayMessage::Closed { subscription_id, message } = message.as_ref() {
-                        if **subscription_id == mine {
+                        if **subscription_id == subscription.id {
                             eprintln!("relay {relay_url} closed the subscription, asking again: {message}");
-                            renew.reset_after(REASK);
+                            subscription.closed();
                         }
                     }
                 }
@@ -243,20 +245,60 @@ async fn main() {
                     }
                 }
             }
-            _ = renew.tick() => subscribe(&client, &mine, keys.public_key()).await,
+            _ = tokio::time::sleep_until(subscription.due) => subscription.renew().await,
             _ = tokio::signal::ctrl_c() => break,
         }
     }
     pusher.report();
 }
 
-/// Ask every relay for what is addressed to us, as `id`.
-async fn subscribe(client: &Client, id: &SubscriptionId, me: PublicKey) {
-    // Ephemeral: anything older than the relay's short memory is gone anyway.
-    let since = Timestamp::from_secs(Timestamp::now().as_secs().saturating_sub(120));
-    let filter = Filter::new().kind(Kind::Custom(request::KIND)).pubkey(me).since(since);
-    if let Err(e) = client.subscribe(filter).with_id(id.clone()).await {
-        eprintln!("subscribe: {e}");
+/// The standing request for what is addressed to us.
+struct Subscription {
+    client: Client,
+    me: PublicKey,
+    /// Anything older than the relay's short memory is gone anyway. It never moves: a relay holds
+    /// live events to it too, and an app's clock may be behind.
+    since: Timestamp,
+    id: SubscriptionId,
+    due: tokio::time::Instant,
+    /// How long after the next close to ask again.
+    wait: Duration,
+    refused: bool,
+    asked: bool,
+}
+
+impl Subscription {
+    fn new(client: Client, me: PublicKey) -> Self {
+        let since = Timestamp::from_secs(Timestamp::now().as_secs().saturating_sub(120));
+        Subscription { client, me, since, id: SubscriptionId::generate(), due: tokio::time::Instant::now(), wait: REASK, refused: false, asked: false }
+    }
+
+    /// Under a fresh name every time: the relay pool sends nothing for a name it still holds.
+    async fn renew(&mut self) {
+        // Closes are forgotten once a whole round passes without one.
+        if !std::mem::take(&mut self.refused) {
+            self.wait = REASK;
+        }
+        self.due = tokio::time::Instant::now() + RENEW;
+        let old = std::mem::replace(&mut self.id, SubscriptionId::generate());
+        let mut filter = Filter::new().kind(Kind::Custom(request::KIND)).pubkey(self.me).since(self.since);
+        // Asking again is for what comes next: what a relay kept has been handled.
+        if std::mem::replace(&mut self.asked, true) {
+            filter = filter.limit(0);
+        }
+        match self.client.subscribe(filter).with_id(self.id.clone()).await {
+            Ok(out) => out.failed.iter().for_each(|(relay, why)| eprintln!("subscribe {relay}: {why}")),
+            Err(e) => eprintln!("subscribe: {e}"),
+        }
+        // After the new one, so nothing falls between them.
+        let _ = self.client.unsubscribe(&old).await;
+    }
+
+    /// A relay closed it: ask again soon, and less often each time it keeps happening.
+    fn closed(&mut self) {
+        self.due = self.due.min(tokio::time::Instant::now() + self.wait);
+        self.wait = (self.wait * 2).min(RENEW);
+        self.refused = true;
     }
 }
 
@@ -358,15 +400,18 @@ impl Pusher {
         let done = rx.await.unwrap_or_default();
         self.bell_pending.fetch_sub(1, Ordering::Relaxed);
         let long = done.answers.len() > bells::LONG;
+        // A lone short one needs no relay's word, and `send_event` would check our own signature.
+        let brief = done.answers.len() == 1 && done.answers[0].answers.iter().all(|(_, a)| !matches!(a, Answer::List { .. }));
         for a in done.answers {
             let _turn = if long { self.lists.acquire().await.ok() } else { None };
             let Ok(event) = wire::answer_with(shared, &self.keys, &from, &a) else { continue };
-            if long {
+            if brief {
+                // No more at once than a relay's queue holds, or the rest are dropped.
+                let _turn = self.answering.acquire().await;
+                let _ = self.client.send_msg(ClientMessage::event(event)).wait_until_sent(ANSWER_WAIT).await;
+            } else {
                 // Paced by the relay's word that each part arrived.
                 let _ = tokio::time::timeout(ANSWER_WAIT, self.client.send_event(&event)).await;
-            } else {
-                // Nothing waits on a short one, and `send_event` would check our own signature.
-                let _ = self.client.send_msg(ClientMessage::event(event)).await;
             }
         }
     }

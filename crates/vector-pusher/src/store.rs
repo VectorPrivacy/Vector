@@ -24,6 +24,7 @@ pub struct Store {
     log_len: u64,
     snap_len: u64,
     dirty: bool,
+    noted: bool,
     /// A write failed: what is in memory is ahead of the disk until the next snapshot.
     pub broken: bool,
 }
@@ -70,7 +71,7 @@ impl Store {
                 eprintln!("bells: the last {} bytes of the journal were cut short by a crash", log.len - at);
             }
         }
-        let mut store = Store { dir: dir.into(), rest, gen, seq, log: File::open(dir)?, log_len: at, snap_len, dirty: false, broken: false };
+        let mut store = Store { dir: dir.into(), rest, gen, seq, log: File::open(dir)?, log_len: at, snap_len, dirty: false, noted: false, broken: false };
         // Starting from a new snapshot drops a torn tail and an old journal in one step.
         store.snapshot(&state)?;
         Ok((store, state))
@@ -82,8 +83,8 @@ impl Store {
         self.dirty |= !self.broken;
     }
 
-    /// Written, but not worth a disk flush of its own: a ring already taken. A crash keeps it;
-    /// only a power cut can lose it, and then only until the next flush.
+    /// Written, but not worth a disk flush of its own: a ring already taken. A crash keeps it, and
+    /// [`settle`](Self::settle) puts it past a power cut within a second.
     pub fn note(&mut self, e: &[u8]) {
         if self.broken {
             return;
@@ -98,15 +99,23 @@ impl Store {
             Ok(()) => {
                 self.seq += 1;
                 self.log_len += out.len() as u64;
+                self.noted = true;
             }
             Err(e) => self.fail(e),
         }
     }
 
     pub fn sync(&mut self) {
-        if self.dirty && !self.broken {
+        if self.dirty {
+            self.settle();
+        }
+    }
+
+    /// Flush whatever was written, whether or not anything waits on it.
+    pub fn settle(&mut self) {
+        if self.noted && !self.broken {
             match self.log.sync_data() {
-                Ok(()) => self.dirty = false,
+                Ok(()) => (self.noted, self.dirty) = (false, false),
                 Err(e) => self.fail(e),
             }
         }
@@ -137,7 +146,7 @@ impl Store {
         File::open(&self.dir)?.sync_all()?;
         let old = log_path(&self.dir, self.gen);
         (self.gen, self.seq, self.log, self.log_len) = (gen, 0, log, 0);
-        (self.snap_len, self.dirty, self.broken) = (len, false, false);
+        (self.snap_len, self.dirty, self.noted, self.broken) = (len, false, false, false);
         let _ = std::fs::remove_file(old);
         Ok(())
     }

@@ -326,6 +326,15 @@ fn fresh(at: u64, now: u64) -> Refused<()> {
     if at.abs_diff(now) > FRESH_SECS { Err(Refusal::Old) } else { Ok(()) }
 }
 
+/// One address of a chain, and how it was reached.
+struct Stop<'a> {
+    room: &'a Room,
+    lock: Option<K>,
+    up: Option<(usize, Option<&'a Wraps>)>,
+    depth: usize,
+    out: HashMap<Tag, Say>,
+}
+
 /// Something a flood may have brought.
 enum Unit {
     Phone(Id),
@@ -457,34 +466,22 @@ impl Matcher {
     /// they stand now, nearest first. Nothing another address's moderators wrote counts unless
     /// this one lists them too.
     fn at<'a>(&'a self, a: &K, lock: Option<K>) -> (Vec<Seen<'a>>, HashSet<K>) {
-        self.gather(a, lock, false)
-    }
-
-    /// [`at`](Self::at), or only those of its phones that want every message.
-    fn gather<'a>(&'a self, a: &K, lock: Option<K>, wanting: bool) -> (Vec<Seen<'a>>, HashSet<K>) {
+        let (stops, all) = self.chain(a, lock);
         let mut seen = vec![];
-        let all = self.walk(a, lock, wanting, |_| {}, |s| {
+        self.phones_of(&stops, false, |_| {}, |s| {
             seen.push(s);
             true
         });
         (seen, all)
     }
 
-    /// Visit each phone at `a` until `visit` says to stop, handing `out` each a moderator has out.
-    /// Returns the addresses looked at.
-    fn walk<'a>(&'a self, a: &K, lock: Option<K>, wanting: bool, mut out: impl FnMut(&'a Reg), mut visit: impl FnMut(Seen<'a>) -> bool) -> HashSet<K> {
-        struct Stop<'a> {
-            room: &'a Room,
-            lock: Option<K>,
-            up: Option<(usize, Option<&'a Wraps>)>,
-            depth: usize,
-            out: HashMap<Tag, Say>,
-        }
-        let Some(room) = self.rooms.get(a) else { return HashSet::new() };
+    /// The addresses whose phones `a` holds, nearest first: what every look at them starts from.
+    fn chain<'a>(&'a self, a: &K, lock: Option<K>) -> (Vec<Stop<'a>>, HashSet<K>) {
+        let Some(room) = self.rooms.get(a) else { return Default::default() };
         let mut all = HashSet::from([*a]);
         let mods = room.crew();
         let mut stops = vec![Stop { room, lock, up: None, depth: 0, out: room.settled(&mods) }];
-        let (mut i, mut stopped) = (0, false);
+        let mut i = 0;
         while i < stops.len() {
             let (room, lock, depth) = (stops[i].room, stops[i].lock, stops[i].depth);
             if depth < DEPTH && stops.len() < WALK {
@@ -498,10 +495,16 @@ impl Matcher {
                     stops.push(Stop { room: from, lock, up: Some((i, l.keep.as_ref())), depth: depth + 1, out: from.settled(&mods) });
                 }
             }
-            'phone: for d in if wanting { &room.wanting } else { &room.phones }.iter() {
-                if stopped {
-                    break;
-                }
+            i += 1;
+        }
+        (stops, all)
+    }
+
+    /// Visit each phone along `stops` until `visit` says to stop, handing `out` each a moderator
+    /// has out.
+    fn phones_of<'a>(&'a self, stops: &[Stop<'a>], wanting: bool, mut out: impl FnMut(&'a Reg), mut visit: impl FnMut(Seen<'a>) -> bool) {
+        for (i, stop) in stops.iter().enumerate() {
+            'phone: for d in if wanting { &stop.room.wanting } else { &stop.room.phones }.iter() {
                 let reg = &self.regs[d];
                 let t = slot(&reg.owner);
                 let (mut j, mut wrap) = (i, None);
@@ -520,11 +523,11 @@ impl Matcher {
                     }
                     j = up;
                 }
-                stopped = !visit(Seen { dev: *d, reg, lock, wrap });
+                if !visit(Seen { dev: *d, reg, lock: stop.lock, wrap }) {
+                    return;
+                }
             }
-            i += 1;
         }
-        all
     }
 
     /// The phones a ring at `a` would consider.
@@ -737,7 +740,8 @@ impl Matcher {
         let at = self.may_ask(a, now)?;
         let mut out: Vec<&Reg> = vec![];
         let mut seen = vec![];
-        let all = self.walk(&at, None, false, |r| out.push(r), |s| {
+        let (stops, all) = self.chain(&at, None);
+        self.phones_of(&stops, false, |r| out.push(r), |s| {
             seen.push(s);
             true
         });
@@ -761,14 +765,15 @@ impl Matcher {
     /// Whether anyone is at these addresses, and whether anyone there wants every message.
     pub fn board(&self, at: &[K]) -> (bool, bool) {
         let mut board = (false, false);
-        for a in at {
-            let Some(room) = self.rooms.get(a) else { continue };
+        for (i, a) in at.iter().enumerate() {
+            let Some(room) = self.rooms.get(a).filter(|_| !at[..i].contains(a)) else { continue };
             let left = room.left_by(&self.rooms);
+            let (stops, _) = self.chain(a, None);
             for wanting in [true, false] {
                 if if wanting { board.1 } else { board.0 } {
                     continue;
                 }
-                self.walk(a, None, wanting, |_| {}, |s| {
+                self.phones_of(&stops, wanting, |_| {}, |s| {
                     let found = !room.passed(&left, s.reg);
                     board = (board.0 | found, board.1 | (found && wanting));
                     !found
@@ -776,16 +781,6 @@ impl Matcher {
             }
         }
         board
-    }
-
-    /// Whether any phone at all is at `a`.
-    fn anyone(&self, a: &K) -> bool {
-        let mut found = false;
-        self.walk(a, None, false, |_| {}, |_| {
-            found = true;
-            false
-        });
-        found
     }
 
     pub fn addresses(r: &Ring) -> Vec<K> {
@@ -824,10 +819,21 @@ impl Matcher {
         let unnamed = plain && people.is_empty();
         let mut opener: Option<Opener> = None;
         for (i, a) in at.iter().enumerate() {
-            let Some(room) = self.rooms.get(a) else { continue };
-            let (phones, all) = self.gather(a, Some(r.lock), unnamed);
+            let Some(room) = self.rooms.get(a).filter(|_| !at[..i].contains(a)) else { continue };
+            let (stops, all) = self.chain(a, Some(r.lock));
+            let mut phones = vec![];
+            self.phones_of(&stops, unnamed, |_| {}, |s| {
+                phones.push(s);
+                true
+            });
             touched.extend(all);
-            anyone = anyone || !phones.is_empty() || (unnamed && self.anyone(a));
+            anyone = anyone || !phones.is_empty();
+            if unnamed && !anyone {
+                self.phones_of(&stops, false, |_| {}, |_| {
+                    anyone = true;
+                    false
+                });
+            }
             let left = room.left_by(&self.rooms);
             let everyone_ok = !room.no_everyone && r.every_sigs.get(i).is_some_and(|s| verify(&r.auths[i].1, &digest, s));
             for s in phones {
@@ -1008,6 +1014,11 @@ impl Matcher {
             i += 1;
         }
         all
+    }
+
+    /// Whether anything is kept at an address.
+    pub fn has(&self, a: &K) -> bool {
+        self.rooms.contains_key(a)
     }
 
     /// How many phones came to an address themselves.

@@ -66,8 +66,6 @@ fn encrypt_with(
     Ok(body)
 }
 
-/// Open a body with the subscription's private key: what a browser or the UnifiedPush
-/// connector does on receipt. Here for tests and for native receivers.
 /// [`encrypt`] for a server that sends thousands at once: the same bytes, through ring, whose
 /// P-256 costs a fifth as much. Without the fixed sender key it can't be held to the RFC's
 /// example, so its tests open what it makes with [`decrypt`].
@@ -128,6 +126,8 @@ pub fn encrypt_fast(ua_public: &[u8], auth: &[u8], plaintext: &[u8]) -> Result<V
     Ok(body)
 }
 
+/// Open a body with the subscription's private key: what a browser or the UnifiedPush
+/// connector does on receipt. Here for tests and for native receivers.
 pub fn decrypt(ua_secret: &SecretKey, auth: &[u8], body: &[u8]) -> Result<Vec<u8>> {
     if body.len() < HEADER_LEN + TAG_LEN + 1 || body[20] != 65 {
         return Err(Error::Format("bad aes128gcm header".into()));

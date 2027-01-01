@@ -135,6 +135,7 @@ impl Bells {
                 let due = self.courier.tick(unix_now());
                 self.dispatch(due);
                 self.count();
+                self.store.settle();
             }
             if tidied.elapsed() >= TIDY_EVERY {
                 tidied = Instant::now();
@@ -273,7 +274,9 @@ impl Bells {
                 }
                 op => self.one(op, now),
             };
-            if done.is_ok() {
+            // A ring that found nobody there to ring was still signed for, and still walked.
+            let walked = matches!(done, Err(Refusal::Nobody)) && named.iter().any(|a| self.state.has(a));
+            if done.is_ok() || walked {
                 used.extend(named);
             }
             small.push((i, done.unwrap_or_else(|no| {

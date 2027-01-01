@@ -37,36 +37,49 @@ pub fn authorization(secret_b64: &str, endpoint: &str, subject: &str, now: u64) 
     Ok(format!("vapid t={unsigned}.{}, k={public}", b64url(&signature.to_bytes())))
 }
 
-/// `https://host[:port]` of an endpoint, the JWT's audience.
 /// How long a signed header is sent again before the next is made, well within the 12 hours it
 /// names and the 24 a push service allows.
 #[cfg(feature = "server")]
 const REUSE: u64 = 6 * 3600;
+
+/// Headers longer than this aren't kept: a known service's is about 350 bytes, and a made-up
+/// address could name one far longer.
+#[cfg(feature = "server")]
+const KEPT_LEN: usize = 600;
 
 /// [`authorization`] for a server: a phone's header is signed once in six hours instead of for
 /// every push. Each is kept sealed under a key made from that phone's VAPID secret, which is here
 /// only while one of its pushes is, so what is kept opens for no one in between.
 #[cfg(feature = "server")]
 pub struct Headers {
-    kept: std::sync::Mutex<[std::collections::HashMap<[u8; 32], Vec<u8>>; 2]>,
+    kept: std::sync::Mutex<Generations>,
     most: usize,
+    /// Made each run, so what is kept says nothing to anyone holding a phone's secret later.
+    salt: [u8; 32],
+}
+
+#[cfg(feature = "server")]
+#[derive(Default)]
+struct Generations {
+    kept: [std::collections::HashMap<[u8; 32], Vec<u8>>; 2],
+    turned: u64,
 }
 
 #[cfg(feature = "server")]
 impl Headers {
     /// `most` headers at once, about 500 bytes each.
     pub fn new(most: usize) -> Self {
-        Headers { kept: Default::default(), most: most.max(2) }
+        Headers { kept: Default::default(), most: most.max(2), salt: crate::random() }
     }
 
     pub fn authorization(&self, secret_b64: &str, endpoint: &str, subject: &str, now: u64) -> Result<String> {
         use crate::bell::keys::{h, open, seal};
         let audience = origin(endpoint).ok_or(Error::Format("endpoint is not an https URL".into()))?;
-        let parts: [&[u8]; 3] = [secret_b64.as_bytes(), audience.as_bytes(), subject.as_bytes()];
+        let parts: [&[u8]; 4] = [&self.salt, secret_b64.as_bytes(), audience.as_bytes(), subject.as_bytes()];
         let (id, key) = (h("vapid/id", &parts), h("vapid/key", &parts));
         let found = {
-            let kept = self.kept.lock().unwrap();
-            kept[0].get(&id).or_else(|| kept[1].get(&id)).cloned()
+            let g = self.kept.lock().unwrap();
+            g.kept[0].get(&id).or_else(|| g.kept[1].get(&id)).cloned()
         };
         if let Some(plain) = found.and_then(|sealed| open(&key, &sealed)) {
             let header = plain.split_first_chunk::<8>().and_then(|(issued, header)| {
@@ -78,13 +91,17 @@ impl Headers {
             }
         }
         let header = sign_fast(secret_b64, audience, subject, now)?;
-        let sealed = seal(&key, &[&now.to_be_bytes()[..], header.as_bytes()].concat());
-        let mut kept = self.kept.lock().unwrap();
-        // Two generations: the older goes whole when the newer fills.
-        if kept[0].len() >= self.most / 2 {
-            kept[1] = std::mem::take(&mut kept[0]);
+        if header.len() > KEPT_LEN {
+            return Ok(header);
         }
-        kept[0].insert(id, sealed);
+        let sealed = seal(&key, &[&now.to_be_bytes()[..], header.as_bytes()].concat());
+        let mut g = self.kept.lock().unwrap();
+        // Two generations: the older goes whole when the newer fills, or has had its time.
+        if g.kept[0].len() >= self.most / 2 || now.saturating_sub(g.turned) >= REUSE {
+            g.kept[1] = std::mem::take(&mut g.kept[0]);
+            g.turned = now;
+        }
+        g.kept[0].insert(id, sealed);
         Ok(header)
     }
 }
@@ -111,6 +128,7 @@ fn sign_fast(secret_b64: &str, audience: &str, subject: &str, now: u64) -> Resul
     Ok(format!("vapid t={unsigned}.{}, k={}", b64url(signature.as_ref()), b64url(public.as_bytes())))
 }
 
+/// `https://host[:port]` of an endpoint, the JWT's audience.
 pub fn origin(endpoint: &str) -> Option<&str> {
     let rest = endpoint.strip_prefix("https://")?;
     let host_end = rest.find('/').unwrap_or(rest.len());
@@ -173,7 +191,7 @@ mod tests {
         for i in 0..40 {
             headers.authorization(&generate().0, apple, subject, at + i).unwrap();
         }
-        assert!(headers.kept.lock().unwrap().iter().map(|g| g.len()).sum::<usize>() <= 4, "it stays bounded");
+        assert!(headers.kept.lock().unwrap().kept.iter().map(|g| g.len()).sum::<usize>() <= 4, "it stays bounded");
         assert!(headers.authorization("junk", apple, subject, at).is_err());
         assert!(headers.authorization(&secret, "http://web.push.apple.com/x", subject, at).is_err());
     }
