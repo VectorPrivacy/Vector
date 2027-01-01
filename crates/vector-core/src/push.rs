@@ -311,19 +311,22 @@ async fn send_list(npub: &str, list: &TicketList) -> Result<(), String> {
 }
 
 /// Every contact holding a ticket, keyed by the handle a notice names them by: what the
-/// device's service worker needs to name and verify a sender.
+/// device's service worker needs to name and verify a sender. `avatar` is the cached picture's
+/// path, left out wherever a notification may not say who wrote.
 pub async fn worker_contacts() -> serde_json::Value {
     let issued: HashMap<String, Issued> = {
         let _g = lock().lock_owned().await;
         load(ISSUED_KEY)
     };
     let gate = crate::notify::StreamGate::load();
+    let named = !matches!(crate::notify::ContentPrivacy::load(), crate::notify::ContentPrivacy::HideSender | crate::notify::ContentPrivacy::HideAll);
     let state = STATE.lock().await;
     let mut out = serde_json::Map::new();
     for (npub, i) in issued {
         let fallback = format!("{}…", &npub[..npub.len().min(12)]);
-        let name = crate::notify::sender(&state, &gate, &npub, &fallback).name;
-        out.insert(i.h, serde_json::json!({ "npub": npub, "name": name, "mk": i.mk }));
+        let sender = crate::notify::sender(&state, &gate, &npub, &fallback);
+        let avatar = sender.avatar.filter(|_| named);
+        out.insert(i.h, serde_json::json!({ "npub": npub, "name": sender.name, "avatar": avatar, "mk": i.mk }));
     }
     serde_json::Value::Object(out)
 }
@@ -651,6 +654,22 @@ mod tests {
         assert!(receive(forged.as_bytes()).is_none(), "an altered field fails the MAC");
         let stranger = Notice { h: "00".repeat(8), ..notice }.message("https://vectorapp.io", &i.mk).unwrap();
         assert!(receive(&stranger).is_none(), "a handle no contact here holds");
+    }
+
+    #[tokio::test]
+    async fn the_worker_gets_a_picture_only_where_it_may_name_the_sender() {
+        let (_tmp, _guard) = init_test_db();
+        let bob = Keys::generate().public_key().to_bech32().unwrap();
+        prepare(std::slice::from_ref(&bob)).await.unwrap();
+        let slim = crate::SlimProfile { id: bob.as_str().into(), name: "Bob".into(), avatar_cached: "/a/bob.png".into(), ..Default::default() };
+        STATE.lock().await.insert_or_replace_profile(&bob, slim.to_profile());
+        let only = |v: serde_json::Value| v.as_object().unwrap().values().next().unwrap().clone();
+
+        let shown = only(worker_contacts().await);
+        assert_eq!((shown["name"].as_str(), shown["avatar"].as_str()), (Some("Bob"), Some("/a/bob.png")));
+        crate::db::settings::set_sql_setting("notif_content_privacy".into(), "hide_sender".into()).unwrap();
+        assert!(only(worker_contacts().await)["avatar"].is_null());
+        crate::db::settings::remove_setting("notif_content_privacy").unwrap();
     }
 
     #[test]

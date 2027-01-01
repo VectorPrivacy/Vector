@@ -5882,7 +5882,7 @@ dependencies = [
  "portable-atomic",
  "rand 0.10.3",
  "rustls",
- "simple-dns 0.13.1",
+ "simple-dns",
  "strum 0.28.0",
  "tokio",
  "tracing",
