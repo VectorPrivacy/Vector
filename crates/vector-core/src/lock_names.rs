@@ -9,6 +9,7 @@ use rand::RngCore;
 use zeroize::Zeroizing;
 
 use crate::db::settings::{get_sql_setting, remove_setting, set_sql_setting};
+use crate::notify::ContentPrivacy;
 use crate::profile::SlimProfile;
 
 const KEY_ROW: &str = "lock_names_key";
@@ -97,7 +98,8 @@ pub fn refresh() -> Result<(), String> {
 
 /// Give a locked account's profiles the names the list holds; their sealed columns read empty.
 pub fn fill(profiles: &mut [SlimProfile]) {
-    if !locked() {
+    // A call names its caller whatever the privacy setting, so a hidden sender gets no name here.
+    if !locked() || matches!(ContentPrivacy::load(), ContentPrivacy::HideSender | ContentPrivacy::HideAll) {
         return;
     }
     let Some(names) = held_key().and_then(|key| read(&key)) else { return };
@@ -183,6 +185,12 @@ mod tests {
         let named = |id: &str| loaded.iter().find(|p| &*p.id == id).map(|p| (p.nickname.to_string(), p.name.to_string())).unwrap();
         assert_eq!(named("npub1friend"), ("my dentist".into(), "Satoshi".into()));
         assert_eq!(named("npub1stranger"), (String::new(), String::new()));
+
+        set_sql_setting("notif_content_privacy".into(), "hide_sender".into()).unwrap();
+        let mut loaded = crate::db::profiles::get_all_profiles().unwrap();
+        fill(&mut loaded);
+        assert!(loaded.iter().all(|p| p.nickname.is_empty() && p.name.is_empty()));
+        remove_setting("notif_content_privacy").unwrap();
 
         // Without the keystore's key the list is noise.
         keystore.keys.lock().unwrap().clear();
