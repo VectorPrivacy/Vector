@@ -117,6 +117,11 @@ impl Shelf {
         Some(staged)
     }
 
+    /// A bundle that fails its check is dropped, so the next check fetches it again.
+    fn verified(&self, bundle: &Path) -> Result<(), String> {
+        install::verify_file(bundle).inspect_err(|_| self.clear())
+    }
+
     fn clear(&self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
@@ -166,9 +171,9 @@ pub fn apply_at_quit() {
     }
     staged.quit_at = now();
     let _ = shelf.write(&staged);
-    match install::verify_file(&bundle).and_then(|()| install::apply(&bundle, false)) {
+    match shelf.verified(&bundle).and_then(|()| install::apply(&bundle, false)) {
         Ok(()) => log::info!("update: {} installing on quit", staged.version),
-        Err(e) => log::warn!("update: {} not installed on quit: {e}", staged.version),
+        Err(e) => log::error!("update: {} not installed on quit: {e}", staged.version),
     }
 }
 
@@ -189,13 +194,13 @@ pub fn apply_at_launch() -> bool {
     if shelf.write(&staged).is_err() {
         return false;
     }
-    match install::verify_file(&bundle).and_then(|()| install::apply(&bundle, true)) {
+    match shelf.verified(&bundle).and_then(|()| install::apply(&bundle, true)) {
         Ok(()) => {
             log::info!("update: {} installing before launch", staged.version);
             true
         }
         Err(e) => {
-            log::warn!("update: {} not installed at launch: {e}", staged.version);
+            log::error!("update: {} not installed at launch: {e}", staged.version);
             false
         }
     }
@@ -236,6 +241,15 @@ mod tests {
         let kept = shelf.keep(&bundle, v("9.0.0"), "", "sig").unwrap();
         std::fs::remove_file(kept).unwrap();
         assert!(shelf.waiting(v("0.6.0")).is_none());
+        assert!(!shelf.0.exists());
+        std::fs::remove_dir_all(shelf.0.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_bundle_is_dropped() {
+        let (shelf, bundle) = shelf("damaged");
+        let kept = shelf.keep(&bundle, v("9.0.0"), "", "not a signature").unwrap();
+        assert!(shelf.verified(&kept).is_err());
         assert!(!shelf.0.exists());
         std::fs::remove_dir_all(shelf.0.parent().unwrap()).unwrap();
     }
