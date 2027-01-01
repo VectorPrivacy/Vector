@@ -331,13 +331,17 @@ impl Steps<'_> {
             let scores = &room.scores;
             let (rows, h) = (queries as u32, heads as u32);
             let (op, bound, groups, f, v) = match keys {
-                Keys::Audio { k, v } => (Op::ScoresF32, [Some(&room.q), Some(k), None, Some(scores)], count.div_ceil(256), 0, v),
+                Keys::Audio { k, v } => (Op::ScoresF32, [Some(&room.q), Some(k), None, Some(scores)], count.div_ceil(64), 0, v),
                 Keys::Cross { k, v } => (Op::ScoresCross, [Some(&room.q), Some(k), None, Some(scores)], count.div_ceil(64), 0, v),
                 Keys::Cached { k, v, meta, queries } => {
                     (Op::ScoresCached, [Some(&room.q), Some(k), Some(meta), Some(scores)], count.div_ceil(64), queries, v)
                 }
             };
-            self.queue.run(op, bound, Numbers { f: f as u32, ..numbers }, [groups as u32, rows, h]);
+            let tall = match op {
+                Op::ScoresF32 => rows.div_ceil(64),
+                _ => rows,
+            };
+            self.queue.run(op, bound, Numbers { f: f as u32, ..numbers }, [groups as u32, tall, h]);
             self.queue.run(Op::Softmax, [None, None, None, Some(scores)], numbers, [rows, h, 1]);
             for &(head, into) in record.iter().flat_map(|r| r.heads) {
                 for query in 0..queries {
@@ -348,9 +352,10 @@ impl Steps<'_> {
                 }
             }
             let weigh = if matches!(keys, Keys::Audio { .. }) { Op::WeighF32 } else { Op::WeighF16 };
-            let groups = match self.queue.has_metal() {
-                true => [rows, h, 1],
-                false => [(d / 4).div_ceil(16) as u32, rows, h],
+            let groups = match (self.queue.has_metal(), weigh) {
+                (true, _) => [rows, h, 1],
+                (false, Op::WeighF32) => [1, rows.div_ceil(32), h],
+                (false, _) => [(d / 4).div_ceil(16) as u32, rows, h],
             };
             self.queue.run(weigh, [Some(scores), Some(v), None, Some(&room.attended)], numbers, groups);
         }

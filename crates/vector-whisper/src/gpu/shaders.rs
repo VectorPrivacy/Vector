@@ -304,21 +304,49 @@ fn pack(@builtin(global_invocation_id) id: vec3<u32>) {
     ou[(p.a + id.y) * (p.n / 2u) + j] = pack2x16float(v);
 }
 
+// A tile of 64 queries by 64 keys, half the head's width of each in shared memory at a time.
+var<workgroup> near: array<vec4<f32>, 512>;
+var<workgroup> far: array<vec4<f32>, 512>;
+
 // Attention scores into `o[head][query][key]`, keys `e` apart: queries are rows of `a` from `a` on,
 // heads `b` wide, `c` of them, `k` keys.
 @compute @workgroup_size(64)
-fn scores_f32(@builtin(global_invocation_id) id: vec3<u32>) {
-    let first = id.x * 4u;
-    if (first >= p.k) { return; }
-    let query = id.y;
-    let head = id.z;
+fn scores_f32(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+    let leftmost = group.x * 64u;
+    let top = group.y * 64u;
+    let head = group.z;
     let width = p.n / 4u;
-    let at = (p.a + query) * width + head * (p.b / 4u);
-    for (var i = 0u; i < 4u && first + i < p.k; i++) {
-        let key = (first + i) * width + head * (p.b / 4u);
-        var acc = vec4<f32>(0.0);
-        for (var q = 0u; q < p.b / 4u; q++) { acc += a4[at + q] * b4[key + q]; }
-        o1[(head * p.m + query) * p.e + first + i] = (acc.x + acc.y + acc.z + acc.w) * p.s;
+    let column = head * (p.b / 4u);
+    // This thread's eight queries and eight keys.
+    let i = (t / 8u) * 8u;
+    let j = (t % 8u) * 8u;
+    var acc = array<vec4<f32>, 16>();
+    for (var q0 = 0u; q0 < p.b / 4u; q0 += 8u) {
+        workgroupBarrier();
+        for (var at = t; at < 512u; at += 64u) {
+            let line = at / 8u;
+            let q = column + q0 + at % 8u;
+            var a = vec4<f32>(0.0);
+            var b = vec4<f32>(0.0);
+            if (top + line < p.m) { a = a4[(p.a + top + line) * width + q]; }
+            if (leftmost + line < p.k) { b = b4[(leftmost + line) * width + q]; }
+            near[at] = a;
+            far[at] = b;
+        }
+        workgroupBarrier();
+        for (var q = 0u; q < 8u; q++) {
+            for (var z = 0u; z < 2u; z++) {
+                let r = j + z * 4u;
+                let keys = mat4x4<f32>(far[r * 8u + q], far[(r + 1u) * 8u + q], far[(r + 2u) * 8u + q], far[(r + 3u) * 8u + q]);
+                for (var y = 0u; y < 8u; y++) { acc[y * 2u + z] += near[(i + y) * 8u + q] * keys; }
+            }
+        }
+    }
+    for (var y = 0u; y < 8u && top + i + y < p.m; y++) {
+        let row = (head * p.m + top + i + y) * p.e;
+        for (var z = 0u; z < 8u && leftmost + j + z < p.k; z++) {
+            o1[row + leftmost + j + z] = acc[y * 2u + z / 4u][z % 4u] * p.s;
+        }
     }
 }
 
@@ -377,17 +405,55 @@ fn softmax(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index
     for (var i = t; i < p.k; i += 64u) { o1[row + i] *= scale; }
 }
 
-// Each query's weighted sum of values, into rows from `a` on: `a` holds the scores.
-@compute @workgroup_size(16)
-fn weigh_f32(@builtin(global_invocation_id) id: vec3<u32>) {
-    let q = id.x;
-    if (q >= p.b / 4u) { return; }
+// Sixteen keys' values, and their scores for a tile of 32 queries, four keys to a vector.
+var<workgroup> values: array<vec4<f32>, 256>;
+var<workgroup> shares: array<vec4<f32>, 128>;
+
+// Each query's weighted sum of values, into rows from `a` on: `a` holds the scores. A tile of 32
+// queries by a head's 64 values.
+@compute @workgroup_size(64)
+fn weigh_f32(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+    let top = group.y * 32u;
+    let head = group.z;
     let width = p.n / 4u;
-    let value = id.z * (p.b / 4u) + q;
-    let row = (id.z * p.m + id.y) * p.e;
-    var acc = vec4<f32>(0.0);
-    for (var i = 0u; i < p.k; i++) { acc += a1[row + i] * b4[i * width + value]; }
-    o4[(p.a + id.y) * width + value] = acc;
+    let column = head * (p.b / 4u);
+    // This thread's four queries and eight values.
+    let i = (t / 8u) * 4u;
+    let j = (t % 8u) * 2u;
+    var acc = array<vec4<f32>, 8>();
+    for (var k0 = 0u; k0 < p.k; k0 += 16u) {
+        workgroupBarrier();
+        for (var at = t; at < 256u; at += 64u) {
+            let key = k0 + at / 16u;
+            var v = vec4<f32>(0.0);
+            if (key < p.k) { v = b4[key * width + column + at % 16u]; }
+            values[at] = v;
+        }
+        for (var at = t; at < 128u; at += 64u) {
+            let query = top + at / 4u;
+            let key = k0 + (at % 4u) * 4u;
+            var v = vec4<f32>(0.0);
+            if (query < p.m && key < p.k) {
+                // The scores' rows are a multiple of four long: what lies past the keys is dropped.
+                v = a4[((head * p.m + query) * p.e + key) / 4u];
+                v = select(vec4<f32>(0.0), v, vec4<u32>(key, key + 1u, key + 2u, key + 3u) < vec4<u32>(p.k));
+            }
+            shares[at] = v;
+        }
+        workgroupBarrier();
+        for (var s = 0u; s < 4u; s++) {
+            for (var z = 0u; z < 2u; z++) {
+                let r = s * 64u + j + z;
+                let four = mat4x4<f32>(values[r], values[r + 16u], values[r + 32u], values[r + 48u]);
+                for (var y = 0u; y < 4u; y++) { acc[y * 2u + z] += four * shares[(i + y) * 4u + s]; }
+            }
+        }
+    }
+    for (var y = 0u; y < 4u && top + i + y < p.m; y++) {
+        let row = (p.a + top + i + y) * width + column + j;
+        o4[row] = acc[y * 2u];
+        o4[row + 1u] = acc[y * 2u + 1u];
+    }
 }
 
 @compute @workgroup_size(16)
