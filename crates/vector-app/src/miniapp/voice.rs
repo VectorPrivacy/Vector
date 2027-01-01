@@ -9,8 +9,7 @@ use serde_json::{json, Value};
 use tokio::sync::oneshot;
 use vector_core::calls::party::{self, Change};
 
-/// The Mini Apps this account has let start a party.
-const ALLOWED_KEY: &str = "voice_party_apps";
+const PERMISSION: &str = "voice-chat";
 const ASK_FOR: Duration = Duration::from_secs(120);
 const FEED_EVERY: Duration = Duration::from_millis(100);
 /// Above this a player is talking.
@@ -18,11 +17,19 @@ const TALKING: f32 = 0.02;
 
 #[derive(Default)]
 struct Windows {
-    /// The window whose game holds the party.
-    holder: Option<String>,
+    /// The window whose game holds the party, and its bundle hash.
+    holder: Option<(String, String)>,
     asking: HashMap<String, oneshot::Sender<bool>>,
     /// Said no: not asked again until the window is reopened.
     refused: HashSet<String>,
+    /// The player left from Vector's own controls: no rejoining until the window is reopened.
+    left: HashSet<String>,
+}
+
+impl Windows {
+    fn holds(&self, label: &str) -> bool {
+        self.holder.as_ref().is_some_and(|h| h.0 == label)
+    }
 }
 
 // Process-wide, like the Mini App windows themselves: every one closes before an account swap.
@@ -34,17 +41,16 @@ fn windows() -> std::sync::MutexGuard<'static, Windows> {
 
 /// The window whose game holds the party.
 pub fn holder() -> Option<String> {
-    windows().holder.clone()
+    windows().holder.as_ref().map(|h| h.0.clone())
 }
 
 /// `voice.join()` from window `label`.
 pub async fn join(label: &str, unplaced: Option<&str>) -> Result<Value, String> {
     let topic = super::voice_topic(label).await?;
-    let (name, app) = super::presence::app_of(label).ok_or("this window is closing")?; // i18n-exempt: reply to the Mini App's script
-    if !allowed(&app) {
-        ask(label, &name).await?;
-        allow(&app)?;
-    }
+    let gone = "this window is closing"; // i18n-exempt: reply to the Mini App's script
+    let (name, _) = super::presence::app_of(label).ok_or(gone)?;
+    let hash = super::presence::hash_of(label).ok_or(gone)?;
+    permit(label, &name, &hash).await?;
     let audio = super::prepare_voice().await;
     let joined = party::join(party::Join {
         topic: topic.clone(),
@@ -57,7 +63,7 @@ pub async fn join(label: &str, unplaced: Option<&str>) -> Result<Value, String> 
         audio.failed();
     }
     joined?;
-    windows().holder = Some(label.to_string());
+    windows().holder = Some((label.to_string(), hash));
     let label = label.to_string();
     vector_core::db::spawn_bound(feed(label, topic));
     Ok(Value::Null)
@@ -65,7 +71,7 @@ pub async fn join(label: &str, unplaced: Option<&str>) -> Result<Value, String> 
 
 /// `space`, `listener`, `players` and `reach`.
 pub fn change(label: &str, change: Change) -> Result<Value, String> {
-    if windows().holder.as_deref() != Some(label) {
+    if !windows().holds(label) {
         return Err("Not in a voice party".into()); // i18n-exempt: reply to the Mini App's script
     }
     party::change(change).map(|_| Value::Null)
@@ -74,7 +80,7 @@ pub fn change(label: &str, change: Change) -> Result<Value, String> {
 pub async fn leave(label: &str) -> Result<Value, String> {
     let held = {
         let mut w = windows();
-        let held = w.holder.as_deref() == Some(label);
+        let held = w.holds(label);
         if held {
             w.holder = None;
         }
@@ -93,28 +99,45 @@ pub async fn closed(label: &str) {
         let mut w = windows();
         w.asking.remove(label);
         w.refused.remove(label);
+        w.left.remove(label);
     }
     let _ = leave(label).await;
 }
 
-fn allowed_apps() -> Vec<String> {
-    vector_core::db::get_sql_setting(ALLOWED_KEY.to_string()).ok().flatten().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
+/// The player switched Voice Chat back on: window `label` may join again.
+pub fn welcome(label: &str) {
+    windows().left.remove(label);
 }
 
-fn allowed(app: &str) -> bool {
-    allowed_apps().iter().any(|a| a == app)
-}
-
-fn allow(app: &str) -> Result<(), String> {
-    let mut apps = allowed_apps();
-    if !apps.iter().any(|a| a == app) {
-        apps.push(app.to_string());
-        vector_core::db::set_sql_setting(ALLOWED_KEY.to_string(), serde_json::to_string(&apps).map_err(|e| e.to_string())?)?;
+/// Voice Chat may have been switched off for the game that holds the party.
+pub async fn recheck() {
+    let Some((label, hash)) = windows().holder.clone() else { return };
+    if answered(&hash) != Ok(Some(true)) {
+        let _ = leave(&label).await;
     }
-    Ok(())
 }
 
-/// Ask the player, in the host's own dialog, whether this game may use the microphone.
+fn answered(hash: &str) -> Result<Option<bool>, String> {
+    vector_core::db::miniapps::get_miniapp_permission(hash, PERMISSION)
+}
+
+/// The game's Voice Chat permission, asked for the first time it's needed. Only a yes is kept:
+/// a game with no App Store page would have nowhere to undo a no.
+async fn permit(label: &str, name: &str, hash: &str) -> Result<(), String> {
+    if windows().left.contains(label) {
+        return Err("The player left the voice party".into()); // i18n-exempt: reply to the Mini App's script
+    }
+    match answered(hash)? {
+        Some(true) => Ok(()),
+        Some(false) => Err("Voice Chat is turned off for this game".into()), // i18n-exempt: reply to the Mini App's script
+        None => {
+            ask(label, name).await?;
+            vector_core::db::miniapps::set_miniapp_permission(hash, PERMISSION, true)
+        }
+    }
+}
+
+/// Ask the player, in the host's own dialog, whether this game may use Voice Chat.
 async fn ask(label: &str, name: &str) -> Result<(), String> {
     const NO: &str = "The player declined the voice party"; // i18n-exempt: reply to the Mini App's script
     let answered = {
@@ -185,15 +208,21 @@ async fn feed(label: String, topic: String) {
     let mut told = Value::Null;
     loop {
         vector_core::rt::time::sleep(FEED_EVERY).await;
-        if windows().holder.as_deref() != Some(label.as_str()) {
+        if !windows().holds(&label) {
             return;
         }
         let Some(state) = party::snapshot().filter(|s| s.channel_id == channel) else {
             if party::joining() {
                 continue;
             }
-            // Left from Vector's own controls, or taken down by another call.
-            windows().holder = None;
+            {
+                let mut w = windows();
+                w.holder = None;
+                // With no party anywhere, the player left it; otherwise another game took it.
+                if party::snapshot().is_none() {
+                    w.left.insert(label.clone());
+                }
+            }
             ended(&label);
             return;
         };

@@ -91,7 +91,7 @@ db/compact.rs 13
 db/events.rs 109
 db/id_cache.rs 7
 db/media_store.rs 22
-db/miniapps.rs 44
+db/miniapps.rs 45
 db/mod.rs 36
 db/nip17_keys.rs 26
 db/notify.rs 14

@@ -189,6 +189,17 @@ pub fn granted(hash: &str) -> Result<String, String> {
     vector_core::db::miniapps::get_miniapp_granted_permissions(hash)
 }
 
+/// The listing's permissions, plus Voice Chat once a game has asked for it itself.
+pub fn shown_permissions(requested: &str, hash: &str) -> String {
+    const VOICE: &str = "voice-chat";
+    let asked = vector_core::db::miniapps::get_miniapp_permission(hash, VOICE).ok().flatten().is_some();
+    match requested.trim() {
+        r if !asked || r.split(',').any(|p| p.trim() == VOICE) => r.to_string(),
+        "" => VOICE.to_string(),
+        r => format!("{r},{VOICE}"),
+    }
+}
+
 pub fn set_permissions(hash: &str, perms: &[(String, bool)]) -> Result<(), String> {
     let refs: Vec<(&str, bool)> = perms.iter().map(|(p, g)| (p.as_str(), *g)).collect();
     vector_core::db::miniapps::set_miniapp_permissions(hash, &refs)

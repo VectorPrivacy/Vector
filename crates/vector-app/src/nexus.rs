@@ -2546,7 +2546,7 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
                 .child(prose(log.clone())),
         );
     }
-    if installed && !app.requested_permissions.trim().is_empty() {
+    if installed && (!app.requested_permissions.trim().is_empty() || n.perms.as_ref().is_some_and(|p| p.0 == app.id)) {
         page = page.child(permissions(n, app, on));
     }
     let pub_npub = app.publisher.clone();

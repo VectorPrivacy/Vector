@@ -650,6 +650,8 @@
     ("Exit", |_| Some(t::profile_edit_exit().to_string())),
     ("Rendezvous", |_| Some(t::routing_hop_rendezvous().to_string())),
     ("Middle", |_| Some(t::routing_hop_middle().to_string())),
+    ("Voice Chat", |_| Some(t::core_permission_voice_chat().to_string())),
+    ("Talk with other players. The app never gets the audio", |_| Some(t::core_permission_talk_other_players().to_string())),
     ("Microphone", |_| Some(t::settings_microphone().to_string())),
     ("Camera", |_| Some(t::core_permission_camera().to_string())),
     ("Location", |_| Some(t::core_permission_location().to_string())),

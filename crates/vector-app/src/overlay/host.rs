@@ -69,7 +69,7 @@ fn switched_on(games: &mut Vec<super::Game>) {
     if new {
         saved.borrow().save();
     }
-    games.retain(|g| saved.borrow().covers(&g.switch_keys()));
+    games.retain(|g| saved.borrow().covers(&g.switch_keys()) || super::ask::waiting(&g.label));
 }
 
 /// The summon shortcut changed.

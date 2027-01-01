@@ -4,6 +4,7 @@
 //! window today, any game window later) supplies a surface and a [`Game`]; nothing here knows
 //! which.
 
+mod ask;
 mod compose;
 pub mod front;
 pub mod host;
@@ -13,6 +14,7 @@ mod library;
 mod posts;
 pub mod keys;
 pub mod layout;
+pub use ask::ask_voice;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -236,6 +238,10 @@ pub enum Act {
     Replay(ReplayAct),
     /// Send a capture: pick the chat for it, or `None` to stop.
     Share(Option<std::path::PathBuf>),
+    /// This game's Voice Chat switch.
+    VoiceChat(bool),
+    /// The answer to the game's permission request.
+    Permit(bool),
     /// Opens a clip in the trim editor.
     Trim(std::path::PathBuf),
     Reveal(std::path::PathBuf),
@@ -641,6 +647,7 @@ pub struct Overlay {
     pub(crate) lock_seen: Option<(bool, Instant)>,
     pub(crate) lock_open: bool,
     pub(crate) editing: bool,
+    asking: Option<ask::Ask>,
     quit_armed: Option<Instant>,
     /// How far Edit layout has eased in: its parts fade out after `editing` ends.
     pub(crate) edit_k: f32,
@@ -683,6 +690,8 @@ pub struct Overlay {
     pub(crate) friend_query: Entity<TextInput>,
     /// Whether this game shows in your status, once read.
     pub(crate) playing_shown: Option<bool>,
+    /// This game's Voice Chat permission as the status menu opened, if it ever asked.
+    voice_chat: Option<bool>,
     pub(crate) emoji_open: bool,
     pub(crate) compose: compose::Compose,
     pub(crate) toasts: Vec<Toast>,
@@ -787,6 +796,7 @@ impl Overlay {
             lock_seen: None,
             lock_open: false,
             editing: false,
+            asking: None,
             quit_armed: None,
             edit_k: 0.,
             edit_folded: false,
@@ -813,6 +823,7 @@ impl Overlay {
             status_input,
             friend_query,
             playing_shown: None,
+            voice_chat: None,
             emoji_open: false,
             compose: compose::Compose::default(),
             toasts: Vec::new(),
@@ -891,6 +902,7 @@ impl Overlay {
         self.quit_armed = None;
         self.library_fresh = false;
         if !open {
+            self.drop_ask();
             self.hovered = None;
             self.held = false;
             self.editing = false;
@@ -998,7 +1010,8 @@ impl Overlay {
         if let Some(card) = self.compose.preview.clone() {
             return card.update(cx, |p, cx| p.back(window, cx));
         }
-        let topmost = self.trimming.is_some()
+        let topmost = self.asking.is_some()
+            || self.trimming.is_some()
             || self.viewing.is_some()
             || self.removing.is_some()
             || self.status_open
@@ -1022,6 +1035,9 @@ impl Overlay {
         let saved = saved();
         match act {
             Act::Toggle => self.toggle(window, cx),
+            Act::Permit(yes) => self.permit(yes, window, cx),
+            // Escape or Back over a request is a no to it, not to what lies under.
+            Act::Close if self.asking.is_some() => self.permit(false, window, cx),
             Act::Close if self.trimming.is_some() => {
                 if let Some((editor, _)) = &self.trimming {
                     editor.update(cx, |e, cx| e.close(cx));
@@ -1094,6 +1110,16 @@ impl Overlay {
                 self.status_open = false;
                 if let Some(app) = app().and_then(|a| a.upgrade()) {
                     app.update(cx, |a, cx| a.overlay_set_status(m, cx));
+                }
+            }
+            Act::VoiceChat(on) => {
+                if crate::backend::market::set_permission(&self.game.app_id, "voice-chat", on).is_ok() {
+                    self.voice_chat = Some(on);
+                    if on {
+                        crate::miniapp::voice::welcome(&self.game.label);
+                    } else {
+                        let _ = crate::backend::run(vector_core::db::scoped(crate::miniapp::voice::recheck()));
+                    }
                 }
             }
             Act::ShowPlaying(on) => {
@@ -1348,6 +1374,9 @@ impl Overlay {
         self.status_input.update(cx, |i, cx| i.set_text(&current, cx));
         window.focus(&self.status_input.focus_handle(cx), cx);
         let live = app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live());
+        if live {
+            self.voice_chat = vector_core::db::miniapps::get_miniapp_permission(&self.game.app_id, "voice-chat").ok().flatten();
+        }
         if !live || self.playing_shown.is_some() {
             return;
         }
@@ -1797,6 +1826,9 @@ impl Overlay {
             window.request_animation_frame();
         }
         let toggle = on.clone();
+        let card = self.ask_card(&on, window);
+        // Switched off for this game, the request is all that's drawn.
+        let alone = self.asking.as_ref().is_some_and(|a| a.alone);
         div()
             .id("game-overlay-root")
             .font_family(crate::theme::INTER)
@@ -1827,11 +1859,12 @@ impl Overlay {
                     .right_0()
                     // A phone's whole window clears its keyboard instead.
                     .bottom(if crate::keyboard::HERE { window.insets().ime.bottom } else { px(0.) })
-                    .children(under)
-                    .children(over),
+                    .children(under.filter(|_| !alone))
+                    .children(over.filter(|_| !alone)),
             )
             .children(self.viewing.as_ref().filter(|_| open).map(|(v, _)| v.clone()))
             .children(self.trimming.as_ref().filter(|_| open).map(|(e, _)| e.clone()))
+            .children(card.filter(|_| open))
             .child(crate::kit::pump_all())
             .into_any_element()
     }

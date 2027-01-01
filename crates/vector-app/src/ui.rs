@@ -5560,15 +5560,14 @@ impl VectorApp {
             #[cfg(not(target_family = "wasm"))]
             "miniapp_ask_voice" => {
                 let s = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
-                let asked = crate::miniapp::voice::Asked(Some(s("label")));
-                let mut p = kit::Popup::notice(t::miniapp_voice_title(s("name")));
-                p.icon = None;
-                p.text = Some(t::miniapp_voice_text());
-                p.confirm = t::miniapp_voice_confirm();
-                p.cancel = Some(t::dialog_cancel());
-                crate::steam::raise(window);
-                self.popup = Some((p, PopupAct::Then(Box::new(move |_, _| asked.yes()))));
-                cx.notify();
+                let (label, name) = (s("label"), s("name"));
+                let (me, main) = (cx.entity().downgrade(), window.window_handle());
+                // Outside this update: drawing over the game reads the app.
+                cx.defer(move |cx| {
+                    if !crate::overlay::ask_voice(&label, cx) {
+                        let _ = main.update(cx, |_, window, cx| me.update(cx, |app, cx| app.ask_voice_here(label, &name, window, cx)));
+                    }
+                });
             }
             "xdc_import" => {
                 let id = payload.get("id").and_then(Value::as_u64).unwrap_or(0);
@@ -9207,6 +9206,20 @@ impl VectorApp {
         let mut p = kit::Popup::notice(title.to_string());
         p.text = Some(text.into());
         self.popup = Some((p, PopupAct::Notice));
+        cx.notify();
+    }
+
+    /// The same question in Vector's own window, where nothing can be drawn over the game.
+    #[cfg(not(target_family = "wasm"))]
+    fn ask_voice_here(&mut self, label: String, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let asked = crate::miniapp::voice::Asked(Some(label));
+        let mut p = kit::Popup::notice(t::miniapp_voice_title(name));
+        p.icon = None;
+        p.text = Some(t::miniapp_voice_text());
+        p.confirm = t::miniapp_voice_confirm();
+        p.cancel = Some(t::dialog_cancel());
+        crate::steam::raise(window);
+        self.popup = Some((p, PopupAct::Then(Box::new(move |_, _| asked.yes()))));
         cx.notify();
     }
 
