@@ -357,6 +357,8 @@ fn attend_one(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_in
         acc += line[key] * vec4<f32>(unpack2x16float(cu[base]), unpack2x16float(cu[base + 1u]));
     }
     acc /= total;
+    // The results go where the scores are, once no thread reads them.
+    workgroupBarrier();
     part[t] = acc.x;
     other[t] = acc.y;
     line[t] = acc.z;
