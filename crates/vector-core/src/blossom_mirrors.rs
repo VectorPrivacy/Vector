@@ -238,32 +238,38 @@ mod tests {
         // spawn-detached: a test's own server.
         tokio::spawn(async move {
             while let Ok((mut sock, _)) = listener.accept().await {
-                let mut request = Vec::new();
-                let mut chunk = [0u8; 4096];
-                // A request is in once its head is, plus the JSON body a mirror sends.
-                while let Ok(n @ 1..) = sock.read(&mut chunk).await {
-                    request.extend_from_slice(&chunk[..n]);
-                    let text = String::from_utf8_lossy(&request);
-                    if text.contains("\r\n\r\n") && (!text.starts_with("PUT") || text.ends_with('}')) {
-                        break;
+                let (seen, own) = (seen.clone(), own.clone());
+                // One task each: a connection the client opens and leaves idle must not hold up the next.
+                // spawn-detached: a test's own server.
+                tokio::spawn(async move {
+                    let mut request = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    // A request is in once its head is, plus the JSON body a mirror sends.
+                    while let Ok(n @ 1..) = sock.read(&mut chunk).await {
+                        request.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&request);
+                        if text.contains("\r\n\r\n") && (!text.starts_with("PUT") || text.ends_with('}')) {
+                            break;
+                        }
                     }
-                }
-                let (status, body) = if !request.starts_with(b"PUT /mirror") {
-                    ("200 OK", String::new())
-                } else if seen.fetch_add(1, Ordering::SeqCst) < refuse {
-                    ("500 Internal Server Error", String::new())
-                } else {
-                    ("200 OK", format!(r#"{{"url":"{own}{HASH}","sha256":"{HASH}"}}"#))
-                };
-                let reply = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-                let _ = sock.write_all(reply.as_bytes()).await;
+                    let (status, body) = if !request.starts_with(b"PUT /mirror") {
+                        ("200 OK", String::new())
+                    } else if seen.fetch_add(1, Ordering::SeqCst) < refuse {
+                        ("500 Internal Server Error", String::new())
+                    } else {
+                        ("200 OK", format!(r#"{{"url":"{own}{HASH}","sha256":"{HASH}"}}"#))
+                    };
+                    let reply = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                    let _ = sock.write_all(reply.as_bytes()).await;
+                });
             }
         });
         (base, asked)
     }
 
     async fn settle(done: impl Fn() -> bool) {
-        for _ in 0..500 {
+        // Returns as soon as it is done: the bound is only for a loaded runner.
+        for _ in 0..3000 {
             if done() {
                 return;
             }
