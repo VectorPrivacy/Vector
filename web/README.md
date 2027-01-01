@@ -18,7 +18,8 @@ Needs nightly Rust with `rust-src`, the `wasm32-unknown-unknown` target and `was
   through the `opfs-sahpool` VFS, files as plain OPFS files); IndexedDB in a private window, kept
   until the browser closes; memory where neither works (Tor Browser), gone on reload. Private
   storage skips the PIN, and memory allows one account, since switching reloads the page.
-- **`web/sw.js`**: serves those files at `/vfs/<path>` (with Range) and shows pushes.
+- **`web/sw.js`**: serves those files at `/vfs/<path>` (with Range) and shows pushes. **`web/bells.js`** reads
+  Communities' (`node --test scripts/test-web-bells.mjs`).
 - **`web/preflight.js`**: the browser check run before the client loads.
 - **`web/xdc/`**: the Mini App origins' host page, service worker and bridge.
 - **`web/whisper/`**: the WebAssembly Whisper engine and its model downloader

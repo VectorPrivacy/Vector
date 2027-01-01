@@ -91,6 +91,7 @@
         if (supported() === 'ok') await disable();
         keep(null);
         await globalThis.caches?.delete(CACHE).catch(() => {});
+        await keyStore('readwrite', (s) => s.delete('state')).catch(() => {});
     }
 
     // Safari never says when a subscription changes: re-made here when it went missing.
@@ -102,6 +103,39 @@
         let sub = await reg?.pushManager.getSubscription().catch(() => null);
         sub ??= await reg?.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64url(d.vapidPublic) }).catch(() => null);
         return sub ? deviceFrom(sub, d) : null;
+    }
+
+    // The state names contacts and opens Communities' pushes, so the disk holds it sealed: the
+    // key stays in IndexedDB, usable by this origin's code and readable by nothing.
+    function keyStore(mode, act) {
+        return new Promise((resolve, reject) => {
+            const open = indexedDB.open('vector-push', 1);
+            open.onupgradeneeded = () => open.result.createObjectStore('keys');
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+                const db = open.result;
+                const tx = db.transaction('keys', mode);
+                const req = act(tx.objectStore('keys'));
+                tx.oncomplete = () => { db.close(); resolve(req.result); };
+                tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+            };
+        });
+    }
+
+    async function stateKey() {
+        const held = await keyStore('readonly', (s) => s.get('state'));
+        if (held) return held;
+        const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+        await keyStore('readwrite', (s) => s.put(key, 'state'));
+        return key;
+    }
+
+    async function writeState(json) {
+        try {
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await stateKey(), new TextEncoder().encode(json));
+            await (await caches.open(CACHE)).put(STATE_URL, new Response(new Blob([iv, sealed]), { headers: { 'Content-Type': 'application/octet-stream' } }));
+        } catch (e) { console.warn('[Push] state not written:', e); }
     }
 
     async function put(url, body) {
@@ -126,7 +160,7 @@
 
     const hooks = { opened: null, hidden: null };
     navigator.serviceWorker?.addEventListener('message', (e) => {
-        if (e.data?.type === 'vector-open-chat' && /^npub1[0-9a-z]{58}$/.test(e.data.chat || '')) hooks.opened?.(e.data.chat);
+        if (e.data?.type === 'vector-open-chat' && /^(npub1[0-9a-z]{58}|[0-9a-f]{64})$/.test(e.data.chat || '')) hooks.opened?.(e.data.chat);
     });
     // Names change while open; the worker reads them only after the page is gone.
     addEventListener('pagehide', () => hooks.hidden?.());
@@ -135,7 +169,8 @@
     globalThis.__vectorPush = {
         supported, status, enable, disable, forget, sync, badge, hooks,
         prepare: () => prepared(),
-        writeState: (json) => put(STATE_URL, json),
+        phone: ios || /Android/.test(navigator.userAgent),
+        writeState,
         closeChat: (chat) => closeWhere((d) => d?.chat === chat),
         closeCall: (id) => closeWhere((d) => d?.call === id),
         closeAll: () => closeWhere(() => true),

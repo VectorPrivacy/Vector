@@ -23,7 +23,7 @@ mkdir -p web/www/sounds
 cp shared/resources/sounds/notif-prelude.mp3 shared/resources/sounds/notif-techno.mp3 web/www/sounds/
 # The same service worker at the same scope: it serves stored files and shows pushes, and an
 # existing push subscription belongs to its registration.
-cp ../../web/sw.js web/www/sw.js
+cp ../../web/sw.js ../../web/bells.js web/www/
 cp ../../web/meta/* web/www/
 cp shared/ui/icons/vector_warning.svg web/www/icons/
 web/languages.sh

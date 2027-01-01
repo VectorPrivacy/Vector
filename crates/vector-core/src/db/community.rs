@@ -1210,6 +1210,8 @@ pub fn list_all_public_invites() -> Result<Vec<PublicInviteRecord>, String> {
 /// is no protocol "leave" (membership is key possession), so leaving is purely local:
 /// drop the keys + stop subscribing.
 pub fn delete_community(community_id: &str) -> Result<(), String> {
+    // Reads its ban list, so before the rows go.
+    crate::community::bells::phone::left(community_id);
     let out = delete_community_inner(community_id, false);
     crate::community::v2::realtime::invalidate_held_v2_community(community_id);
     out
@@ -1221,6 +1223,8 @@ pub fn delete_community(community_id: &str) -> Result<(), String> {
 /// `3305` self-delete of one's own past messages, each sealed under the epoch key it was sent
 /// at. Used by every self-removal trigger (voluntary leave, kick of me, ban-rekey exclusion).
 pub fn delete_community_retain_keys(community_id: &str) -> Result<(), String> {
+    // Reads its ban list, so before the rows go.
+    crate::community::bells::phone::left(community_id);
     let out = delete_community_inner(community_id, true);
     crate::community::v2::realtime::invalidate_held_v2_community(community_id);
     out
@@ -3285,6 +3289,7 @@ pub fn save_community_v2(c: &crate::community::v2::community::CommunityV2) -> Re
     }
 
     tx.commit().map_err(|e| format!("commit v2 community: {e}"))?;
+    crate::community::bells::changed(&c.identity.community_id, false);
     crate::community::v2::realtime::invalidate_held_v2_community(&id_hex);
     // The save may have pruned channels (DELETE ... NOT IN the new set); evict so a
     // pruned channel stops resolving to this community.

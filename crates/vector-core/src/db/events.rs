@@ -1015,6 +1015,14 @@ pub fn message_exists_in_db(message_id: &str) -> Result<bool, String> {
         .map_err(|e| format!("Failed to check event existence: {}", e))
 }
 
+/// The stored message whose id starts with these 16 bytes.
+pub fn message_starting(first: &[u8; 16]) -> Option<String> {
+    let hex = crate::simd::hex::bytes_to_hex_string(first);
+    let conn = super::get_db_connection_guard_static().ok()?;
+    let mut q = conn.prepare_cached("SELECT unpack(id) FROM events WHERE id BETWEEN pack(?1) AND pack(?2) LIMIT 1").ok()?;
+    q.query_row([format!("{hex}{}", "0".repeat(32)), format!("{hex}{}", "f".repeat(32))], |r| r.get(0)).ok()
+}
+
 /// Check if a wrapper (giftwrap) event ID exists. Returns false if DB unavailable.
 pub fn wrapper_event_exists(wrapper_event_id: &str) -> Result<bool, String> {
     let conn = match super::get_db_connection_guard_static() {

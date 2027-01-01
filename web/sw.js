@@ -2,6 +2,8 @@
 // `convertFileSrc(path)` yields `/vfs<path>`; the file lives in OPFS under `files<path>`.
 // These bytes are other people's: every response is sandboxed, and only passive
 // types render; anything else downloads.
+importScripts('/bells.js');
+
 const PREFIX = '/vfs/';
 
 const TYPES = {
@@ -115,10 +117,30 @@ const PUSH_STATE = '/__vector/push/state';
 const PUSH_BADGE = '/__vector/push/badge';
 const WEBKIT = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(self.navigator.userAgent);
 
+/** The key web/push.js seals the state under. */
+function stateKey() {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open('vector-push', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('keys');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result;
+            const req = db.transaction('keys').objectStore('keys').get('state');
+            req.onsuccess = () => { db.close(); resolve(req.result); };
+            req.onerror = () => { db.close(); reject(req.error); };
+        };
+    });
+}
+
 async function pushState() {
     try {
         const res = await (await caches.open(PUSH_CACHE)).match(PUSH_STATE);
-        return res ? await res.json() : null;
+        if (!res) return null;
+        // An app from before it was sealed wrote JSON.
+        if (res.headers.get('Content-Type')?.includes('json')) return await res.json();
+        const kept = new Uint8Array(await res.arrayBuffer());
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: kept.slice(0, 12) }, await stateKey(), kept.slice(12));
+        return JSON.parse(new TextDecoder().decode(plain));
     } catch { return null; }
 }
 
@@ -138,6 +160,7 @@ const CALLS = { call: 'Incoming call', video_call: 'Incoming video call', missed
 
 async function describe(data) {
     const state = await pushState();
+    if (data?.vp === 2) return self.__vectorBells.describe(data, state);
     const contact = state?.contacts?.[data?.h];
     if (!contact || !(await verified(data, contact))) return null;
     const call = CALLS[data.k];
@@ -171,6 +194,9 @@ async function bumpBadge() {
     } catch {}
 }
 
+/** Where in the app a chat opens, in the app's own link grammar. */
+const placeOf = (at) => (!at?.chat ? '/' : at.community ? `/#go/c/${at.community}/${at.chat}` : `/#dm/${at.chat}`);
+
 async function onPush(event) {
     // iOS 18.4+ parses the declarative message itself and hands over its proposal; other
     // browsers deliver the same JSON as data.
@@ -195,8 +221,8 @@ async function onPush(event) {
         // A call's notices share a tag, so where tags replace, the missed call takes the ring's place.
         tag: shown?.call ? `call:${shown.call}` : shown?.chat ? `chat:${shown.chat}` : 'vector',
         icon: '/icon-192.png',
-        data: { chat: shown?.chat || null, call: ringing ? shown.call : null },
-        navigate: shown?.chat ? `${origin}/#dm/${shown.chat}` : `${origin}/`,
+        data: { chat: shown?.chat || null, community: shown?.community || null, call: ringing ? shown.call : null },
+        navigate: `${origin}${placeOf(shown)}`,
     };
     if (ringing) {
         // A ring stays until it is answered, and buzzes like one where the system allows.
@@ -226,6 +252,6 @@ self.addEventListener('notificationclick', (event) => {
             if (chat) win.postMessage({ type: 'vector-open-chat', chat });
             return;
         }
-        await self.clients.openWindow(chat ? `/#dm/${chat}` : '/');
+        await self.clients.openWindow(placeOf(event.notification.data));
     })());
 });

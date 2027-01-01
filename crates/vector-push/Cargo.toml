@@ -1,6 +1,6 @@
 [package]
 name = "vector-push"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 description = "Vector's sealed push notifications: the sender encrypts to the device, a blind pusher forwards."
 license = "MIT"
@@ -24,9 +24,17 @@ rand = "0.8"
 # Already in the tree through nostr; its strictness matches the rest of Vector's base64.
 base64 = "0.22"
 
+# Must track nostr's own secp256k1, or a second copy builds.
+secp256k1 = { version = "0.30", default-features = false, features = ["std"] }
+postcard = { version = "1.1", default-features = false, features = ["use-std"] }
+zeroize = "1.8"
+url = { version = "2.5", optional = true }
+
 [features]
 # RFC 8292 signing; only the pusher signs, so clients leave ECDSA out.
 vapid = ["p256/ecdsa"]
+# The pusher's half of bells: who rings, and when.
+server = ["vapid", "dep:url"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.2", features = ["js"] }

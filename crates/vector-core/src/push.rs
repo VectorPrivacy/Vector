@@ -35,6 +35,7 @@ pub struct Device {
 /// the sender. Every contact still holding an older one is sent it too.
 pub async fn adopt(dev: Device) -> Result<(), String> {
     let version = ticket_version(&dev);
+    let former_id = device().map(|d| d.id);
     set_device(dev).await?;
     let mut targets = recent_contacts().await;
     prepare(&targets).await?;
@@ -58,8 +59,13 @@ pub async fn adopt(dev: Device) -> Result<(), String> {
             }
         }
     });
+    crate::community::bells::busy::note_phone(former_id.as_deref());
     // Mutes and blocks made on another device, or before this one turned push on.
     controls_changed();
+    // A woken phone with no app open keeps nothing else up to date, but its address has to be.
+    if !crate::community::bells::started() {
+        crate::db::spawn_bound(crate::community::bells::phone::refresh_all());
+    }
     Ok(())
 }
 
@@ -180,6 +186,8 @@ pub async fn disable() -> Result<(), String> {
         (old, issued)
     };
     let Some(old) = old else { return Ok(()) };
+    crate::community::bells::busy::note_phone(Some(&old.id));
+    crate::db::spawn_bound(crate::community::bells::phone::withdraw(old.clone()));
     let holders: Vec<String> = issued.into_iter().filter(|(_, i)| i.sent.starts_with(&old.id)).map(|(npub, _)| npub).collect();
     crate::db::spawn_bound(async move {
         let list = TicketList { v: 1, tickets: vec![], revoked: vec![old.id] };
@@ -252,7 +260,7 @@ fn ticket_version(device: &Device) -> String {
 
 /// The pusher tickets name. A build can point at its own (`VECTOR_PUSHER`, a hex pubkey,
 /// and `VECTOR_PUSHER_RELAYS`, comma separated).
-fn pusher() -> (&'static str, Vec<String>) {
+pub(crate) fn pusher() -> (&'static str, Vec<String>) {
     let key = option_env!("VECTOR_PUSHER").unwrap_or(vector_push::DEFAULT_PUSHER);
     let relays = match option_env!("VECTOR_PUSHER_RELAYS") {
         Some(r) => r.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
@@ -360,6 +368,7 @@ pub fn controls_changed() {
     if device().is_none() {
         return;
     }
+    crate::community::bells::changed_everywhere();
     crate::db::spawn_bound(async {
         if let Err(e) = reconcile_holds().await {
             crate::log_net_fail!("[Push] holds not updated: {}", e);
@@ -499,12 +508,12 @@ fn notice_for(rumor: &UnsignedEvent) -> Option<Notice> {
 
 /// Plain text for a preview: markup and line breaks flattened, mentions left for the
 /// receiver's own names. The notice is cut to fit later.
-fn preview_text(content: &str) -> String {
+pub(crate) fn preview_text(content: &str) -> String {
     let flat: String = crate::notify::strip_ansi(content).split_whitespace().collect::<Vec<_>>().join(" ");
     flat.chars().take(600).collect()
 }
 
-fn file_label(mime: &str) -> &'static str {
+pub(crate) fn file_label(mime: &str) -> &'static str {
     match mime {
         "image/gif" => "a GIF",
         m if m.starts_with("image/") => "a Picture",

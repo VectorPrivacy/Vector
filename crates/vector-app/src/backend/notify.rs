@@ -460,9 +460,7 @@ pub async fn known_as(npub: &str) -> (String, Option<String>) {
     (sender.name, sender.avatar)
 }
 
-/// A Community message rings by its channel's level: everything, or only a ping (an
-/// @mention, a reply to us, a standing Role mention, or an allowed @everyone or live @here). A blocked or
-/// DM-muted sender, or a post its readers collapse, never rings.
+/// A Community message rings by [`notify::community_rings`].
 pub async fn community(chat_id: &str, msg: &Message) {
     if msg.xdc_invite.is_some() {
         return game_invite(chat_id, msg).await;
@@ -477,45 +475,25 @@ pub async fn community(chat_id: &str, msg: &Message) {
     let Some(community_id) = db::community::community_id_for_channel(chat_id).ok().flatten() else {
         return;
     };
-    let silenced = if msg.thread.is_some() {
-        VectorCore.channel_comment_denied(&community_id, chat_id, &[sender_npub.to_string()]).is_ok_and(|d| !d.is_empty())
-    } else {
-        VectorCore.post_silenced(&community_id, chat_id, sender_npub)
-    };
-    if silenced || VectorCore.channel_hidden(&community_id, chat_id) {
+    let Some(class) = notify::community_rings(&community_id, chat_id, msg).await else { return };
+    // Its push may have come first.
+    if !first_notice(&authored(sender_npub, &msg.id)) {
         return;
     }
-    let everyone = msg.calls_everyone()
-        && notify::everyone_allowed(Some(&community_id))
-        && VectorCore
-            .member_has_permission(&community_id, sender_npub, vector_core::community::roles::Permissions::MENTION_EVERYONE)
-            .unwrap_or(false);
-    let role = VectorCore.role_mentions_ping_me(&community_id, sender_npub, &msg.content, &msg.role_mentions);
-    let notice = vector_core::community::forum::comment_notice(chat_id, msg);
-    if notice == Some(vector_core::community::forum::CommentNotice::Silent) {
-        return;
-    }
-    let thread_ping = notice == Some(vector_core::community::forum::CommentNotice::Ping);
-    let reply = !msg.replied_to.is_empty() && db::events::is_own_event(&msg.replied_to);
-    let class = if everyone {
-        MessageClass::Everyone
-    } else if msg.mentions_me() || reply || role || thread_ping {
-        MessageClass::Mention
-    } else {
-        MessageClass::Normal
-    };
-    let rings = {
-        let state = STATE.lock().await;
-        let Some(chat) = state.get_chat(chat_id) else { return };
-        let quiet = state.get_profile(sender_npub).is_some_and(|p| p.flags.is_blocked())
-            || state.get_chat(sender_npub).is_some_and(notify::muted_for_chat);
-        !quiet && notify::passes(notify::ring_for_chat(chat), class)
-    };
-    if !rings {
-        return;
-    }
+    let body = if msg.attachments.is_empty() { None } else { Some(file_body(msg)) };
+    let data = community_notice(&community_id, chat_id, sender_npub, &msg.content, body).await.with_message_id(msg.id.clone()).with_expiry(msg.expiration);
+    show_as(data, class != MessageClass::Normal);
+}
+
+/// A Community message as its push names it, with its author: a push's id is only their word.
+fn authored(npub: &str, id: &str) -> String {
+    format!("{npub}{}", id.get(..32).unwrap_or(id))
+}
+
+/// What a message by `sender_npub` in a Channel says: `body`, or `text` with its mentions named.
+async fn community_notice(community_id: &str, chat_id: &str, sender_npub: &str, text: &str, body: Option<String>) -> NotificationData {
     let gate = notify::StreamGate::load();
-    let nickname = VectorCore.member_nickname(&community_id, sender_npub);
+    let nickname = VectorCore.member_nickname(community_id, sender_npub);
     let (sender, community_name, avatar, content) = {
         let state = STATE.lock().await;
         let notify::Sender { name, avatar } = notify::sender_in(&state, &gate, sender_npub, &crate::t::notify_someone(), nickname);
@@ -523,24 +501,33 @@ pub async fn community(chat_id: &str, msg: &Message) {
             .get_chat(chat_id)
             .and_then(|c| c.metadata.get_name().map(str::to_string))
             .unwrap_or_else(|| crate::t::community_unnamed().into());
-        let content = if msg.attachments.is_empty() {
-            strip_content_for_preview(&notify::resolve_mentions(&msg.content, &state, &gate))
-        } else {
-            file_body(msg)
-        };
+        let content = body.unwrap_or_else(|| strip_content_for_preview(&notify::resolve_mentions(text, &state, &gate)));
         (name, community_name, avatar, content)
     };
-    let icon = db::community::community_image(&community_id, false)
+    let icon = db::community::community_image(community_id, false)
         .ok()
         .flatten()
         .and_then(|icon| super::images::cached_avatar(&icon.url));
-    show_as(
-        NotificationData::community_message(sender, community_name, content, avatar, icon, chat_id.to_string())
-            .with_message_id(msg.id.clone())
-            .with_sender(sender_npub.to_string())
-            .with_expiry(msg.expiration),
-        class != MessageClass::Normal,
-    );
+    NotificationData::community_message(sender, community_name, content, avatar, icon, chat_id.to_string()).with_sender(sender_npub.to_string())
+}
+
+/// A Community message's push, for a phone whose connection was down. Whether it rings was
+/// settled where it came from, by what this phone last asked for.
+#[cfg(target_os = "android")]
+pub async fn pushed_community(h: vector_core::community::bells::ring::Heard) {
+    // Run in Background may have brought it already, rung or chosen not to.
+    let held = <[u8; 16]>::try_from(vector_core::simd::hex::hex_string_to_bytes(&h.message)).ok().and_then(|id| db::events::message_starting(&id));
+    if held.is_some() || !first_notice(&authored(&h.npub, &h.message)) {
+        return;
+    }
+    let mut data = community_notice(&h.community, &h.channel, &h.npub, &h.text, h.file.then(|| crate::coretext::say(&h.text).into_owned())).await;
+    if h.more > 0 {
+        data.body = format!("{} (+{})", data.body, h.more);
+    }
+    if !dnd() {
+        crate::android::background_sync::cancel_generic_notification_jni(&crate::t::notify_new_message(), &h.channel);
+    }
+    show_as(data, h.called);
 }
 
 /// What the dock or taskbar badge shows: chats that ring for everything, as on desktop.

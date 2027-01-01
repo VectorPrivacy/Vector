@@ -11,10 +11,12 @@ fn row_to_prefs(row: &rusqlite::Row<'_>) -> rusqlite::Result<(String, ScopePrefs
     let level: Option<u8> = row.get::<_, Option<i64>>(1)?.map(|v| v as u8);
     let mute_until: i64 = row.get(2)?;
     let suppress: Option<bool> = row.get::<_, Option<i64>>(3)?.map(|v| v != 0);
+    let roles: Option<bool> = row.get::<_, Option<i64>>(4)?.map(|v| v != 0);
     Ok((id, ScopePrefs {
         level: level.and_then(crate::notify::NotifyLevel::from_u8),
         mute_until,
         suppress_everyone: suppress,
+        suppress_roles: roles,
     }))
 }
 
@@ -23,7 +25,7 @@ fn row_to_prefs(row: &rusqlite::Row<'_>) -> rusqlite::Result<(String, ScopePrefs
 pub fn load_all() -> Result<HashMap<String, ScopePrefs>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare("SELECT scope_id, level, mute_until, suppress_everyone FROM notify_prefs")
+        .prepare("SELECT scope_id, level, mute_until, suppress_everyone, suppress_roles FROM notify_prefs")
         .map_err(|e| format!("prepare notify_prefs: {e}"))?;
     let rows = stmt
         .query_map([], row_to_prefs)
@@ -46,13 +48,14 @@ pub fn save(scope_id: &str, prefs: &ScopePrefs) -> Result<(), String> {
         return Ok(());
     }
     conn.execute(
-        "INSERT OR REPLACE INTO notify_prefs (scope_id, level, mute_until, suppress_everyone) \
-         VALUES (?1, ?2, ?3, ?4)",
+        "INSERT OR REPLACE INTO notify_prefs (scope_id, level, mute_until, suppress_everyone, suppress_roles) \
+         VALUES (?1, ?2, ?3, ?4, ?5)",
         rusqlite::params![
             scope_id,
             prefs.level.map(|l| l.as_u8() as i64),
             prefs.mute_until,
             prefs.suppress_everyone.map(|s| s as i64),
+            prefs.suppress_roles.map(|s| s as i64),
         ],
     )
     .map_err(|e| format!("save notify_prefs: {e}"))?;
@@ -68,7 +71,7 @@ pub fn clear_expired_mutes(now_ms: i64) -> Result<(), String> {
     )
     .map_err(|e| format!("clear expired mutes: {e}"))?;
     conn.execute(
-        "DELETE FROM notify_prefs WHERE level IS NULL AND mute_until = 0 AND suppress_everyone IS NULL",
+        "DELETE FROM notify_prefs WHERE level IS NULL AND mute_until = 0 AND suppress_everyone IS NULL AND suppress_roles IS NULL",
         [],
     )
     .map_err(|e| format!("prune notify_prefs: {e}"))?;
@@ -85,13 +88,14 @@ pub fn replace_all(scopes: &HashMap<String, ScopePrefs>) -> Result<(), String> {
         .map_err(|e| format!("clear notify_prefs: {e}"))?;
     for (scope_id, prefs) in scopes.iter().filter(|(_, p)| !p.is_default()) {
         tx.execute(
-            "INSERT OR REPLACE INTO notify_prefs (scope_id, level, mute_until, suppress_everyone) \
-             VALUES (?1, ?2, ?3, ?4)",
+            "INSERT OR REPLACE INTO notify_prefs (scope_id, level, mute_until, suppress_everyone, suppress_roles) \
+             VALUES (?1, ?2, ?3, ?4, ?5)",
             rusqlite::params![
                 scope_id,
                 prefs.level.map(|l| l.as_u8() as i64),
                 prefs.mute_until,
                 prefs.suppress_everyone.map(|s| s as i64),
+                prefs.suppress_roles.map(|s| s as i64),
             ],
         )
         .map_err(|e| format!("write notify_prefs: {e}"))?;

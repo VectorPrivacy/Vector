@@ -5439,8 +5439,13 @@ impl VectorCore {
         if self.channel_send_denied(community_id, channel_id, &[author_npub.to_string()]).is_ok_and(|d| !d.is_empty()) {
             return true;
         }
-        let (Ok(v2), Ok(author)) = (Self::held_v2(community_id), nostr_sdk::prelude::PublicKey::parse(author_npub)) else { return false };
-        crate::community::v2::service::community_timeouts(&v2).is_ok_and(|t| t.contains_key(&author))
+        self.timed_out(community_id, author_npub)
+    }
+
+    /// Whether a member is serving a Timeout.
+    pub fn timed_out(&self, community_id: &str, npub: &str) -> bool {
+        let (Ok(v2), Ok(who)) = (Self::held_v2(community_id), nostr_sdk::prelude::PublicKey::parse(npub)) else { return false };
+        crate::community::v2::service::community_timeouts(&v2).is_ok_and(|t| t.contains_key(&who))
     }
 
     /// The Timeouts running in a community: npub → { from, until } (unix seconds).

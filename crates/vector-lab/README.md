@@ -21,6 +21,7 @@ It exits non-zero when a check fails, so it can gate a release or a relay deploy
 | `voice` | Two voice Channels, one bot speaking a different tone into each, another hearing each call apart and knowing who spoke; leaving ends a call. |
 | `forum` | Forum Channels across six permission levels: tagged posts and refusals, comments and replies, edits by author and moderator, locks (a comment forced past one stays hidden), auto-lock, restricted and read-only Forums, the Channel timer taking a post and its comments together, history for a late joiner, a moderator's removal, and Armada-shaped posts and comments: every reader's feed agreeing at each step. |
 | `polls` | A poll on a Forum post beside one in a text Channel: votes, a changed vote, a copy that restarts and one that was away, a late joiner, and votes forced by timed-out, kicked, banned and departed members, each counted the same in both. |
+| `bells` | Three phones whose apps are really closed, a real `vector-pusher` beside them: each rings for exactly what it should, through settings, a ban, a demotion and the pusher being killed and restarted. Needs a relay and pusher of your own (`src/bells.rs`), so `all` leaves it out. |
 | `flood` | Several bots posting at once: every message reaches every other bot once, with delivery latency. |
 
 What it is good for:

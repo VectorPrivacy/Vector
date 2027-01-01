@@ -157,6 +157,8 @@ pub struct NotifyEntry {
     pub mute_until: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suppress_everyone: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suppress_roles: Option<bool>,
 }
 
 fn is_zero(v: &i64) -> bool {
@@ -219,6 +221,9 @@ pub struct SyncedSettings {
     /// every default, an empty or unreadable document included, keeps them on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub players_off: bool,
+    /// The account's devices that take pushes, and the day each last said so.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub phones: BTreeMap<String, u64>,
     #[serde(flatten)]
     pub other: serde_json::Map<String, serde_json::Value>,
 }
@@ -365,6 +370,8 @@ struct SettingsIntent {
     hide_wallpapers: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     players_off: Option<bool>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    phones: BTreeMap<String, Option<u64>>,
 }
 
 impl SettingsIntent {
@@ -375,6 +382,7 @@ impl SettingsIntent {
         if let Some(off) = self.players_off {
             s.players_off = off;
         }
+        put_phones(s, &self.phones);
         let st = &mut s.streamer;
         if let Some(on) = self.on {
             match self.seed.as_ref().filter(|seed| !seed.is_empty()) {
@@ -866,6 +874,30 @@ pub fn set_players(on: bool) -> Result<SyncedSettings, String> {
         intent.players_off = Some(!on);
         Ok(())
     })
+}
+
+fn put_phones(s: &mut SyncedSettings, phones: &BTreeMap<String, Option<u64>>) {
+    for (id, day) in phones {
+        match day {
+            Some(d) => drop(s.phones.insert(id.clone(), *d)),
+            None => drop(s.phones.remove(id)),
+        }
+    }
+}
+
+/// Note which of the account's devices take pushes (`None` forgets one), and publish it. Held
+/// like [`set_streamer_on`].
+pub fn set_phones(phones: Vec<(String, Option<u64>)>) -> Result<(), String> {
+    change_settings(|s, intent| {
+        let phones: BTreeMap<String, Option<u64>> = phones.into_iter().collect();
+        put_phones(s, &phones);
+        intent.phones.extend(phones);
+        Ok(())
+    })?;
+    if is_hydrated(Pref::Settings) {
+        publish_settings_soon();
+    }
+    Ok(())
 }
 
 /// Commit a change locally and hold it as an intent until the relays confirm it, so no copy
@@ -1727,7 +1759,7 @@ mod tests {
         }
         let mut notify = NotifyMap::default();
         let mut j = 0;
-        let widest = NotifyEntry { level: Some("mentions".into()), mute_until: i64::MAX, suppress_everyone: Some(true) };
+        let widest = NotifyEntry { level: Some("mentions".into()), mute_until: i64::MAX, suppress_everyone: Some(true), suppress_roles: Some(true) };
         while notify.set(&format!("{j:0>64}"), widest.clone()).is_ok() {
             j += 1;
         }

@@ -54,6 +54,24 @@ pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
     Ok(v)
 }
 
+/// Every setting whose key starts with `prefix`, by the rest of its key.
+pub fn settings_under(prefix: &str) -> Vec<(String, String)> {
+    let mut out: std::collections::BTreeMap<String, String> = Default::default();
+    if let Ok(conn) = super::get_db_connection_guard_static() {
+        let read = |conn: &rusqlite::Connection| -> rusqlite::Result<Vec<(String, String)>> {
+            let mut q = conn.prepare_cached("SELECT key, value FROM settings WHERE key >= ?1 AND key < ?2")?;
+            // Every key is ASCII, so this bounds the prefix's own.
+            let rows = q.query_map([prefix, &format!("{prefix}\u{7f}")], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect()
+        };
+        out.extend(read(&conn).unwrap_or_default());
+    }
+    for (k, v) in soon().waiting.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(k, _)| k.starts_with(prefix)) {
+        out.insert(k.clone(), v.clone());
+    }
+    out.into_iter().map(|(k, v)| (k[prefix.len()..].to_string(), v)).collect()
+}
+
 /// Rows only the key and migration code may change: a write or delete through the generic
 /// settings commands could lock an account out of its own data.
 pub const PROTECTED_SETTINGS: &[&str] = &[

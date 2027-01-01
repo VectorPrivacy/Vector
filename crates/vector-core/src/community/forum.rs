@@ -628,6 +628,11 @@ pub fn post_follow(post_id: &str) -> Option<bool> {
     }
 }
 
+/// Every post this account said something about, by [`set_post_follow`].
+pub fn post_follows() -> Vec<(String, bool)> {
+    crate::db::settings::settings_under(FOLLOW_KEY).into_iter().map(|(post, v)| (post, v == "1")).collect()
+}
+
 /// Follow (`Some(true)`), mute (`Some(false)`) or go back to the default for a post.
 pub fn set_post_follow(post_id: &str, follow: Option<bool>) -> Result<(), String> {
     if !is_rumor_id(post_id) {
@@ -635,9 +640,11 @@ pub fn set_post_follow(post_id: &str, follow: Option<bool>) -> Result<(), String
     }
     let key = format!("{FOLLOW_KEY}{post_id}");
     match follow {
-        Some(f) => crate::db::settings::set_sql_setting(key, if f { "1" } else { "0" }.to_string()),
-        None => crate::db::settings::remove_setting(&key),
+        Some(f) => crate::db::settings::set_sql_setting(key, if f { "1" } else { "0" }.to_string())?,
+        None => crate::db::settings::remove_setting(&key)?,
     }
+    crate::community::bells::changed_around(post_id);
+    Ok(())
 }
 
 #[cfg(test)]

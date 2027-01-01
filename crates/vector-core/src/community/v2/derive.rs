@@ -63,6 +63,8 @@ const LABEL_XDC_ROOT: &str = "concord/xdc-root";
 /// Vector extension: a bot's private interaction address in a Community.
 const LABEL_INTERACTION: &str = "vector/ix";
 const LABEL_XDC_STATE: &str = "concord/xdc-state";
+/// Vector extension: who moderates a Community's push (`docs/push.md`).
+const LABEL_BELLS: &str = "vector/bells";
 
 const ZERO32: [u8; 32] = [0u8; 32];
 
@@ -438,6 +440,11 @@ pub fn certifier_scope(channel_id: &ChannelId) -> [u8; 32] {
 /// A Channel's Pin List coordinate (CORD-04 §7).
 pub fn pins_locator(community_id: &CommunityId, channel_id: &ChannelId) -> [u8; 32] {
     hkdf32(&community_id.0, &build_info(LABEL_PINS, &channel_id.0, None))
+}
+
+/// Where a Community says who moderates its push (`community::bells`).
+pub fn bells_locator(community_id: &CommunityId) -> [u8; 32] {
+    hkdf32(&community_id.0, &build_info(LABEL_BELLS, &community_id.0, None))
 }
 
 /// A creator's invite-link Registry coordinate (CORD-05 §5) — bound to the

@@ -11,10 +11,44 @@ use nostr_sdk::prelude::*;
 use std::time::Duration;
 use vector_sdk::*;
 
-const PUSHER_SECRET: &str = "4a3fa04c3dac7b92dd2f2d5cc86be1a84fbf761321b9c31ab618dc300a51500a";
+pub const PUSHER_SECRET: &str = "4a3fa04c3dac7b92dd2f2d5cc86be1a84fbf761321b9c31ab618dc300a51500a";
 
-fn b64(b: &[u8]) -> String {
+pub fn b64(b: &[u8]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+}
+
+/// The relays this build's pusher listens on.
+pub fn relays() -> Vec<String> {
+    option_env!("VECTOR_PUSHER_RELAYS").map_or_else(
+        || vector_push::DEFAULT_PUSHER_RELAYS.iter().map(|r| r.to_string()).collect(),
+        |r| r.split(',').map(|s| s.trim().to_string()).collect(),
+    )
+}
+
+/// A browser's side of a push subscription.
+pub fn subscription() -> (p256::SecretKey, [u8; 16]) {
+    let ua = loop {
+        if let Ok(key) = p256::SecretKey::from_slice(&rand::random::<[u8; 32]>()) {
+            break key;
+        }
+    };
+    (ua, rand::random())
+}
+
+pub fn ua_of(b64: &str) -> p256::SecretKey {
+    p256::SecretKey::from_slice(&vector_push::unb64url(b64).unwrap()).unwrap()
+}
+
+pub fn device(ua: &p256::SecretKey, auth: &[u8]) -> vector_core::push::Device {
+    let id = b64(&rand::random::<[u8; 12]>());
+    vector_core::push::Device {
+        endpoint: format!("https://web.push.apple.com/vector-lab-not-a-device-{id}"),
+        id,
+        p256dh: b64(p256::elliptic_curve::sec1::ToSec1Point::to_sec1_point(&ua.public_key(), false).as_bytes()),
+        auth: b64(auth),
+        vapid: vector_push::vapid::generate().0,
+        origin: "https://vectorapp.io".into(),
+    }
 }
 
 pub async fn run(role: &str, lab: Lab) {
@@ -37,28 +71,13 @@ async fn phone(lab: Lab) {
     lab.put("npub-phone", bot.npub());
     let friend = lab.wait("npub-friend", 300).await.expect("friend's npub");
 
-    let ua = loop {
-        if let Ok(key) = p256::SecretKey::from_slice(&rand::random::<[u8; 32]>()) {
-            break key;
-        }
-    };
-    let auth: [u8; 16] = rand::random();
-    let device = vector_core::push::Device {
-        id: b64(&rand::random::<[u8; 12]>()),
-        endpoint: "https://web.push.apple.com/vector-lab-not-a-device".into(),
-        p256dh: b64(p256::elliptic_curve::sec1::ToSec1Point::to_sec1_point(&ua.public_key(), false).as_bytes()),
-        auth: b64(&auth),
-        vapid: vector_push::vapid::generate().0,
-        origin: "https://vectorapp.io".into(),
-    };
+    let (ua, auth) = subscription();
+    let device = device(&ua, &auth);
     let adopted = vector_core::push::adopt(device).await;
     checks.check("adopt", adopted.is_ok(), crate::outcome(&adopted));
 
     let pusher = Keys::parse(PUSHER_SECRET).unwrap();
-    let relays: Vec<String> = option_env!("VECTOR_PUSHER_RELAYS").map_or_else(
-        || vector_push::DEFAULT_PUSHER_RELAYS.iter().map(|r| r.to_string()).collect(),
-        |r| r.split(',').map(|s| s.trim().to_string()).collect(),
-    );
+    let relays = relays();
     let watch = vector_core::nostr_client_builder().build();
     for r in relays.iter() {
         let _ = watch.add_relay(r.as_str()).await;

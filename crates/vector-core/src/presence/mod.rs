@@ -348,6 +348,7 @@ pub async fn shutdown() {
     if !started() {
         return;
     }
+    crate::community::bells::busy::release().await;
     publish::go_offline().await;
     let (p, w) = {
         let rt = runtime();
@@ -380,6 +381,11 @@ pub fn config_changed() {
 pub fn set_idle(idle: bool) {
     let _rt = on_backend("set_idle");
     publish::update(|i| i.idle = idle);
+}
+
+/// Whether somebody is at this device.
+pub fn in_use() -> bool {
+    publish::here()
 }
 
 /// A phone app went to the background (or came back): Away, no heartbeats, no live watching.

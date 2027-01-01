@@ -14076,7 +14076,7 @@ dependencies = [
 
 [[package]]
 name = "vector-push"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -14085,10 +14085,13 @@ dependencies = [
  "hmac 0.12.1",
  "nostr",
  "p256 0.14.0",
+ "postcard",
  "rand 0.8.8",
+ "secp256k1",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "zeroize",
 ]
 
 [[package]]
