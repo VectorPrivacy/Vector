@@ -4181,7 +4181,7 @@
   {
    "crate": "n0-dns-resolver",
    "name": "n0-dns-resolver",
-   "version": "0.1.0",
+   "version": "0.1.2",
    "licence": "MIT OR Apache-2.0",
    "url": "https://github.com/n0-computer/iroh",
    "texts": [
@@ -6522,7 +6522,7 @@
   {
    "crate": "simple-dns",
    "name": "simple-dns",
-   "version": "0.12.0, 0.13.1",
+   "version": "0.13.1",
    "licence": "MIT",
    "url": "https://github.com/balliegojr/simple-dns",
    "texts": [
