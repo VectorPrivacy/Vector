@@ -299,7 +299,7 @@ impl Bells {
             Op::Ring(r) => {
                 self.stats.rings.fetch_add(1, Relaxed);
                 let hands = self.state.ring(&r, now)?;
-                self.store.append(&enc(&Matcher::rang(&r, now)));
+                self.store.note(&enc(&Matcher::rang(&r, now)));
                 let ready = self.courier.send(hands, now);
                 self.dispatch(ready);
                 let (anyone, all) = self.state.board(&Matcher::addresses(&r));

@@ -256,10 +256,12 @@ impl Pusher {
 
     async fn handle(&self, event: Event) {
         // The relay pool has checked its ID and signature before handing it over.
-        let req = match Incoming::open(&self.keys, &event) {
-            Ok(Incoming::Push(req)) => req,
-            Ok(Incoming::Control(ctl)) => return self.control(ctl.ctl),
-            Ok(Incoming::Bell(ops)) => return self.bell(event.pubkey, ops).await,
+        let shared = wire::Conversation::new(self.keys.secret_key(), &event.pubkey);
+        let opened = shared.and_then(|shared| Incoming::open_with(&shared, &event).map(|what| (shared, what)));
+        let req = match opened {
+            Ok((_, Incoming::Push(req))) => req,
+            Ok((_, Incoming::Control(ctl))) => return self.control(ctl.ctl),
+            Ok((shared, Incoming::Bell(ops))) => return self.bell(&shared, event.pubkey, ops).await,
             Err(_) => {
                 self.stats.rejected.fetch_add(1, Ordering::Relaxed);
                 return;
@@ -323,7 +325,7 @@ impl Pusher {
     }
 
     /// Hand a request to the bells, and publish what they answer to the key that asked.
-    async fn bell(&self, from: PublicKey, ops: Vec<Op>) {
+    async fn bell(&self, shared: &wire::Conversation, from: PublicKey, ops: Vec<Op>) {
         let Some(bells) = &self.bells else { return };
         let (tx, rx) = tokio::sync::oneshot::channel();
         if self.bell_pending.fetch_add(1, Ordering::Relaxed) >= BELL_LIMIT || bells.send(bells::Job::Handle(ops, tx)).is_err() {
@@ -336,9 +338,13 @@ impl Pusher {
         let long = done.answers.len() > bells::LONG;
         for a in done.answers {
             let _turn = if long { self.lists.acquire().await.ok() } else { None };
-            if let Ok(event) = wire::answer(&self.keys, &from, &a) {
-                // Sent by then: only a relay that never confirms takes longer.
+            let Ok(event) = wire::answer_with(shared, &self.keys, &from, &a) else { continue };
+            if long {
+                // Paced by the relay's word that each part arrived.
                 let _ = tokio::time::timeout(ANSWER_WAIT, self.client.send_event(&event)).await;
+            } else {
+                // Nothing waits on a short one, and `send_event` would check our own signature.
+                let _ = self.client.send_msg(ClientMessage::event(event)).await;
             }
         }
     }

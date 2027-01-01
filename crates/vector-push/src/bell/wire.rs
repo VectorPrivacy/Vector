@@ -1,7 +1,8 @@
 //! What travels between a member and the pusher, and between members through it.
 
+use nostr::nips::nip44::v2::{self, ConversationKey};
 use nostr::nips::nip44::{self, Version};
-use nostr::prelude::{Event, EventBuilder, FinalizeEvent, Keys, Kind, Tag as NostrTag};
+use nostr::prelude::{Event, EventBuilder, EventId, FinalizeEvent, Keys, Kind, Tag as NostrTag, Tags, Timestamp};
 use secp256k1::{PublicKey, SecretKey};
 use serde::{Deserialize, Serialize};
 
@@ -519,15 +520,15 @@ struct Envelope {
     p: String,
 }
 
-fn seal_json<T: Serialize + ?Sized>(from: &nostr::prelude::SecretKey, to: &nostr::prelude::PublicKey, v: &T) -> Result<String> {
+/// The envelope, padded.
+fn envelope<T: Serialize + ?Sized>(v: &T) -> Result<String> {
     let mut e = Envelope { v: VERSION, b: crate::b64url(&enc(v)), p: String::new() };
     let len = serde_json::to_string(&e).map_err(|e| Error::Format(e.to_string()))?.len();
     // `,"p":""` costs 7 bytes before the filler.
     if len + 7 < ENVELOPE {
         e.p = "0".repeat(ENVELOPE - len - 7);
     }
-    let json = serde_json::to_string(&e).map_err(|e| Error::Format(e.to_string()))?;
-    nip44::encrypt(from, to, json, Version::V2).map_err(|_| Error::Crypto("bell encryption failed"))
+    serde_json::to_string(&e).map_err(|e| Error::Format(e.to_string()))
 }
 
 /// A request already decrypted: `None` when it isn't a bell's envelope.
@@ -552,7 +553,7 @@ fn open_json<T: serde::de::DeserializeOwned>(key: &nostr::prelude::SecretKey, fr
 /// The event carrying `ops` to `pusher`, and the throwaway key its answer comes back to.
 pub fn request(pusher: &nostr::prelude::PublicKey, ops: &[Op]) -> Result<(Event, Keys)> {
     let keys = Keys::generate();
-    let content = seal_json(keys.secret_key(), pusher, &ops)?;
+    let content = nip44::encrypt(keys.secret_key(), pusher, envelope(&ops)?, Version::V2).map_err(|_| Error::Crypto("bell encryption failed"))?;
     let event = EventBuilder::new(Kind::Custom(crate::request::KIND), content)
         .tag(NostrTag::public_key(*pusher))
         .finalize(&keys)
@@ -567,12 +568,41 @@ pub fn open_request(pusher: &Keys, event: &Event) -> Result<Vec<Op>> {
     open_json(pusher.secret_key(), &event.pubkey, &event.content)
 }
 
+/// The key the pusher and one request's sender share: derived once, it reads the request and
+/// seals the answer.
+pub struct Conversation(ConversationKey);
+
+impl Conversation {
+    pub fn new(mine: &nostr::prelude::SecretKey, theirs: &nostr::prelude::PublicKey) -> Result<Self> {
+        ConversationKey::derive(mine, theirs).map(Conversation).map_err(|_| Error::Crypto("bell encryption failed"))
+    }
+
+    /// NIP-44's plaintext of an event's content.
+    pub(crate) fn open(&self, content: &str) -> Result<String> {
+        let fail = || Error::Crypto("bell decryption failed");
+        let payload = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, content).map_err(|_| fail())?;
+        if payload.first() != Some(&2) {
+            return Err(fail());
+        }
+        String::from_utf8(v2::decrypt_to_bytes(&self.0, &payload).map_err(|_| fail())?).map_err(|_| fail())
+    }
+}
+
 pub fn answer(pusher: &Keys, to: &nostr::prelude::PublicKey, answers: &Answers) -> Result<Event> {
-    let content = seal_json(pusher.secret_key(), to, answers)?;
-    EventBuilder::new(Kind::Custom(ANSWER_KIND), content)
-        .tag(NostrTag::public_key(*to))
-        .finalize(pusher)
-        .map_err(|e| Error::Format(e.to_string()))
+    answer_with(&Conversation::new(pusher.secret_key(), to)?, pusher, to, answers)
+}
+
+/// [`answer`] over a conversation already opened. Signed here rather than built, which would
+/// check the signature it had just made.
+pub fn answer_with(shared: &Conversation, pusher: &Keys, to: &nostr::prelude::PublicKey, answers: &Answers) -> Result<Event> {
+    let json = envelope(answers)?;
+    let payload = v2::encrypt_to_bytes_with_nonce(&shared.0, json.as_bytes(), crate::random()).map_err(|_| Error::Crypto("bell encryption failed"))?;
+    let content = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, payload);
+    let (author, at, kind) = (pusher.public_key(), Timestamp::now(), Kind::Custom(ANSWER_KIND));
+    let tags = Tags::from_list(vec![NostrTag::public_key(*to)]);
+    let id = EventId::compute(&author, &at, &kind, &tags, &content);
+    let signature = pusher.sign_schnorr(id.as_bytes());
+    Ok(Event::new(id, author, at, kind, tags, content, signature))
 }
 
 /// An answer to one of our requests, `None` when it isn't from `pusher` to `me`.

@@ -193,6 +193,9 @@ fn requests_and_answers_cross_the_relay() {
 
     let said = Answers { now: T, answers: vec![(0, Answer::Done), (1, Answer::Refused(Refusal::Nobody))] };
     let back = answer(&pusher, &event.pubkey, &said).unwrap();
+    // Signed by hand, so held to what a relay and an app check.
+    back.verify().unwrap();
+    assert_eq!(back.tags.len(), 1);
     assert_eq!(open_answer(&me, &pusher.public_key(), &back), Some(said.clone()));
     let forged = answer(&nostr::prelude::Keys::generate(), &event.pubkey, &said).unwrap();
     assert_eq!(open_answer(&me, &pusher.public_key(), &forged), None);

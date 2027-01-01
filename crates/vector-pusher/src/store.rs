@@ -78,6 +78,13 @@ impl Store {
 
     /// Write down a change. It is safe once [`sync`](Self::sync) returns.
     pub fn append(&mut self, e: &[u8]) {
+        self.note(e);
+        self.dirty |= !self.broken;
+    }
+
+    /// Written, but not worth a disk flush of its own: a ring already taken. A crash keeps it;
+    /// only a power cut can lose it, and then only until the next flush.
+    pub fn note(&mut self, e: &[u8]) {
         if self.broken {
             return;
         }
@@ -91,7 +98,6 @@ impl Store {
             Ok(()) => {
                 self.seq += 1;
                 self.log_len += out.len() as u64;
-                self.dirty = true;
             }
             Err(e) => self.fail(e),
         }

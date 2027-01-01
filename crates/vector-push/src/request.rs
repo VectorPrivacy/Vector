@@ -5,6 +5,7 @@ use nostr::nips::nip44::{self, Version};
 use nostr::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::bell::wire::Conversation;
 use crate::{Error, Result};
 
 /// Ephemeral range: relays hand it to the listening pusher and keep nothing.
@@ -99,11 +100,15 @@ pub enum Incoming {
 
 impl Incoming {
     pub fn open(pusher: &Keys, event: &Event) -> Result<Self> {
+        Incoming::open_with(&Conversation::new(pusher.secret_key(), &event.pubkey)?, event)
+    }
+
+    /// [`open`](Self::open) over a conversation kept for the answer.
+    pub fn open_with(shared: &Conversation, event: &Event) -> Result<Self> {
         if event.kind != Kind::Custom(KIND) {
             return Err(Error::Format("not a push request".into()));
         }
-        let json = nip44::decrypt(pusher.secret_key(), &event.pubkey, &event.content)
-            .map_err(|_| Error::Crypto("request decryption failed"))?;
+        let json = shared.open(&event.content)?;
         // Decrypted once: a Community's envelope has a version of its own.
         if let Some(ops) = crate::bell::wire::read_request(&json) {
             return ops.map(Incoming::Bell);
