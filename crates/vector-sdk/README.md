@@ -394,12 +394,12 @@ while let Some(speech) = call.listen().await {
 ```
 
 Models are whisper.cpp's ggml files from [huggingface.co/ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp).
-`whisper` builds whisper.cpp (on the GPU with Metal on macOS).
+`whisper` runs them on Vector's own engine, in Rust (on the GPU with Metal on macOS).
 
 See [`voice_whisper_bot`](examples/voice_whisper_bot.rs) (a voice assistant),
 [`voice_echo_bot`](examples/voice_echo_bot.rs) (says back what you say) and
 [`voice_radio_bot`](examples/voice_radio_bot.rs) (one track, many Channels). Building needs
-`cmake`, for libopus and whisper.cpp.
+`cmake`, for libopus.
 
 ## Mini Apps (WebXDC)
 
