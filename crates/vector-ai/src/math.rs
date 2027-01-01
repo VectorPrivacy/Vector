@@ -1,6 +1,6 @@
 //! Elementwise and vector passes, compiled again for AVX2 and picked at run time.
 
-use vector_ai::q4::{half, to_half};
+use crate::q4::{half, to_half};
 
 macro_rules! wide {
     ($(#[$doc:meta])* pub fn $name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)? $body:block) => {
@@ -14,7 +14,7 @@ macro_rules! wide {
                 unsafe fn avx2($($arg: $ty),*) $(-> $ret)? {
                     body($($arg),*)
                 }
-                if vector_ai::cpu::avx2_fma() {
+                if crate::cpu::avx2_fma() {
                     // SAFETY: the processor has them.
                     return unsafe { avx2($($arg),*) };
                 }
@@ -159,6 +159,37 @@ wide! {
     }
 }
 
+wide! {
+    /// RMS norm of each row `gain.len()` wide, times its gain. The mean is summed in doubles, as
+    /// ggml sums it.
+    pub fn rms_norm(x: &mut [f32], gain: &[f32], eps: f32) {
+        let n = gain.len();
+        for row in x.chunks_exact_mut(n) {
+            let mut lanes = [0f64; 8];
+            let (blocks, rest) = row.as_chunks::<8>();
+            for block in blocks {
+                for (l, v) in lanes.iter_mut().zip(block) {
+                    *l += f64::from(v * v);
+                }
+            }
+            let squares = lanes.iter().sum::<f64>() + rest.iter().map(|v| f64::from(v * v)).sum::<f64>();
+            let scale = 1.0 / ((squares / n as f64) as f32 + eps).sqrt();
+            for (v, g) in row.iter_mut().zip(gain) {
+                *v = *v * scale * g;
+            }
+        }
+    }
+}
+
+wide! {
+    /// SwiGLU: each value of `x` becomes `silu(x) * by`.
+    pub fn silu_mul(x: &mut [f32], by: &[f32]) {
+        for (v, b) in x.iter_mut().zip(by) {
+            *v = *v / (1.0 + exp(-*v)) * b;
+        }
+    }
+}
+
 pub fn to_halves(x: &[f32], out: &mut [u16]) {
     #[cfg(target_arch = "x86_64")]
     {
@@ -216,7 +247,7 @@ pub fn dot_half(a: &[f32], b: &[u16]) -> f32 {
                 total
             }
         }
-        if vector_ai::cpu::avx2_fma() {
+        if crate::cpu::avx2_fma() {
             // SAFETY: the processor has it.
             return unsafe { avx2(a, b) };
         }
@@ -246,7 +277,7 @@ pub fn axpy_half(out: &mut [f32], s: f32, v: &[u16]) {
                 }
             }
         }
-        if vector_ai::cpu::avx2_fma() {
+        if crate::cpu::avx2_fma() {
             // SAFETY: the processor has it.
             return unsafe { avx2(out, s, v) };
         }

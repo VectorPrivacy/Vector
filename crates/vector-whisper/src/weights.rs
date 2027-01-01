@@ -124,7 +124,7 @@ impl Weight {
             }
             _ => {
                 let mut halves = vec![0; rows * cols];
-                crate::math::to_halves(&floats(t), &mut halves);
+                vector_ai::math::to_halves(&floats(t), &mut halves);
                 Panels::f16(&halves, rows, cols)
             }
         }))

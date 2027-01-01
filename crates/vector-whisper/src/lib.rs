@@ -6,7 +6,6 @@ mod file;
 mod full;
 #[cfg(feature = "gpu")]
 mod gpu;
-mod math;
 mod mel;
 mod model;
 mod net;

@@ -242,7 +242,7 @@ fn in_bands(tiles: usize, each: [usize; 2], from: &[u8], to: &mut [u8], band: im
 /// Tiles held elsewhere, such as in a mapped file the system can page out.
 pub type Store = std::sync::Arc<dyn AsRef<[u8]> + Send + Sync>;
 
-enum Tiles {
+pub(crate) enum Tiles {
     Own(Vec<u8>),
     Held(Store, std::ops::Range<usize>),
 }

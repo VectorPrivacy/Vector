@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use vector_ai::gemm::{self, Isa, Panels};
 use vector_ai::q4::{half, to_half};
 
-use crate::math::{add, add_rows, axpy_half, dot_half, gelu, layer_norm, softmax, to_halves};
+use vector_ai::math::{add, add_rows, axpy_half, dot_half, gelu, layer_norm, softmax, to_halves};
 use crate::model::{Attention, Linear, Mlp, Model, Norm};
 use crate::net::{Cells, Token};
 use crate::weights::{Scratch, Weight};

@@ -105,8 +105,8 @@ pub struct Scores {
 
 /// `log_softmax` of `logits`; masked entries stay `-inf`.
 pub fn log_probabilities(logits: &[f32], out: &mut [f32]) {
-    let max = crate::math::max(logits);
-    let total = if max > f32::NEG_INFINITY { crate::math::exp_sum(logits, max).ln() + max } else { f32::NEG_INFINITY };
+    let max = vector_ai::math::max(logits);
+    let total = if max > f32::NEG_INFINITY { vector_ai::math::exp_sum(logits, max).ln() + max } else { f32::NEG_INFINITY };
     for (o, &l) in out.iter_mut().zip(logits) {
         *o = if total > f32::NEG_INFINITY && l > f32::NEG_INFINITY { l - total } else { f32::NEG_INFINITY };
     }
@@ -116,7 +116,7 @@ pub fn probabilities(logprobs: &[f32], out: &mut [f32]) {
     for (o, &l) in out.iter_mut().zip(logprobs) {
         *o = l;
     }
-    crate::math::exp_all(out);
+    vector_ai::math::exp_all(out);
 }
 
 impl Scores {
@@ -185,10 +185,10 @@ impl Scores {
 
         // All the timestamps together outweighing every word means a timestamp is due.
         let times = &self.logprobs[beg..];
-        let max = crate::math::max(times);
-        let sum = if max > none { crate::math::exp_sum(times, max) } else { 0.0 };
+        let max = vector_ai::math::max(times);
+        let sum = if max > none { vector_ai::math::exp_sum(times, max) } else { 0.0 };
         let timestamp = if sum > 0.0 { sum.ln() + max } else { none };
-        if timestamp > crate::math::max(&self.logprobs[..beg]) {
+        if timestamp > vector_ai::math::max(&self.logprobs[..beg]) {
             self.logits[..beg].fill(none);
             self.logprobs[..beg].fill(none);
         }
