@@ -1,6 +1,7 @@
 //! Four-bit (ggml's Q4_0) matrices times float vectors. The weights are regrouped into tiles of 16
 //! rows, so a register holds a row in each lane: a whole tile with AVX-512, half of one with AVX2.
-//! Arm without the dot-product instructions has its own order of them, in [`crate::q4_neon`].
+//! Arm without the dot-product instructions has its own order of them, in [`crate::q4_neon`];
+//! with them, x86's order serves [`crate::q4_dot`].
 
 /// Columns in a ggml block, which shares one scale.
 const BLOCK: usize = 32;
@@ -25,6 +26,10 @@ pub enum Kernel {
     Avx2,
     /// Arm without the dot-product instructions.
     Neon,
+    /// Arm with them.
+    Dot,
+    /// Arm with the 8-bit matrix ones too.
+    I8mm,
 }
 
 impl Kernel {
@@ -39,19 +44,28 @@ impl Kernel {
                 Kernel::Avx512 => has!("avx512f") && has!("avx512bw") && has!("avx512vnni") && has!("f16c"),
                 Kernel::AvxVnni => has!("avx2") && has!("avxvnni") && has!("fma") && has!("f16c"),
                 Kernel::Avx2 => has!("avx2") && has!("fma") && has!("f16c"),
-                Kernel::Neon => false,
+                Kernel::Neon | Kernel::Dot | Kernel::I8mm => false,
             }
         }
-        #[cfg(not(target_arch = "x86_64"))]
+        #[cfg(target_arch = "aarch64")]
         {
-            cfg!(target_arch = "aarch64") && self == Kernel::Neon
+            use std::arch::is_aarch64_feature_detected as has;
+            match self {
+                Kernel::Neon => true,
+                Kernel::Dot => has!("dotprod"),
+                Kernel::I8mm => has!("dotprod") && has!("i8mm"),
+                _ => false,
+            }
+        }
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        {
+            false
         }
     }
 
     pub fn best() -> Option<Kernel> {
-        // With the dot-product instructions, KleidiAI's kernels are the faster ones.
         #[cfg(target_arch = "aarch64")]
-        return (!std::arch::is_aarch64_feature_detected!("dotprod")).then_some(Kernel::Neon);
+        return [Kernel::I8mm, Kernel::Dot, Kernel::Neon].into_iter().find(|k| k.available());
         #[cfg(not(target_arch = "aarch64"))]
         Kernel::ALL.into_iter().find(|k| k.available())
     }
@@ -373,7 +387,7 @@ impl Matrix {
             for tile in tiles {
                 let mut v = 0;
                 match kernel {
-                    Kernel::Neon => unreachable!("an Arm kernel"),
+                    Kernel::Neon | Kernel::Dot | Kernel::I8mm => unreachable!("an Arm kernel"),
                     Kernel::Avx512 => {
                         while v + 4 <= n {
                             self.tile::<4>(x, v, tile, out);
@@ -410,8 +424,11 @@ impl Matrix {
         }
         #[cfg(target_arch = "aarch64")]
         unsafe {
-            assert_eq!(self.kernel, Some(Kernel::Neon), "unsupported processor");
-            tiles.for_each(|tile| self.tile_neon(x, tile, out));
+            match self.kernel.expect("unsupported processor") {
+                Kernel::Neon => tiles.for_each(|tile| self.tile_neon(x, tile, out)),
+                kernel @ (Kernel::Dot | Kernel::I8mm) => tiles.for_each(|tile| self.tile_dot(x, tile, out, kernel == Kernel::I8mm)),
+                _ => unreachable!("an x86 kernel"),
+            }
         }
         #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         {
@@ -447,6 +464,57 @@ impl Matrix {
             }
             while v < n {
                 one(weights, self.blocks, input(v), &mut lanes[0]);
+                put(v, &lanes[0]);
+                v += 1;
+            }
+        }
+    }
+
+    /// One tile against every vector: four, then two, then one at a time.
+    #[cfg(target_arch = "aarch64")]
+    unsafe fn tile_dot(&self, x: &Vectors, tile: usize, out: *mut f32, matrix: bool) {
+        use crate::q4_dot::{Input, Lanes, dot, pairs};
+        let row = tile * TILE;
+        let left = (self.rows - row).min(TILE);
+        let n = x.len();
+        // SAFETY: the tile and every vector hold `self.blocks` blocks, and the kernel was
+        // chosen by what the processor has.
+        unsafe {
+            let weights = self.data.as_ptr().add(tile * self.blocks * PACKED);
+            let input = |v: usize| {
+                let at = v * self.blocks;
+                Input { values: x.values.as_ptr().add(at * BLOCK), scale: x.scale.as_ptr().add(at), bias: x.bias.as_ptr().add(at) }
+            };
+            let put = |v: usize, lanes: &Lanes| std::ptr::copy_nonoverlapping(lanes.as_ptr(), out.add(v * self.rows + row), left);
+            let mut v = 0;
+            if matrix {
+                let mut lanes = [[[0f32; TILE]; 2]; 2];
+                while v + 4 <= n {
+                    pairs::<2>(weights, self.blocks, [[input(v), input(v + 1)], [input(v + 2), input(v + 3)]], &mut lanes);
+                    for (k, lanes) in lanes.as_flattened().iter().enumerate() {
+                        put(v + k, lanes);
+                    }
+                    v += 4;
+                }
+                if v + 2 <= n {
+                    let mut lanes = [[[0f32; TILE]; 2]];
+                    pairs::<1>(weights, self.blocks, [[input(v), input(v + 1)]], &mut lanes);
+                    put(v, &lanes[0][0]);
+                    put(v + 1, &lanes[0][1]);
+                    v += 2;
+                }
+            }
+            let mut lanes = [[0f32; TILE]; 4];
+            while v + 4 <= n {
+                dot::<4>(weights, self.blocks, std::array::from_fn(|k| input(v + k)), &mut lanes);
+                for (k, lanes) in lanes.iter().enumerate() {
+                    put(v + k, lanes);
+                }
+                v += 4;
+            }
+            while v < n {
+                let mut lanes = [[0f32; TILE]];
+                dot::<1>(weights, self.blocks, [input(v)], &mut lanes);
                 put(v, &lanes[0]);
                 v += 1;
             }
@@ -715,7 +783,7 @@ mod tests {
 
     #[test]
     fn matches_the_plain_product() {
-        for kernel in Kernel::ALL.into_iter().chain([Kernel::Neon]).filter(|k| k.available()) {
+        for kernel in Kernel::ALL.into_iter().chain([Kernel::Neon, Kernel::Dot, Kernel::I8mm]).filter(|k| k.available()) {
             against_plain(kernel);
         }
     }
@@ -766,7 +834,7 @@ mod tests {
 
     #[test]
     fn the_largest_products_do_not_saturate() {
-        for kernel in Kernel::ALL.into_iter().chain([Kernel::Neon]).filter(|k| k.available()) {
+        for kernel in Kernel::ALL.into_iter().chain([Kernel::Neon, Kernel::Dot, Kernel::I8mm]).filter(|k| k.available()) {
             // Every nibble at an end of its range against every input at the edge of its own.
             for (nibbles, weight, edge) in [(0xFF, 7.0, 1.0f32), (0xFF, 7.0, -1.0), (0, -8.0, 1.0), (0, -8.0, -1.0)] {
                 let q4: Vec<u8> = [&0x3C00u16.to_le_bytes()[..], &[nibbles; 16]].concat();
