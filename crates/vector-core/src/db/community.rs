@@ -1661,7 +1661,7 @@ fn read_observed_activity(community_id: &str, strict: bool) -> Result<Observed, 
     // Fold presence: a join (event-type "1") is activity; a leave (event-type "0") may remove.
     {
         let sql = format!(
-            "SELECT show(npub), created_at, tags FROM events \
+            "SELECT show(npub), created_at, show_tags(tags) FROM events \
              WHERE chat_id IN ({placeholders}) AND kind = {sys} AND npub IS NOT NULL AND npub != ''"
         );
         let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;

@@ -114,6 +114,18 @@ pub(crate) fn hide_text(text: &str) -> Result<String, String> {
     }
 }
 
+/// `text` hidden whole whatever it says: for lines that name people by nickname.
+fn hide_any(text: &str) -> rusqlite::Result<Option<String>> {
+    if text.is_empty() || is_own(text) {
+        return Ok(None);
+    }
+    match forced() {
+        Some(key) => Ok(Some(hide_with(&key, text))),
+        None if sealed() => live_key(|k| Some(hide_with(k, text))),
+        None => Ok(None),
+    }
+}
+
 /// What a stored identity stands for; the token itself where this process can't open it.
 pub(crate) fn show_text(stored: &str) -> String {
     if !is_hidden(stored) {
@@ -170,6 +182,34 @@ pub(crate) fn show_key(key: &str) -> String {
     each_run::<std::convert::Infallible>(key, token_in, |t| Ok(show_text(t))).unwrap_or_else(|never| match never {})
 }
 
+/// Tags whose value is a person's key in hex.
+const HEX_PERSON_TAGS: [&str; 2] = ["p", "P"];
+
+/// A tags JSON with everyone it names put through `f`: npubs where they stand, and the hex keys
+/// of the tags that carry one. `None` when it names nobody.
+fn tags_naming<E>(json: &str, mut f: impl FnMut(&str) -> Result<String, E>) -> Result<Option<String>, E> {
+    if !names_someone(json) && !HEX_PERSON_TAGS.iter().any(|t| json.contains(&format!("[\"{t}\","))) {
+        return Ok(None);
+    }
+    let Ok(mut tags) = serde_json::from_str::<Vec<Vec<String>>>(json) else { return Ok(None) };
+    let mut moved = false;
+    for tag in &mut tags {
+        let person = tag.first().is_some_and(|n| HEX_PERSON_TAGS.contains(&n.as_str()));
+        for (at, value) in tag.iter_mut().enumerate().skip(1) {
+            let next = if person && at == 1 && value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()) {
+                f(value)?
+            } else if names_someone(value) {
+                each_run(value, npub_in, &mut f)?
+            } else {
+                continue;
+            };
+            moved |= next != *value;
+            *value = next;
+        }
+    }
+    Ok(moved.then(|| serde_json::to_string(&tags).unwrap_or_else(|_| json.to_string())))
+}
+
 /// Settings holding a JSON object keyed by identity.
 const KEYED_SETTINGS: &[&str] = &["push_issued"];
 
@@ -180,6 +220,7 @@ pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Opt
     let has = |name: &str| tx.query_row("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1", [name], |_| Ok(())).is_ok();
     let (enc, dec) = (enc.map(|k| Zeroizing::new(*k)), dec.map(|k| Zeroizing::new(*k)));
     let sealing = enc.is_some();
+    let (enc_tags, dec_tags, enc_line, dec_line) = (enc.clone(), dec.clone(), enc.clone(), dec.clone());
     let own = crate::db::current_account_dir().ok().and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned()));
     tx.create_scalar_function("move_identity", 1, FunctionFlags::SQLITE_UTF8, move |ctx| {
         let raw = ctx.get_raw(0);
@@ -196,6 +237,28 @@ pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Opt
             Some(k) if names_someone(&plain) && own.as_deref() != Some(plain.as_str()) => hide_with(k, &plain),
             _ => plain,
         }))
+    })
+    .map_err(fail)?;
+
+    tx.create_scalar_function("move_tags", 1, FunctionFlags::SQLITE_UTF8, move |ctx| {
+        let raw = ctx.get_raw(0);
+        let Some(text) = text_of(raw) else { return owned(raw) };
+        let open = |t: &str| Ok::<_, std::convert::Infallible>(dec_tags.as_deref().and_then(|k| show_with(k, t)).unwrap_or_else(|| t.to_string()));
+        // Under the new key already, a token stays a token: opening with the old key fails.
+        let clear = each_run(text, token_in, open).unwrap_or_else(|never| match never {});
+        let next = enc_tags.as_deref().and_then(|k| tags_naming::<std::convert::Infallible>(&clear, |v| Ok(hide_with(k, v))).unwrap_or_else(|never| match never {}));
+        Ok(Value::Text(next.unwrap_or(clear)))
+    })
+    .map_err(fail)?;
+    tx.create_scalar_function("move_line", 1, FunctionFlags::SQLITE_UTF8, move |ctx| {
+        let raw = ctx.get_raw(0);
+        let Some(text) = text_of(raw) else { return owned(raw) };
+        let clear = match dec_line.as_deref().and_then(|k| show_with(k, text)) {
+            Some(opened) => opened,
+            None if is_hidden(text) => return owned(raw),
+            None => text.to_string(),
+        };
+        Ok(Value::Text(enc_line.as_deref().map_or_else(|| clear.clone(), |k| hide_with(k, &clear))))
     })
     .map_err(fail)?;
 
@@ -220,6 +283,16 @@ pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Opt
             tx.execute(&format!("UPDATE {table} SET {col} = move_identity({col}) WHERE {col} IS NOT move_identity({col})"), [])
                 .map_err(|e| format!("identity sweep of {table}.{col}: {e}"))?;
         }
+    }
+    if has("events") && tx.query_row("SELECT 1 FROM pragma_table_info('events') WHERE name = 'tags'", [], |_| Ok(())).is_ok() {
+        tx.execute("UPDATE events SET tags = move_tags(tags) WHERE tags IS NOT move_tags(tags)", [])
+            .map_err(|e| format!("identity sweep of events.tags: {e}"))?;
+        // A system line's text carries the name it was written with.
+        tx.execute(
+            "UPDATE events SET content = pack(move_line(unpack(content))) WHERE instr(tags, '\"system-event\"') > 0 AND unpack(content) IS NOT move_line(unpack(content))",
+            [],
+        )
+        .map_err(|e| format!("identity sweep of system lines: {e}"))?;
     }
     if has("settings") {
         for name in KEYED_SETTINGS {
@@ -262,7 +335,10 @@ pub(crate) fn sweep(tx: &rusqlite::Transaction, enc: Option<&[u8; 32]>, dec: Opt
             tx.execute("DELETE FROM settings WHERE key = ?1", [SEALED_MARK]).map_err(fail)?;
         }
     }
-    tx.remove_function("move_identity", 1).map_err(fail)
+    for name in ["move_identity", "move_tags", "move_line"] {
+        tx.remove_function(name, 1).map_err(fail)?;
+    }
+    Ok(())
 }
 
 /// Every column holding an identity as its whole value, or JSON naming some.
@@ -308,6 +384,31 @@ pub(crate) fn install(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
             },
             _ => owned(raw),
         }
+    })?;
+    conn.create_scalar_function("hide_tags", 1, flags, |ctx| {
+        let raw = ctx.get_raw(0);
+        let Some(text) = text_of(raw) else { return owned(raw) };
+        let moved = match forced() {
+            Some(key) => tags_naming(text, |v| Ok::<_, rusqlite::Error>(hide_with(&key, v)))?,
+            None if sealed() => tags_naming(text, |v| if is_own(v) { Ok(v.to_string()) } else { live_key(|k| hide_with(k, v)) })?,
+            None => None,
+        };
+        moved.map_or_else(|| owned(raw), |t| Ok(Value::Text(t)))
+    })?;
+    conn.create_scalar_function("show_tags", 1, flags, |ctx| {
+        let raw = ctx.get_raw(0);
+        match text_of(raw) {
+            Some(text) if text.contains(MARK) => Ok(Value::Text(show_key(text))),
+            _ => owned(raw),
+        }
+    })?;
+    conn.create_scalar_function("hide_line", 1, flags, |ctx| {
+        let raw = ctx.get_raw(0);
+        let moved = match text_of(raw) {
+            Some(text) => hide_any(text)?,
+            None => None,
+        };
+        moved.map_or_else(|| owned(raw), |t| Ok(Value::Text(t)))
     })?;
     conn.create_scalar_function("show", 1, flags, |ctx| {
         let raw = ctx.get_raw(0);
@@ -378,6 +479,11 @@ mod canary {
         crate::db::profiles::set_profile(&crate::SlimProfile { id: npub.as_str().into(), name: "Bee".into(), ..Default::default() }).unwrap();
         let msg = crate::Message { id: "ab".repeat(32), content: format!("hi @{npub}"), npub: Some(npub.clone()), at: 1_700_000_000_000, ..Default::default() };
         crate::db::events::save_message(&npub, &msg).await.unwrap();
+        crate::db::events::save_system_event_by_id(&"cd".repeat(32), &npub, crate::stored_event::SystemEventType::MemberJoined, &npub, None).await.unwrap();
+        let chat = crate::db::id_cache::get_chat_id_by_identifier(&npub).unwrap();
+        let raw = crate::StoredEventBuilder::new().id("ef".repeat(32)).kind(7).chat_id(chat)
+            .tags(vec![vec!["p".into(), hex.clone()], vec!["bot".into(), npub.clone()]]).build();
+        crate::db::events::save_event(&raw).await.unwrap();
         crate::notify::set_mute(&npub, -1).unwrap();
         crate::push::prepare(std::slice::from_ref(&npub)).await.unwrap();
         for key in ["self_destruct:", "dm_pins:", "dm_pin_stamp:", "history_read:", "unsent:"] {

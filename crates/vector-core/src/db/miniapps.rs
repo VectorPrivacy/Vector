@@ -596,7 +596,7 @@ pub fn get_active_peer_advertisements(
     // survives for the hours-later rediscovery this table exists for).
     let mut stmt = conn.prepare(
         r#"
-        SELECT show(e.npub), e.tags
+        SELECT show(e.npub), show_tags(e.tags)
         FROM events e
         INNER JOIN (
             SELECT npub, MAX(created_at) as max_ts
@@ -662,7 +662,7 @@ pub fn get_active_peer_advertisements_in(
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn.prepare(
         r#"
-        SELECT show(e.npub), e.tags
+        SELECT show(e.npub), show_tags(e.tags)
         FROM events e
         INNER JOIN (
             SELECT npub, MAX(created_at) as max_ts

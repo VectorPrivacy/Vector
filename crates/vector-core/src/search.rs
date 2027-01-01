@@ -788,7 +788,7 @@ pub fn load_into(progress: &dyn Fn(f32), mut sink: impl FnMut(Record)) -> Result
         // anyway, so the kind index would only add lookups.
         let mut stmt = conn
             .prepare(
-                "SELECT rowid, id, kind, chat_id, content, reference_id, created_at, received_at, tags, mine, show(npub) \
+                "SELECT rowid, id, kind, chat_id, content, reference_id, created_at, received_at, show_tags(tags), mine, show(npub) \
                  FROM events NOT INDEXED WHERE kind IN (?1, ?2, ?3, ?4)",
             )
             .map_err(|e| format!("Failed to prepare search query: {e}"))?;

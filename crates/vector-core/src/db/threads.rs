@@ -214,7 +214,7 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
     let posts: Vec<PostRow> = {
         let mut stmt = conn
             .prepare_cached(&format!(
-                "SELECT unpack(t.event_id), unpack(t.title), t.tags, show(events.npub), events.mine, events.created_at, events.tags \
+                "SELECT unpack(t.event_id), unpack(t.title), t.tags, show(events.npub), events.mine, events.created_at, show_tags(events.tags) \
                  FROM threads t JOIN events ON events.id = t.event_id \
                  WHERE t.chat_id = ?1 AND t.root = t.event_id AND (?2 IS NULL OR t.event_id = pack(?2)) \
                  AND instr(events.tags, '[\"unauthorized\"]') = 0{filter} \
@@ -249,7 +249,7 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
     };
     let mut stmt = conn
         .prepare_cached(&format!(
-            "SELECT unpack(t.event_id), unpack(t.root), show(events.npub), events.created_at, events.tags \
+            "SELECT unpack(t.event_id), unpack(t.root), show(events.npub), events.created_at, show_tags(events.tags) \
              FROM threads t JOIN events ON events.id = t.event_id \
              WHERE t.chat_id = ?1 AND t.root <> t.event_id AND (?2 IS NULL OR t.root = pack(?2)) \
              AND instr(events.tags, '[\"unauthorized\"]') = 0{filter}"
@@ -467,7 +467,7 @@ pub async fn thread_messages_in(chat_identifier: &str, root: &str, ctx: &ForumCo
         let filter = super::events::ban_filter_sql(3);
         let mut stmt = conn
             .prepare_cached(&format!(
-                "SELECT events.id, events.kind, events.chat_id, events.user_id, events.content, events.tags, events.reference_id, \
+                "SELECT events.id, events.kind, events.chat_id, events.user_id, events.content, show_tags(events.tags), events.reference_id, \
                  events.created_at, events.received_at, events.mine, events.pending, events.failed, events.wrapper_event_id, \
                  show(events.npub), events.preview_metadata \
                  FROM threads t JOIN events ON events.id = t.event_id \
@@ -681,7 +681,7 @@ mod tests {
         let (_tmp, _guard) = crate::db::community::test_db();
         save_message(CHAT, &post("p", 1_000, "npub1alice", "Secret plans")).await.unwrap();
         let conn = crate::db::get_db_connection_guard_static().unwrap();
-        let tags: String = conn.query_row("SELECT tags FROM events WHERE id = 'p'", [], |r| r.get(0)).unwrap();
+        let tags: String = conn.query_row("SELECT show_tags(tags) FROM events WHERE id = 'p'", [], |r| r.get(0)).unwrap();
         assert!(!tags.contains("Secret"), "{tags}");
     }
 
