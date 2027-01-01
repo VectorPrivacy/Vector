@@ -128,6 +128,7 @@ GPUI on every platform: its own workspace and lockfile, vendored GPUI fork under
 | `vector-push`, `vector-pusher` | Sealed push notifications and the blind pusher that forwards them |
 | `vector-i18n` | App text: built-in en-GB catalogue, language packs, typed lookups (`TRANSLATING.md`) |
 | `vector-ai`, `vector-ocr` | Shared base of on-device inference; on-device OCR |
+| `vector-spell` | Spelling over Hunspell dictionaries for Linux and Vector Web, where no system checker answers |
 | `vector-argon2id`, `vector-jxl`, `vector-tags` | SIMD Argon2id, pure-Rust JPEG XL encoder, audio file tags |
 | `vector-installer` | Windows installer: installs, updates, repairs, removes |
 

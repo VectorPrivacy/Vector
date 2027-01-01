@@ -1,0 +1,19 @@
+[package]
+name = "vector-spell"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Spelling over Hunspell dictionaries, on the device: misspellings, guesses and safe autocorrections."
+publish = false
+
+[features]
+# Carries compressed en-US and en-GB, for a system with no dictionaries of its own.
+english = ["dep:brotli-decompressor"]
+
+[dependencies]
+spellbook = "0.4.2"
+encoding_rs = "0.8"
+brotli-decompressor = { version = "5", optional = true }
+
+[dev-dependencies]
+brotli-decompressor = "5"

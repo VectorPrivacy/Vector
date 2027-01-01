@@ -1,7 +1,8 @@
 //! Spelling, as the system checks it: the misspelled words in a text, a word's guesses and its
-//! autocorrection. The webview gave the desktop client this for free; here each platform's own
-//! checker answers through [`Backend`], and a platform without one checks nothing. Ranges are
-//! byte ranges into the text asked about.
+//! autocorrection. The webview gave the desktop client this for free; here macOS and Windows
+//! answer through their own checkers, and Linux and Vector Web through Hunspell dictionaries
+//! (vector-spell), all on the device. A platform without either checks nothing. Ranges are byte
+//! ranges into the text asked about.
 
 use std::ops::Range;
 
@@ -16,7 +17,17 @@ pub trait Backend {
     fn learn(&self, word: &str);
     /// Stop flagging this word until the app quits (Ignore Spelling).
     fn ignore(&self, word: &str);
+    /// Whether the checker is still getting ready: ask again shortly.
+    fn pending(&self) -> bool {
+        false
+    }
+    /// For a checker whose guesses are too slow to wait on: the same answer, to run elsewhere.
+    fn guess_later(&self, _word: &str) -> Option<Guesses> {
+        None
+    }
 }
+
+pub type Guesses = Box<dyn FnOnce() -> Vec<String> + Send>;
 
 /// This platform's checker. Asked on the main thread only.
 pub fn backend() -> &'static dyn Backend {
@@ -33,7 +44,11 @@ pub fn backend() -> &'static dyn Backend {
         });
         WIN.with(|w| *w)
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(any(target_os = "linux", target_os = "freebsd", target_family = "wasm"))]
+    {
+        &own::Own
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "freebsd", target_family = "wasm", windows)))]
     {
         &NoSpelling
     }
@@ -75,6 +90,9 @@ fn byte_at(text: &str, unit: usize) -> usize {
     }
     text.len()
 }
+
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_family = "wasm"))]
+mod own;
 
 #[cfg(target_os = "macos")]
 mod mac {
