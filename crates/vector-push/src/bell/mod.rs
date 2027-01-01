@@ -24,6 +24,8 @@ pub mod courier;
 pub mod disk;
 #[cfg(feature = "server")]
 pub mod matcher;
+#[cfg(feature = "server")]
+mod opener;
 
 #[cfg(all(test, feature = "server"))]
 mod tests;

@@ -113,11 +113,33 @@ fn a_chain_of_addresses_costs_a_move_or_a_ring_little() {
 
 #[test]
 fn a_push_address_is_one_host_however_it_is_spelled() {
-    use crate::bell::courier::place;
+    use crate::bell::courier::{place, plainly_known, KNOWN};
     for same in ["https://victim.example/x", "https://VICTIM.example/y", "https://victim.example:443/z", "https://victim.example:1000/x", "https://victim.example./x"] {
         assert_eq!(place(same).map(|p| (p.host, p.known)), Some(("victim.example".into(), false)), "{same}");
     }
     assert!(place("https://web.push.apple.com/x").unwrap().known && !place("https://web.push.apple.com:1000/x").unwrap().known);
+    // The shortcut for these takes nothing `place` would call otherwise.
+    for url in [
+        "https://web.push.apple.com/x",
+        "https://fcm.googleapis.com/fcm/send/a",
+        "https://updates.push.services.mozilla.com/wpush/v2/a",
+        "https://fcm.googleapis.com/..%2f@evil.example/x",
+        "https://fcm.googleapis.com/\\evil.example/x",
+        "https://fcm.googleapis.com.evil.example/x",
+        "https://fcm.googleapis.com@evil.example/x",
+        "https://fcm.googleapis.com:443/x",
+        "https://fcm.googleapis.com:1000/x",
+        "https://fcm.googleapis.com",
+        "http://fcm.googleapis.com/x",
+        "https://FCM.googleapis.com/x",
+        "https://evil.example/https://fcm.googleapis.com/x",
+        "https://web.push.apple.com./x",
+    ] {
+        if plainly_known(url) {
+            let p = place(url).expect("a place");
+            assert!(p.known && KNOWN.contains(&p.host.as_str()), "{url}");
+        }
+    }
     for bad in ["https://victim.example?1/x", "https://victim.example#1/x", "https://me@victim.example/x", "http://victim.example/x", "https://a\\b/x", "https:///x", "https://./x"] {
         assert_eq!(place(bad), None, "{bad}");
     }

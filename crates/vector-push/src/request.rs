@@ -93,6 +93,8 @@ impl Control {
 pub enum Incoming {
     Push(Request),
     Control(Control),
+    /// A Community's operations ([`bell`](crate::bell)).
+    Bell(Vec<crate::bell::Op>),
 }
 
 impl Incoming {
@@ -102,6 +104,10 @@ impl Incoming {
         }
         let json = nip44::decrypt(pusher.secret_key(), &event.pubkey, &event.content)
             .map_err(|_| Error::Crypto("request decryption failed"))?;
+        // Decrypted once: a Community's envelope has a version of its own.
+        if let Some(ops) = crate::bell::wire::read_request(&json) {
+            return ops.map(Incoming::Bell);
+        }
         let value: serde_json::Value = serde_json::from_str(&json).map_err(|e| Error::Format(e.to_string()))?;
         if value.get("v").and_then(|v| v.as_u64()) != Some(1) {
             return Err(Error::Format("unknown message version".into()));

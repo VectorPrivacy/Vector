@@ -186,7 +186,9 @@ fn requests_and_answers_cross_the_relay() {
     let ops = vec![Op::Register(w.p[0].register(&w.s, T)), Op::Ring(w.say(0, all(), "x")), Op::Busy(Busy { id: random(), until: T })];
     let (event, me) = request(&pusher.public_key(), &ops).unwrap();
     assert_eq!(open_request(&pusher, &event).unwrap(), ops);
-    assert!(crate::Incoming::open(&pusher, &event).is_err(), "a pusher from before bells leaves it alone");
+    assert!(matches!(crate::Incoming::open(&pusher, &event), Ok(crate::Incoming::Bell(read)) if read == ops));
+    // A pusher from before bells takes only version 1.
+    assert!(crate::request::Request::open(&pusher, &event).is_err());
     assert!(open_request(&nostr::prelude::Keys::generate(), &event).is_err());
 
     let said = Answers { now: T, answers: vec![(0, Answer::Done), (1, Answer::Refused(Refusal::Nobody))] };

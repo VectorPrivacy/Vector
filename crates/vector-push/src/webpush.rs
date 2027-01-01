@@ -68,6 +68,66 @@ fn encrypt_with(
 
 /// Open a body with the subscription's private key: what a browser or the UnifiedPush
 /// connector does on receipt. Here for tests and for native receivers.
+/// [`encrypt`] for a server that sends thousands at once: the same bytes, through ring, whose
+/// P-256 costs a fifth as much. Without the fixed sender key it can't be held to the RFC's
+/// example, so its tests open what it makes with [`decrypt`].
+#[cfg(feature = "server")]
+pub fn encrypt_fast(ua_public: &[u8], auth: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
+    use ring::{aead, agreement, hkdf};
+
+    struct Len(usize);
+    impl hkdf::KeyType for Len {
+        fn len(&self) -> usize {
+            self.0
+        }
+    }
+    fn expand<const N: usize>(prk: &hkdf::Prk, info: &[&[u8]]) -> Result<[u8; N]> {
+        let mut out = [0u8; N];
+        prk.expand(info, Len(N)).and_then(|okm| okm.fill(&mut out)).map_err(|_| Error::Crypto("hkdf"))?;
+        Ok(out)
+    }
+
+    if auth.len() != 16 {
+        return Err(Error::Key("auth secret must be 16 bytes"));
+    }
+    if plaintext.len() > MAX_PLAINTEXT {
+        return Err(Error::Format("notification too large".into()));
+    }
+    if ua_public.len() != 65 {
+        // A compressed point, which ring doesn't read.
+        return encrypt(ua_public, auth, plaintext);
+    }
+    static RNG: std::sync::LazyLock<ring::rand::SystemRandom> = std::sync::LazyLock::new(ring::rand::SystemRandom::new);
+    let sender = agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &*RNG).map_err(|_| Error::Crypto("keygen"))?;
+    let as_public = sender.compute_public_key().map_err(|_| Error::Crypto("keygen"))?;
+    let salt: [u8; 16] = crate::random();
+    let peer = agreement::UnparsedPublicKey::new(&agreement::ECDH_P256, ua_public);
+    let (cek, nonce) = agreement::agree_ephemeral(sender, &peer, |shared| {
+        let ikm: [u8; 32] = expand(&hkdf::Salt::new(hkdf::HKDF_SHA256, auth).extract(shared), &[b"WebPush: info\0", ua_public, as_public.as_ref()])?;
+        let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, &salt).extract(&ikm);
+        Ok::<_, Error>((
+            expand::<16>(&prk, &[b"Content-Encoding: aes128gcm\0"])?,
+            expand::<12>(&prk, &[b"Content-Encoding: nonce\0"])?,
+        ))
+    })
+    .map_err(|_| Error::Key("bad p256dh key"))??;
+
+    let mut body = Vec::with_capacity(BODY_LEN);
+    body.extend_from_slice(&salt);
+    body.extend_from_slice(&RECORD_SIZE.to_be_bytes());
+    body.push(65);
+    body.extend_from_slice(as_public.as_ref());
+    body.extend_from_slice(plaintext);
+    body.push(0x02);
+    body.resize(BODY_LEN - TAG_LEN, 0);
+    let key = aead::UnboundKey::new(&aead::AES_128_GCM, &cek).map_err(|_| Error::Crypto("encryption failed"))?;
+    let tag = aead::LessSafeKey::new(key)
+        .seal_in_place_separate_tag(aead::Nonce::assume_unique_for_key(nonce), aead::Aad::empty(), &mut body[HEADER_LEN..])
+        .map_err(|_| Error::Crypto("encryption failed"))?;
+    body.extend_from_slice(tag.as_ref());
+    Ok(body)
+}
+
 pub fn decrypt(ua_secret: &SecretKey, auth: &[u8], body: &[u8]) -> Result<Vec<u8>> {
     if body.len() < HEADER_LEN + TAG_LEN + 1 || body[20] != 65 {
         return Err(Error::Format("bad aes128gcm header".into()));
@@ -158,6 +218,29 @@ mod tests {
             assert_eq!(decrypt(&ua, &auth, &body).unwrap(), text.as_bytes());
         }
         assert!(encrypt(ua_public.as_bytes(), &auth, "x".repeat(MAX_PLAINTEXT + 1).as_bytes()).is_err());
+    }
+
+    #[cfg(feature = "server")]
+    #[test]
+    fn the_fast_path_makes_what_a_device_opens() {
+        use p256::elliptic_curve::sec1::ToSec1Point;
+        for round in 0..50 {
+            let ua = crate::random_key();
+            let auth = crate::random::<16>();
+            let text = "y".repeat(round * MAX_PLAINTEXT / 49);
+            for compressed in [false, true] {
+                let ua_public = ua.public_key().to_sec1_point(compressed);
+                let body = encrypt_fast(ua_public.as_bytes(), &auth, text.as_bytes()).unwrap();
+                assert_eq!(body.len(), BODY_LEN);
+                assert_eq!(body[16..21], [0, 0, 16, 0, 65]);
+                assert_eq!(decrypt(&ua, &auth, &body).unwrap(), text.as_bytes());
+            }
+        }
+        let mut off_curve = crate::random_key().public_key().to_sec1_point(false).as_bytes().to_vec();
+        off_curve[64] ^= 1;
+        assert!(encrypt_fast(&off_curve, &[1; 16], b"hi").is_err());
+        assert!(encrypt_fast(&[4; 65], &[1; 16], b"hi").is_err());
+        assert!(encrypt_fast(&[], &[1; 16], b"hi").is_err());
     }
 
     #[test]

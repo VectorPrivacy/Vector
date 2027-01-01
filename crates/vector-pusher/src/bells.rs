@@ -298,11 +298,10 @@ impl Bells {
             }
             Op::Ring(r) => {
                 self.stats.rings.fetch_add(1, Relaxed);
-                let hands = self.state.ring(&r, now)?;
+                let (hands, (anyone, all)) = self.state.ring_board(&r, now)?;
                 self.store.append(&enc(&Matcher::rang(&r, now)));
                 let ready = self.courier.send(hands, now);
                 self.dispatch(ready);
-                let (anyone, all) = self.state.board(&Matcher::addresses(&r));
                 Ok(Answer::Board { anyone, all })
             }
             Op::Move(m) => {
@@ -495,7 +494,7 @@ mod tests {
 
         let mut jobs = vec![];
         let mut hear = vec![];
-        for line in std::iter::repeat_n(&big, 80).chain([&small]) {
+        for line in std::iter::repeat_n(&big, BATCH + 44).chain([&small]) {
             let (tx, rx) = oneshot::channel();
             jobs.push(Job::Handle(vec![Op::Ring(line.everyone(0, T))], tx));
             hear.push(rx);
@@ -503,7 +502,7 @@ mod tests {
         let mut waiting = vec![];
         b.batch(jobs, &mut waiting, T);
         assert!(hear.pop().unwrap().try_recv().is_ok(), "the small one went first");
-        assert!(!waiting.is_empty(), "one slice doesn't fit them all");
+        assert!(!waiting.is_empty(), "one batch doesn't fit them all");
         while !waiting.is_empty() {
             b.batch(vec![], &mut waiting, T);
         }

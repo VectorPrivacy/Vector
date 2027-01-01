@@ -29,12 +29,25 @@ secp256k1 = { version = "0.30", default-features = false, features = ["std"] }
 postcard = { version = "1.1", default-features = false, features = ["use-std"] }
 zeroize = "1.8"
 url = { version = "2.5", optional = true }
+# The pusher's fast paths: P-256 and AES in assembly, and one AES block at a time.
+ring = { version = "0.17", optional = true }
+aes = { version = "0.9", optional = true }
 
 [features]
 # RFC 8292 signing; only the pusher signs, so clients leave ECDSA out.
 vapid = ["p256/ecdsa"]
 # The pusher's half of bells: who rings, and when.
-server = ["vapid", "dep:url"]
+server = ["vapid", "dep:url", "dep:ring", "dep:aes", "p256/precomputed-tables"]
+# The benchmarks `cargo bench` runs (benches/).
+bench = ["server"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.2", features = ["js"] }
+
+[lib]
+bench = false
+
+[[bench]]
+name = "bells"
+harness = false
+required-features = ["bench"]

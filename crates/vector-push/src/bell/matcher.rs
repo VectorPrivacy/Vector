@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::keys::*;
+use super::opener::Opener;
 use super::wire::*;
 use crate::rules::{passes, resolve_from, Calls, MessageClass, NotifyLevel, ScopePrefs};
 
@@ -739,6 +740,12 @@ impl Matcher {
 
     /// Everyone this message rings. `now` in seconds.
     pub fn ring(&mut self, r: &Ring, now: u64) -> Refused<Vec<Hand>> {
+        self.ring_board(r, now).map(|x| x.0)
+    }
+
+    /// [`ring`](Self::ring), and what [`board`](Self::board) says of its addresses, from the one
+    /// walk.
+    pub fn ring_board(&mut self, r: &Ring, now: u64) -> Refused<(Vec<Hand>, (bool, bool))> {
         let at = Self::addresses(r);
         // Cheap refusals first: nothing is stored for an address nobody registered at.
         if !at.iter().any(|a| self.rooms.contains_key(a)) {
@@ -762,7 +769,12 @@ impl Matcher {
         let mut touched = HashSet::new();
         let mut newer: Vec<(&Room, HashSet<K>)> = vec![];
         let (mut out, mut anyone) = (vec![], false);
+        let mut board = (false, false);
         let body: Arc<[u8]> = r.body.as_slice().into();
+        // One that calls on no Role, thread or @everyone rings only whom it names and whoever
+        // wants every message: nobody else's settings need opening.
+        let plain = r.thread.is_none() && r.whom.roles.is_empty() && !r.whom.everyone;
+        let mut opener: Option<Opener> = None;
         for (i, a) in at.iter().enumerate() {
             let Some(room) = self.rooms.get(a) else { continue };
             let (phones, all) = self.at(a, Some(r.lock));
@@ -771,11 +783,23 @@ impl Matcher {
             let left = room.left_by(&self.rooms);
             let everyone_ok = !room.no_everyone && r.every_sigs.get(i).is_some_and(|s| verify(&r.auths[i].1, &digest, s));
             for s in phones {
-                // Out at a newer address is out here too, never the other way round.
-                if had.contains(&s.dev) || room.passed(&left, s.reg) || newer.iter().any(|(b, mods)| b.is_out(s.reg, mods)) {
+                if room.passed(&left, s.reg) {
                     continue;
                 }
-                let Some(p) = s.lock.and_then(|k| Prefs::open(&k, &s.reg.prefs)) else { continue };
+                board = (true, board.1 | s.reg.wants_all);
+                // Out at a newer address is out here too, never the other way round.
+                if had.contains(&s.dev) || newer.iter().any(|(b, mods)| b.is_out(s.reg, mods)) {
+                    continue;
+                }
+                let Some(lock) = s.lock else { continue };
+                if !opener.as_ref().is_some_and(|o| o.is_for(&lock)) {
+                    opener = Some(Opener::new(lock));
+                }
+                let Some(o) = opener.as_mut() else { continue };
+                if plain && !s.reg.wants_all && (people.is_empty() || !o.me(&s.reg.prefs).is_some_and(|me| people.contains(&me))) {
+                    continue;
+                }
+                let Some(p) = o.open(&s.reg.prefs) else { continue };
                 had.insert(s.dev);
                 for b in p.blocked.iter().take(BLOCKED.saturating_sub(wrote.len())) {
                     wrote.entry(*b).or_insert_with(|| author_hash(b, &r.author.0) == r.author.1);
@@ -800,7 +824,7 @@ impl Matcher {
                 x.touched = now;
             }
         }
-        Ok(out)
+        Ok((out, board))
     }
 
     /// The most the state may weigh, in bytes.

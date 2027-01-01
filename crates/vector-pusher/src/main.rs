@@ -64,6 +64,8 @@ const LISTS_AT_ONCE: usize = 8;
 const ANSWER_WAIT: Duration = Duration::from_secs(2);
 /// Bells waiting out a push service's "slow down".
 const RESTING: usize = 20_000;
+/// Signed headers kept for reuse, about 500 bytes each.
+const HEADERS: usize = 100_000;
 /// How long a push service keeps a bell for a phone that is off.
 const BELL_TTL: u32 = 2 * 24 * 3600;
 /// Requests waiting or in flight before new ones are dropped, so a flood can't grow memory.
@@ -91,6 +93,7 @@ struct Stats {
 struct Pusher {
     keys: Keys,
     subject: String,
+    headers: vapid::Headers,
     http: reqwest::Client,
     stats: Stats,
     seen: Mutex<(HashSet<EventId>, VecDeque<EventId>)>,
@@ -120,6 +123,8 @@ struct Push<'a> {
     ttl: u32,
     /// How long to wait for an answer, when not as long as for any other.
     wait: Option<Duration>,
+    /// Whether its signed header is kept for the next push. Never for a DM's.
+    keep: bool,
 }
 
 /// What one try at a push service came to.
@@ -159,6 +164,7 @@ async fn main() {
     let pusher = Arc::new(Pusher {
         keys: keys.clone(),
         subject,
+        headers: vapid::Headers::new(HEADERS),
         http: net::client(),
         stats: Stats::default(),
         seen: Mutex::new((HashSet::new(), VecDeque::new())),
@@ -249,18 +255,13 @@ impl Pusher {
     }
 
     async fn handle(&self, event: Event) {
-        if event.verify().is_err() {
-            self.stats.rejected.fetch_add(1, Ordering::Relaxed);
-            return;
-        }
+        // The relay pool has checked its ID and signature before handing it over.
         let req = match Incoming::open(&self.keys, &event) {
             Ok(Incoming::Push(req)) => req,
             Ok(Incoming::Control(ctl)) => return self.control(ctl.ctl),
+            Ok(Incoming::Bell(ops)) => return self.bell(event.pubkey, ops).await,
             Err(_) => {
-                match wire::open_request(&self.keys, &event) {
-                    Ok(ops) => self.bell(event.pubkey, ops).await,
-                    Err(_) => drop(self.stats.rejected.fetch_add(1, Ordering::Relaxed)),
-                }
+                self.stats.rejected.fetch_add(1, Ordering::Relaxed);
                 return;
             }
         };
@@ -287,7 +288,7 @@ impl Pusher {
                 tokio::time::sleep(Duration::from_secs(wait)).await;
             }
             let Ok(_slot) = self.slots.acquire().await else { return };
-            let tried = self.attempt(&Push { endpoint: &cap.endpoint, vapid: &cap.vapid, body: &body, ttl, wait: None }).await;
+            let tried = self.attempt(&Push { endpoint: &cap.endpoint, vapid: &cap.vapid, body: &body, ttl, wait: None, keep: false }).await;
             drop(_slot);
             match tried {
                 Outcome::Delivered => {
@@ -390,7 +391,7 @@ impl Pusher {
         }
         let wait = (r.pool == Pool::Untried).then_some(UNTRIED_WAIT);
         let tried = match r.body() {
-            Ok(body) => self.attempt(&Push { endpoint: &end.url, vapid: &end.vapid, body: &body, ttl: BELL_TTL, wait }).await,
+            Ok(body) => self.attempt(&Push { endpoint: &end.url, vapid: &end.vapid, body: &body, ttl: BELL_TTL, wait, keep: true }).await,
             Err(e) => Outcome::Failed(e.to_string()),
         };
         let silent = matches!(tried, Outcome::Silent);
@@ -431,7 +432,12 @@ impl Pusher {
         if net::is_private_literal(push.endpoint) {
             return Outcome::Failed("not a public address".into());
         }
-        let auth = match vapid::authorization(push.vapid, push.endpoint, &self.subject, unix_now()) {
+        let signed = if push.keep {
+            self.headers.authorization(push.vapid, push.endpoint, &self.subject, unix_now())
+        } else {
+            vapid::authorization_fast(push.vapid, push.endpoint, &self.subject, unix_now())
+        };
+        let auth = match signed {
             Ok(a) => a,
             Err(e) => return Outcome::Failed(e.to_string()),
         };

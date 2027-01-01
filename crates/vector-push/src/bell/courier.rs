@@ -25,7 +25,7 @@ const WORKING: usize = 1_024;
 /// Bytes of pushes waiting. Past it, the address with the most waiting gives its own up.
 const WAITING: usize = 256 << 20;
 const HOST_REST: u64 = 600;
-const KNOWN: [&str; 3] = ["web.push.apple.com", "fcm.googleapis.com", "updates.push.services.mozilla.com"];
+pub(super) const KNOWN: [&str; 3] = ["web.push.apple.com", "fcm.googleapis.com", "updates.push.services.mozilla.com"];
 
 /// Where a push address leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +37,13 @@ pub struct Place {
     pub door: String,
     /// A service nearly every phone uses.
     pub known: bool,
+}
+
+/// Whether this is plainly one of [`KNOWN`]'s, told without parsing: most pushes are.
+pub(super) fn plainly_known(url: &str) -> bool {
+    url.strip_prefix("https://")
+        .and_then(|rest| KNOWN.iter().find_map(|k| rest.strip_prefix(k)))
+        .is_some_and(|path| path.starts_with('/'))
 }
 
 /// `None` for an address no push service hands out.
@@ -244,7 +251,7 @@ impl Ready {
     /// The encrypted body for the push service.
     pub fn body(&self) -> crate::Result<Bytes> {
         let msg = super::member::message(&self.hand.end.origin, &self.hand.hint, self.more, &self.note())?;
-        crate::webpush::encrypt(&self.hand.end.p256dh, &self.hand.end.auth, &msg)
+        crate::webpush::encrypt_fast(&self.hand.end.p256dh, &self.hand.end.auth, &msg)
     }
 }
 
@@ -453,6 +460,9 @@ impl Courier {
 
     /// Whether any push may go now, or waits.
     fn pace_host(&mut self, hand: Hand, more: u32, now: u64) -> Option<Ready> {
+        if plainly_known(&hand.end.url) {
+            return Some(Ready { beside: hand.home, hand, more, pool: Pool::Known });
+        }
         let Some(Place { host: name, door, known }) = place(&hand.end.url) else {
             self.dead.push(hand.dev);
             return None;

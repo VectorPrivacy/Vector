@@ -193,7 +193,17 @@ impl Prefs {
     }
 
     pub fn open(lock: &K, sealed: &[u8]) -> Option<Prefs> {
-        dec(unpadded(&open(lock, sealed)?)?)
+        Prefs::read(&open(lock, sealed)?)
+    }
+
+    /// From the bytes [`seal`](Self::seal) sealed.
+    #[cfg(feature = "server")]
+    pub(super) fn read_padded(plain: &[u8]) -> Option<Prefs> {
+        Prefs::read(plain)
+    }
+
+    fn read(plain: &[u8]) -> Option<Prefs> {
+        dec(unpadded(plain)?)
     }
 
     /// Bytes before sealing, which [`MAX_PREFS`] limits.
@@ -520,13 +530,23 @@ fn seal_json<T: Serialize + ?Sized>(from: &nostr::prelude::SecretKey, to: &nostr
     nip44::encrypt(from, to, json, Version::V2).map_err(|_| Error::Crypto("bell encryption failed"))
 }
 
+/// A request already decrypted: `None` when it isn't a bell's envelope.
+pub(crate) fn read_request(json: &str) -> Option<Result<Vec<Op>>> {
+    let e: Envelope = serde_json::from_str(json).ok()?;
+    (e.v == VERSION).then(|| read_envelope(&e))
+}
+
+fn read_envelope<T: serde::de::DeserializeOwned>(e: &Envelope) -> Result<T> {
+    dec(&crate::unb64url(&e.b)?).ok_or_else(|| Error::Format("bad bell".into()))
+}
+
 fn open_json<T: serde::de::DeserializeOwned>(key: &nostr::prelude::SecretKey, from: &nostr::prelude::PublicKey, content: &str) -> Result<T> {
     let json = nip44::decrypt(key, from, content).map_err(|_| Error::Crypto("bell decryption failed"))?;
     let e: Envelope = serde_json::from_str(&json).map_err(|e| Error::Format(e.to_string()))?;
     if e.v != VERSION {
         return Err(Error::Format(format!("bell version {}", e.v)));
     }
-    dec(&crate::unb64url(&e.b)?).ok_or_else(|| Error::Format("bad bell".into()))
+    read_envelope(&e)
 }
 
 /// The event carrying `ops` to `pusher`, and the throwaway key its answer comes back to.

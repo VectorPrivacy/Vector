@@ -122,6 +122,10 @@ fn every_combination(group: bool, community: Option<u8>) {
                                                 passes(truth, class)
                                             };
                                             let got = rings(&p, r, m.me, m.allowed, |b| *b == author, now).is_some();
+                                            // The pusher never opens these, so they must never ring.
+                                            if r.thread.is_none() && r.whom.roles.is_empty() && !r.whom.everyone && !m.me && !p.wants_all() {
+                                                assert!(!got, "passed by unopened: Community {community:?}, Channel {own:?}, {m:?}");
+                                            }
                                             assert_eq!(
                                                 got, want,
                                                 "group {group}, Community {community:?}/{cm}, Channel {own:?}/{om}, @everyone off {quiet}/{app_quiet}, from {from:?}, hidden {hidden}, thread {follow:?}, Roles {role_pings}, {m:?}"

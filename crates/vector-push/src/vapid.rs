@@ -38,6 +38,79 @@ pub fn authorization(secret_b64: &str, endpoint: &str, subject: &str, now: u64) 
 }
 
 /// `https://host[:port]` of an endpoint, the JWT's audience.
+/// How long a signed header is sent again before the next is made, well within the 12 hours it
+/// names and the 24 a push service allows.
+#[cfg(feature = "server")]
+const REUSE: u64 = 6 * 3600;
+
+/// [`authorization`] for a server: a phone's header is signed once in six hours instead of for
+/// every push. Each is kept sealed under a key made from that phone's VAPID secret, which is here
+/// only while one of its pushes is, so what is kept opens for no one in between.
+#[cfg(feature = "server")]
+pub struct Headers {
+    kept: std::sync::Mutex<[std::collections::HashMap<[u8; 32], Vec<u8>>; 2]>,
+    most: usize,
+}
+
+#[cfg(feature = "server")]
+impl Headers {
+    /// `most` headers at once, about 500 bytes each.
+    pub fn new(most: usize) -> Self {
+        Headers { kept: Default::default(), most: most.max(2) }
+    }
+
+    pub fn authorization(&self, secret_b64: &str, endpoint: &str, subject: &str, now: u64) -> Result<String> {
+        use crate::bell::keys::{h, open, seal};
+        let audience = origin(endpoint).ok_or(Error::Format("endpoint is not an https URL".into()))?;
+        let parts: [&[u8]; 3] = [secret_b64.as_bytes(), audience.as_bytes(), subject.as_bytes()];
+        let (id, key) = (h("vapid/id", &parts), h("vapid/key", &parts));
+        let found = {
+            let kept = self.kept.lock().unwrap();
+            kept[0].get(&id).or_else(|| kept[1].get(&id)).cloned()
+        };
+        if let Some(plain) = found.and_then(|sealed| open(&key, &sealed)) {
+            let header = plain.split_first_chunk::<8>().and_then(|(issued, header)| {
+                let issued = u64::from_be_bytes(*issued);
+                (issued <= now && now - issued < REUSE).then(|| String::from_utf8(header.to_vec()).ok())?
+            });
+            if let Some(header) = header {
+                return Ok(header);
+            }
+        }
+        let header = sign_fast(secret_b64, audience, subject, now)?;
+        let sealed = seal(&key, &[&now.to_be_bytes()[..], header.as_bytes()].concat());
+        let mut kept = self.kept.lock().unwrap();
+        // Two generations: the older goes whole when the newer fills.
+        if kept[0].len() >= self.most / 2 {
+            kept[1] = std::mem::take(&mut kept[0]);
+        }
+        kept[0].insert(id, sealed);
+        Ok(header)
+    }
+}
+
+/// [`authorization`] with the signature made by ring, keeping nothing.
+#[cfg(feature = "server")]
+pub fn authorization_fast(secret_b64: &str, endpoint: &str, subject: &str, now: u64) -> Result<String> {
+    let audience = origin(endpoint).ok_or(Error::Format("endpoint is not an https URL".into()))?;
+    sign_fast(secret_b64, audience, subject, now)
+}
+
+#[cfg(feature = "server")]
+fn sign_fast(secret_b64: &str, audience: &str, subject: &str, now: u64) -> Result<String> {
+    use ring::signature::{EcdsaKeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
+    static RNG: std::sync::LazyLock<ring::rand::SystemRandom> = std::sync::LazyLock::new(ring::rand::SystemRandom::new);
+    let secret = parse(secret_b64)?;
+    let public = secret.public_key().to_sec1_point(false);
+    let claims = serde_json::json!({ "aud": audience, "exp": now + 12 * 3600, "sub": subject });
+    let unsigned = format!("{}.{}", b64url(br#"{"typ":"JWT","alg":"ES256"}"#), b64url(claims.to_string().as_bytes()));
+    let bytes = zeroize::Zeroizing::new(secret.to_bytes());
+    let pair = EcdsaKeyPair::from_private_key_and_public_key(&ECDSA_P256_SHA256_FIXED_SIGNING, &bytes, public.as_bytes(), &*RNG)
+        .map_err(|_| Error::Key("bad VAPID key"))?;
+    let signature = pair.sign(&*RNG, unsigned.as_bytes()).map_err(|_| Error::Crypto("signing failed"))?;
+    Ok(format!("vapid t={unsigned}.{}, k={}", b64url(signature.as_ref()), b64url(public.as_bytes())))
+}
+
 pub fn origin(endpoint: &str) -> Option<&str> {
     let rest = endpoint.strip_prefix("https://")?;
     let host_end = rest.find('/').unwrap_or(rest.len());
@@ -66,6 +139,43 @@ mod tests {
         let key = VerifyingKey::from_sec1_bytes(&unb64url(k).unwrap()).unwrap();
         let sig = Signature::from_slice(&unb64url(sig).unwrap()).unwrap();
         key.verify(unsigned.as_bytes(), &sig).unwrap();
+    }
+
+    #[cfg(feature = "server")]
+    #[test]
+    fn a_kept_header_is_signed_once_and_verifies() {
+        let (secret, public) = generate();
+        let (other, other_public) = generate();
+        let headers = Headers::new(4);
+        let (at, subject) = (1_800_000_000, "mailto:push@vectorapp.io");
+        let apple = "https://web.push.apple.com/QGuQyavXutnMH";
+        let check = |header: &str, key: &str, aud: &str, issued: u64| {
+            let (t, k) = header.strip_prefix("vapid t=").unwrap().split_once(", k=").unwrap();
+            assert_eq!(k, key);
+            let (unsigned, sig) = t.rsplit_once('.').unwrap();
+            let claims: serde_json::Value = serde_json::from_slice(&unb64url(unsigned.split('.').nth(1).unwrap()).unwrap()).unwrap();
+            assert_eq!((claims["aud"].as_str(), claims["sub"].as_str()), (Some(aud), Some(subject)));
+            assert_eq!(claims["exp"], issued + 12 * 3600);
+            let key = VerifyingKey::from_sec1_bytes(&unb64url(k).unwrap()).unwrap();
+            key.verify(unsigned.as_bytes(), &Signature::from_slice(&unb64url(sig).unwrap()).unwrap()).unwrap();
+        };
+        let first = headers.authorization(&secret, apple, subject, at).unwrap();
+        check(&first, &public, "https://web.push.apple.com", at);
+        let again = headers.authorization(&secret, "https://web.push.apple.com/another", subject, at + REUSE - 1).unwrap();
+        assert_eq!(again, first, "the same phone and service");
+        let later = headers.authorization(&secret, apple, subject, at + REUSE).unwrap();
+        check(&later, &public, "https://web.push.apple.com", at + REUSE);
+        let elsewhere = headers.authorization(&secret, "https://fcm.googleapis.com/x", subject, at).unwrap();
+        check(&elsewhere, &public, "https://fcm.googleapis.com", at);
+        check(&headers.authorization(&other, apple, subject, at).unwrap(), &other_public, "https://web.push.apple.com", at);
+        // A clock set back never sends a header from its future.
+        check(&headers.authorization(&secret, apple, subject, at - 100).unwrap(), &public, "https://web.push.apple.com", at - 100);
+        for i in 0..40 {
+            headers.authorization(&generate().0, apple, subject, at + i).unwrap();
+        }
+        assert!(headers.kept.lock().unwrap().iter().map(|g| g.len()).sum::<usize>() <= 4, "it stays bounded");
+        assert!(headers.authorization("junk", apple, subject, at).is_err());
+        assert!(headers.authorization(&secret, "http://web.push.apple.com/x", subject, at).is_err());
     }
 
     #[test]
