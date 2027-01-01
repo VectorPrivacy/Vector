@@ -20541,7 +20541,7 @@ mod tests {
         crate::db::get_write_connection_guard_static()
             .unwrap()
             .execute(
-                "INSERT INTO events (id, kind, chat_id, content, created_at, received_at, npub) VALUES (pack(?1), 7, ?2, '', 2000000, 2000000, ?3)",
+                "INSERT INTO events (id, kind, chat_id, content, created_at, received_at, npub) VALUES (pack(?1), 7, ?2, '', 2000000, 2000000, hide(?3))",
                 rusqlite::params!["ee".repeat(32), chat, talker.to_bech32().unwrap()],
             )
             .unwrap();

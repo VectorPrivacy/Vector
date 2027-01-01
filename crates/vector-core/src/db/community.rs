@@ -4332,7 +4332,8 @@ mod tests {
             let chats = community_chat_row_ids(&cid).unwrap();
             let conn = crate::db::get_db_connection_guard_static().unwrap();
             let placeholders = chats.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-            let mut stmt = conn.prepare(&activity_sql(&placeholders)).unwrap();
+            let sql = format!("WITH f(npub, at) AS ({}) SELECT show(npub), at FROM f", activity_sql(&placeholders));
+            let mut stmt = conn.prepare(&sql).unwrap();
             let mut out = std::collections::BTreeMap::new();
             for row in stmt.query_map(rusqlite::params_from_iter(chats.iter()), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))).unwrap() {
                 let (n, at) = row.unwrap();
@@ -4898,7 +4899,7 @@ mod tests {
                     let tags = ["[]", r#"[["unauthorized"]]"#, r#"[["writer"]]"#, r#"[["writer"],["unauthorized"]]"#][rng.gen_range(0..4)];
                     let npub: Option<String> = (rng.gen_range(0..12) > 0).then(|| format!("npub1a{}", rng.gen_range(0..8)));
                     w.execute(
-                        "INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at, mine, pending, failed, npub) VALUES (?1, ?2, ?3, 'x', ?4, ?5, 0, 0, 0, 0, ?6)",
+                        "INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at, mine, pending, failed, npub) VALUES (?1, ?2, ?3, 'x', ?4, ?5, 0, 0, 0, 0, hide(?6))",
                         params![format!("{round}-{i}"), [7, 9, 14, 15, 30078][rng.gen_range(0..5)], chat, tags, rng.gen_range(1..30i64), npub],
                     )
                     .unwrap();
@@ -4907,7 +4908,7 @@ mod tests {
             for strict in [false, true] {
                 let mut by_hand: std::collections::HashMap<String, u64> = Default::default();
                 let conn = crate::db::get_db_connection_guard_static().unwrap();
-                let mut all = conn.prepare("SELECT npub, created_at, tags FROM events WHERE kind != 30078 AND npub IS NOT NULL").unwrap();
+                let mut all = conn.prepare("SELECT show(npub), created_at, tags FROM events WHERE kind != 30078 AND npub IS NOT NULL").unwrap();
                 let rows = all.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64, r.get::<_, String>(2)?))).unwrap();
                 for (npub, at, tags) in rows.map(Result::unwrap) {
                     if !tags.contains("unauthorized") && !(strict && tags.contains("writer")) {

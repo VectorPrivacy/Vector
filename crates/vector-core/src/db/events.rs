@@ -3158,7 +3158,7 @@ mod tests {
         };
         let set_from = |id: &str| {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
-            conn.execute("UPDATE chats SET unread_from = ?1 WHERE chat_identifier = ?2", rusqlite::params![id, chat]).unwrap();
+            conn.execute("UPDATE chats SET unread_from = ?1 WHERE chat_identifier = hide(?2)", rusqlite::params![id, chat]).unwrap();
         };
 
         save_message(chat, &mk("a", 1000, false)).await.unwrap();
@@ -3240,7 +3240,7 @@ mod tests {
         }
         {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
-            conn.execute("UPDATE chats SET unread_from = 'b' WHERE chat_identifier = ?1", rusqlite::params![chat]).unwrap();
+            conn.execute("UPDATE chats SET unread_from = 'b' WHERE chat_identifier = hide(?1)", rusqlite::params![chat]).unwrap();
         }
         let stored = || crate::db::chats::get_all_chats().unwrap().into_iter().find(|c| c.id == chat).unwrap();
         assert_eq!(stored().unread_from, "b", "the mark round-trips through the chats row");
@@ -3281,7 +3281,7 @@ mod tests {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
             conn.execute(
                 "INSERT INTO chats (chat_identifier, chat_type, participants, created_at, muted) \
-                 VALUES ('npub1noisy', 0, '', 1000, 1)",
+                 VALUES (hide('npub1noisy'), 0, '', 1000, 1)",
                 [],
             ).unwrap();
         }
@@ -3292,7 +3292,7 @@ mod tests {
         {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
             conn.execute(
-                "INSERT INTO profiles (npub, is_blocked) VALUES ('npub1quiet', 1) \
+                "INSERT INTO profiles (npub, is_blocked) VALUES (hide('npub1quiet'), 1) \
                  ON CONFLICT(npub) DO UPDATE SET is_blocked = 1",
                 [],
             ).unwrap();
@@ -3303,7 +3303,7 @@ mod tests {
         // Unmute → the count comes straight back (nothing was consumed).
         {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
-            conn.execute("UPDATE chats SET muted = 0 WHERE chat_identifier = 'npub1noisy'", []).unwrap();
+            conn.execute("UPDATE chats SET muted = 0 WHERE chat_identifier = hide(hide('npub1noisy'))", []).unwrap();
         }
         assert_eq!(map().await, 1, "unmuting restores the sender's count");
         assert_eq!(one().await, 1);
@@ -3718,7 +3718,7 @@ mod tests {
         };
         let marker = || -> String {
             let conn = crate::db::get_db_connection_guard_static().unwrap();
-            conn.query_row("SELECT last_read FROM chats WHERE chat_identifier = ?1",
+            conn.query_row("SELECT last_read FROM chats WHERE chat_identifier = hide(?1)",
                 rusqlite::params![chat], |r| r.get::<_, String>(0)).unwrap()
         };
 
