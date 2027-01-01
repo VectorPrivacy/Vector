@@ -2,21 +2,16 @@
 
 use std::sync::Arc;
 
-use vector_ai::q4::{half, to_half};
-use wgpu::util::DeviceExt;
-use wgpu::{Buffer, BufferUsages};
+pub use vector_ai::gpu::Weight;
+use vector_ai::gpu::{Format, flush};
+use vector_ai::q4::to_half;
+use wgpu::Buffer;
 
-use super::run::Format;
 use super::{Gpu, Inner};
 use crate::Error;
 use crate::file::{File, Kind, Tensor};
 use crate::model::{Linear, Model, Norm};
 use crate::weights::floats;
-
-pub struct Weight {
-    pub buffer: Buffer,
-    pub format: Format,
-}
 
 /// A layer norm's two vectors.
 pub struct Scale {
@@ -62,42 +57,7 @@ pub struct DecoderBiases {
     pub mlp: MlpBiases,
 }
 
-pub(super) fn upload(gpu: &Inner, bytes: &[u8]) -> Buffer {
-    gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage: BufferUsages::STORAGE })
-}
-
-/// An upload is held twice until the card takes it, so a model goes across this much at a time.
-const STAGED: u64 = 64 << 20;
-
-/// Sends the uploads waiting once they add up to [`STAGED`].
-fn flush(gpu: &Inner, staged: &mut u64, added: u64) -> Result<(), Error> {
-    *staged += added;
-    if *staged >= STAGED {
-        *staged = 0;
-        gpu.queue.submit([]);
-        // A browser drives this from its event loop.
-        #[cfg(not(target_family = "wasm"))]
-        gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| Error::Gpu(e.to_string()))?;
-    }
-    Ok(())
-}
-
-/// Blocks repacked into words: the scale as a float's bits, then the values' bytes.
-fn blocks(kind: Kind, data: &[u8]) -> Vec<u8> {
-    let (_, bytes) = kind.block();
-    let words = match kind {
-        Kind::Q8_0 => 9,
-        Kind::Q5_0 => 6,
-        _ => 5,
-    };
-    let mut out = Vec::with_capacity(data.len() / bytes * words * 4);
-    for block in data.chunks_exact(bytes) {
-        let scale = half(u16::from_le_bytes([block[0], block[1]]));
-        out.extend_from_slice(&scale.to_le_bytes());
-        out.extend_from_slice(&block[2..]);
-    }
-    out
-}
+pub(super) use vector_ai::gpu::upload;
 
 pub(super) fn weight(gpu: &Inner, t: &Tensor, rows: usize, cols: usize) -> Weight {
     let format = match t.kind {
@@ -112,7 +72,7 @@ pub(super) fn weight(gpu: &Inner, t: &Tensor, rows: usize, cols: usize) -> Weigh
             let halves: Vec<u16> = floats(t).into_iter().take(rows * cols).map(to_half).collect();
             upload(gpu, bytemuck::cast_slice(&halves))
         }
-        _ => upload(gpu, &blocks(t.kind, t.data)),
+        _ => upload(gpu, &format.words(t.data)),
     };
     Weight { buffer, format }
 }
@@ -124,7 +84,7 @@ impl Loaded {
         let mut staged = 0;
         let model = Model::new(file, &mut |t: &Tensor, rows, cols| {
             let w = weight(g, t, rows, cols);
-            flush(g, &mut staged, w.buffer.size())?;
+            flush(g, &mut staged, w.buffer.size()).map_err(Error::Gpu)?;
             Ok(w)
         })?;
         let vector = |v: &[f32]| upload(g, bytemuck::cast_slice(v));
@@ -148,7 +108,7 @@ impl Loaded {
         let text_positions = vector(&model.text_positions);
         let encoder_norm = scale(&model.encoder_norm);
         let decoder_norm = scale(&model.decoder_norm);
-        inner.check()?;
+        inner.check().map_err(Error::Gpu)?;
         Ok(Loaded {
             gpu: inner,
             model,

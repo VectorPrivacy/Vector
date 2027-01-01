@@ -3,6 +3,8 @@
 pub mod cpu;
 pub mod gemm;
 pub mod gguf;
+#[cfg(feature = "gpu")]
+pub mod gpu;
 pub mod math;
 pub mod memory;
 pub mod pool;

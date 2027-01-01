@@ -8,7 +8,10 @@ mod weights;
 pub use engine::Engine;
 pub use weights::Loaded;
 
-use std::sync::{Arc, Mutex};
+use std::ops::Deref;
+use std::sync::Arc;
+
+use vector_ai::gpu::Card;
 
 use crate::Error;
 use run::Pipelines;
@@ -20,22 +23,15 @@ pub struct Gpu {
 }
 
 pub(crate) struct Inner {
-    pub device: wgpu::Device,
-    pub queue: wgpu::Queue,
+    pub card: Arc<Card>,
     pub pipelines: Pipelines,
-    pub name: String,
-    software: bool,
-    /// What the card first refused or lost.
-    failed: Arc<Mutex<Option<String>>>,
 }
 
-impl Inner {
-    /// An error once the card has failed: what it was given since is void.
-    pub fn check(&self) -> Result<(), Error> {
-        match &*self.failed.lock().unwrap_or_else(|e| e.into_inner()) {
-            Some(why) => Err(Error::Gpu(why.clone())),
-            None => Ok(()),
-        }
+impl Deref for Inner {
+    type Target = Card;
+
+    fn deref(&self) -> &Card {
+        &self.card
     }
 }
 
@@ -47,55 +43,10 @@ impl Gpu {
     }
 
     pub async fn request() -> Result<Gpu, Error> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                ..Default::default()
-            })
-            .await
-            .map_err(|_| Error::Gpu("there is no graphics card to use".into()))?;
-        let info = adapter.get_info();
-        let passthrough = adapter.features() & wgpu::Features::PASSTHROUGH_SHADERS;
-        // The Metal kernels need `simdgroup_matrix` and SIMD groups of 32, which Apple's own
-        // cards have and the others in a Mac may not.
-        let metal = info.backend == wgpu::Backend::Metal
-            && info.name.starts_with("Apple")
-            && !passthrough.is_empty()
-            && adapter.features().contains(wgpu::Features::EXPERIMENTAL_COOPERATIVE_MATRIX);
-        let tiles = !metal && shaders::has_tiles(&adapter);
-        let wanted = if tiles { wgpu::Features::EXPERIMENTAL_COOPERATIVE_MATRIX | wgpu::Features::SHADER_F16 } else { adapter.features() & wgpu::Features::SHADER_F16 };
-        let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor {
-                label: Some("whisper"),
-                required_features: passthrough | wanted,
-                // SAFETY: passthrough is used for our own Metal kernels only, and cooperative matrices by
-                // shaders that stay inside their bindings.
-                experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
-                required_limits: adapter.limits(),
-                memory_hints: wgpu::MemoryHints::MemoryUsage,
-                ..Default::default()
-            })
-            .await
-            .map_err(|e| Error::Gpu(e.to_string()))?;
-        // wgpu panics on errors nothing takes: running out of memory has to reach the caller instead.
-        let failed = Arc::new(Mutex::new(None));
-        let told = failed.clone();
-        let record = move |why: String| {
-            told.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(why);
-        };
-        let lost = record.clone();
-        device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| record(e.to_string())));
-        device.set_device_lost_callback(move |reason, why| {
-            if reason != wgpu::DeviceLostReason::Destroyed {
-                lost(format!("the device was lost: {why}"));
-            }
-        });
-        let pipelines = Pipelines::new(&device, metal, tiles);
-        let software = info.device_type == wgpu::DeviceType::Cpu;
-        let inner = Inner { device, queue, pipelines, name: info.name, software, failed };
-        inner.check()?;
-        Ok(Gpu { inner: Arc::new(inner) })
+        let card = Card::request("whisper").await.map_err(Error::Gpu)?;
+        let pipelines = Pipelines::new(&card);
+        card.check().map_err(Error::Gpu)?;
+        Ok(Gpu { inner: Arc::new(Inner { card: Arc::new(card), pipelines }) })
     }
 
     /// Whether the "card" is a program on the processor, which our own kernels beat.
