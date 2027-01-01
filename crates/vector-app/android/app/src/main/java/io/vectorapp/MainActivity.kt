@@ -110,6 +110,11 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** On screen, where ending the process would be seen. */
+        @Volatile
+        var visible = false
+            private set
+
         /**
          * The picker GPUI has open, by the id its answer goes back with; 0 is none. Static, so a
          * recreated activity still answers it.
@@ -292,6 +297,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        visible = true
         // Only the system can send this one, so it needs no exported flag.
         registerReceiver(powerSaveWatch, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         powerSave()
@@ -316,6 +322,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         Bridge.nativeLifecycle(4)
+        visible = false
         unregisterReceiver(powerSaveWatch)
         super.onStop()
     }

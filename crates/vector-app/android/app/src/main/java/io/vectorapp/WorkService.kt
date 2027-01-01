@@ -27,8 +27,14 @@ class WorkService : Service() {
         private const val NOTIFICATION_ID = 3
         private const val URGENT_ID = 4
 
+        /** Work is being held; set from start to stop. */
+        @Volatile
+        var active = false
+            private set
+
         @JvmStatic
         fun start(context: Context) {
+            active = true
             try {
                 ContextCompat.startForegroundService(context, Intent(context, WorkService::class.java))
             } catch (e: Exception) {
@@ -39,6 +45,7 @@ class WorkService : Service() {
 
         @JvmStatic
         fun stop(context: Context) {
+            active = false
             context.stopService(Intent(context, WorkService::class.java))
             returned(context)
         }

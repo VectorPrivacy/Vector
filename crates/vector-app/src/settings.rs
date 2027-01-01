@@ -522,6 +522,16 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
             },
         ),
         "beta" => (t::settings_help_beta(), t::settings_help_beta_text()),
+        "auto_update" => (
+            t::settings_help_auto_update(),
+            if cfg!(target_os = "android") {
+                t::settings_help_auto_update_android()
+            } else if crate::backend::install::silent() {
+                t::settings_help_auto_update_text()
+            } else {
+                t::settings_help_auto_update_asks()
+            },
+        ),
         "autoGain" => (t::settings_help_auto_gain(), t::settings_help_auto_gain_text()),
         "echoCancel" => (t::settings_help_echo_cancel(), t::settings_help_echo_cancel_text()),
         "noiseSuppress" => (t::settings_help_noise_suppress(), t::settings_help_noise_suppress_text()),
@@ -858,6 +868,7 @@ pub enum Act {
     RestartUpdate,
     OverRestart(bool),
     Beta(bool),
+    AutoUpdate(bool),
     /// `mic` or `speaker`, 0..1, while a slider moves.
     Volume(&'static str, f32),
     /// A voice processing switch: `autoGain`, `echoCancel` or `noiseSuppress`.
@@ -4425,6 +4436,8 @@ pub struct Updates {
     pub latest: bool,
     pub found: Option<(String, String)>,
     pub beta: bool,
+    /// New releases are downloaded and installed without being asked for.
+    pub auto: bool,
     /// What the system installer wants of the user, while it holds the update.
     pub note: Option<String>,
     pub over_restart: bool,
@@ -4538,7 +4551,8 @@ fn update_slot(u: &Updates, on: &OnAct) -> AnyElement {
         }
         _ => button(t::settings_update_check(), None, || Act::CheckUpdates).into_any_element(),
     };
-    let under: Option<SharedString> = u.note.clone().filter(|_| u.phase == UpdPhase::Ready).map(Into::into);
+    let when = (u.auto && android).then(t::settings_update_on_idle).or_else(|| (u.auto && crate::backend::install::silent()).then(t::settings_update_on_quit));
+    let under: Option<SharedString> = (u.phase == UpdPhase::Ready).then(|| u.note.clone().map(Into::into).or(when)).flatten();
     div()
         .w_full()
         .max_w(px(420.))
@@ -4548,6 +4562,17 @@ fn update_slot(u: &Updates, on: &OnAct) -> AnyElement {
         .child(div().h(px(48.)).child(slot))
         .children(under.map(|text| div().text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.6)).child(text)))
         .into_any_element()
+}
+
+fn auto_row(s: &Settings, on: &OnAct) -> impl IntoElement {
+    let auto = s.updates.auto;
+    toggle_row(
+        "auto_update",
+        t::settings_update_auto(),
+        Some(Box::new(click(on, || Act::Help("auto_update")))),
+        toggle("tg-auto-update", auto, s.flipped.contains("auto_update"), click(on, move || Act::AutoUpdate(!auto))),
+        false,
+    )
 }
 
 /// What the found release changes, shown the same way at every step.
@@ -4618,6 +4643,7 @@ pub(crate) fn update_sheet(s: &Settings, on: &OnAct) -> AnyElement {
                         .child(t::settings_update_current())
                         .child(current.display()),
                 )
+                .when(crate::backend::autoupdate::available(), |d| d.child(div().mb(px(-10.)).child(auto_row(s, on))))
                 .when(store.is_none() && crate::flatpak::beta_branch().is_none(), |d| {
                     d.child(div().mb(px(-10.)).child(toggle_row(
                         "beta",
@@ -4704,6 +4730,7 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
     }
     let beta = u.beta;
     let store = crate::backend::install::store();
+    col = col.when(crate::backend::autoupdate::available(), |col| col.child(div().w_full().mb(px(5.)).child(auto_row(s, on))));
     // A store only ever carries releases, and a Flatpak follows the branch it was installed from.
     col = col.when(store.is_none() && crate::flatpak::beta_branch().is_none(), |col| col.child(
         // `.form-group`'s 15px under the row, which brings its own 10.

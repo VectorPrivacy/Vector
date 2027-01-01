@@ -374,6 +374,9 @@ pub fn setup_fonts() -> Vec<std::borrow::Cow<'static, [u8]>> {
 }
 
 #[cfg(not(target_family = "wasm"))]
+#[cfg(target_os = "linux")]
+pub use backend::install::{install_as_root, INSTALL_FLAG};
+
 pub fn run() {
     harden::apply();
     #[cfg(feature = "alloc-owners")]
@@ -452,6 +455,13 @@ pub fn run() {
     let listens = fixtures.is_none() || cfg!(feature = "devctl");
     if listens && !deeplink::claim(&data_dir, &deeplink::from_args(), links_tx.clone()) {
         return;
+    }
+    if fixtures.is_none() {
+        backend::autoupdate::init(&data_dir);
+        // A link this launch was given would be lost across a restart, so it waits for the quit.
+        if args.data_dir.is_none() && deeplink::from_args().is_empty() && backend::autoupdate::apply_at_launch() {
+            return;
+        }
     }
     #[cfg(windows)]
     gpui_windows::prepare_gpu();
@@ -557,6 +567,8 @@ pub fn run() {
         motion::init(cx);
         scale::init(cx);
         cx.on_app_quit(|_| {
+            // Here and not in the future below, which is given only a moment.
+            backend::autoupdate::apply_at_quit();
             #[cfg(hy)]
             release_ggml_for_exit();
             // Others in a voice call see us leave now, not when our presence ages out.
