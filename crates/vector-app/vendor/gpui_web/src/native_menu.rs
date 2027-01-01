@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
-use gpui::{Bounds, MouseButton, NavigationDirection, Pixels, RenderImage};
+use gpui::{MouseButton, NavigationDirection, RenderImage};
 use wasm_bindgen::prelude::*;
 
 /// The button an element listens on to say what it holds, with [`offer`].
@@ -24,10 +24,28 @@ pub enum Under {
 
 pub struct Video {
     pub src: VideoSource,
-    /// Where the app draws it, in the window.
-    pub bounds: Bounds<Pixels>,
     /// Milliseconds in.
     pub at: u64,
+    pub playing: bool,
+    pub muted: bool,
+    pub rate: f32,
+    pub looped: bool,
+    /// Told what the menu asked of the clip; the app's own player does it.
+    pub on: Box<dyn Fn(Said)>,
+}
+
+/// An item chosen from the browser's video menu.
+#[derive(Clone, Copy, Debug)]
+pub enum Said {
+    Play(bool),
+    Muted(bool),
+    Rate(f32),
+    Loop(bool),
+    Controls,
+    /// Taken full screen by the element itself, which plays on there.
+    Full,
+    /// Back from full screen, this many milliseconds in.
+    Left(u64, bool),
 }
 
 pub enum VideoSource {
@@ -69,7 +87,8 @@ let standing = null;
 // Everything it held goes with it, a picture's pixels included.
 export function stand_down() {
     if (!standing) return;
-    const { element, field, away, inert, url } = standing;
+    const { element, field, away, inert, url, watch } = standing;
+    if (watch) watch.disconnect();
     standing = null;
     removeEventListener('pointerdown', away, true);
     removeEventListener('keydown', away, true);
@@ -92,36 +111,69 @@ function stand(element, field, x, y) {
     element.style.cssText = 'position:fixed;width:16px;height:16px;overflow:hidden;opacity:0;margin:0;z-index:2147483647;'
         + `user-select:text;left:${x - 8}px;top:${y - 8}px`;
     document.body.append(element);
-    // A video in use stays for clicks and keys of its own.
-    const away = (e) => { if (!(standing.shown && e.target === element && e.key !== 'Escape')) stand_down(); };
+    // A video filling the screen keeps its clicks and keys.
+    const away = () => { if (!standing.full) stand_down(); };
     // The menu has its element by the time the pointer moves: from then on the canvas takes it.
-    const inert = () => { if (!standing.shown) element.style.pointerEvents = 'none'; };
+    const inert = () => { if (!standing.full) element.style.pointerEvents = 'none'; };
     standing = { element, field, away, inert };
     addEventListener('pointerdown', away, true);
     addEventListener('keydown', away, true);
     addEventListener('pointermove', inert, true);
 }
 
-// Unseen until the menu plays it or fills the screen with it; then it lies over the app's player.
-export function stand_video(field, bytes, mime, address, left, top, width, height, at, x, y) {
+// Never seen over the app: it only shows the menu the clip's state and hands back what was chosen.
+export function stand_video(field, bytes, mime, address, at, playing, muted, rate, loop, x, y, on) {
     const element = document.createElement('video');
     const url = address ? null : URL.createObjectURL(new Blob([bytes.slice()], { type: mime }));
     element.playsInline = true;
     // A remote clip is fetched only once the menu asks for it.
     element.preload = address ? 'none' : 'auto';
     element.src = address || url;
-    if (at) element.addEventListener('loadedmetadata', () => { element.currentTime = at / 1000; }, { once: true });
+    element.loop = loop;
+    element.muted = muted;
+    element.volume = 0;
+    element.defaultPlaybackRate = rate;
+    element.playbackRate = rate;
+    const asked = performance.now();
+    // A remote one stands paused: playing it would fetch it a second time.
+    const was = { paused: !(playing && !address), muted, loop, rate: element.playbackRate };
+    element.addEventListener('loadedmetadata', () => {
+        const since = was.paused ? 0 : ((performance.now() - asked) / 1000) * rate;
+        element.currentTime = at / 1000 + since;
+    }, { once: true });
     stand(element, field, x, y);
-    standing.url = url;
-    const show = () => {
-        if (!standing || standing.element !== element || standing.shown) return;
-        standing.shown = true;
-        element.controls = true;
-        element.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;`
-            + 'margin:0;background:#000;z-index:2147483647';
+    const mine = standing;
+    mine.url = url;
+    const live = () => standing === mine && !mine.full;
+    const chose = (kind, value) => {
+        if (!live()) return;
+        on(kind, value);
+        stand_down();
     };
-    element.addEventListener('play', show);
-    element.addEventListener('fullscreenchange', show);
+    if (!was.paused) element.play().catch(() => { was.paused = true; });
+    element.addEventListener('play', () => { if (was.paused) chose('play', 1); });
+    element.addEventListener('pause', () => { if (!was.paused && !element.ended) chose('play', 0); });
+    element.addEventListener('volumechange', () => { if (element.muted !== was.muted) chose('muted', element.muted ? 1 : 0); });
+    element.addEventListener('ratechange', () => { if (element.playbackRate !== was.rate) chose('rate', element.playbackRate); });
+    mine.watch = new MutationObserver(() => {
+        if (element.loop !== was.loop) chose('loop', element.loop ? 1 : 0);
+        else if (element.controls) chose('controls', 0);
+    });
+    mine.watch.observe(element, { attributes: true, attributeFilter: ['loop', 'controls'] });
+    element.addEventListener('fullscreenchange', () => {
+        if (standing !== mine) return;
+        if (document.fullscreenElement === element) {
+            mine.full = true;
+            element.controls = true;
+            element.volume = 1;
+            element.style.opacity = '1';
+            element.style.pointerEvents = 'auto';
+            on('full', 0);
+        } else if (mine.full) {
+            on(element.paused ? 'left-paused' : 'left-playing', element.currentTime * 1000);
+            stand_down();
+        }
+    });
 }
 
 export function stand_page(field, x, y) {
@@ -171,13 +223,14 @@ extern "C" {
         bytes: &[u8],
         mime: &str,
         address: &str,
-        left: f64,
-        top: f64,
-        width: f64,
-        height: f64,
         at: f64,
+        playing: bool,
+        muted: bool,
+        rate: f32,
+        looped: bool,
         x: f64,
         y: f64,
+        on: &js_sys::Function,
     );
     fn stand_text(field: &web_sys::EventTarget, text: &str, x: f64, y: f64);
     fn stand_link(field: &web_sys::EventTarget, url: &str, x: f64, y: f64);
@@ -190,20 +243,36 @@ fn openable(url: &str) -> bool {
     matches!(scheme.as_deref(), Some("http" | "https" | "mailto" | "nostr"))
 }
 
+#[cfg(target_family = "wasm")]
+thread_local!(static TOLD: Cell<Option<Closure<dyn Fn(String, f64)>>> = const { Cell::new(None) });
+
 /// Stands the element for `under` at the point. `field` takes the focus back afterwards.
 /// A [`Under::Field`] is the hidden field itself, which the caller offers.
-/// `origin` is the window's corner on the page.
-pub(crate) fn stand(field: &web_sys::EventTarget, under: Option<Under>, x: f64, y: f64, origin: (f64, f64)) {
+#[cfg(target_family = "wasm")]
+pub(crate) fn stand(field: &web_sys::EventTarget, under: Option<Under>, x: f64, y: f64) {
     match under {
         Some(Under::Video(video)) => {
-            let b = video.bounds;
-            let (left, top) = (origin.0 + f64::from(f32::from(b.origin.x)), origin.1 + f64::from(f32::from(b.origin.y)));
-            let (w, h) = (f64::from(f32::from(b.size.width)), f64::from(f32::from(b.size.height)));
             let (bytes, mime, address) = match &video.src {
                 VideoSource::Bytes(bytes, mime) => (&bytes[..], mime.as_str(), ""),
                 VideoSource::Url(url) => (&[][..], "", url.as_str()),
             };
-            stand_video(field, bytes, mime, address, left, top, w, h, video.at as f64, x, y);
+            let Video { at, playing, muted, rate, looped, .. } = *video;
+            let on = video.on;
+            let told = Closure::<dyn Fn(String, f64)>::new(move |kind: String, value: f64| {
+                on(match kind.as_str() {
+                    "play" => Said::Play(value != 0.),
+                    "muted" => Said::Muted(value != 0.),
+                    "rate" => Said::Rate(value as f32),
+                    "loop" => Said::Loop(value != 0.),
+                    "controls" => Said::Controls,
+                    "full" => Said::Full,
+                    "left-playing" => Said::Left(value as u64, true),
+                    _ => Said::Left(value as u64, false),
+                })
+            });
+            stand_video(field, bytes, mime, address, at as f64, playing, muted, rate, looped, x, y, told.as_ref().unchecked_ref());
+            // Held until the next one stands: the element is dropped before it is.
+            TOLD.set(Some(told));
         }
         Some(Under::Text(text)) => stand_text(field, &text, x, y),
         Some(Under::Link(url)) if openable(&url) => stand_link(field, &url, x, y),
