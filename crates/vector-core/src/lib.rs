@@ -78,6 +78,7 @@ pub mod nip07;
 
 // === Database ===
 pub mod db;
+pub mod lock_names;
 /// The "every task carries its account" check, run by this crate's suite and
 /// by every crate that spawns per-account work against vector-core.
 pub mod spawn_audit;

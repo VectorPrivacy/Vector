@@ -139,6 +139,7 @@ pub fn fresh_wrapped_for(npub: &str) -> Result<(Zeroizing<[u8; 32]>, String), St
 pub fn forget(npub: &str) {
     if let Some(ks) = keystore() {
         ks.forget(npub);
+        ks.forget(&crate::lock_names::keystore_id(npub));
     }
 }
 
@@ -233,7 +234,7 @@ fn protect(progress: &dyn Fn(crate::db::at_rest::MigrationProgress)) -> Result<(
 pub(crate) use tests::use_memory;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::HashMap;
     use std::sync::Mutex;

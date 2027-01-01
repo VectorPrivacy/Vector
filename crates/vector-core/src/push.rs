@@ -150,7 +150,16 @@ fn load<T: DeserializeOwned + Default>(key: &str) -> T {
 }
 
 fn save<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
-    set_sql_setting(key.into(), serde_json::to_string(value).map_err(|e| e.to_string())?)
+    set_sql_setting(key.into(), serde_json::to_string(value).map_err(|e| e.to_string())?)?;
+    if key == ISSUED_KEY {
+        crate::lock_names::touched();
+    }
+    Ok(())
+}
+
+/// The contacts holding a ticket for this device: the only ones whose pushes it can name.
+pub(crate) fn ticket_holders() -> std::collections::HashSet<String> {
+    load::<HashMap<String, Issued>>(ISSUED_KEY).into_keys().collect()
 }
 
 fn random_hex<const N: usize>() -> String {

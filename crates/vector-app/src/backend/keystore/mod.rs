@@ -17,6 +17,9 @@ mod android;
 /// Register the probe. Cheap: the keystore is found on first use.
 pub fn register() {
     vector_core::device_key::register(find);
+    // Its push service names who wrote before the PIN is typed.
+    #[cfg(target_os = "android")]
+    vector_core::lock_names::keep();
 }
 
 /// Find it now, on a thread of its own, so no later caller waits on the probe.

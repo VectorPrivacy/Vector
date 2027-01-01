@@ -138,6 +138,7 @@ pub fn set_profile(profile: &SlimProfile) -> Result<(), String> {
             profile.last_updated as i64,
         ],
     ).map_err(|e| format!("Failed to insert profile: {}", e))?;
+    crate::lock_names::touched();
 
     Ok(())
 }
