@@ -1,0 +1,19 @@
+[package]
+name = "vector-whisper"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Whisper speech to text, written in Rust over Vector's inference kernels"
+
+# Its own root until it joins the crates workspace with the client.
+[workspace]
+
+[dependencies]
+vector-ai = { path = "../vector-ai" }
+memmap2 = "0.9"
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+debug = "line-tables-only"

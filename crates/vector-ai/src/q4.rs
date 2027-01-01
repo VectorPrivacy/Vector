@@ -502,7 +502,7 @@ impl Matrix {
 }
 
 /// A half-precision float.
-pub(crate) fn half(v: u16) -> f32 {
+pub fn half(v: u16) -> f32 {
     let sign = u32::from(v & 0x8000) << 16;
     let (exp, frac) = (u32::from(v >> 10) & 31, u32::from(v & 0x3FF));
     match exp {
@@ -510,6 +510,26 @@ pub(crate) fn half(v: u16) -> f32 {
         31 => f32::from_bits(sign | 0x7F80_0000 | frac << 13),
         _ => f32::from_bits(sign | (exp + 112) << 23 | frac << 13),
     }
+}
+
+/// The nearest half float, ties to even.
+pub fn to_half(v: f32) -> u16 {
+    let bits = v.to_bits();
+    let sign = (bits >> 16) as u16 & 0x8000;
+    let abs = bits & 0x7FFF_FFFF;
+    if abs >= 0x7F80_0000 {
+        return sign | if abs > 0x7F80_0000 { 0x7E00 } else { 0x7C00 };
+    }
+    if abs >= 0x4780_0000 {
+        return sign | 0x7C00;
+    }
+    if abs < 0x3880_0000 {
+        // Subnormal halves: the float's own rounding does the work.
+        let shifted = f32::from_bits(abs) + 0.5;
+        return sign | (shifted.to_bits() - 0.5f32.to_bits()) as u16;
+    }
+    let rounded = abs - 0x3800_0000 + 0x0FFF + ((abs >> 13) & 1);
+    sign | (rounded >> 13) as u16
 }
 
 /// Float vectors quantised to ggml's Q8_0, as its own products take them.

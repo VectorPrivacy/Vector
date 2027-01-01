@@ -73,6 +73,23 @@ pub fn pack(q8: &[u8], cols: usize, rows: usize, out: &mut [u8]) {
     }
 }
 
+/// Row `r` of a matrix [`pack`] laid out, `cols` wide, as floats.
+pub fn row_into(packed: &[u8], cols: usize, r: usize, out: &mut [f32]) {
+    assert!(out.len() == cols);
+    let blocks = cols / BLOCK;
+    let (tile, lane) = (r / TILE, r % TILE);
+    for (b, out) in out.chunks_exact_mut(BLOCK).enumerate() {
+        let src = &packed[(tile * blocks + b) * PACKED..][..PACKED];
+        let scale = crate::q4::half(u16::from_le_bytes([src[lane * 2], src[lane * 2 + 1]]));
+        for (j, four) in out.chunks_exact_mut(4).enumerate() {
+            let q = &src[TILE * 2 + j * TILE * 4 + lane * 4..][..4];
+            for (o, &q) in four.iter_mut().zip(q) {
+                *o = f32::from(q as i8) * scale;
+            }
+        }
+    }
+}
+
 /// Bytes [`pack`] writes.
 pub fn size(cols: usize, rows: usize) -> usize {
     rows.div_ceil(TILE) * (cols / BLOCK) * PACKED
