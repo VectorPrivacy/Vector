@@ -72,6 +72,18 @@ fn matvec(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index)
     out1[to] = v;
 }
 
+// One row of `x` against more rows of weights than the card has threads: a thread to each.
+@compute @workgroup_size(64)
+fn long(@builtin(global_invocation_id) id: vec3<u32>) {
+    let r = id.x;
+    if (r >= p.n) { return; }
+    let quads = p.k / 4u;
+    let row = (p.a + id.y) * quads;
+    var acc = 0.0;
+    for (var j = 0u; j < quads; j++) { acc += dot(quad(r, j), x4[row + j]); }
+    out1[(p.b + id.y) * p.n + r] = acc;
+}
+
 // out[t] = w[ids[2t]] + positions[ids[2t + 1]], `k` wide.
 @compute @workgroup_size(64)
 fn embed(@builtin(global_invocation_id) id: vec3<u32>) {

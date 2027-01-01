@@ -152,6 +152,13 @@ impl Steps<'_> {
     /// `out[b + i][rows] = x[a + i][cols] · wᵀ`, plus `bias`.
     #[allow(clippy::too_many_arguments)]
     fn mul(&mut self, w: &Weight, rows: usize, cols: usize, x: &Buffer, bias: Option<&Buffer>, out: &Buffer, m: usize) {
+        // The vocabulary's logits: rows enough for a thread each, with nothing to add.
+        if !self.queue.has_metal() && m < TILED && rows >= 8192 && bias.is_none() {
+            let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, ..Default::default() };
+            let groups = [rows.div_ceil(64) as u32, m as u32, 1];
+            self.queue.run(Op::Long(w.format), [Some(&w.buffer), Some(x), None, Some(out)], numbers, groups);
+            return;
+        }
         self.product(w, rows, cols, x, bias, out, m, Then::Keep);
     }
 
@@ -503,6 +510,10 @@ impl Engine {
             steps.attend(room, keys, m, frames, n, heads, Some(Record { heads: &wanted, to: &room.staging }));
             steps.finish(room, &layer.cross, &biases.cross, m, n);
             steps.feed_forward(room, &layer.mlp, &biases.mlp, m, n);
+            // The card starts on this layer while the next is recorded.
+            if !steps.queue.has_metal() {
+                steps.queue.submit();
+            }
         }
 
         for (to, &row) in outputs.iter().enumerate() {
