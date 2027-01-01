@@ -173,7 +173,7 @@ mod tests {
                     let got = got[i * rows + r];
                     // Where it multiplies in half floats, the bound follows the size of the terms.
                     let size: f32 = (0..cols).map(|c| (floats[r * cols + c] * x[i * cols + c]).abs()).sum();
-                    let bound = if g.pipelines.multiplies_halves() { 1e-3 * (1.0 + size) } else { 1e-4 * (1.0 + want.abs()) };
+                    let bound = if g.device.features().contains(wgpu::Features::SHADER_F16) { 1e-3 * (1.0 + size) } else { 1e-4 * (1.0 + want.abs()) };
                     assert!((got - want).abs() <= bound, "{kind:?} [{i}][{r}]: {got} not {want}");
                 }
             }

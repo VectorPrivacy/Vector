@@ -75,8 +75,6 @@ pub struct Pipelines {
     /// [`Op::Product`] on the card's matrix units.
     /// [`Op::Product`] and [`Op::Attention`] on the card's matrix units.
     tiled: Option<Tiled>,
-    /// Whether [`Op::Mul`] multiplies in half floats.
-    half: bool,
     /// Bound where a shader reads nothing.
     empty: Buffer,
 }
@@ -216,12 +214,7 @@ impl Pipelines {
             product: pipeline(&module(shaders::coop_product()), "product"),
             attention: pipeline(&module(shaders::coop_attention()), "attention"),
         });
-        Pipelines { layout, weighted, plain, metal, tiled, half, empty }
-    }
-
-    #[cfg(test)]
-    pub fn multiplies_halves(&self) -> bool {
-        self.half
+        Pipelines { layout, weighted, plain, metal, tiled, empty }
     }
 
     /// Whether [`Op::Product`] runs on matrix units, for a matrix `k` wide.
