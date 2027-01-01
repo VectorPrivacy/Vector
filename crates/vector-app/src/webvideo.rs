@@ -42,6 +42,8 @@ export async function openUrl(url, report) {
     el.playsInline = true;
     el.preload = 'auto';
     const tell = (waiting) => {
+        // Closing fires events too, after the listener on the other side is gone.
+        if (el.closed) return;
         const ranges = [], total = el.duration || 0;
         let ahead = null, complete = false;
         for (let i = 0; i < el.buffered.length; i++) {
@@ -113,6 +115,7 @@ export function next(h) {
     });
 }
 export function close(h) {
+    h.el.closed = true;
     h.el.pause();
     h.el.removeAttribute('src');
     h.el.load();
