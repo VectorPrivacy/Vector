@@ -667,7 +667,7 @@ pub fn forget_channel_chat(community_id: &str, channel_id: &str) -> Result<bool,
         let conn = super::get_write_connection_guard_static()?;
         let files = conn
             .execute(
-                "DELETE FROM attachments WHERE event_id IN (SELECT e.id FROM events e JOIN chats c ON c.id = e.chat_id WHERE c.chat_identifier = ?1)",
+                "DELETE FROM attachments WHERE event_id IN (SELECT e.id FROM events e JOIN chats c ON c.id = e.chat_id WHERE c.chat_identifier = hide(?1))",
                 params![channel_id],
             )
             .map_err(|e| format!("forget channel attachments: {e}"))?;
@@ -675,7 +675,7 @@ pub fn forget_channel_chat(community_id: &str, channel_id: &str) -> Result<bool,
             .execute("DELETE FROM community_held_wraps WHERE community_id = ?1 AND channel_id = ?2", params![community_id, channel_id])
             .map_err(|e| format!("forget channel held wraps: {e}"))?;
         let chat: bool = conn
-            .query_row("SELECT EXISTS(SELECT 1 FROM chats WHERE chat_identifier = ?1)", params![channel_id], |r| r.get(0))
+            .query_row("SELECT EXISTS(SELECT 1 FROM chats WHERE chat_identifier = hide(?1))", params![channel_id], |r| r.get(0))
             .map_err(|e| format!("forget channel chat: {e}"))?;
         files + wraps > 0 || chat
     };
@@ -691,7 +691,7 @@ pub fn channel_events(channel_id: &str) -> Result<Vec<(String, bool)>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT unpack(e.id), EXISTS(SELECT 1 FROM attachments a WHERE a.event_id = e.id)
-               FROM events e JOIN chats c ON c.id = e.chat_id WHERE c.chat_identifier = ?1",
+               FROM events e JOIN chats c ON c.id = e.chat_id WHERE c.chat_identifier = hide(?1)",
         )
         .map_err(|e| format!("channel events: {e}"))?;
     let rows = stmt
@@ -1364,8 +1364,8 @@ fn no_sign(strict: bool) -> String {
 fn newest_sign_scan_sql(placeholders: &str, strict: bool) -> String {
     let (sys, excluded) = (crate::stored_event::event_kind::APPLICATION_SPECIFIC, no_sign(strict));
     format!(
-        "SELECT npub, MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} \
-         AND npub IN (SELECT value FROM json_each(?)) AND NOT {excluded} GROUP BY npub"
+        "SELECT show(npub), MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} \
+         AND npub IN (SELECT hide(value) FROM json_each(?)) AND NOT {excluded} GROUP BY npub"
     )
 }
 
@@ -1380,7 +1380,7 @@ fn newest_sign_sql(strict: bool) -> String {
             SELECT chat, (SELECT MIN(e.kind) FROM events e WHERE e.chat_id = kinds.chat AND e.kind > kinds.kind) FROM kinds WHERE kinds.kind IS NOT NULL)
          SELECT a.value, MAX((
             SELECT created_at FROM events INDEXED BY idx_events_chat_kind_npub
-            WHERE chat_id = k.chat AND kind = k.kind AND npub = a.value AND NOT {excluded}
+            WHERE chat_id = k.chat AND kind = k.kind AND npub = hide(a.value) AND NOT {excluded}
             ORDER BY created_at DESC LIMIT 1))
          FROM kinds k CROSS JOIN json_each(?1) a WHERE k.kind IS NOT NULL AND k.kind != {sys} GROUP BY a.value"
     )
@@ -1608,7 +1608,7 @@ fn read_observed_activity(community_id: &str, strict: bool) -> Result<Observed, 
             conn = super::get_db_connection_guard_static()?;
         }
         let mut stmt = conn
-            .prepare_cached("SELECT npub, last_at FROM community_member_activity WHERE community_id = ?1 AND npub != ''")
+            .prepare_cached("SELECT show(npub), last_at FROM community_member_activity WHERE community_id = ?1 AND npub != ''")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([community_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))
@@ -1622,7 +1622,8 @@ fn read_observed_activity(community_id: &str, strict: bool) -> Result<Observed, 
     // A post its Channel's rules held, kept marked on a manager's device, is no sign of membership;
     // for the writer rules, neither is one at a writer address.
     {
-        let mut stmt = conn.prepare(&flagged_sql(&placeholders, strict)).map_err(|e| e.to_string())?;
+        let shown = format!("WITH f(npub, at) AS ({}) SELECT show(npub), at FROM f", flagged_sql(&placeholders, strict));
+        let mut stmt = conn.prepare(&shown).map_err(|e| e.to_string())?;
         let binds = chat_ints.iter().chain(chat_ints.iter().filter(|_| strict));
         let flagged: Vec<(String, u64)> = stmt
             .query_map(rusqlite::params_from_iter(binds), |r| Ok((r.get(0)?, r.get::<_, i64>(1)?.max(0) as u64)))
@@ -1660,7 +1661,7 @@ fn read_observed_activity(community_id: &str, strict: bool) -> Result<Observed, 
     // Fold presence: a join (event-type "1") is activity; a leave (event-type "0") may remove.
     {
         let sql = format!(
-            "SELECT npub, created_at, tags FROM events \
+            "SELECT show(npub), created_at, tags FROM events \
              WHERE chat_id IN ({placeholders}) AND kind = {sys} AND npub IS NOT NULL AND npub != ''"
         );
         let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
@@ -1931,7 +1932,7 @@ pub fn community_policy_messages(community_id: &str, limit: usize) -> Result<Vec
         let conn = super::get_db_connection_guard_static()?;
         let placeholders = chat_ints.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!(
-            "SELECT unpack(id), npub, chat_id, created_at, unpack(content) FROM events \
+            "SELECT unpack(id), show(npub), chat_id, created_at, unpack(content) FROM events \
              WHERE chat_id IN ({placeholders}) AND kind = {text} \
                AND npub IS NOT NULL AND npub != '' \
              ORDER BY created_at DESC LIMIT {limit}"
@@ -1987,7 +1988,7 @@ pub fn community_author_footprints(community_id: &str) -> Result<Vec<AuthorFootp
     let conn = super::get_db_connection_guard_static()?;
     let placeholders = chat_ints.iter().map(|_| "?").collect::<Vec<_>>().join(",");
     let sql = format!(
-        "SELECT npub, COUNT(*), MIN(created_at), MAX(created_at) FROM events \
+        "SELECT show(npub), COUNT(*), MIN(created_at), MAX(created_at) FROM events \
          WHERE chat_id IN ({placeholders}) AND kind IN ({text}, {file}) \
            AND npub IS NOT NULL AND npub != '' \
          GROUP BY npub"
@@ -2020,7 +2021,7 @@ pub fn community_recent_texts(community_id: &str, limit: usize) -> Result<Vec<(S
         let conn = super::get_db_connection_guard_static()?;
         let placeholders = chat_ints.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!(
-            "SELECT npub, created_at, unpack(content) FROM events \
+            "SELECT show(npub), created_at, unpack(content) FROM events \
              WHERE chat_id IN ({placeholders}) AND kind = {text} \
                AND npub IS NOT NULL AND npub != '' \
              ORDER BY created_at DESC LIMIT {limit}"
@@ -4342,7 +4343,7 @@ mod tests {
         };
         let in_table = || -> std::collections::BTreeMap<String, u64> {
             let conn = crate::db::get_db_connection_guard_static().unwrap();
-            let mut stmt = conn.prepare("SELECT npub, last_at FROM community_member_activity WHERE community_id = ?1 AND npub != ''").unwrap();
+            let mut stmt = conn.prepare("SELECT show(npub), last_at FROM community_member_activity WHERE community_id = ?1 AND npub != ''").unwrap();
             stmt.query_map([&cid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))).unwrap().map(Result::unwrap).collect()
         };
         crate::db::events::save_message(&general, &post("a1", 100, &a)).await.unwrap();
@@ -6531,7 +6532,7 @@ mod tests {
         assert_eq!(flag().as_deref(), Some("1"));
         crate::state::ENCRYPTION_KEY.set(K2, &[]);
         at_rest::backfill_at_rest().unwrap();
-        assert_eq!((read(), flag().as_deref()), (before.clone(), Some("10")));
+        assert_eq!((read(), flag().as_deref()), (before.clone(), Some("11")));
         let stored = |id: &str| -> String {
             crate::db::get_db_connection_guard_static().unwrap()
                 .query_row("SELECT unpack(content) FROM events WHERE id = pack(?1)", [id.repeat(32)], |r| r.get(0)).unwrap()

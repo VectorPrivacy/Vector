@@ -188,7 +188,7 @@ pub fn chats_with_attachment_hash(hash: &str) -> Result<Vec<(String, String)>, S
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare(
-            "SELECT unpack(a.event_id), c.chat_identifier FROM attachments a JOIN events e ON e.id = a.event_id \
+            "SELECT unpack(a.event_id), show(c.chat_identifier) FROM attachments a JOIN events e ON e.id = a.event_id \
              JOIN chats c ON c.id = e.chat_id \
              WHERE a.hash = pack(?1) ORDER BY e.created_at DESC, e.received_at DESC, e.rowid DESC LIMIT 64",
         )

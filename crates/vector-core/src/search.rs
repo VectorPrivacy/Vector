@@ -771,7 +771,7 @@ pub fn load_into(progress: &dyn Fn(f32), mut sink: impl FnMut(Record)) -> Result
         let conn = crate::db::get_db_connection_guard_static()?;
         let mut names: Vec<String> = Vec::new();
         let chats: HashMap<i64, u32> = conn
-            .prepare("SELECT id, chat_identifier FROM chats")
+            .prepare("SELECT id, show(chat_identifier) FROM chats")
             .and_then(|mut s| {
                 s.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).map(|it| {
                     it.filter_map(Result::ok)
@@ -788,7 +788,7 @@ pub fn load_into(progress: &dyn Fn(f32), mut sink: impl FnMut(Record)) -> Result
         // anyway, so the kind index would only add lookups.
         let mut stmt = conn
             .prepare(
-                "SELECT rowid, id, kind, chat_id, content, reference_id, created_at, received_at, tags, mine, npub \
+                "SELECT rowid, id, kind, chat_id, content, reference_id, created_at, received_at, tags, mine, show(npub) \
                  FROM events NOT INDEXED WHERE kind IN (?1, ?2, ?3, ?4)",
             )
             .map_err(|e| format!("Failed to prepare search query: {e}"))?;

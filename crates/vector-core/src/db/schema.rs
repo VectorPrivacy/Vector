@@ -276,6 +276,7 @@ fn ensure_column_exists(
 /// - All errors are logged with `[DB]` prefix and propagated (no silent failures)
 pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
     super::pack::install(conn).map_err(|e| format!("[DB] Failed to add the pack functions: {e}"))?;
+    super::hide::install(conn).map_err(|e| format!("[DB] Failed to add the identity functions: {e}"))?;
 
     // Ensure schema_migrations table exists (bootstrap - must succeed before any migrations)
     conn.execute(

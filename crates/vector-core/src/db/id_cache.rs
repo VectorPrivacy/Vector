@@ -42,7 +42,7 @@ pub fn get_chat_id_by_identifier(chat_identifier: &str) -> Result<i64, String> {
     // Cache miss: query DB
     let conn = super::get_db_connection_guard_static()?;
     let id: i64 = conn.query_row(
-        "SELECT id FROM chats WHERE chat_identifier = ?1",
+        "SELECT id FROM chats WHERE chat_identifier = hide(?1)",
         rusqlite::params![chat_identifier],
         |row| row.get(0)
     ).map_err(|e| match e {
@@ -75,7 +75,7 @@ pub fn get_or_create_chat_id(chat_identifier: &str) -> Result<i64, String> {
 
     // Try existing
     let existing: Option<i64> = conn.query_row(
-        "SELECT id FROM chats WHERE chat_identifier = ?1",
+        "SELECT id FROM chats WHERE chat_identifier = hide(?1)",
         rusqlite::params![chat_identifier],
         |row| row.get(0)
     ).ok();
@@ -100,7 +100,7 @@ pub fn get_or_create_chat_id(chat_identifier: &str) -> Result<i64, String> {
         };
 
         conn.execute(
-            "INSERT INTO chats (chat_identifier, chat_type, participants, created_at) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO chats (chat_identifier, chat_type, participants, created_at) VALUES (hide(?1), ?2, hide(?3), ?4)",
             rusqlite::params![chat_identifier, chat_type, participants, now],
         ).map_err(|e| format!("Failed to create chat stub: {}", e))?;
 
@@ -135,7 +135,7 @@ pub fn get_or_create_user_id(npub: &str) -> Result<Option<i64>, String> {
     let conn = super::get_db_connection_guard_static()?;
 
     let existing: Option<i64> = conn.query_row(
-        "SELECT id FROM profiles WHERE npub = ?1",
+        "SELECT id FROM profiles WHERE npub = hide(?1)",
         rusqlite::params![npub],
         |row| row.get(0)
     ).ok();
@@ -144,7 +144,7 @@ pub fn get_or_create_user_id(npub: &str) -> Result<Option<i64>, String> {
         id
     } else {
         conn.execute(
-            "INSERT INTO profiles (npub, name, display_name) VALUES (?1, '', '')",
+            "INSERT INTO profiles (npub, name, display_name) VALUES (hide(?1), '', '')",
             rusqlite::params![npub],
         ).map_err(|e| format!("Failed to create profile stub: {}", e))?;
         conn.last_insert_rowid()
@@ -169,7 +169,7 @@ pub fn preload_id_caches() -> Result<(), String> {
 
     // Load chat ID mappings
     {
-        let mut stmt = conn.prepare("SELECT chat_identifier, id FROM chats")
+        let mut stmt = conn.prepare("SELECT show(chat_identifier), id FROM chats")
             .map_err(|e| format!("Failed to prepare chat query: {}", e))?;
         let rows = stmt.query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
@@ -184,7 +184,7 @@ pub fn preload_id_caches() -> Result<(), String> {
 
     // Load user ID mappings
     {
-        let mut stmt = conn.prepare("SELECT npub, id FROM profiles")
+        let mut stmt = conn.prepare("SELECT show(npub), id FROM profiles")
             .map_err(|e| format!("Failed to prepare user query: {}", e))?;
         let rows = stmt.query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
@@ -226,7 +226,7 @@ mod tests {
     fn drop_row(npub: &str) {
         crate::db::get_write_connection_guard_static()
             .unwrap()
-            .execute("DELETE FROM profiles WHERE npub = ?1", rusqlite::params![npub])
+            .execute("DELETE FROM profiles WHERE npub = hide(?1)", rusqlite::params![npub])
             .unwrap();
     }
 

@@ -182,6 +182,7 @@ pub fn disable(
 
     // 6. COMMIT — the atomic point. Everything succeeds or nothing does.
     tx.commit().map_err(|e| format!("Failed to commit disable transaction: {}", e))?;
+    super::hide::reload(&crate::db::current_session(), &conn);
 
     set_encryption_enabled(false);
     crate::state::ENCRYPTION_KEY.clear(&[&crate::state::MY_SECRET_KEY]);
@@ -343,6 +344,7 @@ pub fn enable(
 
     // 6. COMMIT — the atomic point. Everything succeeds or nothing does.
     tx.commit().map_err(|e| format!("Failed to commit enable transaction: {}", e))?;
+    super::hide::reload(&crate::db::current_session(), &conn);
 
     crate::state::ENCRYPTION_KEY.set(*key, &[&crate::state::MY_SECRET_KEY]);
     set_encryption_enabled(true);
@@ -959,6 +961,7 @@ fn sweep_columns_in_tx(
     for (table, cols) in SWEEP {
         xform_columns_in_tx(tx, table, cols, enc, dec)?;
     }
+    super::hide::sweep(tx, enc, dec)?;
     sweep_settings_in_tx(tx, crate::synced_prefs::SEALED_KEYS, enc, dec)
 }
 
@@ -1274,7 +1277,7 @@ pub(crate) fn rekey_columns_in_tx(tx: &rusqlite::Transaction, old_key: &[u8; 32]
 /// encryption on before then may still hold that data in plaintext, and the backfill runs once
 /// more to wrap it.
 /// The flag row keeps its first name, `community_at_rest_encrypted`.
-const BACKFILL_VERSION: &str = "10";
+const BACKFILL_VERSION: &str = "11";
 
 /// One-time backfill for an account whose Local Encryption predates some of what it now covers:
 /// any swept column, message text, seed or bunker URL still in plaintext is sealed once, gated by a
@@ -1318,6 +1321,7 @@ pub fn backfill_at_rest() -> Result<(), String> {
         // The post-sync maintenance pass vacuums once this mark is gone.
         tx.execute("DELETE FROM settings WHERE key = 'last_vacuum'", []).map_err(|e| format!("backfill vacuum mark: {e}"))?;
         let committed = tx.commit().map_err(|e| format!("backfill commit: {e}"));
+        super::hide::reload(&crate::db::current_session(), &conn);
         let _ = conn.execute_batch(&format!("PRAGMA secure_delete = {secure_delete};"));
         let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
         committed
@@ -1578,6 +1582,7 @@ fn rekey_with(
         0
     };
     let result = rekey_tx(&mut conn, old_key, new_key, new_kdf, security_type, wrap, upgrade, progress);
+    super::hide::reload(&crate::db::current_session(), &conn);
     if wipe {
         // Best-effort: the commit is what matters, and the next VACUUM catches what this misses.
         let _ = conn.execute_batch(&format!("PRAGMA secure_delete = {secure_delete_before};"));

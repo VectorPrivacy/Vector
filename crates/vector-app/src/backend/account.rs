@@ -373,7 +373,7 @@ fn metadata(npub: &str) -> Option<Account> {
         return None;
     }
     if let Ok((nickname, display, name, avatar_cached)) = conn.query_row(
-        "SELECT nickname, display_name, name, avatar_cached FROM profiles WHERE npub = ?1", // i18n-exempt: SQL
+        "SELECT nickname, display_name, name, avatar_cached FROM profiles WHERE npub = hide(?1)", // i18n-exempt: SQL
         [npub],
         |r| {
             Ok((

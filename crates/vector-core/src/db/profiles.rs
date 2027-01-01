@@ -18,7 +18,7 @@ pub fn get_all_profiles() -> Result<Vec<SlimProfile>, String> {
     let conn = super::get_db_connection_guard_static()?;
 
     let mut stmt = conn.prepare(
-        "SELECT npub, name, display_name, nickname, lud06, lud16, banner, avatar, \
+        "SELECT show(npub), name, display_name, nickname, lud06, lud16, banner, avatar, \
          about, website, nip05, status_content, status_url, bot, avatar_cached, \
          banner_cached, is_blocked, status_emoji_tags, stream_consent, checked_at FROM profiles"
     ).map_err(|e| format!("Failed to prepare statement: {}", e))?;
@@ -69,6 +69,9 @@ pub fn get_all_profiles() -> Result<Vec<SlimProfile>, String> {
     .collect::<Result<Vec<_>, _>>()
     .map_err(|e| format!("Failed to collect profiles: {}", e)))?;
 
+    // Locked, a hidden identity reads as nobody.
+    let mut profiles = profiles;
+    profiles.retain(|p| !p.id.is_empty());
     Ok(profiles)
 }
 
@@ -104,7 +107,7 @@ pub fn set_profile(profile: &SlimProfile) -> Result<(), String> {
         "INSERT INTO profiles (npub, name, display_name, nickname, lud06, lud16, banner, avatar, \
          about, website, nip05, status_content, status_url, bot, avatar_cached, banner_cached, is_blocked, \
          status_emoji_tags, stream_consent, checked_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20) \
+         VALUES (hide(?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20) \
          ON CONFLICT(npub) DO UPDATE SET \
             name = excluded.name, display_name = excluded.display_name, \
             nickname = excluded.nickname, lud06 = excluded.lud06, lud16 = excluded.lud16, \
@@ -159,7 +162,7 @@ pub fn clear_statuses() -> Result<(), String> {
 pub fn mark_profile_checked(npub: &str, secs: u64) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "UPDATE profiles SET checked_at = MAX(checked_at, ?2) WHERE npub = ?1",
+        "UPDATE profiles SET checked_at = MAX(checked_at, ?2) WHERE npub = hide(?1)",
         rusqlite::params![npub, secs as i64],
     )
     .map_err(|e| format!("Failed to mark profile checked: {e}"))?;
@@ -217,7 +220,7 @@ mod tests {
 
     /// Every sealed column of `npub`'s row, as the file holds it.
     fn on_disk(npub: &str) -> Vec<String> {
-        let sql = format!("SELECT {} FROM profiles WHERE npub = ?1", SEALED.join(", "));
+        let sql = format!("SELECT {} FROM profiles WHERE npub = hide(?1)", SEALED.join(", "));
         crate::db::get_db_connection_guard_static()
             .unwrap()
             .query_row(&sql, [npub], |r| (0..SEALED.len()).map(|i| r.get(i)).collect())
@@ -258,6 +261,11 @@ mod tests {
             let tx = conn.transaction().unwrap();
             crate::db::at_rest::rekey_columns_in_tx(&tx, old, new).unwrap();
             tx.commit().unwrap();
+            crate::db::hide::reload(&crate::db::current_session(), &conn);
+        };
+        let npubs = || -> String {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            conn.query_row("SELECT group_concat(npub) FROM profiles", [], |r| r.get(0)).unwrap()
         };
         let reads_back = || {
             let p = stored("npub1friend");
@@ -281,15 +289,17 @@ mod tests {
         const K2: [u8; 32] = [0x52; 32];
         rekey(&K, &K2);
         crate::state::ENCRYPTION_KEY.set(K2, &[]);
+        assert!(!npubs().contains("npub1friend") && npubs().contains(&own), "{}", npubs());
         unreadable();
         reads_back();
         assert_eq!(on_disk(&own)[0], "Me", "the sweep skips our own row");
 
         let sealed = on_disk("npub1friend");
         crate::state::ENCRYPTION_KEY.clear(&[]);
-        let locked = stored("npub1friend");
-        assert_eq!((locked.name.as_str(), locked.nickname.as_str()), ("", ""));
-        assert!(set_profile(&locked).is_err());
+        let locked = get_all_profiles().unwrap();
+        assert!(locked.iter().all(|p| p.id == own), "a locked store names nobody else");
+        assert!(set_profile(&friend).is_err());
+        crate::state::ENCRYPTION_KEY.set(K2, &[]);
         assert_eq!(on_disk("npub1friend"), sealed);
     }
 

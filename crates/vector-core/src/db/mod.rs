@@ -1557,6 +1557,7 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
     ))
         .map_err(|e| format!("Failed to set pragmas: {}", e))?;
     pack::install(&conn).map_err(|e| format!("Failed to add pack functions: {}", e))?;
+    hide::install(&conn).map_err(|e| format!("Failed to add identity functions: {}", e))?;
     // Room for every hot statement: page loads, unread counts and the persist path together
     // outgrow rusqlite's default of 16, and an evicted statement re-prepares on its next use.
     conn.set_prepared_statement_cache_capacity(64);
@@ -1967,6 +1968,7 @@ pub fn init_database(npub: &str) -> Result<(), String> {
         install(next.clone());
         next
     };
+    hide::reload(&session, &conn);
 
     // Pre-warm readers, opened outside the pool's lock and only up to its cap: the session
     // is live already, and a read may have opened one meanwhile.

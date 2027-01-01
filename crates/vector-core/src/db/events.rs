@@ -59,7 +59,7 @@ fn insert_event_row(
         INSERT INTO events (
             id, kind, chat_id, user_id, content, tags, reference_id,
             created_at, received_at, mine, pending, failed, wrapper_event_id, npub, preview_metadata
-        ) VALUES (pack(?1), ?2, ?3, ?4, pack(?5), ?6, pack(?7), ?8, ?9, ?10, ?11, ?12, pack(?13), ?14, pack(?15))
+        ) VALUES (pack(?1), ?2, ?3, ?4, pack(?5), ?6, pack(?7), ?8, ?9, ?10, ?11, ?12, pack(?13), hide(?14), pack(?15))
         ON CONFLICT(id) DO UPDATE SET
             kind = excluded.kind, chat_id = excluded.chat_id, user_id = excluded.user_id,
             content = CASE WHEN events.kind IN (9, 14, 15) THEN events.content ELSE excluded.content END,
@@ -678,7 +678,7 @@ async fn save_system_event_inner(
         r#"INSERT OR IGNORE INTO events (
             id, kind, chat_id, user_id, content, tags, reference_id,
             created_at, received_at, mine, pending, failed, wrapper_event_id, npub
-        ) VALUES (pack(?1), ?2, ?3, ?4, pack(?5), ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"#,
+        ) VALUES (pack(?1), ?2, ?3, ?4, pack(?5), ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, hide(?14))"#,
         rusqlite::params![
             event_id,
             event_kind::APPLICATION_SPECIFIC as i32,
@@ -931,7 +931,7 @@ pub fn event_author(event_id: &str) -> Result<Option<String>, String> {
         Ok(c) => c,
         Err(_) => return Ok(None),
     };
-    conn.prepare_cached("SELECT npub FROM events WHERE id = pack(?1)")
+    conn.prepare_cached("SELECT show(npub) FROM events WHERE id = pack(?1)")
         .and_then(|mut stmt| stmt.query_row(rusqlite::params![event_id], |row| row.get::<_, Option<String>>(0)))
         .optional()
         .map(|o| o.flatten())
@@ -945,7 +945,7 @@ pub fn system_line_chat(event_id: &str) -> Result<Option<String>, String> {
         Err(_) => return Ok(None),
     };
     conn.prepare_cached(
-        "SELECT c.chat_identifier FROM events e JOIN chats c ON c.id = e.chat_id \
+        "SELECT show(c.chat_identifier) FROM events e JOIN chats c ON c.id = e.chat_id \
          WHERE e.id = pack(?1) AND e.kind = ?2 AND e.tags LIKE '[[\"d\",\"system-event\"]%'",
     )
     .and_then(|mut stmt| stmt.query_row(rusqlite::params![event_id, event_kind::APPLICATION_SPECIFIC as i32], |row| row.get::<_, String>(0)))
@@ -994,7 +994,7 @@ pub fn event_delete_context(event_id: &str) -> Result<Option<(String, bool, Opti
         Err(_) => return Ok(None),
     };
     conn.query_row(
-        "SELECT c.chat_identifier, e.mine, e.npub \
+        "SELECT show(c.chat_identifier), e.mine, show(e.npub) \
          FROM events e JOIN chats c ON c.id = e.chat_id \
          WHERE e.id = pack(?1)",
         rusqlite::params![event_id],
@@ -1123,7 +1123,7 @@ pub fn posts_since_by(chat_identifier: &str, since_ms: u64, author: Option<&str>
     let Ok(chat_id) = super::id_cache::get_chat_id_by_identifier(chat_identifier) else { return Ok(Vec::new()) };
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare("SELECT unpack(id), npub, created_at, tags, unpack(wrapper_event_id), kind, unpack(reference_id) FROM events WHERE chat_id = ?1 AND kind IN (?2, ?3, ?5, ?6) AND created_at >= ?4 AND (?7 IS NULL OR npub = ?7)")
+        .prepare("SELECT unpack(id), show(npub), created_at, tags, unpack(wrapper_event_id), kind, unpack(reference_id) FROM events WHERE chat_id = ?1 AND kind IN (?2, ?3, ?5, ?6) AND created_at >= ?4 AND (?7 IS NULL OR npub = hide(?7))")
         .map_err(|e| format!("posts since: {e}"))?;
     let rows = stmt
         .query_map(
@@ -1198,7 +1198,7 @@ pub fn get_chat_message_count(chat_id: i64) -> Result<usize, String> {
 pub fn get_dm_contact_npubs() -> Result<Vec<String>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn.prepare(&format!(
-        "SELECT c.chat_identifier FROM chats c \
+        "SELECT show(c.chat_identifier) FROM chats c \
          WHERE c.chat_type = 0 AND EXISTS (\
              SELECT 1 FROM events e WHERE e.chat_id = c.id AND e.mine = 1 AND e.kind IN ({}, {}))",
         event_kind::PRIVATE_DIRECT_MESSAGE, event_kind::FILE_ATTACHMENT
@@ -1212,13 +1212,13 @@ pub fn get_dm_contact_npubs() -> Result<Vec<String>, String> {
 pub fn get_pivx_payments_for_chat(conversation_id: &str) -> Result<Vec<StoredEvent>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let chat_id: i64 = conn.query_row(
-        "SELECT id FROM chats WHERE chat_identifier = ?1",
+        "SELECT id FROM chats WHERE chat_identifier = hide(?1)",
         rusqlite::params![conversation_id], |row| row.get(0)
     ).map_err(|_| "Chat not found")?;
 
     let mut stmt = conn.prepare(
         "SELECT id, kind, chat_id, user_id, content, tags, reference_id, \
-         created_at, received_at, mine, pending, failed, wrapper_event_id, npub, NULL \
+         created_at, received_at, mine, pending, failed, wrapper_event_id, show(npub), NULL \
          FROM events WHERE chat_id = ?1 AND kind = ?2 ORDER BY created_at ASC, received_at ASC"
     ).map_err(|e| format!("Failed to prepare: {}", e))?;
 
@@ -1246,13 +1246,13 @@ pub fn get_pivx_payments_for_chat(conversation_id: &str) -> Result<Vec<StoredEve
 pub fn get_system_events_for_chat(conversation_id: &str) -> Result<Vec<StoredEvent>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let chat_id: i64 = conn.query_row(
-        "SELECT id FROM chats WHERE chat_identifier = ?1",
+        "SELECT id FROM chats WHERE chat_identifier = hide(?1)",
         rusqlite::params![conversation_id], |row| row.get(0)
     ).map_err(|_| "Chat not found")?;
 
     let mut stmt = conn.prepare(
         &format!("SELECT id, kind, chat_id, user_id, content, tags, reference_id, \
-         created_at, received_at, mine, pending, failed, wrapper_event_id, npub, NULL \
+         created_at, received_at, mine, pending, failed, wrapper_event_id, show(npub), NULL \
          FROM events WHERE chat_id = ?1 AND kind = ?2{} ORDER BY created_at ASC, received_at ASC",
          ban_filter_sql(3))
     ).map_err(|e| format!("Failed to prepare: {}", e))?;
@@ -1354,7 +1354,7 @@ pub(super) fn id_list_param(ids: &[String]) -> String {
 pub(super) fn ban_filter_sql(param: usize) -> String {
     format!(
         " AND (?{param} IS NULL OR events.npub IS NULL OR events.npub NOT IN ( \
-            SELECT value FROM json_each(?{param})))"
+            SELECT hide(value) FROM json_each(?{param})))"
     )
 }
 
@@ -1435,7 +1435,7 @@ pub async fn get_events(
 
             let sql = format!(
                 "SELECT id, kind, chat_id, user_id, content, tags, reference_id, \
-                 created_at, received_at, mine, pending, failed, wrapper_event_id, npub, preview_metadata \
+                 created_at, received_at, mine, pending, failed, wrapper_event_id, show(npub), preview_metadata \
                  FROM events WHERE chat_id = ?1 AND kind IN ({}){} \
                  ORDER BY created_at DESC, received_at DESC \
                  LIMIT ?{} OFFSET ?{}",
@@ -1472,7 +1472,7 @@ pub async fn get_events(
         } else {
             let mut stmt = conn.prepare_cached(
                 &format!("SELECT id, kind, chat_id, user_id, content, tags, reference_id, \
-                 created_at, received_at, mine, pending, failed, wrapper_event_id, npub, preview_metadata \
+                 created_at, received_at, mine, pending, failed, wrapper_event_id, show(npub), preview_metadata \
                  FROM events WHERE chat_id = ?1{} \
                  ORDER BY created_at DESC, received_at DESC \
                  LIMIT ?2 OFFSET ?3", ban_filter_sql(4))
@@ -1500,7 +1500,7 @@ pub async fn get_related_events(
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn.prepare_cached(
         "SELECT id, kind, chat_id, user_id, content, tags, reference_id, \
-         created_at, received_at, mine, pending, failed, wrapper_event_id, npub, preview_metadata \
+         created_at, received_at, mine, pending, failed, wrapper_event_id, show(npub), preview_metadata \
          FROM events WHERE reference_id IN (SELECT pack(value) FROM json_each(?1)) \
          ORDER BY created_at ASC, received_at ASC",
     )
@@ -1543,7 +1543,7 @@ pub async fn get_reply_contexts(
 
         // Query original messages (tags carry the file-type/name for attachment quotes)
         let mut stmt = conn
-            .prepare_cached("SELECT id, kind, content, npub, tags FROM events WHERE id IN (SELECT pack(value) FROM json_each(?1))")
+            .prepare_cached("SELECT id, kind, content, show(npub), tags FROM events WHERE id IN (SELECT pack(value) FROM json_each(?1))")
             .map_err(|e| format!("Failed to prepare reply context query: {}", e))?;
 
         let rows = stmt.query_map([&ids], |row| {
@@ -2045,8 +2045,8 @@ pub async fn get_message_by_id(message_id: &str) -> Result<Option<(String, Messa
         // Column order matches `parse_event_row`; the chat identifier rides along at 15.
         let sql = format!(
             "SELECT e.id, e.kind, e.chat_id, e.user_id, e.content, e.tags, e.reference_id, \
-             e.created_at, e.received_at, e.mine, e.pending, e.failed, e.wrapper_event_id, e.npub, \
-             e.preview_metadata, c.chat_identifier \
+             e.created_at, e.received_at, e.mine, e.pending, e.failed, e.wrapper_event_id, show(e.npub), \
+             e.preview_metadata, show(c.chat_identifier) \
              FROM events e JOIN chats c ON c.id = e.chat_id \
              WHERE e.id = pack(?1) AND e.kind IN ({kinds})"
         );
@@ -2077,7 +2077,7 @@ pub fn locate_message(message_id: &str) -> Result<MessageLocation, String> {
     let conn = super::get_db_connection_guard_static()?;
     let found = conn
         .query_row(
-            "SELECT c.chat_identifier, e.chat_id, e.npub FROM events e JOIN chats c ON c.id = e.chat_id \
+            "SELECT show(c.chat_identifier), e.chat_id, show(e.npub) FROM events e JOIN chats c ON c.id = e.chat_id \
              WHERE e.id = pack(?1) AND e.kind IN (9, 14, 15)",
             rusqlite::params![message_id],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?)),
@@ -2128,7 +2128,7 @@ pub async fn get_messages_around(
             .collect::<Vec<_>>()
             .join(",");
         let cols = "id, kind, chat_id, user_id, content, tags, reference_id, \
-                    created_at, received_at, mine, pending, failed, wrapper_event_id, npub, preview_metadata";
+                    created_at, received_at, mine, pending, failed, wrapper_event_id, show(npub), preview_metadata";
 
         // Older incl. anchor: strict key <= anchor key; newest-first then reverse to ASC.
         let older_sql = format!(
@@ -2259,7 +2259,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
         let conn = super::get_db_connection_guard_static()?;
         let mut stmt = conn.prepare(
             "WITH newest AS MATERIALIZED ( \
-                 SELECT c.id, c.chat_identifier, ( \
+                 SELECT c.id, show(c.chat_identifier) AS chat_identifier, ( \
                      SELECT e2.created_at FROM events e2 WHERE e2.chat_id = c.id \
                      AND e2.kind IN (?1, ?2, ?3) AND instr(e2.tags, '[\"unauthorized\"]') = 0 \
                      AND NOT (e2.created_at < ?4 AND instr(e2.tags, '[\"xdc-invite\"') > 0) \
@@ -2267,7 +2267,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                  FROM chats c WHERE c.chat_type != 1) \
              SELECT n.chat_identifier, \
              e.id, e.kind, e.chat_id, e.user_id, e.content, e.tags, e.reference_id, \
-             e.created_at, e.received_at, e.mine, e.pending, e.failed, e.wrapper_event_id, e.npub, e.preview_metadata, e.rowid \
+             e.created_at, e.received_at, e.mine, e.pending, e.failed, e.wrapper_event_id, show(e.npub), e.preview_metadata, e.rowid \
              FROM newest n CROSS JOIN events e ON e.chat_id = n.id AND e.created_at = n.at \
              WHERE e.kind IN (?1, ?2, ?3) AND instr(e.tags, '[\"unauthorized\"]') = 0 \
              AND NOT (e.created_at < ?4 AND instr(e.tags, '[\"xdc-invite\"') > 0)"
@@ -2559,12 +2559,12 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
                       AND NOT EXISTS ( \
                             SELECT 1 FROM community_channels cc \
                             WHERE cc.channel_id = a.chat_identifier \
-                              AND (cc.community_id || ' ' || e.npub) IN (SELECT value FROM json_each(?5))) \
+                              AND (cc.community_id || ' ' || show(e.npub)) IN (SELECT value FROM json_each(?5))) \
                     LIMIT ?4) \
                 ) AS unread \
                 FROM anchors a \
              ) \
-             SELECT chat_identifier, unread FROM counts WHERE unread > 0",
+             SELECT show(chat_identifier), unread FROM counts WHERE unread > 0",
             mine = in_channel("events"),
             theirs = in_channel("e"),
         ))
@@ -2609,7 +2609,7 @@ pub async fn unread_count_for_chat(chat_identifier: &str) -> Result<u32, String>
                     COALESCE((SELECT created_at FROM events WHERE c.last_read != '' AND id = pack(c.last_read) AND chat_id = c.id), 0) \
                 ) AS anchor_ts, \
                 (SELECT created_at FROM events WHERE c.unread_from != '' AND id = pack(c.unread_from) AND chat_id = c.id) AS from_ts \
-                FROM chats c WHERE c.chat_identifier = ?4 \
+                FROM chats c WHERE c.chat_identifier = hide(?4) \
              ) \
              SELECT COUNT(*) FROM (SELECT 1 FROM a JOIN events e ON e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) AND {theirs} \
                AND e.created_at >= COALESCE(a.from_ts, a.anchor_ts + 1) \
@@ -2619,7 +2619,7 @@ pub async fn unread_count_for_chat(chat_identifier: &str) -> Result<u32, String>
                      SELECT chat_identifier FROM chats WHERE muted = 1 \
                      UNION \
                      SELECT npub FROM profiles WHERE is_blocked = 1)) \
-               AND (?5 IS NULL OR e.npub IS NULL OR e.npub NOT IN (SELECT value FROM json_each(?5))) \
+               AND (?5 IS NULL OR e.npub IS NULL OR e.npub NOT IN (SELECT hide(value) FROM json_each(?5))) \
              LIMIT ?6)",
             mine = in_channel("events"),
             theirs = in_channel("e"),
@@ -2670,7 +2670,7 @@ pub async fn compute_unread_anchor(chat_identifier: &str) -> Result<UnreadMark, 
         .query_row(
             &format!("SELECT MAX(CASE WHEN e.mine = 0 THEN e.created_at END), MAX(e.created_at) \
              FROM events e JOIN chats c ON e.chat_id = c.id \
-             WHERE c.chat_identifier = ?1 AND e.kind IN (?2, ?3, ?4) AND {}", in_channel("e")),
+             WHERE c.chat_identifier = hide(?1) AND e.kind IN (?2, ?3, ?4) AND {}", in_channel("e")),
             rusqlite::params![chat_identifier, k0, k1, k2],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -2687,7 +2687,7 @@ pub async fn compute_unread_anchor(chat_identifier: &str) -> Result<UnreadMark, 
     let anchor_id: Option<String> = conn
         .query_row(
             &format!("SELECT unpack(e.id) FROM events e JOIN chats c ON e.chat_id = c.id \
-             WHERE c.chat_identifier = ?1 AND e.kind IN (?2, ?3, ?4) AND e.created_at < ?5 AND {} \
+             WHERE c.chat_identifier = hide(?1) AND e.kind IN (?2, ?3, ?4) AND e.created_at < ?5 AND {} \
              ORDER BY e.created_at DESC LIMIT 1", in_channel("e")),
             rusqlite::params![chat_identifier, k0, k1, k2, target_ts],
             |row| row.get(0),
@@ -2709,7 +2709,7 @@ pub async fn newest_contact_message_id(chat_identifier: &str) -> Result<Option<S
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
         "SELECT unpack(e.id) FROM events e JOIN chats c ON e.chat_id = c.id \
-         WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) \
+         WHERE c.chat_identifier = hide(?1) AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) \
          ORDER BY e.created_at DESC LIMIT 1",
         rusqlite::params![
             chat_identifier,
@@ -2737,7 +2737,7 @@ pub async fn contact_message_at_or_before(chat_identifier: &str, secs: u64) -> R
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
         "SELECT unpack(e.id), e.created_at FROM events e JOIN chats c ON e.chat_id = c.id \
-         WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at <= ?5 \
+         WHERE c.chat_identifier = hide(?1) AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at <= ?5 \
          ORDER BY e.created_at DESC LIMIT 1",
         rusqlite::params![
             chat_identifier,
@@ -2757,7 +2757,7 @@ pub async fn contact_message_at_or_after(chat_identifier: &str, secs: u64) -> Re
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
         "SELECT unpack(e.id) FROM events e JOIN chats c ON e.chat_id = c.id \
-         WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at >= ?5 \
+         WHERE c.chat_identifier = hide(?1) AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at >= ?5 \
          ORDER BY e.created_at ASC LIMIT 1",
         rusqlite::params![
             chat_identifier,
@@ -3130,7 +3130,7 @@ mod tests {
         {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
             conn.execute(
-                "UPDATE chats SET last_read = ?1 WHERE chat_identifier = ?2",
+                "UPDATE chats SET last_read = ?1 WHERE chat_identifier = hide(?2)",
                 rusqlite::params!["m8", chat],
             ).unwrap();
         }
@@ -3194,7 +3194,7 @@ mod tests {
         save_message(chat, &mk("new", 3000, false)).await.unwrap();
         {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
-            let chat_row: i64 = conn.query_row("SELECT id FROM chats WHERE chat_identifier = ?1", rusqlite::params![chat], |r| r.get(0)).unwrap();
+            let chat_row: i64 = conn.query_row("SELECT id FROM chats WHERE chat_identifier = hide(?1)", rusqlite::params![chat], |r| r.get(0)).unwrap();
             conn.execute("INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at, mine) VALUES ('', 30078, ?1, '', '[]', 2000, 2000, 0)",
                 rusqlite::params![chat_row]).unwrap();
             conn.execute("UPDATE chats SET last_read = 'new', unread_from = '' WHERE id = ?1", rusqlite::params![chat_row]).unwrap();
@@ -3335,7 +3335,7 @@ mod tests {
         assert_eq!(agree().await, 1);
         {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
-            conn.execute("UPDATE chats SET last_read = ?1 WHERE chat_identifier = ?2",
+            conn.execute("UPDATE chats SET last_read = ?1 WHERE chat_identifier = hide(?2)",
                 rusqlite::params!["after", chat]).unwrap();
         }
         assert_eq!(agree().await, 0);
@@ -3558,7 +3558,7 @@ mod tests {
         };
         let set_lr = |chat: &str, lr: &str| {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
-            conn.execute("UPDATE chats SET last_read = ?1 WHERE chat_identifier = ?2",
+            conn.execute("UPDATE chats SET last_read = ?1 WHERE chat_identifier = hide(?2)",
                 rusqlite::params![lr, chat]).unwrap();
         };
 
@@ -3615,7 +3615,7 @@ mod tests {
         };
         let set_lr = |chat: &str, lr: &str| {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
-            conn.execute("UPDATE chats SET last_read = ?1 WHERE chat_identifier = ?2",
+            conn.execute("UPDATE chats SET last_read = ?1 WHERE chat_identifier = hide(?2)",
                 rusqlite::params![lr, chat]).unwrap();
         };
 
@@ -3692,7 +3692,7 @@ mod tests {
         {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
             conn.execute(
-                "UPDATE chats SET last_read = ?1 WHERE chat_identifier = ?2",
+                "UPDATE chats SET last_read = ?1 WHERE chat_identifier = hide(?2)",
                 rusqlite::params!["sysev", chat],
             ).unwrap();
         }
@@ -3713,7 +3713,7 @@ mod tests {
         let unread = || async { unread_counts().await.unwrap().get(chat).copied().unwrap_or(0) };
         let set_marker = |id: &str| {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
-            conn.execute("UPDATE chats SET last_read = ?1 WHERE chat_identifier = ?2",
+            conn.execute("UPDATE chats SET last_read = ?1 WHERE chat_identifier = hide(?2)",
                 rusqlite::params![id, chat]).unwrap();
         };
         let marker = || -> String {

@@ -111,9 +111,9 @@ pub fn get_all_chats() -> Result<Vec<SlimChatDB>, String> {
 
     // chat_type 1 was the removed MLS group variant — legacy rows are dropped at load.
     let mut stmt = conn.prepare(
-        "SELECT chat_identifier, chat_type, participants, last_read, created_at, metadata, muted, \
+        "SELECT show(chat_identifier), chat_type, show(participants), last_read, created_at, show(metadata), muted, \
                 wallpaper_path, wallpaper_ts, wallpaper_blur, wallpaper_dim, \
-                wallpaper_url, wallpaper_uploader, unread_from, \
+                wallpaper_url, show(wallpaper_uploader), unread_from, \
                 CASE WHEN chat_type = 0 THEN EXISTS( \
                     SELECT 1 FROM events e WHERE e.chat_id = chats.id AND e.kind IN (?1, ?2, ?3) AND e.mine = 1 \
                 ) ELSE 0 END \
@@ -167,7 +167,7 @@ pub fn hold_wallpaper(chat_identifier: &str, created_at: u64, payload: &str) -> 
     let conn = super::get_write_connection_guard_static()?;
     let sealed = crate::crypto::maybe_encrypt_text(payload)?;
     let n = conn.execute(
-        "INSERT INTO dm_held_wallpapers (chat_id, created_at, payload) VALUES (?1, ?2, ?3)
+        "INSERT INTO dm_held_wallpapers (chat_id, created_at, payload) VALUES (hide(?1), ?2, ?3)
          ON CONFLICT(chat_id) DO UPDATE SET created_at = excluded.created_at, payload = excluded.payload
          WHERE excluded.created_at > dm_held_wallpapers.created_at",
         rusqlite::params![chat_identifier, created_at as i64, sealed],
@@ -187,7 +187,7 @@ pub fn take_held_wallpaper(chat_identifier: &str) -> Result<Option<String>, Stri
     let conn = super::get_write_connection_guard_static()?;
     let payload: Option<String> = conn
         .query_row(
-            "DELETE FROM dm_held_wallpapers WHERE chat_id = ?1 RETURNING payload",
+            "DELETE FROM dm_held_wallpapers WHERE chat_id = hide(?1) RETURNING payload",
             rusqlite::params![chat_identifier],
             |row| row.get(0),
         )
@@ -200,7 +200,7 @@ pub fn take_held_wallpaper(chat_identifier: &str) -> Result<Option<String>, Stri
 pub fn drop_held_wallpaper_before(chat_identifier: &str, created_at: u64) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "DELETE FROM dm_held_wallpapers WHERE chat_id = ?1 AND created_at < ?2",
+        "DELETE FROM dm_held_wallpapers WHERE chat_id = hide(?1) AND created_at < ?2",
         rusqlite::params![chat_identifier, created_at as i64],
     )
     .map_err(|e| format!("drop_held_wallpaper_before: {e}"))?;
@@ -212,7 +212,7 @@ pub fn read_markers() -> Result<Vec<(String, u64)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare(
-            "SELECT c.chat_identifier, e.created_at FROM chats c \
+            "SELECT show(c.chat_identifier), e.created_at FROM chats c \
              JOIN events e ON e.id = pack(c.last_read) AND e.chat_id = c.id WHERE c.last_read != ''",
         )
         .map_err(|e| format!("read_markers: {e}"))?;
@@ -230,7 +230,7 @@ pub fn read_markers() -> Result<Vec<(String, u64)>, String> {
 pub fn clear_chat_last_read(chat_identifier: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "UPDATE chats SET last_read = '' WHERE chat_identifier = ?1",
+        "UPDATE chats SET last_read = '' WHERE chat_identifier = hide(?1)",
         rusqlite::params![chat_identifier],
     )
     .map_err(|e| format!("clear_chat_last_read: {e}"))?;
@@ -274,7 +274,7 @@ fn put_slim_chat(conn: &rusqlite::Connection, slim_chat: &SlimChatDB) -> Result<
         // since as phantom unread. Marker clears go through the dedicated
         // `UPDATE chats SET last_read` paths, not this upsert.
         "INSERT INTO chats (chat_identifier, chat_type, participants, last_read, created_at, metadata, muted, wallpaper_path, wallpaper_ts, wallpaper_blur, wallpaper_dim, wallpaper_url, wallpaper_uploader, unread_from) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) \
+         VALUES (hide(?1), ?2, hide(?3), ?4, ?5, hide(?6), ?7, ?8, ?9, ?10, ?11, ?12, hide(?13), ?14) \
          ON CONFLICT(chat_identifier) DO UPDATE SET \
             chat_type = excluded.chat_type, participants = excluded.participants, \
             last_read = CASE WHEN excluded.last_read = '' THEN chats.last_read ELSE excluded.last_read END, \
@@ -317,15 +317,15 @@ pub fn delete_chat(chat_identifier: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     // Drop messages first (explicit, not reliant on the FK cascade pragma being on).
     conn.execute(
-        "DELETE FROM events WHERE chat_id IN (SELECT id FROM chats WHERE chat_identifier = ?1)",
+        "DELETE FROM events WHERE chat_id IN (SELECT id FROM chats WHERE chat_identifier = hide(?1))",
         rusqlite::params![chat_identifier],
     ).map_err(|e| format!("Failed to delete chat events: {}", e))?;
     conn.execute(
-        "DELETE FROM thread_states WHERE chat_id IN (SELECT id FROM chats WHERE chat_identifier = ?1)",
+        "DELETE FROM thread_states WHERE chat_id IN (SELECT id FROM chats WHERE chat_identifier = hide(?1))",
         rusqlite::params![chat_identifier],
     ).map_err(|e| format!("Failed to delete chat post states: {}", e))?;
     conn.execute(
-        "DELETE FROM chats WHERE chat_identifier = ?1",
+        "DELETE FROM chats WHERE chat_identifier = hide(?1)",
         rusqlite::params![chat_identifier],
     ).map_err(|e| format!("Failed to delete chat: {}", e))?;
     super::id_cache::forget_chat_id(chat_identifier);

@@ -103,7 +103,7 @@ pub(super) fn apply(message: &mut Message, threads: &mut HashMap<String, ThreadR
 fn states_in(conn: &rusqlite::Connection, chat_id: i64, post: Option<&str>) -> Result<HashMap<String, Vec<StateRow>>, String> {
     let mut stmt = conn
         .prepare_cached(
-            "SELECT unpack(id), unpack(post), npub, at_ms, unpack(title), tags, locked FROM thread_states \
+            "SELECT unpack(id), unpack(post), show(npub), at_ms, unpack(title), tags, locked FROM thread_states \
              WHERE chat_id = ?1 AND (?2 IS NULL OR post = pack(?2))",
         )
         .map_err(|e| format!("prepare post states: {e}"))?;
@@ -145,7 +145,7 @@ pub fn save_post_state(chat_identifier: &str, post: &str, row: &StateRow, expira
     let added = conn
         .prepare_cached(
             "INSERT OR IGNORE INTO thread_states (id, chat_id, post, npub, at_ms, title, tags, locked, expiration) \
-             VALUES (pack(?1), ?2, pack(?3), ?4, ?5, pack(?6), ?7, ?8, ?9)",
+             VALUES (pack(?1), ?2, pack(?3), hide(?4), ?5, pack(?6), ?7, ?8, ?9)",
         )
         .map_err(|e| format!("prepare post state: {e}"))?
         .execute(rusqlite::params![row.id, chat_id, post, row.npub, row.at as i64, title, tags, row.change.locked, expiration.map(|e| e as i64)])
@@ -214,12 +214,12 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
     let posts: Vec<PostRow> = {
         let mut stmt = conn
             .prepare_cached(&format!(
-                "SELECT unpack(t.event_id), unpack(t.title), t.tags, events.npub, events.mine, events.created_at, events.tags \
+                "SELECT unpack(t.event_id), unpack(t.title), t.tags, show(events.npub), events.mine, events.created_at, events.tags \
                  FROM threads t JOIN events ON events.id = t.event_id \
                  WHERE t.chat_id = ?1 AND t.root = t.event_id AND (?2 IS NULL OR t.event_id = pack(?2)) \
                  AND instr(events.tags, '[\"unauthorized\"]') = 0{filter} \
                  UNION ALL \
-                 SELECT unpack(events.id), NULL, NULL, events.npub, events.mine, events.created_at, events.tags \
+                 SELECT unpack(events.id), NULL, NULL, show(events.npub), events.mine, events.created_at, events.tags \
                  FROM (SELECT DISTINCT root FROM threads WHERE chat_id = ?1 AND root <> event_id AND (?2 IS NULL OR root = pack(?2))) c \
                  JOIN events ON events.id = c.root \
                  WHERE ?4 AND events.chat_id = ?1 AND NOT EXISTS (SELECT 1 FROM threads tp WHERE tp.event_id = c.root) \
@@ -249,7 +249,7 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
     };
     let mut stmt = conn
         .prepare_cached(&format!(
-            "SELECT unpack(t.event_id), unpack(t.root), events.npub, events.created_at, events.tags \
+            "SELECT unpack(t.event_id), unpack(t.root), show(events.npub), events.created_at, events.tags \
              FROM threads t JOIN events ON events.id = t.event_id \
              WHERE t.chat_id = ?1 AND t.root <> t.event_id AND (?2 IS NULL OR t.root = pack(?2)) \
              AND instr(events.tags, '[\"unauthorized\"]') = 0{filter}"
@@ -275,7 +275,7 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
 const SILENCED: &str = "SELECT chat_identifier FROM chats WHERE muted = 1 UNION SELECT npub FROM profiles WHERE is_blocked = 1";
 
 fn silenced(conn: &rusqlite::Connection) -> Result<HashSet<String>, String> {
-    let mut stmt = conn.prepare_cached(SILENCED).map_err(|e| format!("prepare silenced: {e}"))?;
+    let mut stmt = conn.prepare_cached(&format!("SELECT show(chat_identifier) FROM ({SILENCED})")).map_err(|e| format!("prepare silenced: {e}"))?;
     let out = stmt.query_map([], |r| r.get(0)).map_err(|e| format!("silenced: {e}"))?.filter_map(Result::ok).collect();
     Ok(out)
 }
@@ -392,7 +392,7 @@ pub fn unread_threads() -> Result<Vec<UnreadThread>, String> {
         // Narrowed here to replies newer than our own, so few threads are ever folded in full.
         let mut stmt = conn
             .prepare_cached(&format!(
-                "SELECT c.chat_identifier, unpack(t.root), \
+                "SELECT show(c.chat_identifier), unpack(t.root), \
                  MAX(CASE WHEN e.mine = 0 AND instr(e.tags, '[\"unauthorized\"]') = 0 \
                       AND (e.npub IS NULL OR e.npub NOT IN ({SILENCED})) THEN e.created_at END) AS theirs, \
                  MAX(CASE WHEN e.mine = 1 THEN e.created_at END) AS ours, \
@@ -469,7 +469,7 @@ pub async fn thread_messages_in(chat_identifier: &str, root: &str, ctx: &ForumCo
             .prepare_cached(&format!(
                 "SELECT events.id, events.kind, events.chat_id, events.user_id, events.content, events.tags, events.reference_id, \
                  events.created_at, events.received_at, events.mine, events.pending, events.failed, events.wrapper_event_id, \
-                 events.npub, events.preview_metadata \
+                 show(events.npub), events.preview_metadata \
                  FROM threads t JOIN events ON events.id = t.event_id \
                  WHERE t.chat_id = ?1 AND t.root = pack(?2) AND t.event_id <> pack(?2) \
                  AND instr(events.tags, '[\"unauthorized\"]') = 0{filter} \
@@ -522,7 +522,7 @@ pub(super) fn apply_states(messages: &mut [Message]) -> Result<(), String> {
         let conn = super::get_db_connection_guard_static()?;
         let mut stmt = conn
             .prepare_cached(
-                "SELECT DISTINCT unpack(s.post), c.chat_identifier FROM thread_states s JOIN chats c ON c.id = s.chat_id \
+                "SELECT DISTINCT unpack(s.post), show(c.chat_identifier) FROM thread_states s JOIN chats c ON c.id = s.chat_id \
                  WHERE s.post IN (SELECT pack(value) FROM json_each(?1))",
             )
             .map_err(|e| format!("prepare post titles: {e}"))?;
@@ -573,7 +573,7 @@ pub fn joined_threads(limit: usize) -> Result<Vec<(String, String)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut q = conn
         .prepare_cached(
-            "SELECT c.chat_identifier, unpack(t.root), MAX(e.created_at) AS newest FROM threads t \
+            "SELECT show(c.chat_identifier), unpack(t.root), MAX(e.created_at) AS newest FROM threads t \
              JOIN events e ON e.id = t.event_id JOIN chats c ON c.id = t.chat_id \
              WHERE e.mine = 1 AND t.root != t.event_id AND NOT EXISTS (SELECT 1 FROM threads p WHERE p.event_id = t.root) \
              GROUP BY t.root ORDER BY newest DESC LIMIT ?1",
@@ -587,7 +587,7 @@ pub fn joined_threads(limit: usize) -> Result<Vec<(String, String)>, String> {
 pub fn thread_author(id: &str) -> Option<(Option<String>, String)> {
     let conn = super::get_db_connection_guard_static().ok()?;
     conn.query_row(
-        "SELECT events.npub, unpack(t.root) FROM threads t JOIN events ON events.id = t.event_id WHERE t.event_id = pack(?1)",
+        "SELECT show(events.npub), unpack(t.root) FROM threads t JOIN events ON events.id = t.event_id WHERE t.event_id = pack(?1)",
         [id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )

@@ -596,7 +596,7 @@ pub fn get_active_peer_advertisements(
     // survives for the hours-later rediscovery this table exists for).
     let mut stmt = conn.prepare(
         r#"
-        SELECT e.npub, e.tags
+        SELECT show(e.npub), e.tags
         FROM events e
         INNER JOIN (
             SELECT npub, MAX(created_at) as max_ts
@@ -605,7 +605,7 @@ pub fn get_active_peer_advertisements(
               AND reference_id = pack(?1)
               AND content = 'peer-advertisement'
               AND npub IS NOT NULL
-              AND npub != ?2
+              AND npub != hide(?2)
             GROUP BY npub
         ) latest ON e.npub = latest.npub AND e.created_at = latest.max_ts
         WHERE e.kind = 30078
@@ -662,13 +662,13 @@ pub fn get_active_peer_advertisements_in(
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn.prepare(
         r#"
-        SELECT e.npub, e.tags
+        SELECT show(e.npub), e.tags
         FROM events e
         INNER JOIN (
             SELECT npub, MAX(created_at) as max_ts
             FROM events
             WHERE kind = 30078 AND reference_id = pack(?1) AND chat_id = ?3
-              AND content = 'peer-advertisement' AND npub IS NOT NULL AND npub != ?2
+              AND content = 'peer-advertisement' AND npub IS NOT NULL AND npub != hide(?2)
             GROUP BY npub
         ) latest ON e.npub = latest.npub AND e.created_at = latest.max_ts
         WHERE e.kind = 30078 AND e.reference_id = pack(?1) AND e.chat_id = ?3
@@ -713,14 +713,14 @@ pub fn peer_signal_is_current(
     let sql = if is_advertisement {
         r#"SELECT EXISTS(
             SELECT 1 FROM events
-            WHERE kind = 30078 AND reference_id = pack(?1) AND npub = ?2
+            WHERE kind = 30078 AND reference_id = pack(?1) AND npub = hide(?2)
               AND ((content IN ('peer-advertisement','peer-left') AND created_at > ?3)
                    OR (content = 'peer-left' AND created_at = ?3))
         )"#
     } else {
         r#"SELECT EXISTS(
             SELECT 1 FROM events
-            WHERE kind = 30078 AND reference_id = pack(?1) AND npub = ?2
+            WHERE kind = 30078 AND reference_id = pack(?1) AND npub = hide(?2)
               AND content = 'peer-advertisement' AND created_at > ?3
         )"#
     };
