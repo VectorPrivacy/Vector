@@ -418,6 +418,8 @@ debug = "line-tables-only"
 strip = false
 
 [patch.crates-io]
+# async-wsocket 0.17 on tokio-tungstenite 0.30, so one WebSocket stack links (vendor/async-wsocket/VECTOR.md).
+async-wsocket = { path = "../vendor/async-wsocket" }
 # cpufeatures 0.3 with Windows ARM64 detection (vendor/cpufeatures/VECTOR.md).
 cpufeatures = { path = "../vendor/cpufeatures" }
 # whisper.cpp 1.9.5 with scripts/whisper/patches, as the desktop client builds it.

@@ -6,10 +6,10 @@ fn backends() -> Vec<Backend> {
 }
 
 fn reference_seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], pt: &[u8]) -> (Vec<u8>, [u8; 16]) {
-    use chacha20poly1305::{AeadInPlace, KeyInit};
+    use chacha20poly1305::{aead::AeadInOut, KeyInit};
     let c = chacha20poly1305::ChaCha20Poly1305::new(key.into());
     let mut buf = pt.to_vec();
-    let tag = c.encrypt_in_place_detached(nonce.into(), aad, &mut buf).unwrap();
+    let tag = c.encrypt_inout_detached(nonce.into(), aad, buf.as_mut_slice().into()).unwrap();
     (buf, tag.into())
 }
 

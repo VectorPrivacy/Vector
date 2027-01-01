@@ -1776,7 +1776,7 @@ dependencies = [
 [[package]]
 name = "nostr"
 version = "0.45.7"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3c5be76eb0f671f31ec5fcfec3889108dc149d77"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#8a65fbcaa6786dbcfd35d45d690a02dfea9f2387"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -1801,7 +1801,7 @@ dependencies = [
 [[package]]
 name = "nostr-database"
 version = "0.45.2"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3c5be76eb0f671f31ec5fcfec3889108dc149d77"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#8a65fbcaa6786dbcfd35d45d690a02dfea9f2387"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -1810,7 +1810,7 @@ dependencies = [
 [[package]]
 name = "nostr-gossip"
 version = "0.45.1"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3c5be76eb0f671f31ec5fcfec3889108dc149d77"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#8a65fbcaa6786dbcfd35d45d690a02dfea9f2387"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -1825,7 +1825,7 @@ checksum = "a68b8ffe088159244b40038395d4e924a1c67a0a4950992ef8ee58e10803d50b"
 [[package]]
 name = "nostr-sdk"
 version = "0.45.6"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#3c5be76eb0f671f31ec5fcfec3889108dc149d77"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#8a65fbcaa6786dbcfd35d45d690a02dfea9f2387"
 dependencies = [
  "async-utility",
  "async-wsocket",
