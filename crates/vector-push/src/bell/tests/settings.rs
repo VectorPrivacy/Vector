@@ -7,7 +7,7 @@ use rand::{rngs::StdRng, seq::SliceRandom, Rng, SeedableRng};
 
 use super::world::*;
 use crate::bell::keys::*;
-use crate::bell::matcher::rings;
+use crate::bell::matcher::{rings, Matcher};
 use crate::bell::member::{self, Saying};
 use crate::bell::wire::*;
 use crate::random;
@@ -233,6 +233,15 @@ fn load(n: usize, messages: usize) {
         // The key opens Roles only some may mention, so it signs for those too.
         resign(&mut r, &w.ring, allowed.then_some(&w.every));
         let out = w.m.ring(&r, now).unwrap();
+        // The board's short cuts say what looking at every phone would, and what they lean on
+        // is what reading the state back would rebuild.
+        let at = Matcher::addresses(&r);
+        let every: Vec<Id> = at.iter().flat_map(|a| w.m.here(a)).collect();
+        let wants = every.iter().any(|d| w.m.wants_all(d));
+        assert_eq!(w.m.board(&at), (!every.is_empty(), wants));
+        if k % 50 == 0 {
+            assert!(super::world::restarted(&w.m) == w.m);
+        }
         if k % 7 == 0 {
             assert_eq!(w.m.ring(&r, now).err(), Some(Refusal::Repeat));
         }

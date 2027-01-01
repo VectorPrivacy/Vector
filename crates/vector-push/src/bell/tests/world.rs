@@ -288,7 +288,9 @@ pub fn restarted(m: &Matcher) -> Matcher {
     let rest = random();
     let mut disk = vec![];
     disk::write(&rest, m, &mut disk).unwrap();
-    disk::read(&rest, &disk[..]).unwrap().unwrap()
+    let mut back: Matcher = disk::read(&rest, &disk[..]).unwrap().unwrap();
+    back.reindex();
+    back
 }
 
 pub fn fetch(m: &Matcher, s: &Scope, me: &SecretKey, now: u64) -> List {

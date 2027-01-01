@@ -139,6 +139,9 @@ fn said(words: usize) -> usize {
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
 struct Room {
     phones: HashSet<Id>,
+    /// Those of `phones` that want every message, so one naming nobody looks at no others.
+    #[serde(skip)]
+    wanting: HashSet<Id>,
     links: Vec<Link>,
     mods: Vec<K>,
     mover: K,
@@ -163,7 +166,7 @@ impl Link {
 impl Room {
     /// About what it takes in memory, its phones' settings aside.
     fn weight(&self) -> usize {
-        self.shell() + 40 * self.phones.len() + self.links.iter().map(Link::weight).sum::<usize>() + self.says.values().map(|w| said(w.len())).sum::<usize>()
+        self.shell() + 40 * (self.phones.len() + self.wanting.len()) + self.links.iter().map(Link::weight).sum::<usize>() + self.says.values().map(|w| said(w.len())).sum::<usize>()
     }
 
     /// What it takes however little is at it.
@@ -174,6 +177,11 @@ impl Room {
     /// The shell, split over what keeps the address there.
     fn share(&self) -> usize {
         self.shell() / (self.phones.len() + self.links.len() + self.says.len()).max(1)
+    }
+
+    fn take(&mut self, dev: &Id) {
+        self.phones.remove(dev);
+        self.wanting.remove(dev);
     }
 
     fn is_bare(&self) -> bool {
@@ -343,7 +351,7 @@ impl Matcher {
         if let Some(r) = self.regs.remove(dev) {
             self.top.insert(*dev, r.seq);
             if let Some(x) = self.rooms.get_mut(&r.home) {
-                x.phones.remove(dev);
+                x.take(dev);
             }
         }
     }
@@ -398,6 +406,9 @@ impl Matcher {
         let was = self.takes(&addr);
         let x = self.rooms.entry(addr).or_default();
         x.phones.insert(r.dev);
+        if r.wants_all {
+            x.wanting.insert(r.dev);
+        }
         x.touched = now;
         let reg = Reg { owner: r.owner, seq: r.seq, first, home: addr, wants_all: r.wants_all, prefs: r.prefs, card: r.card };
         self.gained += reg.weight() + self.takes(&addr) - was;
@@ -446,11 +457,22 @@ impl Matcher {
     /// they stand now, nearest first. Nothing another address's moderators wrote counts unless
     /// this one lists them too.
     fn at<'a>(&'a self, a: &K, lock: Option<K>) -> (Vec<Seen<'a>>, HashSet<K>) {
-        self.walk(a, lock, |_| {})
+        self.gather(a, lock, false)
     }
 
-    /// [`at`](Self::at), handing `out` each phone a moderator has out.
-    fn walk<'a>(&'a self, a: &K, lock: Option<K>, mut out: impl FnMut(&'a Reg)) -> (Vec<Seen<'a>>, HashSet<K>) {
+    /// [`at`](Self::at), or only those of its phones that want every message.
+    fn gather<'a>(&'a self, a: &K, lock: Option<K>, wanting: bool) -> (Vec<Seen<'a>>, HashSet<K>) {
+        let mut seen = vec![];
+        let all = self.walk(a, lock, wanting, |_| {}, |s| {
+            seen.push(s);
+            true
+        });
+        (seen, all)
+    }
+
+    /// Visit each phone at `a` until `visit` says to stop, handing `out` each a moderator has out.
+    /// Returns the addresses looked at.
+    fn walk<'a>(&'a self, a: &K, lock: Option<K>, wanting: bool, mut out: impl FnMut(&'a Reg), mut visit: impl FnMut(Seen<'a>) -> bool) -> HashSet<K> {
         struct Stop<'a> {
             room: &'a Room,
             lock: Option<K>,
@@ -458,11 +480,11 @@ impl Matcher {
             depth: usize,
             out: HashMap<Tag, Say>,
         }
-        let Some(room) = self.rooms.get(a) else { return (vec![], HashSet::new()) };
+        let Some(room) = self.rooms.get(a) else { return HashSet::new() };
         let mut all = HashSet::from([*a]);
         let mods = room.crew();
         let mut stops = vec![Stop { room, lock, up: None, depth: 0, out: room.settled(&mods) }];
-        let (mut i, mut seen) = (0, vec![]);
+        let (mut i, mut stopped) = (0, false);
         while i < stops.len() {
             let (room, lock, depth) = (stops[i].room, stops[i].lock, stops[i].depth);
             if depth < DEPTH && stops.len() < WALK {
@@ -476,7 +498,10 @@ impl Matcher {
                     stops.push(Stop { room: from, lock, up: Some((i, l.keep.as_ref())), depth: depth + 1, out: from.settled(&mods) });
                 }
             }
-            'phone: for d in &room.phones {
+            'phone: for d in if wanting { &room.wanting } else { &room.phones }.iter() {
+                if stopped {
+                    break;
+                }
                 let reg = &self.regs[d];
                 let t = slot(&reg.owner);
                 let (mut j, mut wrap) = (i, None);
@@ -495,11 +520,11 @@ impl Matcher {
                     }
                     j = up;
                 }
-                seen.push(Seen { dev: *d, reg, lock, wrap });
+                stopped = !visit(Seen { dev: *d, reg, lock, wrap });
             }
             i += 1;
         }
-        (seen, all)
+        all
     }
 
     /// The phones a ring at `a` would consider.
@@ -711,7 +736,11 @@ impl Matcher {
     pub fn list(&self, a: &Ask, now: u64) -> Refused<List> {
         let at = self.may_ask(a, now)?;
         let mut out: Vec<&Reg> = vec![];
-        let (seen, all) = self.walk(&at, None, |r| out.push(r));
+        let mut seen = vec![];
+        let all = self.walk(&at, None, false, |r| out.push(r), |s| {
+            seen.push(s);
+            true
+        });
         let once = |regs: &mut dyn Iterator<Item = &Reg>| {
             let mut had = HashSet::new();
             regs.filter(|r| had.insert(r.owner)).map(|r| (slot(&r.owner), r.home, r.card.clone())).collect()
@@ -731,7 +760,32 @@ impl Matcher {
 
     /// Whether anyone is at these addresses, and whether anyone there wants every message.
     pub fn board(&self, at: &[K]) -> (bool, bool) {
-        at.iter().flat_map(|a| self.here(a)).fold((false, false), |b, d| (true, b.1 | self.regs[&d].wants_all))
+        let mut board = (false, false);
+        for a in at {
+            let Some(room) = self.rooms.get(a) else { continue };
+            let left = room.left_by(&self.rooms);
+            for wanting in [true, false] {
+                if if wanting { board.1 } else { board.0 } {
+                    continue;
+                }
+                self.walk(a, None, wanting, |_| {}, |s| {
+                    let found = !room.passed(&left, s.reg);
+                    board = (board.0 | found, board.1 | (found && wanting));
+                    !found
+                });
+            }
+        }
+        board
+    }
+
+    /// Whether any phone at all is at `a`.
+    fn anyone(&self, a: &K) -> bool {
+        let mut found = false;
+        self.walk(a, None, false, |_| {}, |_| {
+            found = true;
+            false
+        });
+        found
     }
 
     pub fn addresses(r: &Ring) -> Vec<K> {
@@ -740,12 +794,6 @@ impl Matcher {
 
     /// Everyone this message rings. `now` in seconds.
     pub fn ring(&mut self, r: &Ring, now: u64) -> Refused<Vec<Hand>> {
-        self.ring_board(r, now).map(|x| x.0)
-    }
-
-    /// [`ring`](Self::ring), and what [`board`](Self::board) says of its addresses, from the one
-    /// walk.
-    pub fn ring_board(&mut self, r: &Ring, now: u64) -> Refused<(Vec<Hand>, (bool, bool))> {
         let at = Self::addresses(r);
         // Cheap refusals first: nothing is stored for an address nobody registered at.
         if !at.iter().any(|a| self.rooms.contains_key(a)) {
@@ -769,26 +817,22 @@ impl Matcher {
         let mut touched = HashSet::new();
         let mut newer: Vec<(&Room, HashSet<K>)> = vec![];
         let (mut out, mut anyone) = (vec![], false);
-        let mut board = (false, false);
         let body: Arc<[u8]> = r.body.as_slice().into();
         // One that calls on no Role, thread or @everyone rings only whom it names and whoever
         // wants every message: nobody else's settings need opening.
         let plain = r.thread.is_none() && r.whom.roles.is_empty() && !r.whom.everyone;
+        let unnamed = plain && people.is_empty();
         let mut opener: Option<Opener> = None;
         for (i, a) in at.iter().enumerate() {
             let Some(room) = self.rooms.get(a) else { continue };
-            let (phones, all) = self.at(a, Some(r.lock));
+            let (phones, all) = self.gather(a, Some(r.lock), unnamed);
             touched.extend(all);
-            anyone |= !phones.is_empty();
+            anyone = anyone || !phones.is_empty() || (unnamed && self.anyone(a));
             let left = room.left_by(&self.rooms);
             let everyone_ok = !room.no_everyone && r.every_sigs.get(i).is_some_and(|s| verify(&r.auths[i].1, &digest, s));
             for s in phones {
-                if room.passed(&left, s.reg) {
-                    continue;
-                }
-                board = (true, board.1 | s.reg.wants_all);
                 // Out at a newer address is out here too, never the other way round.
-                if had.contains(&s.dev) || newer.iter().any(|(b, mods)| b.is_out(s.reg, mods)) {
+                if had.contains(&s.dev) || room.passed(&left, s.reg) || newer.iter().any(|(b, mods)| b.is_out(s.reg, mods)) {
                     continue;
                 }
                 let Some(lock) = s.lock else { continue };
@@ -796,7 +840,7 @@ impl Matcher {
                     opener = Some(Opener::new(lock));
                 }
                 let Some(o) = opener.as_mut() else { continue };
-                if plain && !s.reg.wants_all && (people.is_empty() || !o.me(&s.reg.prefs).is_some_and(|me| people.contains(&me))) {
+                if plain && !s.reg.wants_all && !o.me(&s.reg.prefs).is_some_and(|me| people.contains(&me)) {
                     continue;
                 }
                 let Some(p) = o.open(&s.reg.prefs) else { continue };
@@ -824,7 +868,7 @@ impl Matcher {
                 x.touched = now;
             }
         }
-        Ok((out, board))
+        Ok(out)
     }
 
     /// The most the state may weigh, in bytes.
@@ -932,7 +976,7 @@ impl Matcher {
             let Some(x) = self.rooms.get_mut(&a) else { continue };
             let was = x.weight() + phone;
             match unit {
-                Unit::Phone(d) => drop(x.phones.remove(&d)),
+                Unit::Phone(d) => x.take(&d),
                 Unit::Link(_, from, keep) => x.links.retain(|l| l.from != from || l.keep.is_some() != keep),
                 Unit::Words(_, m) => {
                     if let Some(w) = x.says.get_mut(&m) {
@@ -971,12 +1015,25 @@ impl Matcher {
         self.rooms.get(a).map_or(0, |r| r.phones.len())
     }
 
+    #[cfg(test)]
+    pub(super) fn wants_all(&self, dev: &Id) -> bool {
+        self.regs.get(dev).is_some_and(|r| r.wants_all)
+    }
+
     /// Addresses, then phones.
     pub fn counts(&self) -> (usize, usize) {
         (self.rooms.len(), self.regs.len())
     }
 
     // ── What is written down ─────────────────────────────────────────────────
+
+    /// Rebuild what isn't written down, after reading a state back.
+    pub fn reindex(&mut self) {
+        for room in self.rooms.values_mut() {
+            let regs = &self.regs;
+            room.wanting = room.phones.iter().filter(|d| regs.get(*d).is_some_and(|r| r.wants_all)).copied().collect();
+        }
+    }
 
     /// Make a change, now or from the journal. Everything here lands the same way twice, eviction
     /// included. The second half says whether it must be written down.

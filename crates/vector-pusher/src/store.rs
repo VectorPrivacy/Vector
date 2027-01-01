@@ -38,7 +38,10 @@ impl Store {
         if let Some(f) = open_file(&snap)? {
             let len = f.metadata()?.len();
             match disk::read::<(u64, Matcher)>(&key(&rest, "snap", 0), BufReader::new(f))? {
-                Some((g, m)) => (gen, state, snap_len) = (g, m, len),
+                Some((g, mut m)) => {
+                    m.reindex();
+                    (gen, state, snap_len) = (g, m, len);
+                }
                 None => {
                     // Phones register again by themselves, so a fresh start beats no start. The
                     // old state stays beside it, in case the key file was the wrong one.
