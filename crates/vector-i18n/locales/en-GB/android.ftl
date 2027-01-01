@@ -18,6 +18,8 @@ android-call-unmute = Unmute
 android-call-ongoing = In a call
 android-call-return = Tap to return to Vector
 android-call-leave = Leave
+# On a call shown over the lock screen: asks for the phone to be unlocked to use Vector.
+android-call-unlock = Unlock phone
 
 ## A message's notification
 

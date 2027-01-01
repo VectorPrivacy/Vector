@@ -31,11 +31,46 @@ impl vector_core::calls::session::Ringer for PhoneRinger {
     }
 
     fn ongoing(&self, state: &vector_core::calls::session::CallState) {
+        tell_state(state);
         super::call_service::ongoing(state);
     }
 
     fn voice(&self, call: Option<&vector_core::calls::session::VoiceShown>) {
         super::call_service::voice(call);
+    }
+}
+
+/// The lock screen's view of the call: its phase and mute, told only when they change.
+fn tell_state(state: &vector_core::calls::session::CallState) {
+    use vector_core::calls::session::Phase;
+    static TOLD: std::sync::Mutex<Option<(String, i32, bool)>> = std::sync::Mutex::new(None);
+    let phase = match state.phase {
+        Phase::Ringing => 0,
+        Phase::Connecting => 1,
+        Phase::Active => 2,
+        Phase::Ended => 3,
+    };
+    let now = (state.id.clone(), phase, state.muted);
+    // Held across the call, so two changes never land out of order.
+    let mut told = TOLD.lock().unwrap_or_else(|e| e.into_inner());
+    if told.as_ref() == Some(&now) {
+        return;
+    }
+    let out = super::utils::with_android_context(|env, ctx| {
+        let class = class(env, ctx)?;
+        let id = env.new_string(&state.id).map_err(|e| format!("{e:?}"))?;
+        env.call_static_method(
+            &class,
+            "state",
+            "(Ljava/lang/String;IZJ)V",
+            &[JValue::Object(&id), JValue::Int(phase), JValue::Bool(state.muted as u8), JValue::Long(state.active_ms as i64)],
+        )
+        .map(|_| ())
+        .map_err(|e| format!("{e:?}"))
+    });
+    match out {
+        Ok(()) => *told = Some(now),
+        Err(e) => vector_core::log_warn!("[calls] IncomingCall.state: {e}"),
     }
 }
 
