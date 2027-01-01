@@ -694,6 +694,12 @@ async fn save_system_event_inner(
 /// One edit as the reload fold reads it: when, the new content, and its emoji and colour tags.
 type FoldedEdit = (u64, String, Vec<crate::types::EmojiTag>, Vec<crate::text_spans::TextSpan>);
 
+/// Oldest first, one revision per timestamp, chosen as a live message chooses between two.
+fn settle_edits(edits: &mut Vec<FoldedEdit>) {
+    edits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| crate::types::revision_marks(&a.2, &a.3).cmp(&crate::types::revision_marks(&b.2, &b.3))));
+    edits.dedup_by_key(|e| e.0);
+}
+
 /// A bot's component update as the reload fold reads it.
 struct FoldedUpdate {
     at: u64,
@@ -1551,25 +1557,18 @@ pub async fn get_reply_contexts(
         // Query latest edits
         let mut edit_stmt = conn
             .prepare_cached(
-                "SELECT reference_id, content, tags FROM events \
-                 WHERE kind = ?2 AND reference_id IN (SELECT pack(value) FROM json_each(?1)) \
-                 ORDER BY created_at DESC, received_at DESC",
+                "SELECT reference_id, content, tags, created_at FROM events \
+                 WHERE kind = ?2 AND reference_id IN (SELECT pack(value) FROM json_each(?1))",
             )
             .map_err(|e| format!("Failed to prepare edit query: {}", e))?;
         let edit_rows = edit_stmt.query_map(rusqlite::params![&ids, event_kind::MESSAGE_EDIT as i32], |row| {
-            Ok((row.get::<_, Packed>(0)?.0, row.get::<_, Packed>(1)?.0,
+            Ok((row.get::<_, Packed>(0)?.0, row.get::<_, i64>(3)?.max(0) as u64, row.get::<_, Packed>(1)?.0,
                 row.get::<_, Option<String>>(2)?))
         }).map_err(|e| format!("Failed to query edits: {}", e))?;
         let edits_result: Vec<_> = edit_rows.filter_map(|r| r.ok()).collect();
 
         (events_result, edits_result)
     };
-
-    // Build latest edit map (first = most recent since ordered DESC)
-    let mut latest_edits: HashMap<String, (String, Option<String>)> = HashMap::new();
-    for (ref_id, content, tags) in edits {
-        latest_edits.entry(ref_id).or_insert((content, tags));
-    }
 
     // Batch the file replies' attachments (one query, not one per reply) for the extension below.
     let file_ids: Vec<String> = events.iter()
@@ -1581,6 +1580,43 @@ pub async fn get_reply_contexts(
     // Decrypt and build contexts
     let mut contexts = HashMap::new();
     crate::crypto::open_batch(|at_rest| {
+        let parse_tags = |json: &Option<String>| -> Vec<Vec<String>> {
+            json.as_deref().and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default()
+        };
+        // The revision on screen, picked as the message loader picks it.
+        let mut newest: HashMap<String, Vec<(u64, Option<String>, String, Option<String>)>> = HashMap::new();
+        for (ref_id, secs, content, tags) in edits {
+            let at = secs * 1000 + ms_tag(&parse_tags(&tags));
+            let held = newest.entry(ref_id).or_default();
+            if held.first().is_none_or(|h| h.0 < at) {
+                held.clear();
+            }
+            if held.first().is_none_or(|h| h.0 == at) {
+                held.push((at, None, content, tags));
+            }
+        }
+        let latest_edits: HashMap<String, (String, Option<String>)> = newest
+            .into_iter()
+            .filter_map(|(id, mut held)| {
+                if held.len() > 1 {
+                    for h in &mut held {
+                        h.1 = at_rest.open(h.2.clone()).ok();
+                    }
+                    held.sort_by(|a, b| {
+                        let marks = |t: &Option<String>| {
+                            let tags = parse_tags(t);
+                            let text = crate::text_spans::from_stored(&tags, a.1.as_deref().unwrap_or_default());
+                            let emoji = crate::types::EmojiTag::extract_from_stored(&tags);
+                            let (e, s) = crate::types::revision_marks(&emoji, &text);
+                            (e.into_iter().map(|(c, u)| (c.to_string(), u.to_string())).collect::<Vec<_>>(), s)
+                        };
+                        a.1.cmp(&b.1).then_with(|| marks(&a.3).cmp(&marks(&b.3)))
+                    });
+                }
+                held.into_iter().next().map(|(_, _, content, tags)| (id, (content, tags)))
+            })
+            .collect();
+
         for (id, kind, original_content, npub, tags) in events {
             let has_attachment = kind == event_kind::FILE_ATTACHMENT as i32;
             let latest_edit = latest_edits.get(&id);
@@ -1855,7 +1891,7 @@ pub(super) async fn compose_message_views(message_events: Vec<StoredEvent>) -> R
     });
 
     for edits in edits_by_msg.values_mut() {
-        edits.sort_by_key(|(ts, _, _, _)| *ts);
+        settle_edits(edits);
     }
 
     drop_banned_votes(&mut votes_by_msg)?;
@@ -2321,7 +2357,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
         }
     });
     for edits in edits_by_msg.values_mut() {
-        edits.sort_by_key(|(ts, _, _, _)| *ts);
+        settle_edits(edits);
     }
 
     // Step 3: Attachments from the dedicated table (batched), with a legacy-tag fallback.

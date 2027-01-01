@@ -190,12 +190,13 @@ impl Poll {
         self.votes.iter().any(|v| v.voter == npub)
     }
 
-    /// Each voter's latest vote, in the order they first voted.
+    /// Each voter's latest vote, in the order they first voted. Two at one instant: the lower id,
+    /// so every device picks the same one whichever arrived first.
     pub fn ballots(&self) -> Vec<&PollVote> {
         let mut latest: Vec<&PollVote> = Vec::with_capacity(self.votes.len());
         for vote in &self.votes {
             match latest.iter_mut().find(|v| v.voter == vote.voter) {
-                Some(held) if held.at >= vote.at => {}
+                Some(held) if held.at > vote.at || (held.at == vote.at && held.id <= vote.id) => {}
                 Some(held) => *held = vote,
                 None => latest.push(vote),
             }
@@ -307,6 +308,16 @@ mod tests {
         assert_eq!(tally.mine, Some(0b100));
         assert_eq!(tally.percent(0), 50);
         assert_eq!(poll.tally(Some("erin")).mine, None);
+    }
+
+    #[test]
+    fn two_votes_at_one_instant_settle_the_same_in_either_order() {
+        for (first, second) in [(("a", 0b001), ("b", 0b010)), (("b", 0b010), ("a", 0b001))] {
+            let mut poll = lunch();
+            assert!(poll.add_vote(vote(first.0, "alice", first.1, 1_000_000)));
+            assert!(poll.add_vote(vote(second.0, "alice", second.1, 1_000_000)));
+            assert_eq!(poll.tally(None).counts, vec![1, 0, 0]);
+        }
     }
 
     #[test]
