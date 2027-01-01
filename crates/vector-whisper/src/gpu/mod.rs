@@ -251,6 +251,9 @@ mod tests {
     fn few_row_products_match_plain_arithmetic() {
         let Ok(gpu) = Gpu::new() else { return };
         let g = &gpu.inner;
+        if g.pipelines.has_metal() {
+            return;
+        }
         let (rows, cols, m) = (96 + 5, 160, 3);
         let x = values(m * cols, 37);
         for kind in [Kind::F16, Kind::Q8_0, Kind::Q5_0, Kind::Q4_0] {

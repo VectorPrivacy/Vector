@@ -407,8 +407,8 @@ pub fn has_tiles(adapter: &wgpu::Adapter) -> bool {
 }
 
 /// Rows of `x` and of the weights one workgroup multiplies.
-pub const TILE_M: usize = 128;
-pub const TILE_N: usize = 32;
+pub const TILE_M: usize = 64;
+pub const TILE_N: usize = 64;
 
 /// `out[b + i][r] = x[a + i] . w[r]` on the card's matrix units, both sides half floats read where
 /// they lie, plus a bias when `c & 1`, added to what `out` holds when `c & 2`, through GELU when `d`.
