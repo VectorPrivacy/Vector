@@ -6531,7 +6531,7 @@ mod tests {
         assert_eq!(flag().as_deref(), Some("1"));
         crate::state::ENCRYPTION_KEY.set(K2, &[]);
         at_rest::backfill_at_rest().unwrap();
-        assert_eq!((read(), flag().as_deref()), (before.clone(), Some("9")));
+        assert_eq!((read(), flag().as_deref()), (before.clone(), Some("10")));
         let stored = |id: &str| -> String {
             crate::db::get_db_connection_guard_static().unwrap()
                 .query_row("SELECT unpack(content) FROM events WHERE id = pack(?1)", [id.repeat(32)], |r| r.get(0)).unwrap()

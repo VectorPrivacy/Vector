@@ -293,6 +293,40 @@ mod tests {
     }
 
     #[test]
+    fn a_nickname_list_is_sealed_by_the_save_and_by_the_sweep() {
+        use crate::synced_prefs::{load_local_raw, save_local_raw, Pref};
+        struct Vault;
+        impl Drop for Vault {
+            fn drop(&mut self) {
+                crate::state::ENCRYPTION_KEY.clear(&[]);
+                crate::state::set_encryption_enabled(false);
+            }
+        }
+        let (_tmp, _guard) = init_test_db();
+        let _vault = Vault;
+        let json = r#"{"npub1friend":"my dentist"}"#;
+        let on_disk = || crate::db::get_sql_setting("synced_nicknames_local".into()).unwrap().unwrap();
+        save_local_raw(Pref::Nicknames, json).unwrap();
+        assert_eq!(on_disk(), json);
+
+        const K: [u8; 32] = [0x53; 32];
+        crate::state::ENCRYPTION_KEY.set(K, &[]);
+        crate::state::set_encryption_enabled(true);
+        {
+            let mut conn = crate::db::get_write_connection_guard_static().unwrap();
+            let tx = conn.transaction().unwrap();
+            crate::db::at_rest::rekey_columns_in_tx(&tx, &K, &K).unwrap();
+            tx.commit().unwrap();
+        }
+        assert!(!on_disk().contains("dentist") && !on_disk().contains("npub1"), "the sweep seals it");
+        assert_eq!(load_local_raw(Pref::Nicknames).as_deref(), Some(json));
+
+        save_local_raw(Pref::Nicknames, json).unwrap();
+        assert!(!on_disk().contains("dentist"), "a save seals it");
+        assert_eq!(load_local_raw(Pref::Nicknames).as_deref(), Some(json));
+    }
+
+    #[test]
     fn a_row_written_without_the_column_reads_as_no_consent() {
         let (_tmp, _guard) = init_test_db();
         crate::db::get_write_connection_guard_static()

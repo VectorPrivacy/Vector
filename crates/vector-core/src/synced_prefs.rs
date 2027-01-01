@@ -711,17 +711,24 @@ pub fn unsent_projections() -> Vec<Pref> {
         .collect()
 }
 
+/// The mirrors that name people, or the chats with them, and the presence root, which is a
+/// secret: sealed at rest.
+pub(crate) const SEALED_KEYS: &[&str] = &[
+    BLOCKS_LOCAL_KEY, MUTES_LOCAL_KEY, NICKNAMES_LOCAL_KEY, NOTIFY_LOCAL_KEY, ARCHIVE_LOCAL_KEY,
+    START_LOCAL_KEY, PRESENCE_LOCAL_KEY, "synced_read_local", "synced_read_recent_local",
+];
+
 /// Raw JSON of a list's local mirror. Callers parse into whichever shape the
 /// list uses; the storage layer stays shape-agnostic.
 pub fn load_local_raw(pref: Pref) -> Option<String> {
     let raw = crate::db::settings::get_sql_setting(pref.local_key().to_string()).ok().flatten()?;
-    // The presence root is a secret: sealed at rest like any other.
-    Some(if pref == Pref::Presence { crate::crypto::maybe_decrypt_text(&raw) } else { raw })
+    Some(if SEALED_KEYS.contains(&pref.local_key()) { crate::crypto::maybe_decrypt_text(&raw) } else { raw })
 }
 
 pub fn save_local_raw(pref: Pref, json: &str) -> Result<(), String> {
-    let stored = if pref == Pref::Presence {
-        let _seal = crate::crypto::gate::sealing();
+    // Held across the seal and the write, so a key change can't land between them.
+    let _seal = crate::crypto::gate::sealing();
+    let stored = if SEALED_KEYS.contains(&pref.local_key()) {
         crate::crypto::maybe_encrypt_text(json)?
     } else {
         json.to_string()
