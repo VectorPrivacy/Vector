@@ -1100,6 +1100,14 @@ fn dispatch_chat_event(
                 return DispatchedV2::Ignored;
             };
             let npub = opened.author.to_bech32().unwrap_or_default();
+            match &node_addr {
+                Some(_) => {
+                    if let Some(voice) = crate::webxdc::peer_signal_voice(&opened.rumor.content) {
+                        crate::party_ads::note(channel_id, &npub, &topic_id, &voice, opened.at_ms / 1000);
+                    }
+                }
+                None => crate::party_ads::gone(channel_id, &npub, &topic_id),
+            }
             handler.on_community_webxdc(
                 channel_id,
                 &npub,

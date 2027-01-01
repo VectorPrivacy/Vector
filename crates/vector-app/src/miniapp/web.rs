@@ -14,6 +14,8 @@ use wasm_bindgen::prelude::*;
 mod xdc;
 #[path = "presence.rs"]
 pub mod presence;
+#[path = "voice.rs"]
+pub mod voice;
 pub use xdc::{imported, ImportFilter};
 
 #[wasm_bindgen]
@@ -42,6 +44,10 @@ extern "C" {
     fn js_player(msg: &str, title: &str, url: &str, audio: bool) -> bool;
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = deliver)]
     fn js_deliver(label: &str, event: &str, data: Option<String>, bytes: Option<js_sys::Uint8Array>);
+    #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = ask)]
+    fn js_ask(label: &str, title: &str, text: &str, yes: &str, no: &str);
+    #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = mic)]
+    fn js_mic(label: &str, state: i32);
 }
 
 /// The page glue loaded: a build without it has no Mini Apps.
@@ -109,6 +115,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         "closed",
         Closure::<dyn Fn(String)>::new(|label: String| {
             command(async move {
+                voice::closed(&label).await;
                 presence::closed(&label);
                 xdc::close(&label);
                 if let Ok(mut c) = CHATS.lock() {
@@ -144,6 +151,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         .into_js_value(),
     );
     put(&api, "rtLeave", Closure::<dyn Fn(String)>::new(|label: String| core::rt_leave(&label)).into_js_value());
+    put(&api, "voiceAnswer", Closure::<dyn Fn(String, bool)>::new(|label: String, yes: bool| voice::answer(&label, yes)).into_js_value());
     put(
         &api,
         "call",
@@ -230,8 +238,41 @@ async fn dispatch(label: &str, call: &serde_json::Value) -> Result<serde_json::V
             presence::set(label, None);
             Ok(serde_json::Value::Null)
         }
+        "voice_join" => voice::join(label, args["unplaced"].as_str()).await,
+        "voice_change" => voice::change(label, serde_json::from_value(args["change"].clone()).map_err(|e| e.to_string())?),
+        "voice_leave" => voice::leave(label).await,
         op => Err(format!("{op} is not available")), // i18n-exempt: reply to the Mini App's script
     }
+}
+
+async fn voice_topic(label: &str) -> Result<String, String> {
+    core::rt_session(label).await
+}
+
+/// The page's audio, readied before the party opens it.
+async fn prepare_voice() -> VoiceAudio {
+    let _ = vector_media::calls::page::prepare().await;
+    VoiceAudio
+}
+
+struct VoiceAudio;
+
+impl VoiceAudio {
+    fn failed(self) {
+        vector_media::calls::page::release();
+    }
+}
+
+fn voice_mic(label: &str, mic: voice::Mic) {
+    js_mic(label, mic as i32);
+}
+
+fn voice_push(label: &str, state: serde_json::Value) {
+    js_deliver(label, "voice", Some(state.to_string()), None);
+}
+
+fn ask_voice(label: &str, name: &str) {
+    js_ask(label, &crate::t::miniapp_voice_title(name), &crate::t::miniapp_voice_text(), &crate::t::miniapp_voice_confirm(), &crate::t::dialog_cancel());
 }
 
 /// Each open frame's chat, where its `sendToChat` lands.

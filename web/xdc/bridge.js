@@ -345,6 +345,16 @@
         return Promise.reject(new Error('sendToChat: file needs one of base64, plainText or blob'));
     }
 
+    let voiceHeard = [];
+    let voiceLast = null;
+    function tellVoice({ t, ...state }) {
+        voiceLast = state.joined ? state : null;
+        for (const cb of voiceHeard) {
+            try { cb(state); } catch (e) { console.error('[vector] voice listener threw:', e); }
+        }
+        if (!state.joined) voiceHeard = [];
+    }
+
     function onPort({ data }) {
         if (data?.t === 'reply') {
             const p = pending.get(data.id);
@@ -361,6 +371,10 @@
             for (const cb of joins) {
                 try { cb({ addr: data.addr }); } catch (e) { console.error('[vector] onJoin listener threw:', e); }
             }
+            return;
+        }
+        if (data?.t === 'voice') {
+            tellVoice(data);
             return;
         }
         if (data?.t === 'flush') {
@@ -455,6 +469,22 @@
             clear() { return call('presence_clear'); },
             onJoin(cb) { if (typeof cb === 'function') joins.push(cb); },
         });
-        Object.defineProperty(window, 'vector', { value: Object.freeze({ version: 1, presence }) });
+        const change = (c) => call('voice_change', { change: c });
+        const party = Object.freeze({
+            space(s) { return change({ op: 'space', space: s || {} }); },
+            listener(l) { return change({ op: 'listener', listener: l }); },
+            players(p) { return change({ op: 'players', players: p || {} }); },
+            reach(r) { return change({ op: 'reach', reach: +r }); },
+            onchange(cb) {
+                if (typeof cb !== 'function') return;
+                voiceHeard.push(cb);
+                if (voiceLast) cb(voiceLast);
+            },
+            leave() { return call('voice_leave'); },
+        });
+        const voice = Object.freeze({
+            join(o) { return call('voice_join', { unplaced: o?.unplaced === 'nowhere' ? 'nowhere' : null }).then(() => party); },
+        });
+        Object.defineProperty(window, 'vector', { value: Object.freeze({ version: 1, presence, voice }) });
     }
 })();

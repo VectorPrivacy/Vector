@@ -151,6 +151,23 @@
 .xdc-window { z-index: 1000; color: #e5e5e5; font: 14px system-ui, -apple-system, sans-serif; }
 .xdc-failure-close { all: unset; margin-top: 14px; padding: 8px 18px; border-radius: 8px; background: #262626; color: #fff; cursor: pointer; }
 .xdc-failure-close:hover { background: #333; }
+/* A voice party's microphone, over the app's window: live or muted. */
+.xdc-mic {
+    position: absolute; z-index: 3; left: 10px; bottom: 10px; width: 10px; height: 10px; border-radius: 50%;
+    background: #ff5c5c; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6); pointer-events: none;
+}
+.xdc-mic.xdc-muted { background: #8a8a8e; }
+/* The host's question over a running app, which can't reach it: it is outside the app's frame. */
+.xdc-ask {
+    position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center;
+    padding: 16px; background: rgba(0, 0, 0, 0.6);
+}
+.xdc-ask div { max-width: 340px; padding: 22px; border-radius: 14px; background: #161616; border: 1px solid rgba(255, 255, 255, 0.12); text-align: center; }
+.xdc-ask h2 { margin: 0 0 8px; font-size: 17px; line-height: 22px; }
+.xdc-ask p { margin: 0 0 18px; color: #9a9a9a; font-size: 14px; line-height: 1.45; }
+.xdc-ask button { all: unset; box-sizing: border-box; margin: 0 4px; padding: 9px 20px; border-radius: 8px; background: #262626; color: #fff; cursor: pointer; }
+.xdc-ask button.xdc-yes { background: #59fcb3; color: #000; font-weight: 600; }
+.xdc-ask button:focus-visible { outline: 2px solid #59fcb3; outline-offset: 2px; }
 `;
 
     // label -> { el, frame, origin, port, info, bytes, href }
@@ -321,6 +338,51 @@
         w.el.appendChild(card);
         w.toast = card;
         setTimeout(() => { if (w.toast === card) { card.remove(); w.toast = null; } }, 6000);
+    }
+
+    /** 0 no party, 1 live, 2 muted. */
+    function mic(label, state) {
+        const w = windows.get(label);
+        if (!w) return;
+        if (!state) {
+            w.mic?.remove();
+            w.mic = null;
+            return;
+        }
+        if (!w.mic) {
+            w.mic = document.createElement('i');
+            w.el.appendChild(w.mic);
+        }
+        w.mic.className = state === 2 ? 'xdc-mic xdc-muted' : 'xdc-mic';
+    }
+
+    // Asked over the app's window, where the app itself can't answer.
+    function ask(label, title, text, yes, no) {
+        const w = windows.get(label);
+        if (!w) return api?.voiceAnswer(label, false);
+        w.ask?.remove();
+        const el = document.createElement('div');
+        el.className = 'xdc-ask';
+        el.setAttribute('role', 'dialog');
+        const card = document.createElement('div');
+        const h = document.createElement('h2');
+        h.textContent = title;
+        const p = document.createElement('p');
+        p.textContent = text;
+        card.append(h, p);
+        for (const [words, answer, cls] of [[no, false, ''], [yes, true, 'xdc-yes']]) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = cls;
+            b.textContent = words;
+            b.onclick = () => { el.remove(); w.ask = null; api?.voiceAnswer(label, answer); };
+            card.append(b);
+        }
+        el.append(card);
+        w.el.appendChild(el);
+        w.ask = el;
+        // A locked pointer couldn't click it.
+        document.exitPointerLock?.();
     }
 
     // Both title bar glyphs drawn on one 12px grid, so the buttons match.
@@ -689,7 +751,7 @@
     }
 
     globalThis.__vectorMiniApps = {
-        /** `api`: { closed, overlay, parked, rtJoin, rtSend, rtLeave, call, playerError }; `strings`: the window's words. */
+        /** `api`: { closed, overlay, parked, rtJoin, rtSend, rtLeave, call, voiceAnswer, playerError }; `strings`: the window's words. */
         setApi(a, strings) { api = a; copy = JSON.parse(strings); },
         /** Why apps can't open here: 'worker' or 'host', else null. */
         check() {
@@ -721,13 +783,15 @@
         overlayClosed,
         overlayParked,
         toast,
+        ask,
+        mic,
         immersive,
-        /** One delivery: realtime `data` (with `bytes`), a call's `reply`, `updates`, or `presence-join`. */
+        /** One delivery: realtime `data` (with `bytes`), a call's `reply`, `updates`, `presence-join` or `voice`. */
         deliver(label, event, data, bytes) {
             const w = windows.get(label);
             if (!w?.port) return;
             if (event === 'data' && bytes) w.port.postMessage({ t: 'rt-data', data: bytes }, [bytes.buffer]);
-            else if ((event === 'reply' || event === 'updates' || event === 'presence-join') && data) w.port.postMessage({ t: event, ...JSON.parse(data) });
+            else if ((event === 'reply' || event === 'updates' || event === 'presence-join' || event === 'voice') && data) w.port.postMessage({ t: event, ...JSON.parse(data) });
         },
         /** A link card's video or track: `url` is the provider's embed. */
         player: openPlayer,

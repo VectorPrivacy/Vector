@@ -112,6 +112,9 @@ pub struct VoicePeer {
 pub struct VoiceState {
     pub community_id: String,
     pub channel_id: String,
+    /// A game's voice party: its name, with no Community and no Channel behind the ids.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub peers: Vec<VoicePeer>,
     pub muted: bool,
     pub deafened: bool,
@@ -146,7 +149,7 @@ pub struct VideoTarget {
     pub limited: bool,
 }
 
-struct Link {
+pub(super) struct Link {
     author: PublicKey,
     conn: Connection,
     loss: LossMeter,
@@ -159,7 +162,7 @@ struct Link {
 const LINK_SAMPLE_MS: u64 = 2000;
 
 impl Link {
-    fn new(author: PublicKey, conn: Connection) -> Self {
+    pub(super) fn new(author: PublicKey, conn: Connection) -> Self {
         let mut loss = LossMeter::default();
         let net = conn.stats();
         loss.prime(net.udp_tx.datagrams, net.lost_packets);
@@ -167,14 +170,14 @@ impl Link {
     }
 
     /// The selected path, direct or not, and its round trip.
-    fn path(&self) -> Option<(bool, u32)> {
+    pub(super) fn path(&self) -> Option<(bool, u32)> {
         let paths = self.conn.paths();
         paths.iter().find(|path| path.is_selected()).map(|path| (path.is_ip(), path.rtt().as_millis() as u32))
     }
 
     /// Recent loss toward them in percent, and the path's usual round trip: what the call's
     /// readout grades them on.
-    fn sample(&mut self, now: u64, path: Option<(bool, u32)>) -> (f32, u32) {
+    pub(super) fn sample(&mut self, now: u64, path: Option<(bool, u32)>) -> (f32, u32) {
         if now.saturating_sub(self.sampled_ms) >= LINK_SAMPLE_MS {
             self.sampled_ms = now;
             let net = self.conn.stats();
@@ -184,6 +187,10 @@ impl Link {
             }
         }
         (self.loss.pct(), self.floor_ms)
+    }
+
+    pub(super) fn conn(&self) -> &Connection {
+        &self.conn
     }
 }
 
@@ -293,14 +300,14 @@ pub fn dials(me: &[u8; 32], them: &[u8; 32]) -> bool {
 
 /// A relay a peer may be dialled through: iroh's defaults, or one the Community lists.
 pub fn allowed_relay(url: &RelayUrl, community: &CommunityV2) -> bool {
+    allowed_among(url, voice_relays(community))
+}
+
+/// [`allowed_relay`] with the relays beyond iroh's own given.
+pub(super) fn allowed_among(url: &RelayUrl, extra: impl IntoIterator<Item = RelayUrl>) -> bool {
     let host = |u: &RelayUrl| u.host_str().map(|h| h.trim_end_matches('.').to_ascii_lowercase());
     let theirs = host(url);
-    theirs.is_some()
-        && iroh::defaults::prod::default_relay_map()
-            .urls::<Vec<RelayUrl>>()
-            .into_iter()
-            .chain(voice_relays(community))
-            .any(|d| host(&d) == theirs)
+    theirs.is_some() && iroh::defaults::prod::default_relay_map().urls::<Vec<RelayUrl>>().into_iter().chain(extra).any(|d| host(&d) == theirs)
 }
 
 /// Whether `member` may be in this Channel's call now: not banned, and the Channel resolves
@@ -363,13 +370,21 @@ fn voice_relays(community: &CommunityV2) -> Vec<RelayUrl> {
 }
 
 async fn bind(community: &CommunityV2) -> Result<Endpoint, String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    let relayed = !crate::transport::realtime::direct();
+    #[cfg(target_arch = "wasm32")]
+    let relayed = true;
+    bind_on(VOICE_ALPN, voice_relays(community), relayed).await
+}
+
+/// A fresh endpoint for a mesh of voices. `relayed` hides our addresses from everyone in it.
+pub(super) async fn bind_on(alpn: &'static [u8], relays: Vec<RelayUrl>, relayed: bool) -> Result<Endpoint, String> {
     struct Voice(RelayMode);
     impl iroh::endpoint::presets::Preset for Voice {
         fn apply(self, builder: iroh::endpoint::Builder) -> iroh::endpoint::Builder {
             builder.relay_mode(self.0).crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
         }
     }
-    let relays = voice_relays(community);
     #[cfg(not(target_arch = "wasm32"))]
     let mode = if relays.is_empty() { RelayMode::Default } else { RelayMode::Custom(relays.into_iter().collect()) };
     #[cfg(target_arch = "wasm32")]
@@ -387,9 +402,12 @@ async fn bind(community: &CommunityV2) -> Result<Endpoint, String> {
         .max_concurrent_uni_streams(VarInt::from_u32(256))
         .datagram_send_buffer_size(super::DATAGRAM_SEND_BUFFER)
         .build();
-    let builder = Endpoint::builder(Voice(mode)).alpns(vec![VOICE_ALPN.to_vec()]).transport_config(transport);
+    let builder = Endpoint::builder(Voice(mode)).alpns(vec![alpn.to_vec()]).transport_config(transport);
     #[cfg(not(target_arch = "wasm32"))]
-    let builder = if crate::transport::realtime::direct() { builder } else { builder.clear_ip_transports() };
+    let builder = if relayed { builder.clear_ip_transports() } else { builder };
+    // A browser only ever reaches a peer through a relay.
+    #[cfg(target_arch = "wasm32")]
+    let _ = relayed;
     let endpoint = builder.bind().await.map_err(|e| format!("Voice unavailable: {e}"))?;
     let _ = crate::rt::time::timeout(Duration::from_secs(8), endpoint.online()).await;
     Ok(endpoint)
@@ -398,7 +416,7 @@ async fn bind(community: &CommunityV2) -> Result<Endpoint, String> {
 /// A relay as a browser can dial it: WebKit refuses a WebSocket to a fully qualified host, and
 /// iroh spells its relays with the trailing dot. `xdc::wire::browser_relay` is the mesh's twin.
 #[cfg(target_arch = "wasm32")]
-fn browser_relay(url: &RelayUrl) -> RelayUrl {
+pub(super) fn browser_relay(url: &RelayUrl) -> RelayUrl {
     let mut u = (**url).clone();
     if let Some(host) = u.host_str().and_then(|h| h.strip_suffix('.')).map(str::to_string) {
         let _ = u.set_host(Some(&host));
@@ -549,6 +567,8 @@ async fn join_with(community_id: &str, channel_id: &str, alone: bool) -> Result<
 
 /// Leave every call: a `left` is best-effort, staleness heals a missed one.
 pub async fn leave() {
+    #[cfg(feature = "xdc")]
+    super::party::leave().await;
     let all: Vec<Arc<Voice>> = VOICE.lock().unwrap_or_else(|e| e.into_inner()).drain(..).collect();
     if all.is_empty() {
         return;
@@ -599,7 +619,7 @@ fn step_out(v: &Voice) {
     presence::note(&v.channel_hex, v.me, at, presence::Heard::default(), at);
 }
 
-fn show_out() {
+pub(super) fn show_out() {
     if let Some(ringer) = super::session::ringer() {
         ringer.voice(None);
     }
@@ -820,7 +840,10 @@ pub async fn moderate(community_id: &str, channel_id: &str, target: &PublicKey, 
 }
 
 pub fn snapshot() -> Option<VoiceState> {
-    live().map(|v| state(&v))
+    let channel = live().map(|v| state(&v));
+    #[cfg(feature = "xdc")]
+    let channel = channel.or_else(super::party::snapshot);
+    channel
 }
 
 /// The call in `channel_hex`, if this account is in it.
@@ -834,6 +857,10 @@ pub fn snapshots() -> Vec<VoiceState> {
 }
 
 pub fn set_muted(on: bool) -> Result<(), String> {
+    #[cfg(feature = "xdc")]
+    if live().is_none() && super::party::topic().is_some() {
+        return super::party::set_muted(on);
+    }
     mute(&live().ok_or("Not in a call")?, on)
 }
 
@@ -865,6 +892,10 @@ fn mute(v: &Arc<Voice>, on: bool) -> Result<(), String> {
 }
 
 pub fn set_deafened(on: bool) -> Result<(), String> {
+    #[cfg(feature = "xdc")]
+    if live().is_none() && super::party::topic().is_some() {
+        return super::party::set_deafened(on);
+    }
     deafen(&live().ok_or("Not in a call")?, on)
 }
 
@@ -894,6 +925,8 @@ fn deafen(v: &Arc<Voice>, on: bool) -> Result<(), String> {
 /// Our app is paused by its system or back: shown muted meanwhile, since nothing we say is
 /// sent; back, we announce at once and dial, as a long pause aged our presence out.
 pub fn set_away(on: bool) {
+    #[cfg(feature = "xdc")]
+    super::party::set_away(on);
     for v in calls() {
         if v.away.swap(on, Ordering::SeqCst) == on && on {
             continue;
@@ -938,6 +971,8 @@ pub fn set_peer_volume(member: &PublicKey, gain: f32) -> Result<(), String> {
         all.insert(member.to_hex(), gain);
     }
     store_volumes(all)?;
+    #[cfg(feature = "xdc")]
+    super::party::set_volume(member, gain);
     for v in calls() {
         if let Some(m) = v.engine() {
             let ids: Vec<[u8; 32]> = v.links.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(_, l)| l.author == *member).map(|(id, _)| *id).collect();
@@ -1021,6 +1056,7 @@ fn state(v: &Voice) -> VoiceState {
     VoiceState {
         community_id: crate::simd::hex::bytes_to_hex_32(&v.community.0),
         channel_id: v.channel_hex.clone(),
+        title: None,
         peers,
         muted: v.muted.load(Ordering::SeqCst),
         deafened: v.deafened.load(Ordering::SeqCst),
@@ -1064,7 +1100,7 @@ fn stage(v: &Voice, m: &dyn VoiceMedia) {
     m.set_scene(scene);
 }
 
-fn by_endpoint(scene: &Scene, links: impl Iterator<Item = ([u8; 32], [u8; 32])>) -> Scene {
+pub(super) fn by_endpoint(scene: &Scene, links: impl Iterator<Item = ([u8; 32], [u8; 32])>) -> Scene {
     let (mut spots, mut effects) = (HashMap::new(), HashMap::new());
     for (endpoint, member) in links {
         if let Some(spot) = scene.spots.get(&member) {
@@ -1117,6 +1153,10 @@ fn refresh_awake(v: &Voice) {
 /// Each linked member's level by public key (hex), and ours under an empty key, read as it
 /// stands: for meters a client draws every frame, between the five-a-second events.
 pub fn levels_now() -> Vec<(String, f32)> {
+    #[cfg(feature = "xdc")]
+    if live().is_none() {
+        return super::party::levels_now();
+    }
     let Some(v) = live() else { return Vec::new() };
     let Some(engine) = v.engine() else { return Vec::new() };
     let levels = engine.levels();
@@ -1149,6 +1189,8 @@ async fn levels(v: Arc<Voice>) {
 /// The microphone or speaker changed: a fresh engine on the new devices, carrying every peer,
 /// their volume and whether they're heard, and our mute and deafen.
 pub async fn restart_audio() {
+    #[cfg(feature = "xdc")]
+    super::party::restart_audio().await;
     let Some(v) = live() else { return };
     let Ok(platform) = super::platform::get() else { return };
     // The old engine lets go of the devices before the new one opens them, though a task may

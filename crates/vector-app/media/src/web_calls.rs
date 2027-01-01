@@ -19,6 +19,8 @@ use vector_core::calls::jitter::{Jitter, Pop, MAX_PLC_RUN};
 use vector_core::calls::platform::{AudioStart, CallAudio, CallPlatform, LinkConn};
 use vector_core::calls::rate::{LinkHolds, RateControl, HOLD_PROBE_EVERY};
 use vector_core::calls::settings;
+use vector_core::calls::effects::{Reverb, Room};
+use vector_core::calls::spatial::{Cue, Ear, Renderer, Scene};
 use vector_core::calls::stats::MediaStats;
 use vector_core::calls::voice::{Chime, VoiceMedia};
 use vector_core::calls::wire::{pack_voice, unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
@@ -342,6 +344,12 @@ const VOICE_KBPS: u32 = 32;
 
 struct VoicePeer {
     slot: u32,
+    endpoint: [u8; 32],
+    ear: Mutex<Ear>,
+    /// Their filter and delay line, once the call has placed them.
+    placed: Mutex<Option<Box<Renderer>>>,
+    /// Their echoes still sound, so their pauses are fed silence.
+    ringing: AtomicBool,
     conn: Connection,
     jitter: Mutex<Jitter>,
     stats: MediaStats,
@@ -366,7 +374,9 @@ struct VoiceEngine {
     duck: Mutex<f32>,
     priority_heard: Mutex<Option<Instant>>,
     gate: Mutex<SpeechGate>,
-    pause: Mutex<Pause>,
+    /// Where peers are, when the call places them.
+    scene: Mutex<Option<Arc<Scene>>>,
+    room: Mutex<Room>,
     /// Links with a backlog building, fed only a probe, and when they were last judged.
     holds: Mutex<(LinkHolds, Instant)>,
 }
@@ -387,7 +397,8 @@ impl VoiceEngine {
         let speaking = self.gate.lock().unwrap_or_else(|e| e.into_inner()).open(f32::from_bits(self.mic_level.load(Ordering::Relaxed)));
         let quiet = !ok || !speaking || self.muted.load(Ordering::Relaxed) || self.deafened.load(Ordering::Relaxed);
         let datagram = pack_voice(seq, ts, (!quiet).then_some(packet));
-        let due = self.pause.lock().unwrap_or_else(|e| e.into_inner()).due(quiet);
+        let empty = pack_voice(seq, ts, None);
+        let scene = self.scene();
         let peers: Vec<Arc<VoicePeer>> = self.peers.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
         let mut holds = self.holds.lock().unwrap_or_else(|e| e.into_inner());
         if holds.1.elapsed() >= Duration::from_secs(1) {
@@ -396,17 +407,26 @@ impl VoiceEngine {
             let samples: Vec<(u64, u32, bool)> = peers.iter().map(|p| (p.conn.stable_id() as u64, selected_rtt(&p.conn), true)).collect();
             holds.0.observe(&samples);
         }
-        let probe = (seq % HOLD_PROBE_EVERY == 0).then(|| pack_voice(seq, ts, None));
+        let probe = (seq % HOLD_PROBE_EVERY == 0).then(|| empty.clone());
         for peer in peers {
             let conn = &peer.conn;
+            // Out of earshot is a pause of their own: nothing of our voice leaves for them.
+            let (inside, due) = {
+                let mut ear = peer.ear.lock().unwrap_or_else(|e| e.into_inner());
+                (ear.listens(scene.as_deref(), &peer.endpoint), ear.due(quiet))
+            };
             if !holds.0.held(conn.stable_id() as u64) {
                 if due || !peer.stats.peer_sparse.load(Ordering::Relaxed) {
-                    let _ = conn.send_datagram(datagram.clone());
+                    let _ = conn.send_datagram(if inside { datagram.clone() } else { empty.clone() });
                 }
             } else if let Some(p) = &probe {
                 let _ = conn.send_datagram(p.clone());
             }
         }
+    }
+
+    fn scene(&self) -> Option<Arc<Scene>> {
+        self.scene.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn peer_by_slot(&self, slot: u32) -> Option<Arc<VoicePeer>> {
@@ -430,7 +450,8 @@ impl WebVoice {
             duck: Mutex::new(1.0),
             priority_heard: Mutex::new(None),
             gate: Mutex::new(SpeechGate::default()),
-            pause: Mutex::default(),
+            scene: Mutex::new(None),
+            room: Mutex::default(),
             holds: Mutex::new((LinkHolds::default(), Instant::now())),
         });
         let (tx, rx) = oneshot::channel();
@@ -464,6 +485,10 @@ impl VoiceMedia for WebVoice {
     fn add_peer(&self, endpoint: [u8; 32], conn: Connection) {
         let peer = Arc::new(VoicePeer {
             slot: self.0.next_slot.fetch_add(1, Ordering::Relaxed),
+            endpoint,
+            ear: Mutex::default(),
+            placed: Mutex::new(None),
+            ringing: AtomicBool::new(false),
             conn: conn.clone(),
             jitter: Mutex::new(Jitter::default()),
             stats: MediaStats::default(),
@@ -500,6 +525,10 @@ impl VoiceMedia for WebVoice {
         if let Some(p) = gone {
             drop_peer(&p);
         }
+    }
+
+    fn set_scene(&self, scene: Option<Arc<Scene>>) {
+        *self.0.scene.lock().unwrap_or_else(|e| e.into_inner()) = scene;
     }
 
     fn set_muted(&self, on: bool) {
@@ -589,8 +618,10 @@ pub fn voice_audio_level(slot: u32, level: f32) {
 }
 
 /// The speaker wants its next 20 ms of a voice call: every peer's next frame and the gain to mix
-/// it at. `{ e: [{ s, k, d, run, g }], quiet }`, with `k` as in `call_audio_pull`; `quiet` is a
-/// frame of silence (deafened, or nobody audible). No entries and not quiet: nothing yet.
+/// it at. `{ e: [{ s, k, d, run, g }], quiet, scene }`, with `k` as in `call_audio_pull`, and 4 a
+/// frame of silence for a voice still echoing; `quiet` is a frame of silence (deafened, or nobody
+/// audible). No entries and not quiet: nothing yet. With `scene`, the decoded frames go back
+/// through `voice_audio_place`.
 #[wasm_bindgen]
 pub fn voice_audio_pull(_ahead_ms: u32) -> JsValue {
     let Some(v) = voice() else { return JsValue::NULL };
@@ -619,7 +650,8 @@ pub fn voice_audio_pull(_ahead_ms: u32) -> JsValue {
         *duck
     };
     let deafened = v.deafened.load(Ordering::Relaxed);
-    let mut any = false;
+    let placing = v.scene().is_some();
+    let mut any = placing && v.room.lock().unwrap_or_else(|e| e.into_inner()).ringing();
     let entries = js_sys::Array::new();
     for (p, next, run) in popped {
         let entry = js_sys::Object::new();
@@ -636,7 +668,10 @@ pub fn voice_audio_pull(_ahead_ms: u32) -> JsValue {
                 p.plc_run.store(0, Ordering::Relaxed);
                 p.level.store(0f32.to_bits(), Ordering::Relaxed);
                 any = true;
-                continue;
+                if !placing || !p.ringing.load(Ordering::Relaxed) {
+                    continue;
+                }
+                4
             }
             Pop::Fec(_) | Pop::Conceal => {
                 p.plc_run.store((run + 1).min(MAX_PLC_RUN), Ordering::Relaxed);
@@ -648,7 +683,11 @@ pub fn voice_audio_pull(_ahead_ms: u32) -> JsValue {
             }
             Pop::Wait => {
                 p.level.store(0f32.to_bits(), Ordering::Relaxed);
-                continue;
+                // Echoes go on through their pauses.
+                if !placing || !p.ringing.load(Ordering::Relaxed) {
+                    continue;
+                }
+                4
             }
         };
         any = true;
@@ -668,7 +707,43 @@ pub fn voice_audio_pull(_ahead_ms: u32) -> JsValue {
     let quiet = deafened || (any && entries.length() == 0);
     let _ = js_sys::Reflect::set(&out, &JsValue::from_str("e"), &entries);
     let _ = js_sys::Reflect::set(&out, &JsValue::from_str("quiet"), &JsValue::from(quiet));
+    let _ = js_sys::Reflect::set(&out, &JsValue::from_str("scene"), &JsValue::from(placing));
     out.into()
+}
+
+/// Mixes a placed frame's voices into `mix` as the call's scene has them, then the room. `pcm`
+/// is one stereo frame per entry of `slots`, in order. Called once per frame, in play order.
+#[wasm_bindgen]
+pub fn voice_audio_place(mut mix: Vec<f32>, slots: Vec<u32>, gains: Vec<f32>, pcm: Vec<f32>) -> Vec<f32> {
+    const OUT: usize = vector_core::calls::FRAME * 2;
+    let Some(v) = voice() else { return mix };
+    if mix.len() != OUT || pcm.len() != slots.len() * OUT || gains.len() != slots.len() {
+        return mix;
+    }
+    let scene = v.scene();
+    let mut sum = [0i32; OUT];
+    for (s, m) in sum.iter_mut().zip(&mix) {
+        *s = (m * 32768.0) as i32;
+    }
+    let mut echo = [0f32; OUT / 2];
+    let mut voice_pcm = [0i16; OUT];
+    for ((slot, gain), frame) in slots.iter().zip(&gains).zip(pcm.chunks_exact(OUT)) {
+        let Some(p) = v.peer_by_slot(*slot) else { continue };
+        for (i, f) in voice_pcm.iter_mut().zip(frame) {
+            *i = (f * 32768.0) as i16;
+        }
+        let cue = scene.as_ref().map_or(Cue::FLAT, |s| s.cue(&p.endpoint));
+        let mut placed = p.placed.lock().unwrap_or_else(|e| e.into_inner());
+        Renderer::mix_voice(&mut placed, &voice_pcm, cue, *gain, &mut sum, &mut echo);
+        p.ringing.store(placed.as_ref().is_some_and(|r| r.ringing()), Ordering::Relaxed);
+    }
+    let walls = scene.as_ref().map_or_else(|| Reverb { mix: 0.0, ..Reverb::default() }, |s| s.room);
+    v.room.lock().unwrap_or_else(|e| e.into_inner()).mix(&echo, walls, &mut sum);
+    let deafened = v.deafened.load(Ordering::Relaxed);
+    for (m, s) in mix.iter_mut().zip(sum) {
+        *m = if deafened { 0.0 } else { s as f32 / 32768.0 };
+    }
+    mix
 }
 
 // --- The video link ----------------------------------------------------------------

@@ -5428,6 +5428,19 @@ impl VectorApp {
                 }))));
                 cx.notify();
             }
+            #[cfg(not(target_family = "wasm"))]
+            "miniapp_ask_voice" => {
+                let s = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+                let asked = crate::miniapp::voice::Asked(Some(s("label")));
+                let mut p = kit::Popup::notice(t::miniapp_voice_title(s("name")));
+                p.icon = None;
+                p.text = Some(t::miniapp_voice_text());
+                p.confirm = t::miniapp_voice_confirm();
+                p.cancel = Some(t::dialog_cancel());
+                crate::steam::raise(window);
+                self.popup = Some((p, PopupAct::Then(Box::new(move |_, _| asked.yes()))));
+                cx.notify();
+            }
             "xdc_import" => {
                 let id = payload.get("id").and_then(Value::as_u64).unwrap_or(0);
                 let filter = payload.get("filter");
@@ -29328,12 +29341,19 @@ mod tests {
         let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
         let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
         let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
-        let bar = |cx: &mut gpui::VisualTestContext, name: &'static str| {
-            cx.run_until_parked();
-            cx.executor().advance_clock(std::time::Duration::from_millis(400));
-            cx.update(|window, _| window.refresh());
-            cx.run_until_parked();
-            cx.debug_bounds(name).expect("a change shows the save bar")
+        // The bar slides in: it is asked for until it has landed, or a few seconds are up.
+        let bar = |cx: &mut gpui::VisualTestContext, name: &'static str, floor: f32| {
+            let start = std::time::Instant::now();
+            loop {
+                cx.executor().advance_clock(std::time::Duration::from_millis(400));
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                let at = cx.debug_bounds(name).expect("a change shows the save bar");
+                if at.bottom() <= px(floor) || start.elapsed() > std::time::Duration::from_secs(5) {
+                    return at;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
         };
         for (w, h) in [(411., 860.), (1100., 700.)] {
             cx.simulate_resize(gpui::size(px(w), px(h)));
@@ -29343,7 +29363,7 @@ mod tests {
                     a.comm_settings.as_mut().unwrap().relays.push("wss://another.example".into());
                     cx.notify();
                 });
-                let at = bar(&mut cx, "cs-bar");
+                let at = bar(&mut cx, "cs-bar", h - 20.);
                 assert!(at.bottom() <= px(h - 20.), "{w} {section}: {at:?}");
                 app.update(&mut cx, |a, _| a.comm_settings = None);
             }
@@ -29352,7 +29372,7 @@ mod tests {
                 a.channel_editor.as_mut().unwrap().error = Some("no".into());
                 cx.notify();
             });
-            let at = bar(&mut cx, "ce-bar");
+            let at = bar(&mut cx, "ce-bar", h - 20.);
             assert!(at.bottom() <= px(h - 20.), "{w} channel: {at:?}");
             app.update(&mut cx, |a, _| a.channel_editor = None);
         }

@@ -18,6 +18,8 @@ pub mod settings;
 pub mod video;
 #[cfg(feature = "calls")]
 pub mod voice;
+#[cfg(all(feature = "calls", feature = "xdc"))]
+pub mod party;
 
 /// The Main Menu's switches: remembered for every call, and applied to the one under way.
 #[cfg(feature = "calls")]

@@ -239,7 +239,6 @@ fn playout_thread(
     let mut pcm = [0i16; FRAME * 2];
     let mut mix = [0i32; FRAME * 2];
     let mut mix_f32 = [0f32; FRAME * 2];
-    let mut mono = [0i16; FRAME];
     let mut room = Room::default();
     let mut echo = [0f32; FRAME];
     // This frame's decoded peers, mixed once we know whether a priority speaker is talking.
@@ -342,17 +341,7 @@ fn playout_thread(
             let gain = if *priority { *gain } else { *gain * duck };
             let cue = scene.as_ref().map_or(Cue::FLAT, |s| s.cue(ep));
             let Some(v) = decoders.get_mut(ep) else { continue };
-            // Unplaced voices keep their stereo and cost nothing extra.
-            if cue.flat() && v.placed.as_ref().is_none_or(|r| r.flat()) {
-                for (m, s) in mix.iter_mut().zip(pcm.iter()) {
-                    *m += (*s as f32 * gain) as i32;
-                }
-            } else {
-                for (m, lr) in mono.iter_mut().zip(pcm.chunks_exact(2)) {
-                    *m = ((lr[0] as i32 + lr[1] as i32) / 2) as i16;
-                }
-                v.placed.get_or_insert_default().mix(&mono, cue, gain, &mut mix, &mut echo);
-            }
+            Renderer::mix_voice(&mut v.placed, pcm, cue, gain, &mut mix, &mut echo);
         }
         let walls = scene.as_ref().map_or_else(|| Reverb { mix: 0.0, ..Reverb::default() }, |s| s.room);
         room.mix(&echo, walls, &mut mix);

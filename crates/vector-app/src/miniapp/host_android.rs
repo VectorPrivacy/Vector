@@ -156,6 +156,47 @@ pub fn toast(label: &str, title: &str, body: &str, face: Option<&super::Face>) {
     });
 }
 
+/// Game `label`'s party microphone on its edge tab: 0 none, 1 live, 2 muted.
+pub fn mic(label: &str, state: i32) {
+    let _ = with_android_context(|env, ctx| {
+        let err = |e: jni::errors::Error| format!("{e:?}");
+        let class = host_class(env, ctx)?;
+        let class: &JClass = class.as_obj().into();
+        let label = env.new_string(label).map_err(err)?;
+        let out = env.call_static_method(class, "mic", "(Ljava/lang/String;I)V", &[JValue::Object(&label), JValue::Int(state)]);
+        if out.is_err() {
+            let _ = env.exception_clear();
+        }
+        out.map(drop).map_err(err)
+    });
+}
+
+/// The host's own yes-or-no over game `label`'s page, which the page can't reach.
+pub fn ask(label: &str, title: &str, text: &str, yes: &str, no: &str) {
+    let asked = with_android_context(|env, ctx| {
+        let err = |e: jni::errors::Error| format!("{e:?}");
+        let class = host_class(env, ctx)?;
+        let class: &JClass = class.as_obj().into();
+        let [a, b, c, d, e] = [label, title, text, yes, no].map(|s| env.new_string(s));
+        let (a, b, c, d, e) = (a.map_err(err)?, b.map_err(err)?, c.map_err(err)?, d.map_err(err)?, e.map_err(err)?);
+        let args = [JValue::Object(&a), JValue::Object(&b), JValue::Object(&c), JValue::Object(&d), JValue::Object(&e)];
+        let out = env.call_static_method(class, "ask", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", &args);
+        if out.is_err() {
+            let _ = env.exception_clear();
+        }
+        out.map(drop).map_err(err)
+    });
+    if asked.is_err() {
+        super::voice::answer(label, false);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_ui_MiniAppHost_nativeAnswer(mut env: JNIEnv, _class: JClass, label: JString, yes: jboolean) {
+    let label = string(&mut env, &label);
+    jni_fence("MiniAppHost.nativeAnswer", || (), move || super::voice::answer(&label, yes != 0))
+}
+
 /// Writes game `label`'s page, as it stood when its overlay opened, to `path` as a PNG. Blocking.
 pub fn save_shot(label: &str, path: &str) -> bool {
     with_android_context(|env, ctx| {

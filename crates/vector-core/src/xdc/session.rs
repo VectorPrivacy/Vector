@@ -218,6 +218,18 @@ pub fn readvertise(topic: &str) {
     }
 }
 
+/// Advertise on `topic` (base32) now, for an advert whose contents just changed.
+pub async fn advertise_now(topic: &str) -> Result<(), String> {
+    let shared = wire::decode_topic(topic).ok().and_then(|t| live_session(&t)).ok_or("not in that session")?;
+    let addr = wire::encode_node_addr(&shared.mesh.node_addr())?;
+    crate::db::with_session(shared.session.clone(), advertise(&shared, &addr)).await
+}
+
+/// The chat the session on `topic` (base32) is played in, if this account is in it.
+pub fn chat_of(topic: &str) -> Option<String> {
+    wire::decode_topic(topic).ok().and_then(|t| live_session(&t)).map(|s| s.chat_id.clone())
+}
+
 /// Whether this account is in the session on `topic` (base32), and not leaving it.
 pub fn is_joined(topic: &str) -> bool {
     wire::decode_topic(topic).map(|t| live_session(&t).is_some()).unwrap_or(false)

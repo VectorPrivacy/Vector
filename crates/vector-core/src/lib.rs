@@ -133,6 +133,7 @@ pub mod diskspace;
 pub mod streamable;
 pub mod bot_interface;
 pub mod components;
+pub mod party_ads;
 pub mod webxdc;
 pub mod webxdc_permissions;
 pub mod xdc_state;

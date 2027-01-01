@@ -360,6 +360,22 @@ impl Renderer {
         self.ringing
     }
 
+    /// Adds one voice's interleaved stereo frame to the mix. A voice nothing places keeps its
+    /// stereo and costs nothing more.
+    pub fn mix_voice(own: &mut Option<Box<Self>>, pcm: &[i16; FRAME * 2], cue: Cue, volume: f32, mix: &mut [i32; FRAME * 2], send: &mut [f32; FRAME]) {
+        if cue.flat() && own.as_ref().is_none_or(|r| r.flat()) {
+            for (m, s) in mix.iter_mut().zip(pcm.iter()) {
+                *m += (*s as f32 * volume) as i32;
+            }
+            return;
+        }
+        let mut mono = [0i16; FRAME];
+        for (m, lr) in mono.iter_mut().zip(pcm.chunks_exact(2)) {
+            *m = ((lr[0] as i32 + lr[1] as i32) / 2) as i16;
+        }
+        own.get_or_insert_default().mix(&mono, cue, volume, mix, send);
+    }
+
     /// Adds one mono frame to an interleaved stereo mix, and its share for the listener's
     /// room to `send`, sliding toward `cue` so that nothing clicks.
     pub fn mix(&mut self, mono: &[i16; FRAME], cue: Cue, volume: f32, mix: &mut [i32; FRAME * 2], send: &mut [f32; FRAME]) {
