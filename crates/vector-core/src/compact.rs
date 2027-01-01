@@ -1972,8 +1972,29 @@ impl CompactMessage {
             extras.edits.push(CompactEdit { content: Box::default(), edited_at: original_at });
             extras.tail_is_content = true;
         }
-        // Deduplicate: skip if we already have this edit
-        if extras.edits.iter().any(|e| e.edited_at == edited_at) {
+        // One revision per timestamp; the first entry is the original, which nothing replaces.
+        if let Some(i) = extras.edits.iter().position(|e| e.edited_at == edited_at) {
+            if i == 0 {
+                return;
+            }
+            let latest = i + 1 == extras.edits.len();
+            let held = if latest && extras.tail_is_content { &self.content } else { &extras.edits[i].content };
+            let shown = latest.then(|| (resolve_emoji_tags(&extras.emoji_tags, interner), extras.spans.iter().map(HeldSpan::to_span).collect::<Vec<_>>()));
+            let shown = shown.as_ref().map(|(e, s)| (e.as_slice(), s.as_slice()));
+            if !crate::types::revision_outranks((&new_content, &emoji_tags, &text_spans), held, shown) {
+                return;
+            }
+            if latest {
+                if !std::mem::take(&mut extras.tail_is_content) {
+                    extras.edits[i].content = Box::default();
+                }
+                extras.tail_is_content = true;
+                self.content = new_content.into_boxed_str();
+                extras.emoji_tags = intern_emoji_tags(&emoji_tags, interner);
+                extras.spans = hold_spans(text_spans);
+            } else {
+                extras.edits[i].content = new_content.into_boxed_str();
+            }
             return;
         }
         // Only the newest revision drives the visible content + emoji.
@@ -2020,7 +2041,11 @@ impl CompactMessage {
             Some(_) => return false,
             None => 0,
         };
-        if at <= last {
+        let wins_tie = || {
+            let held = extras.special.as_deref().and_then(Special::bot).and_then(|b| b.wire.as_ref());
+            (new_content.as_str(), components.as_ref().map(crate::components::Wire::to_tag)) < (&*self.content, held.map(crate::components::Wire::to_tag))
+        };
+        if at < last || (at == last && (at == 0 || !wins_tie())) {
             return false;
         }
         if std::mem::take(&mut extras.tail_is_content) {
@@ -4911,7 +4936,13 @@ mod tests {
         if history.is_empty() {
             history.push(EditEntry { content: content.clone(), edited_at: at });
         }
-        if history.iter().any(|e| e.edited_at == edited_at) {
+        if let Some(i) = history.iter().position(|e| e.edited_at == edited_at) {
+            if i > 0 && new < history[i].content.as_str() {
+                history[i].content = new.to_string();
+                if i + 1 == history.len() {
+                    *content = new.to_string();
+                }
+            }
             return;
         }
         history.push(EditEntry { content: new.to_string(), edited_at });
