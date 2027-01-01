@@ -154,6 +154,8 @@ class MainActivity : ComponentActivity() {
     private external fun nativeCreated()
     private external fun nativeDestroyed()
     private external fun nativeForeground(on: Boolean)
+    private external fun nativeCallPictures(on: Boolean)
+    private external fun nativeCallCamera(on: Boolean)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -299,6 +301,11 @@ class MainActivity : ComponentActivity() {
         Bridge.nativePowerSave((getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode)
     }
 
+    /** Whether the lock screen's call wants the pictures: only while it can be seen. */
+    fun callPictures(on: Boolean) = nativeCallPictures(on)
+
+    fun callCamera(on: Boolean) = nativeCallCamera(on)
+
     /** On screen and uncovered: what the app shows counts as seen. */
     fun foreground(on: Boolean) = nativeForeground(on)
 
@@ -321,7 +328,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         visible = true
-        callCover.refresh()
+        callCover.started()
         // Only the system can send this one, so it needs no exported flag.
         registerReceiver(powerSaveWatch, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         powerSave()
@@ -347,7 +354,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        callCover.lock()
+        callCover.stopped()
         Bridge.nativeLifecycle(4)
         visible = false
         unregisterReceiver(powerSaveWatch)

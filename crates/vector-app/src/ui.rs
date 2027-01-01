@@ -596,6 +596,8 @@ pub struct VectorApp {
     audio_save_pending: bool,
     call: crate::call::Call,
     video: crate::callvideo::Video,
+    #[cfg(target_os = "android")]
+    cover_pictures: crate::callvideo::cover::CoverPictures,
     screen_pick: Option<crate::screenpick::Picker>,
     pub(crate) stream_sheet: Option<crate::streamquality::Sheet>,
     call_seen: crate::call::Seen,
@@ -1683,6 +1685,8 @@ impl VectorApp {
             audio_save_pending: false,
             call: crate::call::Call::at(Self::saved_pill_pos()),
             video: Default::default(),
+            #[cfg(target_os = "android")]
+            cover_pictures: Default::default(),
             screen_pick: None,
             stream_sheet: None,
             call_seen: Default::default(),
@@ -1822,6 +1826,8 @@ impl VectorApp {
         for old in p.retired.drain(..) {
             let _ = window.drop_image(old);
         }
+        #[cfg(target_os = "android")]
+        self.cover_pictures.show(&p);
         self.call_seen = crate::call::Seen {
             peer: std::array::from_fn(|k| p.peer[k].as_mut().map(|x| (x.show(), x.w, x.h))),
             mine: std::array::from_fn(|k| p.mine[k].as_mut().map(|x| x.show())),
@@ -5816,6 +5822,13 @@ impl VectorApp {
                 }
                 self.scoped = true;
             }
+            #[cfg(target_os = "android")]
+            "call_cover_pictures" => {
+                self.cover_pictures.watch(payload.as_bool() == Some(true));
+                self.video_tick(window, cx);
+            }
+            #[cfg(target_os = "android")]
+            "call_cover_camera" => self.set_video(0, payload.as_bool() == Some(true), cx),
             "deep_link_action" => {
                 let field = |k: &str| payload.get(k).and_then(Value::as_str).map(str::to_string);
                 let a = vector_core::deep_link::DeepLinkAction {
