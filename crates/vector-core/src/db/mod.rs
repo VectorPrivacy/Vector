@@ -33,6 +33,7 @@ pub mod v1_purge;
 pub mod bots;
 pub mod notify;
 pub(crate) mod pack;
+pub mod hide;
 pub mod compact;
 pub mod upgrade;
 pub mod saved;
