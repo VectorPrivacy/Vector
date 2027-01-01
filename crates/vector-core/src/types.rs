@@ -192,17 +192,24 @@ impl Message {
         }
 
         if let Some(ref mut history) = self.edit_history {
-            // One edit per timestamp — but the BASE revision is not an edit. History
-            // is seeded with the original at the message's own `at`, and deduping
-            // against that entry silently dropped any edit made inside that same
-            // millisecond: the message just refused to change. Skip the base slot,
-            // keep repeat-edit suppression exactly as it was.
+            // The BASE revision is not an edit: history is seeded with the original at the
+            // message's own `at`, and an edit in that same millisecond must still apply.
             let base_slot = usize::from(history.first().is_some_and(|e| e.edited_at == self.at));
-            if history.iter().skip(base_slot).any(|e| e.edited_at == edited_at) {
-                return;
+            match history.iter().skip(base_slot).position(|e| e.edited_at == edited_at) {
+                Some(i) => {
+                    let i = i + base_slot;
+                    let latest = i + 1 == history.len();
+                    let shown = latest.then(|| (self.emoji_tags.as_slice(), self.text_spans.as_slice()));
+                    if !revision_outranks((&new_content, &emoji_tags, &text_spans), &history[i].content, shown) {
+                        return;
+                    }
+                    history[i].content = new_content;
+                }
+                None => {
+                    history.push(EditEntry { content: new_content, edited_at });
+                    history.sort_by_key(|e| e.edited_at);
+                }
             }
-            history.push(EditEntry { content: new_content, edited_at });
-            history.sort_by_key(|e| e.edited_at);
             if let Some(latest) = history.last() {
                 self.content = latest.content.clone();
                 if latest.edited_at == edited_at {
@@ -218,7 +225,11 @@ impl Message {
     /// Apply a bot's component update: text and components change in place, with no edit mark
     /// and no history. An update older than the last one applied is ignored.
     pub fn apply_update(&mut self, new_content: String, at: u64, emoji_tags: Vec<EmojiTag>, text_spans: Vec<crate::text_spans::TextSpan>, components: Option<crate::components::Wire>) -> bool {
-        if at <= self.updated_at {
+        let wins_tie = || {
+            let held = (self.content.as_str(), self.components.as_ref().map(crate::components::Wire::to_tag));
+            (new_content.as_str(), components.as_ref().map(crate::components::Wire::to_tag)) < held
+        };
+        if at < self.updated_at || (at == self.updated_at && (at == 0 || !wins_tie())) {
             return false;
         }
         self.updated_at = at;
@@ -548,6 +559,25 @@ impl Reaction {
     }
 }
 
+/// Whether a revision replaces another of the same instant. Decided by what they say, never by
+/// which arrived first, so every device settles on the same one. `shown` is the held revision's
+/// emoji and colours, when it is the one on screen.
+pub(crate) fn revision_outranks(
+    new: (&str, &[EmojiTag], &[crate::text_spans::TextSpan]),
+    held: &str,
+    shown: Option<(&[EmojiTag], &[crate::text_spans::TextSpan])>,
+) -> bool {
+    match new.0.cmp(held) {
+        std::cmp::Ordering::Equal => shown.is_some_and(|(emoji, spans)| revision_marks(new.1, new.2) < revision_marks(emoji, spans)),
+        order => order.is_lt(),
+    }
+}
+
+/// The emoji and colour tags of a revision, in a comparable form.
+pub(crate) fn revision_marks<'a>(emoji: &'a [EmojiTag], spans: &[crate::text_spans::TextSpan]) -> (Vec<(&'a str, &'a str)>, Vec<Vec<String>>) {
+    (emoji.iter().map(|e| (e.shortcode.as_str(), e.url.as_str())).collect(), spans.iter().map(|s| s.to_tag_parts()).collect())
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct EditEntry {
     pub content: String,
@@ -635,18 +665,21 @@ mod tests {
     }
 
     #[test]
-    fn apply_edit_dedup_by_timestamp() {
+    fn apply_edit_one_revision_per_timestamp() {
         let mut msg = Message {
             content: "original".to_string(),
             at: 1000,
             ..Default::default()
         };
         msg.apply_edit("edit1".to_string(), 2000, Vec::new(), Vec::new());
-        msg.apply_edit("duplicate".to_string(), 2000, Vec::new(), Vec::new()); // same timestamp
+        msg.apply_edit("edit2".to_string(), 2000, Vec::new(), Vec::new());
 
         let history = msg.edit_history.as_ref().expect("edit_history should exist");
-        assert_eq!(history.len(), 2, "duplicate timestamp edit should be ignored, history should have 2 entries");
-        assert_eq!(msg.content, "edit1", "content should remain from first edit at timestamp 2000");
+        assert_eq!(history.len(), 2, "one revision per timestamp");
+        assert_eq!(msg.content, "edit1");
+        msg.apply_edit("edit0".to_string(), 2000, Vec::new(), Vec::new());
+        assert_eq!(msg.content, "edit0", "the same either way round");
+        assert_eq!(msg.edit_history.as_ref().map(Vec::len), Some(2));
     }
 
     #[test]
