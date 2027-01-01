@@ -128,14 +128,64 @@ pub(crate) fn changed(old: &[u16], new: &[u16]) -> (Range<usize>, Range<usize>) 
     (prefix..old.len() - suffix, prefix..new.len() - suffix)
 }
 
-/// What to replace so that `new`'s composing region ends up marked: the change widened to it,
-/// or the region alone when the keyboard only picked up a word already there.
-fn marked_span(old: &[u16], new: &[u16], (cs, ce): (usize, usize)) -> (usize, usize) {
-    let (old_range, new_range) = changed(old, new);
-    if old_range.is_empty() && new_range.is_empty() {
-        (cs, ce)
-    } else {
-        (new_range.start.min(cs), new_range.end.max(ce))
+/// One call on GPUI's field.
+#[derive(Debug, PartialEq, Eq)]
+enum Step {
+    Replace(Range<usize>, String),
+    /// Replaces the range and marks what went in, with the selection counted from its start.
+    Mark(Range<usize>, String, Range<usize>),
+    Unmark,
+}
+
+/// The calls that take GPUI's field from `old` to `new`.
+///
+/// What they leave marked must be the keyboard's composing region, no wider: a keyboard told of
+/// any other composes its word anew beside it, and the word's first letter shows twice.
+fn steps(old: &Field, new: &Field) -> Vec<Step> {
+    let (old_range, new_range) = changed(&old.text, &new.text);
+    let unchanged = old_range.is_empty() && new_range.is_empty();
+    let slice = |range: Range<usize>| String::from_utf16_lossy(&new.text[range]);
+    let Some((cs, ce)) = new.composing else {
+        return match unchanged {
+            false => vec![Step::Replace(old_range, slice(new_range))],
+            true if old.composing.is_some() => vec![Step::Unmark],
+            true => Vec::new(),
+        };
+    };
+    let selected = new.selection.0.saturating_sub(cs)..new.selection.1.saturating_sub(cs);
+    // The keyboard only picked up a word already there.
+    if unchanged {
+        return vec![Step::Mark(cs..ce, slice(cs..ce), selected)];
+    }
+    if new_range.start >= cs && new_range.end <= ce {
+        // The change is all in the composing word, so the word is the replacement. Past it both
+        // texts agree, so it ends at `ce - growth` in the old one.
+        let growth = new.text.len() as isize - old.text.len() as isize;
+        let old_end = (ce as isize - growth).clamp(cs as isize, old.text.len() as isize) as usize;
+        return vec![Step::Mark(cs..old_end, slice(cs..ce), selected)];
+    }
+    // Text was also committed outside the word (a space, then its first letter, in one batch).
+    vec![Step::Replace(old_range, slice(new_range)), Step::Mark(cs..ce, slice(cs..ce), selected)]
+}
+
+/// Where the keyboard's composing word sits in `now`, after its edit was carried over: the same
+/// word, ending at the caret.
+fn carried_word(edited: &Field, now: &Field) -> Option<(usize, usize)> {
+    let (cs, ce) = edited.composing?;
+    let word = &edited.text[cs..ce];
+    let (start, end) = now.selection;
+    (start == end && now.text[..end].ends_with(word)).then(|| (end - word.len(), end))
+}
+
+/// After a carried-over edit, marks the word the keyboard is still composing. Left unmarked, its
+/// next letter would write the word again.
+pub(crate) fn remark(handler: &mut PlatformInputHandler, edited: &Field) {
+    if let Some(now) = Field::read(handler)
+        && let Some((start, end)) = carried_word(edited, &now)
+    {
+        let text = String::from_utf16_lossy(&now.text[start..end]);
+        let len = end - start;
+        handler.replace_and_mark_text_in_range(Some(start..end), &text, Some(len..len));
     }
 }
 
@@ -157,26 +207,22 @@ fn place_caret(handler: &mut PlatformInputHandler, new: &Field) {
 }
 
 fn edit(handler: &mut PlatformInputHandler, old: &Field, new: &Field) {
-    let (old_range, new_range) = changed(&old.text, &new.text);
-    if let Some((cs, ce)) = new.composing {
-        // The marked text is the replacement, so the change widens to the composing region.
-        let (start, end) = marked_span(&old.text, &new.text, (cs, ce));
-        // Past `end` both texts agree, so `end` sits at `end - growth` in the old one.
-        let growth = new.text.len() as isize - old.text.len() as isize;
-        let old_end = (end as isize - growth).clamp(start as isize, old.text.len() as isize) as usize;
-        let text = String::from_utf16_lossy(&new.text[start..end]);
-        let selected = new.selection.0.saturating_sub(start)..new.selection.1.saturating_sub(start);
-        handler.replace_and_mark_text_in_range(Some(start..old_end), &text, Some(selected));
-        return;
-    }
-    if old_range.is_empty() && new_range.is_empty() {
-        if old.composing.is_some() {
-            handler.unmark_text();
+    let mut replaced = false;
+    for step in steps(old, new) {
+        match step {
+            Step::Replace(range, text) => {
+                handler.replace_text_in_range(Some(range), &text);
+                replaced = true;
+            }
+            // A field that rewrote what was committed (a length limit) has the word elsewhere,
+            // or not at all.
+            Step::Mark(..) if replaced && Field::read(handler).is_none_or(|now| now.text != new.text) => {}
+            Step::Mark(range, text, selected) => {
+                handler.replace_and_mark_text_in_range(Some(range), &text, Some(selected))
+            }
+            Step::Unmark => handler.unmark_text(),
         }
-        return;
     }
-    let text = String::from_utf16_lossy(&new.text[new_range]);
-    handler.replace_text_in_range(Some(old_range), &text);
 }
 
 /// The configuration in one int for the bridge: bit 0 autocorrect, bit 1 suggestions, bits 2-3
@@ -226,14 +272,6 @@ mod tests {
         assert_eq!(changed(&u("aaa"), &u("aa")), (2..3, 2..2));
     }
 
-    #[test]
-    fn composing_a_word_already_there_marks_only_it() {
-        let text = u("bravo bravo charlie");
-        assert_eq!(marked_span(&text, &text, (0, 5)), (0, 5));
-        // A letter typed onto it widens to the change.
-        assert_eq!(marked_span(&u("bravo x"), &u("bravoz x"), (0, 6)), (0, 6));
-    }
-
     fn field(text: &str) -> Field {
         let end = u(text).len();
         Field { text: u(text), selection: (end, end), composing: None }
@@ -276,6 +314,70 @@ mod tests {
     fn a_change_never_parts_an_emoji() {
         assert_eq!(changed(&u("\u{1F600}"), &u("\u{1F602}\u{1F600}")), (0..0, 0..2));
         assert_eq!(changed(&u("\u{1F600}"), &u("\u{1F602}")), (0..2, 0..2));
+    }
+
+    /// A field with its composing region written in brackets.
+    fn marked(text: &str) -> Field {
+        let start = text.find('[').map(|at| u(&text[..at]).len());
+        let end = text.find(']').map(|at| u(&text[..at]).len() - 1);
+        let plain = text.replace(['[', ']'], "");
+        Field { composing: start.zip(end), ..field(&plain) }
+    }
+
+    /// GPUI's field after the calls for an edit, written the same way.
+    fn applied(old: &str, new: &str) -> String {
+        let old = marked(old);
+        let (mut text, mut composing) = (old.text.clone(), old.composing);
+        for step in steps(&old, &marked(new)) {
+            match step {
+                Step::Replace(range, with) => {
+                    text.splice(range, u(&with));
+                    composing = None;
+                }
+                Step::Mark(range, with, _) => {
+                    let end = range.start + u(&with).len();
+                    composing = (end > range.start).then_some((range.start, end));
+                    text.splice(range, u(&with));
+                }
+                Step::Unmark => composing = None,
+            }
+        }
+        if let Some((s, e)) = composing {
+            text.insert(e, ']' as u16);
+            text.insert(s, '[' as u16);
+        }
+        String::from_utf16(&text).unwrap()
+    }
+
+    #[test]
+    fn only_the_keyboards_word_is_ever_marked() {
+        // A space committed and the next word begun in one batch: the space stays out of it.
+        assert_eq!(applied("Phone", "Phone [i]"), "Phone [i]");
+        assert_eq!(applied("Phone [i]", "Phone [is]"), "Phone [is]");
+        // A word finished and the next begun in one batch.
+        assert_eq!(applied("[helo]", "hello [w]"), "hello [w]");
+        // A deletion or a correction before the word.
+        assert_eq!(applied("a  bc", "a [bc]"), "a [bc]");
+        assert_eq!(applied("teh [x]", "the [x]"), "the [x]");
+        // Text committed after it.
+        assert_eq!(applied("ab", "[ab], "), "[ab], ");
+    }
+
+    #[test]
+    fn composing_a_word_already_there_marks_only_it() {
+        assert_eq!(applied("bravo bravo", "[bravo] bravo"), "[bravo] bravo");
+        assert_eq!(applied("[bravo] x", "[bravoz] x"), "[bravoz] x");
+        assert_eq!(applied("[a]", ""), "");
+        assert_eq!(applied("[ab]", "ab"), "ab");
+    }
+
+    #[test]
+    fn a_late_edit_keeps_the_keyboards_word_marked() {
+        let edited = marked("so [Ph]");
+        assert_eq!(carried_word(&edited, &field("Ph")), Some((0, 2)));
+        // The word went elsewhere or was sent: nothing is marked in its place.
+        assert_eq!(carried_word(&edited, &field("h")), None);
+        assert_eq!(carried_word(&edited, &field("")), None);
     }
 
     #[test]

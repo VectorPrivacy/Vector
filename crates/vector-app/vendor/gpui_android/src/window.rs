@@ -855,6 +855,7 @@ impl WindowState {
                     && let Some((range, text)) = text_input::rebase(&held.text, &edited.text, &now)
                 {
                     handler.replace_text_in_range(Some(range), &text);
+                    text_input::remark(handler, &edited);
                 }
             });
             self.sync_field();
