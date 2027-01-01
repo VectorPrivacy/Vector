@@ -497,10 +497,9 @@ pub fn pane(
     } else {
         status.clone()
     };
-    let secondary = [&p.nickname, &p.name, &p.display_name]
-        .into_iter()
-        .find(|n| !n.is_empty())
-        .map(|n| n.to_string())
+    let known = [&p.nickname, &p.name, &p.display_name].into_iter().find(|n| !n.is_empty()).map(|n| n.to_string());
+    let named = known.is_some();
+    let secondary = known
         .unwrap_or_else(|| {
             if mine {
                 t::profile_anonymous().into()
@@ -571,16 +570,7 @@ pub fn pane(
                         .min_w_0()
                         .max_w_full()
                         .child(crate::ui::avatar(store, &s.npub, 22.))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .font_family(RUBIK)
-                                .font_weight(FontWeight::BOLD)
-                                .text_size(px(18.72))
-                                .line_height(px(24.))
-                                .child(name.clone()),
-                        ),
+                        .child(div().min_w_0().child(name_line(&name, RUBIK, c(TEXT), named.then_some((8, &*s.npub))).single_line())),
                 )
                 .when(!status.is_empty(), |d| {
                     d.child(div().w_full().flex().justify_center().opacity(0.8).child(
@@ -797,7 +787,7 @@ pub fn pane(
                 .flex()
                 .justify_center()
                 .gap(px(4.))
-                .child(div().min_w_0().child(secondary))
+                .child(div().min_w_0().child(name_line(&secondary, INTER, c(TEXT), named.then_some((7, &*s.npub))).clamp(3).centre()))
                 .when(p.bot, |d| {
                     d.child(
                         svg()
@@ -1142,6 +1132,17 @@ pub fn pane(
         .child(npub_card(s, mine, on));
 
     frame(body, header, mine)
+}
+
+/// A person's name in bold, selectable on the surface given.
+fn name_line(name: &str, family: &'static str, color: Hsla, select: Option<(u16, &str)>) -> crate::inline::Inline {
+    let mut look = crate::inline::Look::new(family, 18.72, 24., color);
+    look.weight = FontWeight::BOLD;
+    let line = crate::inline::emoji_line(name, look, 20., 4.);
+    match select {
+        Some((surface, npub)) => line.selectable_alone(surface, npub),
+        None => line,
+    }
 }
 
 /// The npub and its label, all one copy button.

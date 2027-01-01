@@ -22,6 +22,7 @@ impl VectorApp {
             opened: web_time::Instant::now(),
             roles: None,
             busy: None,
+            copied: None,
         });
         self.mini_roles();
         if self.live {
@@ -95,6 +96,18 @@ impl VectorApp {
                 self.voice_join(community, channel, cx);
             }
             Act::EmojiMissing(why) => self.show_emoji_missing(&why),
+            Act::CopyNpub(npub) => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(npub));
+                if let Some(m) = self.mini_profile.as_mut() {
+                    m.copied = Some(web_time::Instant::now());
+                }
+                self.show_toast(&t::profile_npub_copied(), cx);
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(crate::miniprofile::COPIED_MS as u64 + 10)).await;
+                    this.update(cx, |_, cx| cx.notify()).ok();
+                })
+                .detach();
+            }
             Act::CopyCode(text) => self.copy_inline_code(text, cx),
             Act::AddRole(at) => self.mini_role_menu(at, cx),
         }

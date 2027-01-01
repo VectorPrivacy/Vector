@@ -29,6 +29,8 @@ pub struct Mini {
     pub roles: Option<Roles>,
     /// The role a change is under way for.
     pub busy: Option<String>,
+    /// When the npub was last copied, for its tick.
+    pub copied: Option<Instant>,
 }
 
 pub struct Roles {
@@ -44,6 +46,8 @@ pub struct Role {
     pub channel: String,
     pub removable: bool,
 }
+
+pub const COPIED_MS: u128 = 2000;
 
 #[derive(Clone)]
 pub enum Act {
@@ -66,6 +70,7 @@ pub enum Act {
     OpenStore(String),
     /// The message we hold their track or game in: (message, chat).
     ShowMessage(String, String),
+    CopyNpub(String),
     /// Inline code, clicked.
     CopyCode(String),
     /// A custom emoji that didn't draw: why, or empty.
@@ -182,7 +187,8 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
     let aka = nick.as_ref().filter(|n| !real.is_empty() && **n != real).map(|_| real.clone());
     let settled = p.is_some() || m.opened.elapsed().as_secs() >= ANON_AFTER_SECS;
     let loading = shown.is_empty() && !settled;
-    let name = if !shown.is_empty() {
+    let named = !shown.is_empty();
+    let name = if named {
         shown
     } else if settled {
         crate::t::member_anon().into()
@@ -466,22 +472,50 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                 .line_height(px(19.2))
                 .font_weight(if loading { gpui::FontWeight::MEDIUM } else { gpui::FontWeight::BOLD })
                 .text_color(if loading { white_a(0.4) } else { c(0xffffff) })
-                .child(crate::inline::emoji_line(
-                    &name,
-                    {
-                        let mut look = crate::inline::Look::new(INTER, 16., 19.2, if loading { white_a(0.4) } else { c(0xffffff) });
-                        look.weight = if loading { gpui::FontWeight::MEDIUM } else { gpui::FontWeight::BOLD };
-                        look
-                    },
-                    18.,
-                    3.,
-                ))
+                .child({
+                    let mut look = crate::inline::Look::new(INTER, 16., 19.2, if loading { white_a(0.4) } else { c(0xffffff) });
+                    look.weight = if loading { gpui::FontWeight::MEDIUM } else { gpui::FontWeight::BOLD };
+                    let line = crate::inline::emoji_line(&name, look, 18., 3.);
+                    // A stand-in for a name is nothing to copy.
+                    if named { line.selectable_alone(5, npub) } else { line }
+                })
                 .when(bot, |d| {
                     d.child(svg().path("icons/bot.svg").ml(px(5.)).size(px(14.)).text_color(c(ACCENT)))
                 }),
         )
-        .children(aka.map(|a| sub(a).mt(px(-10.))))
-        .child(sub(fingerprint).mt(px(-10.)))
+        .children(aka.map(|a| {
+            let look = crate::inline::Look::new(crate::markdown::MONO, 11., 24., white_a(0.45));
+            div().mt(px(-10.)).child(crate::inline::emoji_line(&a, look, 13., 2.).selectable_alone(6, npub))
+        }))
+        .child(if veiled {
+            sub(fingerprint).mt(px(-10.)).into_any_element()
+        } else {
+            let ticked = m.copied.is_some_and(|t| t.elapsed().as_millis() < COPIED_MS);
+            // The whole line copies, not only the icon: a finger needs the room.
+            sub(fingerprint)
+                .id("mini-profile-npub")
+                .role(gpui::Role::Button)
+                .aria_label(crate::t::profile_copy_npub())
+                .mt(px(-10.))
+                .mx(px(-6.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(6.))
+                .cursor_pointer()
+                .hover(|d| d.bg(white_a(0.05)))
+                .active(|d| d.bg(white_a(0.09)))
+                .on_click(click(on, Act::CopyNpub(m.npub.clone())))
+                .child(
+                    svg()
+                        .path(if ticked { "icons/check.svg" } else { "icons/copy.svg" })
+                        .size(px(13.))
+                        .flex_shrink_0()
+                        .text_color(c(if ticked { PRIMARY } else { 0x808080 })),
+                )
+                .into_any_element()
+        })
         // What they're doing now comes before who they are.
         .children(live)
         .when(!about.is_empty(), |d| {
