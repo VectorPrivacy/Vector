@@ -38,6 +38,15 @@ impl Version {
         })
     }
 
+    /// The release's tag: `v0.4.2`, or `v0.4.2-1` for a preview.
+    pub fn tag(&self) -> String {
+        let [a, b, c] = self.core;
+        match self.preview {
+            Some(n) => format!("v{a}.{b}.{c}-{n}"),
+            None => format!("v{a}.{b}.{c}"),
+        }
+    }
+
     /// `v0.4.2` or `v0.4.2 Preview 1`: a bare `-1` reads as though it were older.
     pub fn display(&self) -> String {
         let [a, b, c] = self.core;
@@ -141,23 +150,14 @@ pub async fn check(preview_channel: bool) -> Result<Option<Release>, String> {
     Ok(Some(Release { version, notes, asset }))
 }
 
-/// The release's tag: `v0.4.2`, or `v0.4.2-1` for a preview.
-fn tag(version: Version) -> String {
-    let [a, b, c] = version.core;
-    match version.preview {
-        Some(n) => format!("v{a}.{b}.{c}-{n}"),
-        None => format!("v{a}.{b}.{c}"),
-    }
-}
-
 /// Where a release is installed from when this copy can't update itself.
 pub fn release_page(version: Version) -> String {
-    format!("https://github.com/VectorPrivacy/Vector/releases/tag/{}", tag(version))
+    format!("https://github.com/VectorPrivacy/Vector/releases/tag/{}", version.tag())
 }
 
 /// One file the release carries.
 pub fn release_file(version: Version, name: &str) -> String {
-    format!("https://github.com/VectorPrivacy/Vector/releases/download/{}/{name}", tag(version))
+    format!("https://github.com/VectorPrivacy/Vector/releases/download/{}/{name}", version.tag())
 }
 
 #[cfg(test)]

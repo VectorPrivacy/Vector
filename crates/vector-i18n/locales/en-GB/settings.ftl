@@ -402,6 +402,15 @@ settings-update-preview = This is a Preview Build.
     .more = It is released ahead of the official version. Preview Builds are public prototypes used to test new features and surface bugs, so feedback from users helps improve the final release. Expect bugs, unfinished features, and occasional instability.
 settings-update-whats-new = What's New:
 settings-update-beta = Beta Updates
+settings-update-auto = Automatic Updates
+settings-update-on-quit = Installs when you next quit Vector.
+settings-update-on-idle = Installs while your phone is idle.
+settings-update-later = Later
+settings-update-ready-title = Update Ready
+# $version is the new version, like "0.5.3".
+settings-update-ready-text = Vector { $version } has downloaded. Restart to apply it?
+# The banner across the top. $version is the new version, like "0.5.3".
+settings-update-ready-banner = Vector { $version } is ready. Restart to apply
 settings-update-check = Check for Updates
 settings-update-download = Download Update
 settings-update-button-checking = Checking...
