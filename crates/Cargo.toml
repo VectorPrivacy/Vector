@@ -43,3 +43,9 @@ nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = 
 
 [profile.dev.package.vector-jxl]
 opt-level = 3
+
+# The push server, built for its CPU: `cargo build --profile pusher -p vector-pusher`.
+[profile.pusher]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
