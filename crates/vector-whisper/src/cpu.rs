@@ -7,24 +7,8 @@ use vector_ai::q4::{half, to_half};
 
 use crate::math::{add, add_rows, axpy_half, dot_half, gelu, layer_norm, softmax, to_halves};
 use crate::model::{Attention, Linear, Mlp, Model, Norm};
-use crate::weights::Scratch;
-
-/// An input token of a decode.
-#[derive(Clone, Copy)]
-pub struct Token {
-    pub id: u32,
-    pub pos: u32,
-    pub seq: u32,
-    /// Whether its next-token scores are wanted.
-    pub output: bool,
-}
-
-#[derive(Clone, Copy, Default)]
-struct Cell {
-    pos: u32,
-    /// Bit per sequence holding it; 0 is free.
-    seqs: u32,
-}
+use crate::net::{Cells, Token};
+use crate::weights::{Scratch, Weight};
 
 struct LayerCache {
     k: Vec<u16>,
@@ -32,8 +16,7 @@ struct LayerCache {
 }
 
 struct SelfCache {
-    cells: Vec<Cell>,
-    head: usize,
+    cells: Cells,
     layers: Vec<LayerCache>,
 }
 
@@ -71,7 +54,7 @@ struct Buffers {
 }
 
 pub struct Cpu {
-    model: Arc<Model>,
+    model: Arc<Model<Weight>>,
     pub threads: usize,
     cache: SelfCache,
     cross: Vec<Cross>,
@@ -90,7 +73,7 @@ fn resize(v: &mut Vec<f32>, len: usize) -> &mut [f32] {
 
 impl Buffers {
     /// `out[m][w.rows] = x · wᵀ + bias`.
-    fn linear(linear: &Linear, x: &[f32], m: usize, out: &mut Vec<f32>, threads: usize, scratch: &mut Scratch) {
+    fn linear(linear: &Linear<Weight>, x: &[f32], m: usize, out: &mut Vec<f32>, threads: usize, scratch: &mut Scratch) {
         let rows = linear.weight.rows();
         linear.weight.mul(x, m, resize(out, m * rows), threads, scratch);
         add_rows(out, &linear.bias);
@@ -103,7 +86,7 @@ impl Buffers {
     }
 
     /// `q`, `k` and `v` from `x`, normed first.
-    fn project(&mut self, attn: &Attention, x: &[f32], m: usize, threads: usize) {
+    fn project(&mut self, attn: &Attention<Weight>, x: &[f32], m: usize, threads: usize) {
         self.normed(&attn.norm, x);
         Self::linear(&attn.q, &self.h, m, &mut self.q, threads, &mut self.weights);
         let n = attn.k.rows();
@@ -112,12 +95,12 @@ impl Buffers {
     }
 
     /// Adds `attn`'s output projection of `self.attended` to `x`.
-    fn finish(&mut self, attn: &Attention, x: &mut [f32], m: usize, threads: usize) {
+    fn finish(&mut self, attn: &Attention<Weight>, x: &mut [f32], m: usize, threads: usize) {
         Self::linear(&attn.out, &self.attended, m, &mut self.out, threads, &mut self.weights);
         add(x, &self.out);
     }
 
-    fn feed_forward(&mut self, mlp: &Mlp, x: &mut [f32], m: usize, threads: usize) {
+    fn feed_forward(&mut self, mlp: &Mlp<Weight>, x: &mut [f32], m: usize, threads: usize) {
         self.normed(&mlp.norm, x);
         Self::linear(&mlp.up, &self.h, m, &mut self.up, threads, &mut self.weights);
         gelu(&mut self.up);
@@ -151,13 +134,13 @@ fn split(parts: usize, threads: usize, work: usize, f: impl Fn(usize, usize) + S
 }
 
 impl Cpu {
-    pub fn new(model: Arc<Model>) -> Cpu {
+    pub fn new(model: Arc<Model<Weight>>) -> Cpu {
         let layers = (0..model.hparams.n_text_layer).map(|_| LayerCache { k: Vec::new(), v: Vec::new() }).collect();
         let cross = (0..model.hparams.n_text_layer).map(|_| Cross { k: Vec::new(), v: Vec::new() }).collect();
         Cpu {
             model,
             threads: 4,
-            cache: SelfCache { cells: Vec::new(), head: 0, layers },
+            cache: SelfCache { cells: Cells::default(), layers },
             cross,
             frames: 0,
             buffers: Buffers::default(),
@@ -174,17 +157,8 @@ impl Cpu {
         let t = 2 * n_ctx;
         assert!(mel.len() == mels * t && n_ctx <= model.hparams.n_audio_ctx);
 
-        // The convolutions as matrix products over each output's three input columns, rounded to
-        // half floats as whisper.cpp feeds them.
-        let mut columns = vec![0.0; t * mels * 3];
-        for (ti, row) in columns.chunks_exact_mut(mels * 3).enumerate() {
-            for c in 0..mels {
-                for k in 0..3 {
-                    let at = (ti + k).checked_sub(1).filter(|&at| at < t);
-                    row[c * 3 + k] = at.map_or(0.0, |at| half(to_half(mel[c * t + at])));
-                }
-            }
-        }
+        // The convolutions as matrix products over each output's three input columns.
+        let columns = conv_columns(mel, mels, t);
         let mut first = Vec::new();
         Buffers::linear(&model.conv[0], &columns, t, &mut first, threads, &mut b.weights);
         gelu(&mut first);
@@ -248,61 +222,13 @@ impl Cpu {
         self.frames
     }
 
+    pub fn cells(&mut self) -> &mut Cells {
+        &mut self.cache.cells
+    }
+
     /// Room for `sequences` sequences of a transcript, forgetting what was cached.
     pub fn reset_cache(&mut self, sequences: usize) {
-        let base = self.model.hparams.n_text_ctx.next_multiple_of(256);
-        let cells = base * if sequences > 1 { sequences + 2 } else { 1 };
-        if self.cache.cells.len() < cells {
-            self.cache.cells.resize(cells, Cell::default());
-        }
-        self.cache.cells.fill(Cell::default());
-        self.cache.head = 0;
-    }
-
-    /// Makes `to` hold all that `from` does.
-    pub fn copy_sequence(&mut self, from: u32, to: u32) {
-        for cell in &mut self.cache.cells {
-            if cell.seqs & 1 << from != 0 {
-                cell.seqs |= 1 << to;
-            }
-        }
-    }
-
-    pub fn drop_sequence(&mut self, seq: u32) {
-        for cell in &mut self.cache.cells {
-            cell.seqs &= !(1 << seq);
-        }
-    }
-
-    /// A run of free cells for `count` tokens, searching on from the last.
-    fn slot(&mut self, count: usize) -> Option<usize> {
-        let len = self.cache.cells.len();
-        let mut head = self.cache.head;
-        let mut tried = 0;
-        if count > len {
-            return None;
-        }
-        loop {
-            if head + count > len {
-                tried += len - head;
-                head = 0;
-                continue;
-            }
-            match self.cache.cells[head..head + count].iter().position(|c| c.seqs != 0) {
-                Some(taken) => {
-                    head += taken + 1;
-                    tried += taken + 1;
-                }
-                None => {
-                    self.cache.head = head;
-                    return Some(head);
-                }
-            }
-            if tried >= len {
-                break;
-            }
-        }
-        None
+        self.cache.cells.reset(self.model.hparams.n_text_ctx, sequences);
     }
 
     /// Runs `tokens` through the decoder, writing the scores of each output token's successor to
@@ -318,11 +244,8 @@ impl Cpu {
         let hp = model.hparams;
         let (n, heads, m, threads) = (hp.n_text_state, hp.n_text_head, tokens.len(), self.threads);
         let d = n / heads;
-        let start = self.slot(m).ok_or(crate::Error::Cache)?;
-        for (cell, t) in self.cache.cells[start..start + m].iter_mut().zip(tokens) {
-            *cell = Cell { pos: t.pos, seqs: 1 << t.seq };
-        }
-        let used = self.cache.cells.iter().rposition(|c| c.seqs != 0).map_or(0, |i| i + 1);
+        let start = self.cache.cells.place(tokens).ok_or(crate::Error::Cache)?;
+        let used = self.cache.cells.used();
 
         let mut x = vec![0.0; m * n];
         for (row, t) in x.chunks_exact_mut(n).zip(tokens) {
@@ -342,9 +265,10 @@ impl Cpu {
                 return Err(crate::Error::Aborted);
             }
             b.project(&layer.attn, &x, m, threads);
-            if cache.k.len() < self.cache.cells.len() * n {
-                cache.k.resize(self.cache.cells.len() * n, 0);
-                cache.v.resize(self.cache.cells.len() * n, 0);
+            let room = self.cache.cells.all().len() * n;
+            if cache.k.len() < room {
+                cache.k.resize(room, 0);
+                cache.v.resize(room, 0);
             }
             to_halves(&b.k, &mut cache.k[start * n..][..m * n]);
             to_halves(&b.v, &mut cache.v[start * n..][..m * n]);
@@ -352,15 +276,14 @@ impl Cpu {
             b.attended.clear();
             b.attended.resize(m * n, 0.0);
             let out = Shared(b.attended.as_mut_ptr());
-            let (q, cells) = (&b.q, &self.cache.cells);
+            let (q, cells) = (&b.q, self.cache.cells.all());
             split(m * heads, threads, m * heads * used * d * 2, |_, part| {
                 let (j, h) = (part / heads, part % heads);
                 let t = tokens[j];
                 let q = &q[j * n + h * d..][..d];
-                let visible = |c: &Cell| c.seqs & 1 << t.seq != 0 && c.pos <= t.pos;
-                let mut scores = vec![f32::NEG_INFINITY; used];
+                                let mut scores = vec![f32::NEG_INFINITY; used];
                 for (i, (score, cell)) in scores.iter_mut().zip(cells).enumerate() {
-                    if visible(cell) {
+                    if cell.sees(&t) {
                         *score = dot_half(q, &cache.k[i * n + h * d..][..d]);
                     }
                 }
@@ -422,6 +345,21 @@ impl Cpu {
         model.token_embedding.mul(&b.h, outputs, resize(logits, outputs * hp.n_vocab), threads, &mut b.weights);
         Ok(())
     }
+}
+
+/// The first convolution's input, `[frame][band][3]` from `[band][frame]`: each output's three
+/// input columns, rounded to half floats as whisper.cpp feeds them.
+pub fn conv_columns(mel: &[f32], mels: usize, t: usize) -> Vec<f32> {
+    let mut columns = vec![0.0; t * mels * 3];
+    for (ti, row) in columns.chunks_exact_mut(mels * 3).enumerate() {
+        for c in 0..mels {
+            for k in 0..3 {
+                let at = (ti + k).checked_sub(1).filter(|&at| at < t);
+                row[c * 3 + k] = at.map_or(0.0, |at| half(to_half(mel[c * t + at])));
+            }
+        }
+    }
+    columns
 }
 
 /// Queries scored together.

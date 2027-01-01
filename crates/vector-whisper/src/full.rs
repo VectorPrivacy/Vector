@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use crate::cpu::{Cpu, Token};
+use crate::net::{Net, Token};
 use crate::mel::{self, Mel};
-use crate::model::Model;
+use crate::model::Meta;
 use crate::sample::{Rng, Rules, Scores, TokenData, log_probabilities};
 use crate::timing::{self, Clock};
 use crate::vocab::{LANGUAGES, language_id};
@@ -183,8 +183,8 @@ struct Candidate {
 /// A model with the buffers of one transcription at a time. Reusing it on the same samples skips
 /// the spectrogram and the encoder, so a retry mostly decodes again.
 pub struct State {
-    model: Arc<Model>,
-    net: Cpu,
+    meta: Arc<Meta>,
+    net: Net,
     samples: Vec<f32>,
     mel: Option<Mel>,
     /// The window and width the network holds encoded.
@@ -195,11 +195,11 @@ pub struct State {
 }
 
 impl State {
-    pub(crate) fn new(model: Arc<Model>) -> State {
-        State { net: Cpu::new(model.clone()), model, samples: Vec::new(), mel: None, encoded: None, past: Vec::new(), logits: Vec::new() }
+    pub(crate) fn new(meta: Arc<Meta>, net: Net) -> State {
+        State { net, meta, samples: Vec::new(), mel: None, encoded: None, past: Vec::new(), logits: Vec::new() }
     }
 
-    fn encode(&mut self, seek: i64, n_ctx: usize, stop: &dyn Fn() -> bool) -> Result<(), Error> {
+    async fn encode(&mut self, seek: i64, n_ctx: usize, stop: &dyn Fn() -> bool) -> Result<(), Error> {
         if self.encoded == Some((seek, n_ctx)) {
             return if stop() { Err(Error::Aborted) } else { Ok(()) };
         }
@@ -211,13 +211,13 @@ impl State {
         for (band, row) in input.chunks_exact_mut(2 * n_ctx).enumerate() {
             row[..to - from].copy_from_slice(&mel.data[band * mel.frames..][from..to]);
         }
-        self.net.encode(&input, n_ctx, stop)?;
+        self.net.encode(&input, n_ctx, stop).await?;
         self.encoded = Some((seek, n_ctx));
         Ok(())
     }
 
     /// Runs `ids` as one sequence from the start, keeping the scores after `also` and the last.
-    pub(crate) fn prompt(
+    pub(crate) async fn prompt(
         &mut self,
         ids: &[u32],
         also: Option<usize>,
@@ -227,7 +227,7 @@ impl State {
         let batch: Vec<Token> = (ids.iter().enumerate())
             .map(|(i, &id)| Token { id, pos: i as u32, seq: 0, output: i + 1 == ids.len() || also == Some(i) })
             .collect();
-        self.net.decode(&batch, &mut self.logits, align, stop)
+        self.net.decode(&batch, &mut self.logits, align, stop).await
     }
 
     pub(crate) fn clear_cache(&mut self) {
@@ -235,19 +235,19 @@ impl State {
     }
 
     pub(crate) fn alignment(&mut self) -> Vec<Vec<f32>> {
-        std::mem::take(&mut self.net.alignment)
+        self.net.take_alignment()
     }
 
     pub(crate) fn frames(&self) -> usize {
         self.net.frames()
     }
 
-    fn detect(&mut self, n_ctx: usize, stop: &dyn Fn() -> bool) -> Result<usize, Error> {
-        self.encode(0, n_ctx, stop)?;
+    async fn detect(&mut self, n_ctx: usize, stop: &dyn Fn() -> bool) -> Result<usize, Error> {
+        self.encode(0, n_ctx, stop).await?;
         self.net.reset_cache(1);
-        let sot = self.model.vocab.sot;
-        self.prompt(&[sot], None, None, stop)?;
-        let vocab = &self.model.vocab;
+        let sot = self.meta.vocab.sot;
+        self.prompt(&[sot], None, None, stop).await?;
+        let vocab = &self.meta.vocab;
         let mut best = 0;
         for lang in 1..vocab.languages {
             if self.logits[vocab.language_token(lang) as usize] > self.logits[vocab.language_token(best) as usize] {
@@ -257,10 +257,16 @@ impl State {
         Ok(best)
     }
 
-    /// Transcribes 16 kHz mono `samples`.
+    /// Transcribes 16 kHz mono `samples`, blocking until done.
+    #[cfg(not(target_family = "wasm"))]
     pub fn transcribe(&mut self, params: &Params, samples: &[f32]) -> Result<Transcript, Error> {
-        let model = self.model.clone();
-        let (vocab, hp) = (&model.vocab, model.hparams);
+        crate::block_on(self.transcribe_async(params, samples))
+    }
+
+    /// Transcribes 16 kHz mono `samples`, yielding while a graphics card works.
+    pub async fn transcribe_async(&mut self, params: &Params<'_>, samples: &[f32]) -> Result<Transcript, Error> {
+        let meta = self.meta.clone();
+        let (vocab, hp) = (&meta.vocab, meta.hparams);
         let stop = || params.stop.is_some_and(|f| f());
         if params.audio_ctx > hp.n_audio_ctx {
             return Err(Error::Input("audio_ctx is wider than the model hears"));
@@ -271,10 +277,10 @@ impl State {
             return Ok(out);
         }
         let threads = params.threads.max(1);
-        self.net.threads = threads;
+        self.net.set_threads(threads);
         if self.mel.is_none() || self.samples != samples {
             self.encoded = None;
-            self.mel = Some(mel::spectrogram(samples, &model.filters, threads));
+            self.mel = Some(mel::spectrogram(samples, &meta.filters, threads));
             self.samples.clear();
             self.samples.extend_from_slice(samples);
         }
@@ -288,7 +294,7 @@ impl State {
         } else {
             match params.language.filter(|&l| !l.is_empty() && l != "auto") {
                 Some(code) => language_id(code).filter(|&l| l < vocab.languages).ok_or(Error::Input("unknown language"))?,
-                None => self.detect(n_ctx, &stop)?,
+                None => self.detect(n_ctx, &stop).await?,
             }
         };
         out.language = LANGUAGES[language];
@@ -328,7 +334,7 @@ impl State {
 
         let mut seek = 0i64;
         while seek + LEAST < seek_end {
-            self.encode(seek, n_ctx, &stop)?;
+            self.encode(seek, n_ctx, &stop).await?;
             // Context confuses the decoder on a short tail, which then repeats or invents.
             if seek > 0 && seek + 500 >= seek_end {
                 self.past.clear();
@@ -362,7 +368,7 @@ impl State {
 
                 self.net.reset_cache(n);
                 let sot = prompt.len() - start.len();
-                self.prompt(&prompt, Some(sot), None, &stop)?;
+                self.prompt(&prompt, Some(sot), None, &stop).await?;
                 // Silence is judged where OpenAI judges it, at the start of the transcript.
                 if sot + 1 < prompt.len() {
                     log_probabilities(&self.logits[..vocab.n], &mut logprobs);
@@ -384,7 +390,7 @@ impl State {
                 for (j, d) in decoders[..n].iter_mut().enumerate() {
                     d.scores.process(vocab, &rules, &self.logits, &[], false, 0);
                     if j > 0 {
-                        self.net.copy_sequence(0, j as u32);
+                        self.net.cells().copy(0, j as u32);
                     }
                 }
 
@@ -436,14 +442,14 @@ impl State {
                                 d.has_ts = c.has_ts;
                                 d.sequence = c.sequence.clone();
                                 // Copies land on spare sequences first: a source may be overwritten.
-                                self.net.copy_sequence(c.from as u32, (MAX_DECODERS + j) as u32);
+                                self.net.cells().copy(c.from as u32, (MAX_DECODERS + j) as u32);
                                 moved.push(j as u32);
                             }
                             for j in moved {
                                 let spare = MAX_DECODERS as u32 + j;
-                                self.net.drop_sequence(j);
-                                self.net.copy_sequence(spare, j);
-                                self.net.drop_sequence(spare);
+                                self.net.cells().drop_sequence(j);
+                                self.net.cells().copy(spare, j);
+                                self.net.cells().drop_sequence(spare);
                             }
                         }
                     }
@@ -499,7 +505,7 @@ impl State {
                         .filter(|(_, d)| !d.completed && !d.failed)
                         .map(|(j, d)| Token { id: d.sequence.tokens.last().map_or(vocab.eot, |t| t.id), pos, seq: j as u32, output: true })
                         .collect();
-                    self.net.decode(&batch, &mut self.logits, None, &stop)?;
+                    self.net.decode(&batch, &mut self.logits, None, &stop).await?;
                     let live = decoders[..n].iter_mut().filter(|d| !d.completed && !d.failed);
                     for (d, logits) in live.zip(self.logits.chunks_exact(vocab.n)) {
                         d.scores.process(vocab, &rules, logits, &d.sequence.tokens, d.has_ts, d.seek_delta as usize);
@@ -594,7 +600,7 @@ impl State {
                 let frames = WINDOW.min(seek_delta).min(seek_end - seek);
                 if out.segments.len() > before {
                     let language = vocab.multilingual.then(|| vocab.language_token(language));
-                    timing::align(self, vocab, heads, language, &mut out.segments[before..], seek, frames as usize, &stop)?;
+                    timing::align(self, vocab, heads, language, &mut out.segments[before..], seek, frames as usize, &stop).await?;
                 }
             }
 

@@ -11,9 +11,24 @@ description = "Whisper speech to text, written in Rust over Vector's inference k
 [dependencies]
 vector-ai = { path = "../vector-ai" }
 memmap2 = "0.9"
+bytemuck = { version = "1", optional = true }
+
+[features]
+# Graphics card backend, over the wgpu the client draws with.
+gpu = ["dep:wgpu", "dep:bytemuck"]
+
+[dependencies.wgpu]
+git = "https://github.com/gfx-rs/wgpu"
+rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007"
+default-features = false
+features = ["std", "wgsl", "vulkan", "metal", "dx12"]
+optional = true
 
 [profile.dev.package."*"]
 opt-level = 3
 
 [profile.release]
 debug = "line-tables-only"
+
+[dev-dependencies]
+naga = { git = "https://github.com/gfx-rs/wgpu", rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007", features = ["wgsl-in"] }

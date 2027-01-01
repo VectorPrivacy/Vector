@@ -109,9 +109,6 @@ pub struct Scratch {
 
 impl Weight {
     pub fn load(t: &Tensor, rows: usize, cols: usize) -> Result<Weight, Error> {
-        if t.ne.iter().product::<usize>() != rows * cols {
-            return Err(Error::Model("a weight of the wrong size"));
-        }
         if let (Some(kernel), 0) = (q8::best(), cols % 32) {
             if let Some(q) = as_q8(t.kind, t.data) {
                 let mut packed = vec![0; q8::size(cols, rows)];

@@ -222,7 +222,7 @@ const MEDIAN: usize = 3;
 
 /// Sets `t_dtw` on the text tokens of `segments`, the window at `seek` of `frames` 10 ms frames.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn align(
+pub(crate) async fn align(
     state: &mut State,
     vocab: &Vocab,
     heads: crate::heads::Heads,
@@ -245,7 +245,7 @@ pub(crate) fn align(
     ids.push(vocab.eot);
 
     state.clear_cache();
-    state.prompt(&ids, None, Some(heads), stop)?;
+    state.prompt(&ids, None, Some(heads), stop).await?;
     let recorded = state.alignment();
     let width = state.frames();
     let n = ids.len();

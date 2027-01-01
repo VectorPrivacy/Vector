@@ -1,7 +1,7 @@
 //! Transcribes a 16-bit mono 16 kHz WAV, printing what `whisper-cli` would.
 //!
 //! `transcribe MODEL WAV [-l CODE] [-t N] [-bs N] [-bo N] [-ml N] [-sow] [-ac N] [-sns] [-nf]
-//! [-tr] [-single] [-dtw tiny|base|small|medium|large.v3] [--tokens] [--repeat N]`
+//! [-tr] [-single] [-dtw tiny|base|small|medium|large.v3] [--tokens] [--repeat N] [--gpu]`
 
 use std::time::Instant;
 
@@ -26,11 +26,23 @@ fn clock(cs: i64) -> String {
     format!("{:02}:{:02}:{:02}.{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
 }
 
+#[cfg(feature = "gpu")]
+fn on_card(model: &str) -> Whisper {
+    let gpu = vector_whisper::Gpu::new().expect("a graphics card");
+    eprintln!("on {}", gpu.name());
+    Whisper::open_on(model, &gpu).expect("the model")
+}
+
+#[cfg(not(feature = "gpu"))]
+fn on_card(_: &str) -> Whisper {
+    panic!("build with --features gpu for --gpu")
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (model, wav) = (&args[0], &args[1]);
     let mut params = Params::default();
-    let (mut beam, mut best_of, mut tokens, mut repeat) = (1usize, 1usize, false, 1usize);
+    let (mut beam, mut best_of, mut tokens, mut repeat, mut gpu) = (1usize, 1usize, false, 1usize, false);
     let mut rest = args[2..].iter();
     let mut language = None;
     while let Some(arg) = rest.next() {
@@ -65,6 +77,7 @@ fn main() {
                 tokens = true;
                 params.token_timestamps = true;
             }
+            "--gpu" => gpu = true,
             "--repeat" => repeat = value().parse().unwrap(),
             other => panic!("unknown option {other}"),
         }
@@ -73,7 +86,7 @@ fn main() {
     params.strategy = if beam > 1 { Strategy::Beam { size: beam } } else { Strategy::Greedy { best_of } };
 
     let started = Instant::now();
-    let whisper = Whisper::open(model).expect("the model");
+    let whisper = if gpu { on_card(model) } else { Whisper::open(model).expect("the model") };
     let loaded = started.elapsed();
     let samples = pcm(wav);
     for _ in 0..repeat {
