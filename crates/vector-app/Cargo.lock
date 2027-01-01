@@ -13915,11 +13915,12 @@ dependencies = [
  "vector-core",
  "vector-tags",
  "vector-tauri-shim",
+ "vector-whisper",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-time",
  "webkit2gtk",
- "whisper-rs",
+ "whisper-rs-sys",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-sys 0.61.2",
@@ -14175,6 +14176,16 @@ dependencies = [
  "vector-maths",
  "web-time",
  "whisper-rs-sys",
+]
+
+[[package]]
+name = "vector-whisper"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "memmap2",
+ "vector-ai",
+ "wgpu",
 ]
 
 [[package]]
@@ -14864,16 +14875,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bae2f2b2b816647a1cab1acc91f5bd20812d53cb344382635ec2181940c8034f"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "whisper-rs"
-version = "0.15.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71ea5d2401f30f51d08126a2d133fee4c1955136519d7ac6cf6f5ac0a91e6bc8"
-dependencies = [
- "libc",
- "whisper-rs-sys",
 ]
 
 [[package]]
