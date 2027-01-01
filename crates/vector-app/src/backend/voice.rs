@@ -28,12 +28,33 @@ pub async fn join(community_id: String, channel_id: String) -> Result<Value, Str
     serde_json::to_value(state).map_err(|e| e.to_string())
 }
 
+/// Every Channel's call and any party: for quitting.
 pub async fn leave() {
     db::scoped(voice::leave()).await
 }
 
+pub async fn leave_channels() {
+    db::scoped(voice::leave_channels()).await
+}
+
 pub fn state() -> Option<Value> {
-    voice::snapshot().and_then(|s| serde_json::to_value(s).ok())
+    voice::channel_snapshot().and_then(|s| serde_json::to_value(s).ok())
+}
+
+pub fn party() -> Option<Value> {
+    vector_core::calls::party::snapshot().and_then(|s| serde_json::to_value(s).ok())
+}
+
+pub async fn leave_party() {
+    db::scoped(vector_core::calls::party::leave()).await
+}
+
+pub fn set_party_muted(on: bool) -> Result<(), String> {
+    vector_core::calls::party::set_muted(on)
+}
+
+pub fn set_party_deafened(on: bool) -> Result<(), String> {
+    vector_core::calls::party::set_deafened(on)
 }
 
 pub fn present(channel_id: &str) -> Value {

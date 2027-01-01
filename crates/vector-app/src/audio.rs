@@ -1017,6 +1017,51 @@ fn smooth(prev: f32, level: f32) -> f32 {
     if target > prev { prev * 0.7 + target * 0.3 } else { prev * 0.85 + target * 0.15 }
 }
 
+/// A file too large for the page's media cache: held only while something plays it, and
+/// shared by its picture and its sound.
+#[cfg(target_family = "wasm")]
+mod loose {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Weak};
+
+    pub struct Bytes(zeroize::Zeroizing<Vec<u8>>, String);
+
+    thread_local! {
+        static HELD: RefCell<HashMap<[u8; 32], Weak<Bytes>>> = RefCell::default();
+    }
+
+    pub fn get(key: &[u8; 32]) -> Option<Arc<Bytes>> {
+        HELD.with_borrow(|m| m.get(key).and_then(Weak::upgrade))
+    }
+
+    pub fn keep(key: [u8; 32], bytes: Vec<u8>, mime: String) -> Arc<Bytes> {
+        let held = Arc::new(Bytes(zeroize::Zeroizing::new(bytes), mime));
+        HELD.with_borrow_mut(|m| {
+            m.retain(|_, w| w.strong_count() > 0);
+            m.insert(key, Arc::downgrade(&held));
+        });
+        held
+    }
+
+    impl vector_core::media::MediaSource for Bytes {
+        fn len(&self) -> u64 {
+            self.0.len() as u64
+        }
+
+        fn mime(&self) -> &str {
+            &self.1
+        }
+
+        fn read_at(&self, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+            let from = (offset as usize).min(self.0.len());
+            let n = buf.len().min(self.0.len() - from);
+            buf[..n].copy_from_slice(&self.0[from..from + n]);
+            Ok(n)
+        }
+    }
+}
+
 /// The input with its bytes in memory: the browser's files and kept media read asynchronously.
 #[cfg(target_family = "wasm")]
 pub(crate) async fn resident(input: &AudioInputSpec) -> Result<AudioInput, String> {
@@ -1029,6 +1074,9 @@ pub(crate) async fn resident(input: &AudioInputSpec) -> Result<AudioInput, Strin
             (*h, bytes, mime)
         }
         AudioInputSpec::File(p) | AudioInputSpec::Sealed(p, _) => {
+            if let Some(b) = loose::get(&vector_core::media::url_key("audio", &p.to_string_lossy())) {
+                return Ok(AudioInput::Held(b));
+            }
             let raw = vector_core::webfiles::read(p).await.map_err(|_| t::audio_not_found().to_string())?;
             let bytes = match input {
                 AudioInputSpec::Sealed(..) => vector_core::vcache::unseal(raw)?.to_vec(),
@@ -1042,6 +1090,9 @@ pub(crate) async fn resident(input: &AudioInputSpec) -> Result<AudioInput, Strin
         }
         AudioInputSpec::Stream(_) => return input.open(),
     };
+    if !vector_core::media::ram::cache().admits(bytes.len() as u64) {
+        return Ok(AudioInput::Held(loose::keep(key, bytes, mime)));
+    }
     vector_core::media::ram::insert(key, bytes, &mime)
         .map(|e| AudioInput::Held(e))
         .map_err(|_| t::audio_not_found().to_string())

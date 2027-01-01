@@ -98,7 +98,7 @@ All business logic lives here, fully decoupled from any UI. Any client (GUI, CLI
     effect chains (orderable building blocks given as numbers, no presets; clamped, budgeted, loudness-capped) decides how
     each sounds and who is near enough to be sent anything; `voice::set_scene_in` places a call's members
   - **`calls/voice.rs`** + **`voice/video.rs`** — voice Channel calls (CORD-07 §8): a full iroh mesh per join, presence-bound dialling, moderator directives, and cameras/screens fanned out to whoever watches each; each client supplies a `VoiceMedia` engine (desktop and Android `crates/vector-app/shared/src/calls/voice.rs`, web `crates/vector-app/web/calls.js`). Never hold `links` and `watchers` at once
-  - **`calls/party.rs`** — a Mini App's voice party (`window.vector.voice`, `crates/vector-app/src/miniapp/voice.rs`): a voice mesh among a shared game's players, addresses riding its realtime adverts (`party_ads`); strangers in public games go by relay and start muted. A game only places voices (`party/stage.rs`) and never touches the audio
+  - **`calls/party.rs`** — a Mini App's voice party (`window.vector.voice`, `crates/vector-app/src/miniapp/voice.rs`): a voice mesh among a shared game's players, addresses riding its realtime adverts (`party_ads`); strangers in public games go by relay and start muted. A game only places voices (`party/stage.rs`) and never touches the audio. A party runs beside a 1:1 call or a Voice Channel, each with its own mute; every call takes the one microphone through `shared/src/calls/capture.rs` and sounds through the one mixer
 
 **`crates/vector-media`** — headless voice for bots and servers: an Opus engine behind core's `VoiceMedia`,
 installed as the process's `CallPlatform`. The SDK's `voice` feature builds on it.
@@ -128,6 +128,7 @@ GPUI on every platform: its own workspace and lockfile, vendored GPUI fork under
 | `vector-push`, `vector-pusher` | Sealed push notifications and the blind pusher that forwards them |
 | `vector-i18n` | App text: built-in en-GB catalogue, language packs, typed lookups (`TRANSLATING.md`) |
 | `vector-ai`, `vector-ocr` | Shared base of on-device inference; on-device OCR |
+| `vector-spell` | Spelling over Hunspell dictionaries for Linux and Vector Web, where no system checker answers |
 | `vector-argon2id`, `vector-jxl`, `vector-tags` | SIMD Argon2id, pure-Rust JPEG XL encoder, audio file tags |
 | `vector-installer` | Windows installer: installs, updates, repairs, removes |
 

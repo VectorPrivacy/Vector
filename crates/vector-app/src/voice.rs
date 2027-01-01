@@ -113,7 +113,15 @@ pub struct Member {
 
 #[derive(Default)]
 pub struct Voice {
+    /// The call the bar and the stage show: a Channel's, or a game's party with no other call.
     pub session: Option<Session>,
+    /// A game's party running beside a call, shown on a strip of its own.
+    pub beside: Option<Session>,
+    /// What core last said of each, which `seat` arranges into the two above.
+    pub channel: Option<Session>,
+    pub party: Option<Session>,
+    pub beside_float: Rc<crate::float::Float>,
+    pub beside_pos: Option<Point<Pixels>>,
     pub present: HashMap<String, Vec<Member>>,
     /// The channel a join is under way for.
     pub joining: Option<String>,
@@ -318,6 +326,18 @@ pub struct Seen {
 const SPEAKING: f32 = 0.15;
 
 impl Voice {
+    /// Put the Channel's call and the party where they show. A party beside any other call,
+    /// `dm` a 1:1 one, takes the strip; alone it is the call.
+    pub fn seat(&mut self, dm: bool) {
+        let (session, beside) = match (&self.channel, &self.party) {
+            (Some(c), p) => (Some(c.clone()), p.clone()),
+            (None, p) if dm => (None, p.clone()),
+            (None, p) => (p.clone(), None),
+        };
+        self.set_session(session);
+        self.beside = beside;
+    }
+
     pub fn set_session(&mut self, s: Option<Session>) {
         match &s {
             None => self.since = None,
@@ -504,6 +524,8 @@ pub enum Act {
     Move(Point<Pixels>),
     Moved,
     MicAccess,
+    /// A control of the party's strip, beside a call.
+    Beside(Box<Act>),
     Camera(bool),
     Share(bool),
     /// Open the stream quality sheet.
@@ -1857,6 +1879,101 @@ fn clock(secs: u64) -> String {
 
 /// How a party's channel id starts.
 pub const PARTY: &str = "party:";
+
+/// Below where the call's own pill first rests.
+const BESIDE_TOP: f32 = 66.;
+
+/// A game's party beside a call: its own mute, deafen and leave. Tapped, back to the game.
+pub fn beside(voice: &Voice, chrome: f32, win: gpui::Size<Pixels>, on: &OnAct) -> Option<AnyElement> {
+    let s = voice.beside.as_ref()?;
+    let own: OnAct = {
+        let on = on.clone();
+        Rc::new(move |a, w, cx| on(Act::Beside(Box::new(a)), w, cx))
+    };
+    let grab: OnGrab = {
+        let on = own.clone();
+        Rc::new(move |g, w, cx| {
+            on(
+                match g {
+                    Grab::Move(p) => Act::Move(p),
+                    Grab::Dropped => Act::Moved,
+                    Grab::Tap => Act::Open(String::new(), String::new()),
+                },
+                w,
+                cx,
+            )
+        })
+    };
+    let muted = s.mic_off() || !s.mic;
+    let talking = s.peers.iter().any(|p| p.level > SPEAKING) || (!muted && s.mic_level > SPEAKING);
+    let small = |id: &'static str, off: bool, path: &'static str, tip: gpui::SharedString, act: Act| {
+        held_btn(id, off, false)
+            .tip(tip)
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(click(&own, act))
+            .child(icon(path, 17., if off { c(ACCENT) } else { white_a(0.88) }))
+    };
+    let body = div()
+        .id("party-strip")
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .max_w(px(f32::from(win.width) - 24.))
+        .p(px(5.))
+        .pl(px(10.))
+        .rounded_full()
+        .bg(c(0x181818))
+        .border_1()
+        .border_color(if talking { accent_mix(0.5) } else { c(0x2c2e2f).into() })
+        .cursor_grab()
+        .occlude()
+        .on_mouse_down(gpui::MouseButton::Left, voice.beside_float.grip())
+        .child(
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .min_w_0()
+                .child(voice.beside_float.touch_grip("party-strip-grip", &grab))
+                .child(icon("icons/volume-max.svg", 15., if talking { c(ACCENT) } else { white_a(0.55) }))
+                .child(
+                    div()
+                        .truncate()
+                        .max_w(px(180.))
+                        .text_size(px(12.5))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(c(0xf6f6f6))
+                        .child(s.title.clone().unwrap_or_default()),
+                )
+                .child(div().text_size(px(11.5)).text_color(c(0xb2b2b2)).child(crate::lang::digits((s.linked().count() + 1).to_string()))),
+        )
+        .child(small(
+            "party-mic",
+            muted,
+            if muted { "icons/mic-off.svg" } else { "icons/mic-on.svg" },
+            if muted { t::start_unmute() } else { t::start_mute() }.into(),
+            Act::Mic,
+        ))
+        .child(small(
+            "party-deafen",
+            s.deafened,
+            if s.deafened { "icons/volume-mute.svg" } else { "icons/volume-max.svg" },
+            if s.deafened { t::start_undeafen() } else { t::start_deafen() }.into(),
+            Act::Deafen,
+        ))
+        .child(
+            round_btn("party-leave", 28.)
+                .tip(t::voice_leave())
+                .bg(c(crate::call::DANGER))
+                .hover(|d| d.bg(c(0xff4db6)))
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(click(&own, Act::Leave))
+                .child(phone(17., c(0xffffff), true)),
+        );
+    let pos = voice.beside_pos.or_else(|| Some(gpui::point(px((f32::from(win.width) / 2. - 150.).max(8.)), px(chrome + BESIDE_TOP))));
+    Some(voice.beside_float.place(pos, chrome, body, grab))
+}
 
 /// `.voice-bar`: the call we are in, as the 1:1 call's pill, off its own channel's screen.
 pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, chrome: f32, on: &OnAct) -> Option<AnyElement> {

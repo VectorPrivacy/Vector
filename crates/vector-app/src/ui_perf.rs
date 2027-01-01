@@ -1066,14 +1066,23 @@ mod shown_tests {
 #[cfg(test)]
 mod read_aloud_tests {
     use gpui::{div, prelude::*, px, Context, Window};
-    use std::time::Duration;
+    use std::{cell::Cell, rc::Rc, time::Duration};
 
     #[gpui::test]
     fn frames_between_accessibility_trees_replay_their_cards(cx: &mut gpui::TestAppContext) {
-        struct Page;
+        // Counted here, not by `draw_stats`: its totals take in every test running beside this one.
+        #[derive(Clone, Default)]
+        struct Counts {
+            frames: Rc<Cell<u32>>,
+            built: Rc<Cell<u32>>,
+        }
+        struct Page(Counts);
         impl Render for Page {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                let card = gpui::keyed("card", 1, gpui::StyleRefinement::default().w(px(100.)).h(px(100.)), |_, _| {
+                let Counts { frames, built } = self.0.clone();
+                frames.set(frames.get() + 1);
+                let card = gpui::keyed("card", 1, gpui::StyleRefinement::default().w(px(100.)).h(px(100.)), move |_, _| {
+                    built.set(built.get() + 1);
                     div().size_full().into_any_element()
                 });
                 div().size_full().pt(px(200.)).pl(px(200.)).child(card)
@@ -1085,7 +1094,9 @@ mod read_aloud_tests {
                 div().size_full().child(self.0.clone())
             }
         }
-        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|_| Page)));
+        let counts = Counts::default();
+        let held = counts.clone();
+        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|_| Page(held))));
         let page = root.update(cx, |root, _| root.0.clone());
         let scroll = |cx: &mut gpui::VisualTestContext| {
             page.update(cx, |_, cx| {
@@ -1097,19 +1108,20 @@ mod read_aloud_tests {
         cx.update(|window, _| window.force_a11y_active());
         cx.run_until_parked();
         scroll(cx);
-        gpui::draw_stats::keyed_take();
+        counts.frames.set(0);
+        counts.built.set(0);
         // Half a second of frames a refresh apart.
         for _ in 0..30 {
             cx.executor().advance_clock(Duration::from_millis(16));
             scroll(cx);
         }
-        let (built, replayed) = gpui::draw_stats::keyed_take();
-        assert!(replayed >= 29 && built <= 1, "built {built}, replayed {replayed}");
+        let (frames, built) = (counts.frames.get(), counts.built.get());
+        assert!(frames >= 30 && built <= 1, "frames {frames}, card built {built}");
         // Once the wait is over a tree is built again, which builds the card.
+        counts.built.set(0);
         cx.executor().advance_clock(Duration::from_millis(150));
         cx.run_until_parked();
-        let (built, _) = gpui::draw_stats::keyed_take();
-        assert!(built >= 1, "no tree was built after the frames that went without one");
+        assert!(counts.built.get() >= 1, "no tree was built after the frames that went without one");
     }
 
     #[gpui::test]

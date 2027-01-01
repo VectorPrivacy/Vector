@@ -22,10 +22,8 @@ pub mod embedvideo;
 #[cfg(not(target_family = "wasm"))]
 pub mod stream;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod stream {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__stream.rs"));
-}
+#[path = "stream_web.rs"]
+pub mod stream;
 pub mod xdcurl;
 pub mod calls;
 pub mod community;

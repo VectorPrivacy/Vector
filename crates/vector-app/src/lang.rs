@@ -419,7 +419,7 @@ pub fn install(pack: vector_i18n::Pack, switch: bool, cx: &mut gpui::App) {
 }
 
 /// The system's languages in its order of preference, as tags (`de-DE` from `de_DE.UTF-8`).
-fn system_tags() -> Vec<String> {
+pub(crate) fn system_tags() -> Vec<String> {
     let clean = |raw: &str| raw.split(['.', '@', ':']).next().unwrap_or("").replace('_', "-");
     match std::env::var("VECTOR_LOCALE") {
         Ok(v) => vec![clean(&v)],

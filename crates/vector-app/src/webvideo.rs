@@ -12,6 +12,8 @@ use wasm_bindgen::prelude::*;
 
 use super::{Cmd, Frame, Info, Out, Target};
 
+type Streamed = std::sync::Weak<crate::backend::stream::Stream<crate::backend::stream::Web>>;
+
 #[wasm_bindgen(inline_js = r#"
 function ready(el, event) {
     return new Promise((resolve, reject) => {
@@ -33,6 +35,43 @@ export async function open(view, mime) {
     try { await loaded; } catch (e) { URL.revokeObjectURL(url); throw e; }
     return { el, url, canvas: null, ctx: null, ended: false };
 }
+// A stream's player reports what it holds, as the clock and the seek bar want it.
+export async function openUrl(url, report) {
+    const el = document.createElement('video');
+    el.muted = true;
+    el.playsInline = true;
+    el.preload = 'auto';
+    const tell = (waiting) => {
+        // Closing fires events too, after the listener on the other side is gone.
+        if (el.closed) return;
+        const ranges = [], total = el.duration || 0;
+        let ahead = null, complete = false;
+        for (let i = 0; i < el.buffered.length; i++) {
+            const a = el.buffered.start(i), b = el.buffered.end(i);
+            if (total) ranges.push(a / total, b / total);
+            if (a <= el.currentTime + 0.1 && b >= el.currentTime) {
+                ahead = b - el.currentTime;
+                complete = total > 0 && b >= total - 0.25;
+            }
+        }
+        // The browser may stop buffering a paused element early: "enough" is enough.
+        if (el.readyState === 4) ahead = 1e9;
+        report(ahead, waiting ?? (!el.ended && el.readyState < 3), complete, new Float32Array(ranges));
+    };
+    for (const e of ['progress', 'canplay', 'canplaythrough', 'playing', 'seeked', 'timeupdate', 'suspend', 'loadeddata']) el.addEventListener(e, () => tell());
+    for (const e of ['waiting', 'seeking', 'stalled']) el.addEventListener(e, () => tell(el.readyState < 3));
+    const loaded = ready(el, 'loadeddata');
+    el.src = url;
+    let timer;
+    try {
+        await Promise.race([loaded, new Promise((_, reject) => { timer = setTimeout(() => reject('Timed out'), 45000); })]);
+    } finally { clearTimeout(timer); }
+    return { el, url: null, canvas: null, ctx: null, ended: false };
+}
+export function broken(h) { return !!h.el.error; }
+// Without waiting for it: a stream's seek waits on the network, and a newer one may come.
+export function seek_to(h, ms) { h.ended = false; h.el.currentTime = ms / 1000; }
+export function settled(h) { return !h.el.seeking && h.el.readyState >= 2; }
 // Width, height, milliseconds, and whether it carries sound where the browser says.
 export function info(h) {
     const el = h.el;
@@ -59,29 +98,38 @@ export function grab(h, w, hgt) {
 }
 export function play(h) { if (h.el.paused && !h.ended) h.el.play().catch(() => {}); }
 export function pause(h) { h.el.pause(); }
-// The next frame's time once it is ready to draw, or -1 at the end.
+// The next frame's time once it is ready to draw, -1 at the end, or -2 with none yet.
 export function next(h) {
     return new Promise((resolve) => {
         const el = h.el;
-        let settled = false;
-        const finish = (v) => { if (!settled) { settled = true; el.removeEventListener('ended', ended); resolve(v); } };
+        let done = false, timer = 0;
+        const finish = (v) => { if (!done) { done = true; clearTimeout(timer); el.removeEventListener('ended', ended); h.waiter = null; resolve(v); } };
         const ended = () => { h.ended = true; finish(-1); };
         el.addEventListener('ended', ended);
         if (el.ended) return ended();
-        if (el.requestVideoFrameCallback) el.requestVideoFrameCallback((_, meta) => finish(Math.round(meta.mediaTime * 1000)));
-        else setTimeout(() => finish(Math.round(el.currentTime * 1000)), 16);
+        h.waiter = finish;
+        timer = setTimeout(() => finish(-2), 200);
+        if (!el.requestVideoFrameCallback) return void setTimeout(() => finish(Math.round(el.currentTime * 1000)), 16);
+        // One callback in flight, whoever is waiting when it lands.
+        if (!h.asked) h.asked = el.requestVideoFrameCallback((_, meta) => { h.asked = 0; h.waiter?.(Math.round(meta.mediaTime * 1000)); });
     });
 }
 export function close(h) {
+    h.el.closed = true;
     h.el.pause();
     h.el.removeAttribute('src');
     h.el.load();
-    URL.revokeObjectURL(h.url);
+    if (h.url) URL.revokeObjectURL(h.url);
 }
 "#)]
 extern "C" {
     #[wasm_bindgen(catch)]
     async fn open(view: &[u8], mime: &str) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = openUrl)]
+    async fn open_url(url: &str, report: &JsValue) -> Result<JsValue, JsValue>;
+    fn broken(h: &JsValue) -> bool;
+    fn seek_to(h: &JsValue, ms: f64);
+    fn settled(h: &JsValue) -> bool;
     fn info(h: &JsValue) -> js_sys::Array;
     async fn seek(h: &JsValue, ms: f64);
     fn grab(h: &JsValue, w: u32, hgt: u32) -> js_sys::Uint8ClampedArray;
@@ -91,7 +139,10 @@ extern "C" {
     fn close(h: &JsValue);
 }
 
-struct Clip(JsValue);
+type Report = Closure<dyn Fn(JsValue, bool, bool, js_sys::Float32Array)>;
+
+/// The element, and for a stream what it tells the stream.
+struct Clip(JsValue, Option<Report>);
 
 impl Drop for Clip {
     fn drop(&mut self) {
@@ -106,9 +157,29 @@ fn mime(input: &AudioInput) -> String {
     }
 }
 
-async fn load(input: &AudioInput) -> Option<Clip> {
-    let bytes = input.read_all().ok()?;
-    open(&bytes, &mime(input)).await.ok().map(Clip)
+fn url_of(input: &AudioInput) -> Option<String> {
+    match input {
+        AudioInput::Held(src) => src.url().map(str::to_string),
+        AudioInput::File(_) => None,
+    }
+}
+
+async fn load(input: &AudioInput, stream: Option<&Streamed>) -> Option<Clip> {
+    let Some(url) = url_of(input) else {
+        let bytes = input.read_all().ok()?;
+        return open(&bytes, &mime(input)).await.ok().map(|h| Clip(h, None));
+    };
+    let stream = stream.cloned();
+    let report: Report = Closure::new(move |ahead: JsValue, waiting, complete, ranges: js_sys::Float32Array| {
+        if let Some(s) = stream.as_ref().and_then(std::sync::Weak::upgrade) {
+            let buffered = ranges.to_vec().chunks_exact(2).map(|r| (r[0], r[1])).collect();
+            s.report(ahead.as_f64(), waiting, complete, buffered);
+        }
+    });
+    match open_url(&url, report.as_ref()).await {
+        Ok(h) => Some(Clip(h, Some(report))),
+        Err(_) => None,
+    }
 }
 
 /// The canvas's RGBA as the BGRA a frame carries.
@@ -122,7 +193,7 @@ fn frame(h: &JsValue, (w, hgt): (u32, u32)) -> Option<image::RgbaImage> {
 
 /// The clip's size, length and the frame at `at`, made for a box `within` device pixels.
 pub async fn probe(input: AudioInput, within: (f32, f32), at: u64) -> Option<Info> {
-    let clip = load(&input).await?;
+    let clip = load(&input, None).await?;
     let i = info(&clip.0);
     let (w, h) = (i.get(0).as_f64()? as u32, i.get(1).as_f64()? as u32);
     if w == 0 || h == 0 {
@@ -142,8 +213,13 @@ pub async fn probe(input: AudioInput, within: (f32, f32), at: u64) -> Option<Inf
 }
 
 /// Frames from `from` on, as the native decoders send them: a full queue holds the player.
-pub async fn decode(input: AudioInput, target: Target, from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>) {
-    let Some(clip) = load(&input).await else { return };
+pub async fn decode(input: AudioInput, stream: Option<Streamed>, target: Target, from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>) {
+    let failed = || {
+        if let Some(s) = stream.as_ref().and_then(std::sync::Weak::upgrade) {
+            s.fail(crate::t::embed_video_stopped_loading().into());
+        }
+    };
+    let Some(clip) = load(&input, stream.as_ref()).await else { return failed() };
     let h = &clip.0;
     let mut epoch = 0;
     let mut start = Some(from);
@@ -169,11 +245,34 @@ pub async fn decode(input: AudioInput, target: Target, from: u64, cmds: Receiver
         let reached = start.filter(|_| scrubbing);
         let (pts, image) = if let Some(ms) = start.take() {
             pause(h);
-            seek(h, ms as f64).await;
+            if clip.1.is_none() {
+                seek(h, ms as f64).await;
+            } else {
+                seek_to(h, ms as f64);
+                while !settled(h) && held.is_none() {
+                    if broken(h) {
+                        return failed();
+                    }
+                    match cmds.try_recv() {
+                        Ok(c) => held = Some(c),
+                        Err(TryRecvError::Disconnected) => return,
+                        Err(TryRecvError::Empty) => vector_core::rt::time::sleep(Duration::from_millis(16)).await,
+                    }
+                }
+                if held.is_some() {
+                    continue;
+                }
+            }
             (ms, frame(h, target.get()))
         } else {
             play(h);
             let t = next(h).await.as_f64().unwrap_or(-1.);
+            if t == -2. {
+                if broken(h) {
+                    return failed();
+                }
+                continue;
+            }
             if t < 0. {
                 if out.send(Out::End { epoch }).is_err() {
                     return;

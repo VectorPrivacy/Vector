@@ -1497,8 +1497,12 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, within: (f32, f32), spee
         }
         // spawn-detached: the page's player reads one file and answers only its channel.
         wasm_bindgen_futures::spawn_local(async move {
+            let stream = match &input {
+                AudioInputSpec::Stream(s) => Some(Arc::downgrade(s)),
+                _ => None,
+            };
             if let Ok(i) = crate::audio::resident(&input).await {
-                web::decode(i, made_at, from, cmd_rx, tx).await;
+                web::decode(i, stream, made_at, from, cmd_rx, tx).await;
             }
         });
     }

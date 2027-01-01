@@ -47,6 +47,14 @@ then `npm run web:serve`.
 
 Serve all of `web/www`. The build copies the signed language packs into `web/www/languages`
 (`web/languages.sh`, about 9 MB), and the app fetches only the one it needs from your own host.
+It also fetches the spelling dictionaries into `web/www/dictionaries` (`web/dictionaries.sh`, about
+85 MB on the server); a browser downloads only those for its own languages.
+
+## Spelling
+
+macOS and Windows use the system's checker. Linux reads the system's Hunspell dictionaries (for
+example `hunspell-de`), and has English built in for a system with none. Vector Web fetches its own.
+Nothing typed leaves the device.
 
 ## Packages
 

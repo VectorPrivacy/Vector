@@ -117,7 +117,7 @@ pub fn joining() -> bool {
     JOINING.load(Ordering::SeqCst) > 0
 }
 
-/// Join the party of the game on `topic`, leaving any call first.
+/// Join the party of the game on `topic`, beside any call, leaving any other party.
 pub async fn join(req: Join) -> Result<VoiceState, String> {
     struct Joining;
     impl Drop for Joining {
@@ -128,11 +128,8 @@ pub async fn join(req: Join) -> Result<VoiceState, String> {
     JOINING.fetch_add(1, Ordering::SeqCst);
     let _joining = Joining;
     crate::transport::realtime::check()?;
-    if super::session::snapshot().is_some() {
-        return Err("End your call first".into());
-    }
     let chat_id = crate::xdc::session::chat_of(&req.topic).ok_or("Join the game's realtime channel first")?;
-    voice::leave().await;
+    leave().await;
     let me = crate::state::my_public_key().ok_or("Not signed in")?;
     let strangers = req.strangers || crate::xdc_state::invite::is_public(&req.topic);
     let relays = relays_of(&chat_id);
@@ -489,7 +486,10 @@ async fn shutdown(party: Arc<Party>) {
     if !replaced {
         crate::db::with_session(party.session.clone(), async { crate::party_ads::set_mine(&party.topic, None) }).await;
         if live().is_none() {
-            voice::show_out();
+            crate::emit_event("party_state", &serde_json::Value::Null);
+            if voice::channel_snapshot().is_none() {
+                voice::notify_left();
+            }
         }
     }
     let engine = party.media.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -553,8 +553,9 @@ fn switched(party: &Arc<Party>, off: bool) {
         apply_to(party, &*m);
         m.chime(if off { Chime::Muted } else { Chime::Unmuted });
     }
-    // Among strangers we arrive muted whatever the account's switch says, so theirs stays theirs.
-    if !party.strangers {
+    // Among strangers we arrive muted whatever the account's switch says, and beside a call the
+    // game's mute is the game's own: either way the account's switch stays as it was.
+    if !party.strangers && voice::channel_snapshot().is_none() && super::session::snapshot().is_none() {
         super::settings::remember_mic(super::settings::MicState { muted: party.muted.load(Ordering::SeqCst), deafened: party.deafened.load(Ordering::SeqCst) });
     }
     announce_flags(party);
@@ -686,11 +687,24 @@ fn changed(party: &Party) {
     if !is_live(party) {
         return;
     }
-    crate::emit_event("voice_state", &state);
+    crate::emit_event("party_state", &state);
+    if voice::channel_snapshot().is_none() {
+        show(party, &state.channel_id);
+    }
+}
+
+fn show(party: &Party, channel_id: &str) {
     if let Some(ringer) = super::session::ringer() {
         let muted = party.muted.load(Ordering::SeqCst) || party.deafened.load(Ordering::SeqCst);
-        ringer.voice(Some(&super::session::VoiceShown { channel_id: &state.channel_id, channel: &party.title, community: "", muted, since_ms: party.since_ms }));
+        ringer.voice(Some(&super::session::VoiceShown { channel_id, channel: &party.title, community: "", muted, since_ms: party.since_ms }));
     }
+}
+
+/// Give the party the voice notification back; false when there is no party.
+pub(super) fn notify() -> bool {
+    let Some(party) = live() else { return false };
+    show(&party, &format!("party:{}", party.topic));
+    true
 }
 
 async fn levels(party: Arc<Party>) {
@@ -699,7 +713,7 @@ async fn levels(party: Arc<Party>) {
         if party.engine().is_some() {
             let state = state(&party);
             if is_live(&party) {
-                crate::emit_event("voice_levels", &state);
+                crate::emit_event("party_levels", &state);
             }
         }
     }

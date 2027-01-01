@@ -146,7 +146,14 @@ openh264 = "0.9"
 # The H.264 sender calls share with headless bots.
 vector-core = { path = "../vector-core", features = ["h264"] }
 
+# Spelling where the system has no checker to ask. Linux carries English for a system with no
+# dictionaries; Vector Web fetches its own (web/dictionaries.sh).
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.vector-spell]
+path = "../vector-spell"
+features = ["english"]
+
 [target.'cfg(target_family = "wasm")'.dependencies]
+vector-spell = { path = "../vector-spell" }
 # Without it the browser's languages read as none.
 sys-locale = { version = "0.3", features = ["js"] }
 # AV1 without its assembly, decoding on the caller's thread.

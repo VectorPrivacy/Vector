@@ -6103,6 +6103,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.0",
+]
+
+[[package]]
 name = "spez"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8314,6 +8324,15 @@ dependencies = [
  "tokio",
  "vector-push",
  "webpki-roots 1.0.12",
+]
+
+[[package]]
+name = "vector-spell"
+version = "0.1.0"
+dependencies = [
+ "brotli-decompressor",
+ "encoding_rs",
+ "spellbook",
 ]
 
 [[package]]
