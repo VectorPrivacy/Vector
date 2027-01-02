@@ -332,66 +332,6 @@ impl FilePreview {
         let is_image = crate::formats::recompressible(&ext);
         let video = crate::message::offers_video_compression(&ext, size);
         let compress_offered = video || (is_image && size > MIN_COMPRESS_SIZE);
-        let cancel = Arc::new(AtomicBool::new(false));
-
-        let compressed = compress_offered.then(|| {
-            let (file, flag) = (path.clone(), cancel.clone());
-            let task = cx.background_executor().spawn(async move {
-                let _turn = if video { None } else { COMPRESSING.acquire().await.ok() };
-                crate::shared::cancel::scoped(flag, || crate::shared::cancel::check().and_then(|()| crate::message::precompress(&file)))
-                    .inspect_err(|e| log::warn!("precompress {}: {e}", file.display()))
-                    .ok()
-            });
-            // A `Shared` takes a std mutex as it is polled, which the page's thread may not wait
-            // for: there the result crosses over before it is shared.
-            #[cfg(target_family = "wasm")]
-            let task = cx.foreground_executor().spawn(task);
-            let shared = task.shared();
-            let watch = shared.clone();
-            if video {
-                let file = path.to_string_lossy().into_owned();
-                cx.spawn(async move |this, cx| loop {
-                    cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
-                    let done = crate::message::video_compression::progress(&file);
-                    let Ok(going) = this.update(cx, |p, cx| {
-                        if p.compressed.as_ref().is_some_and(|c| c.peek().is_some()) {
-                            return false;
-                        }
-                        if let Some(f) = done {
-                            p.compress_info = t::preview_compressing_percent((f * 100.) as u32);
-                            cx.notify();
-                        }
-                        true
-                    }) else {
-                        return;
-                    };
-                    if !going {
-                        return;
-                    }
-                })
-                .detach();
-            }
-            cx.spawn(async move |this, cx| {
-                let done = watch.await;
-                this.update(cx, |p, cx| {
-                    if let Some(name) = p.held.take() {
-                        p.dispatch(name, p.compress, cx);
-                    }
-                    p.compress_info = match &done {
-                        Some(c) if crate::message::savings_percent(c) > 0 => t::preview_compress_saving(
-                            crate::message::savings_percent(c),
-                            crate::media::format_bytes(c.compressed_size),
-                        ),
-                        Some(_) => t::preview_compress_no_savings(),
-                        None => t::preview_compress_failed(),
-                    };
-                    cx.notify();
-                })
-                .ok();
-            })
-            .detach();
-            shared
-        });
 
         if is_image || crate::formats::shown_only(&ext) {
             if !staged {
@@ -414,7 +354,7 @@ impl FilePreview {
             }
         }
 
-        Self {
+        let mut card = Self {
             focus,
             icon: file_icon(&ext),
             path,
@@ -433,9 +373,9 @@ impl FilePreview {
             compress: true,
             held: None,
             media: None,
-            compress_info: t::preview_compressing(),
-            compressed,
-            cancel,
+            compress_info: SharedString::default(),
+            compressed: None,
+            cancel: Arc::default(),
             metadata_offered: false,
             keep_metadata: false,
             rename: None,
@@ -449,7 +389,94 @@ impl FilePreview {
             face: None,
             cropping: false,
             wake_at: Default::default(),
+        };
+        if compress_offered {
+            card.start_compressing(cx);
         }
+        card
+    }
+
+    /// The encode a send takes, begun ahead of it; its own flag stops it.
+    fn start_compressing(&mut self, cx: &mut Context<Self>) {
+        let video = !crate::formats::recompressible(&self.ext);
+        let flag = Arc::new(AtomicBool::new(false));
+        self.cancel = flag.clone();
+        self.compress_info = t::preview_compressing();
+        let (file, stop) = (self.path.clone(), flag.clone());
+        let task = cx.background_executor().spawn(async move {
+            let _turn = if video { None } else { COMPRESSING.acquire().await.ok() };
+            crate::shared::cancel::scoped(stop, || crate::shared::cancel::check().and_then(|()| crate::message::precompress(&file)))
+                .inspect_err(|e| log::warn!("precompress {}: {e}", file.display()))
+                .ok()
+        });
+        // A `Shared` takes a std mutex as it is polled, which the page's thread may not wait
+        // for: there the result crosses over before it is shared.
+        #[cfg(target_family = "wasm")]
+        let task = cx.foreground_executor().spawn(task);
+        let shared = task.shared();
+        let watch = shared.clone();
+        self.compressed = Some(shared);
+        if video {
+            let file = self.path.to_string_lossy().into_owned();
+            let stopped = flag.clone();
+            cx.spawn(async move |this, cx| loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
+                let done = crate::message::video_compression::progress(&file);
+                let Ok(going) = this.update(cx, |p, cx| {
+                    if stopped.load(Ordering::Relaxed) || p.compressed.as_ref().is_some_and(|c| c.peek().is_some()) {
+                        return false;
+                    }
+                    if let Some(f) = done {
+                        p.compress_info = t::preview_compressing_percent((f * 100.) as u32);
+                        cx.notify();
+                    }
+                    true
+                }) else {
+                    return;
+                };
+                if !going {
+                    return;
+                }
+            })
+            .detach();
+        }
+        cx.spawn(async move |this, cx| {
+            let done = watch.await;
+            this.update(cx, |p, cx| {
+                // Stopped, or a later run has taken its place.
+                if flag.load(Ordering::Relaxed) {
+                    return;
+                }
+                if let Some(name) = p.held.take() {
+                    p.dispatch(name, p.compress, cx);
+                }
+                p.compress_info = match &done {
+                    Some(c) if crate::message::savings_percent(c) > 0 => t::preview_compress_saving(
+                        crate::message::savings_percent(c),
+                        crate::media::format_bytes(c.compressed_size),
+                    ),
+                    Some(_) => t::preview_compress_no_savings(),
+                    None => t::preview_compress_failed(),
+                };
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Off stops an encode still running; on starts it again.
+    fn set_compress(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.compress = on;
+        if !on {
+            self.stop_compressing();
+            if let Some(name) = self.held.take() {
+                self.dispatch(name, false, cx);
+            }
+        } else if self.compress_offered && self.compressed.is_none() {
+            self.start_compressing(cx);
+        }
+        cx.notify();
     }
 
     fn can_crop(&self) -> bool {
@@ -503,7 +530,7 @@ impl FilePreview {
         self.forget_clip();
         let mut next = Self::build(path, self.receiver.clone(), self.reply.clone(), self.staged, cx);
         next.spoiler = self.spoiler;
-        next.compress = self.compress;
+        next.set_compress(self.compress, cx);
         next.media = self.media.take();
         next.publish = self.publish;
         next.check_servers = self.check_servers;
@@ -550,7 +577,7 @@ impl FilePreview {
         next.stem = std::mem::take(&mut self.stem);
         next.edited = self.edited;
         next.spoiler = self.spoiler;
-        next.compress = self.compress;
+        next.set_compress(self.compress, cx);
         next.media = self.media.take();
         next.publish = self.publish;
         next.check_servers = self.check_servers;
@@ -933,10 +960,12 @@ impl FilePreview {
         }
     }
 
-    fn stop_compressing(&self) {
-        self.cancel.store(true, Ordering::Relaxed);
+    /// Stops an encode still running; a finished one is kept.
+    fn stop_compressing(&mut self) {
         if self.compressed.as_ref().is_some_and(|c| c.peek().is_none()) {
-            crate::message::video_compression::cancel(&self.path.to_string_lossy());
+            self.cancel.store(true, Ordering::Relaxed);
+            self.compressed = None;
+            self.compress_info = SharedString::default();
         }
     }
 
@@ -1379,10 +1408,7 @@ impl Render for FilePreview {
                         self.compress_info.clone(),
                         self.compress,
                     )
-                    .on_click(cx.listener(|p, _, _, cx| {
-                        p.compress = !p.compress;
-                        cx.notify();
-                    })),
+                    .on_click(cx.listener(|p, _, _, cx| p.set_compress(!p.compress, cx))),
                 )
             })
             .when(self.metadata_offered, |d| {
@@ -1649,5 +1675,36 @@ mod tests {
         tile.update(cx, |p, _| p.discard());
         cx.run_until_parked();
         tile.update(cx, |p, _| assert!(result(p).is_none(), "the compression ran on"));
+    }
+
+    #[gpui::test]
+    fn turning_compress_off_stops_the_encode_and_on_starts_it_again(cx: &mut gpui::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("grain.png");
+        image::RgbImage::from_fn(900, 900, |x, y| {
+            let n = x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503).rotate_left(13);
+            image::Rgb([n as u8, (n >> 8) as u8, (n >> 16) as u8])
+        })
+        .save(&path)
+        .unwrap();
+
+        let tile = cx.new(|cx| FilePreview::staged(path, String::new(), cx));
+        let first = tile.update(cx, |p, cx| {
+            let first = p.compressed.clone().expect("compression offered");
+            p.set_compress(false, cx);
+            assert!(p.compressed.is_none() && p.compressed_for_send().is_none());
+            first
+        });
+        cx.run_until_parked();
+        assert!(first.peek().expect("ended").is_none(), "the compression ran on");
+
+        tile.update(cx, |p, cx| p.set_compress(true, cx));
+        cx.run_until_parked();
+        tile.update(cx, |p, cx| {
+            assert!(p.compressed_for_send().and_then(|c| c.peek().cloned().flatten()).is_some());
+            // A finished encode survives the switch.
+            p.set_compress(false, cx);
+            assert!(p.compressed.is_some() && p.compressed_for_send().is_none());
+        });
     }
 }

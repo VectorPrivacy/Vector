@@ -7,6 +7,12 @@ All notable changes to `vector-sdk` are documented here. This project adheres to
 
 Requires `vector-core` 0.14.0, with `voice` `vector-media` 0.4.0, and Rust 1.91.
 
+### Changed
+
+- **`on_message` no longer receives another bot's slash command.** A `/command` the member aimed at
+  a different bot never reaches it, so a handler that reads `/` text can't answer for that bot.
+  `on_event` still delivers every message; `VectorBot::is_for_another_bot` tells them apart.
+
 ### Added
 
 - **Embeds, buttons, selects and modals, in Discord's shapes and limits.** `PostOptions::embed`,

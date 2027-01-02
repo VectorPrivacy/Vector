@@ -15600,6 +15600,12 @@ fn composer_input(store: &Shared, cx: &mut Context<TextInput>) -> TextInput {
         .clear_on_submit()
         .format_bar()
         .spellchecked();
+    label_mentions(&mut t, store);
+    t
+}
+
+/// Draws the npubs and place links in a field as the names they show as.
+fn label_mentions(t: &mut TextInput, store: &Shared) {
     let names = Rc::downgrade(store);
     t.set_npub_labels(Rc::new(move |npub: &str| {
         names
@@ -15611,7 +15617,6 @@ fn composer_input(store: &Shared, cx: &mut Context<TextInput>) -> TextInput {
     t.set_link_labels(Rc::new(move |url: &str, here: Option<&str>| {
         places.upgrade().and_then(|s| s.try_borrow().ok().and_then(|s| crate::golinks::composer_label(&s, url, here)))
     }));
-    t
 }
 
 /// `#chat-box.input-box`: the gradient frame around the composer, with the reply bar
@@ -23415,7 +23420,10 @@ impl VectorApp {
                         .with_look(look)
                         .centered()
                         .multiline(px(100000.))
-                        .submit_empty();
+                        .submit_empty()
+                        .twemoji()
+                        .as_bio();
+                    label_mentions(&mut i, &self.store);
                     i.set_text(&crate::data::details::get(&npub).about, cx);
                     i
                 });

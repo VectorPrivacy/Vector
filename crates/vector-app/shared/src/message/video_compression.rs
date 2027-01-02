@@ -50,15 +50,6 @@ pub(crate) fn progress(path: &str) -> Option<f32> {
     jobs.get(path).map(|j| j.progress.load(Ordering::Relaxed) as f32 / 1000.0)
 }
 
-/// Stop the encode running for `path`; it ends with an error at its next packet.
-pub(crate) fn cancel(path: &str) {
-    if let Ok(jobs) = JOBS.lock() {
-        if let Some(j) = jobs.get(path) {
-            j.cancel.store(true, Ordering::Relaxed);
-        }
-    }
-}
-
 pub(crate) fn cancel_all() {
     if let Ok(mut jobs) = JOBS.lock() {
         for (_, j) in jobs.drain() {
