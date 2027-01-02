@@ -241,6 +241,7 @@ impl ClipWindow {
                 _ => {}
             }))
             .children(clip)
+            .children(crate::chrome::resize_handles(window))
     }
 }
 
