@@ -37,6 +37,7 @@ struct Ops {
     pack: ComputePipeline,
     attend: ComputePipeline,
     silu: ComputePipeline,
+    silu_joined: ComputePipeline,
     halve: ComputePipeline,
 }
 
@@ -47,8 +48,7 @@ struct Layer {
     q_norm: Buffer,
     k_norm: Buffer,
     ffn_norm: Buffer,
-    gate: Weight,
-    up: Weight,
+    feed: Feed,
     down: Weight,
 }
 
@@ -57,6 +57,12 @@ struct Layer {
 enum Projections {
     Joined(Weight),
     Apart([Weight; 3]),
+}
+
+/// The feed-forward's gate and its other half, joined likewise.
+enum Feed {
+    Joined(Weight),
+    Apart([Weight; 2]),
 }
 
 /// One sequence's attention cache: K and V per layer as half floats, a row a token.
@@ -292,8 +298,15 @@ impl Network {
                 q_norm: floats(&name("attn_q_norm"), d)?,
                 k_norm: floats(&name("attn_k_norm"), d)?,
                 ffn_norm: floats(&name("ffn_norm"), e)?,
-                gate: matrix(&[(&name("ffn_gate"), ff)], e)?,
-                up: matrix(&[(&name("ffn_up"), ff)], e)?,
+                feed: {
+                    let (gate, up) = (name("ffn_gate"), name("ffn_up"));
+                    let both = [(gate.as_str(), ff), (up.as_str(), ff)];
+                    if find(&gate)?.kind == find(&up)?.kind {
+                        Feed::Joined(matrix(&both, e)?)
+                    } else {
+                        Feed::Apart([matrix(&both[..1], e)?, matrix(&both[1..], e)?])
+                    }
+                },
                 down: matrix(&[(&name("ffn_down"), e)], ff)?,
             });
         }
@@ -303,7 +316,11 @@ impl Network {
                 Projections::Joined(w) => std::slice::from_ref(w),
                 Projections::Apart(three) => three,
             };
-            for w in projections.iter().chain([&layer.wo, &layer.gate, &layer.up, &layer.down]) {
+            let feed = match &layer.feed {
+                Feed::Joined(w) => std::slice::from_ref(w),
+                Feed::Apart(two) => two,
+            };
+            for w in projections.iter().chain(feed).chain([&layer.wo, &layer.down]) {
                 if !formats.contains(&w.format) {
                     formats.push(w.format);
                 }
@@ -320,6 +337,7 @@ impl Network {
             pack: pipeline("pack"),
             attend: pipeline("attend"),
             silu: pipeline("silu"),
+            silu_joined: pipeline("silu_joined"),
             halve: pipeline("halve"),
         };
         let floats_of = |n: usize| card.storage(4 * n as u64);
@@ -341,14 +359,14 @@ impl Network {
             v: floats_of(CHUNK * kv_heads * d),
             attended: floats_of(CHUNK * heads * d),
             gate: floats_of(CHUNK * ff),
-            up: floats_of(CHUNK * ff),
+            up: floats_of(2 * CHUNK * ff),
             last: floats_of(SEQUENCES * e),
             staging: card.staging(4 * (SEQUENCES * vocab) as u64),
             steps: upload(&card, &steps.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<_>>()),
             halves: products.tiled().is_some().then(|| {
-                let wide = ((heads + 2 * kv_heads) * d).max(ff).max(e);
+                let wide = ((heads + 2 * kv_heads) * d).max(2 * ff).max(e);
                 // The largest matrix, whose rows and columns are the model's and the feed-forward's.
-                (card.storage((2 * CHUNK * wide) as u64), card.storage((2 * e * ff.max((heads + 2 * kv_heads) * d)) as u64))
+                (card.storage((2 * CHUNK * wide) as u64), card.storage((2 * e * (2 * ff).max((heads + 2 * kv_heads) * d)) as u64))
             }),
         };
         let queue = Queue::new(card.clone());
@@ -512,11 +530,20 @@ impl Network {
             matmul.run(queue, &layer.wo, e, qs, &room.attended, &room.x, n, true);
 
             norm(queue, &layer.ffn_norm);
-            matmul.run(queue, &layer.gate, ff, e, &room.h, &room.gate, n, false);
-            matmul.run(queue, &layer.up, ff, e, &room.h, &room.up, n, false);
             let values = n * ff;
             let groups = [values.div_ceil(64).min(4096) as u32, values.div_ceil(4096 * 64) as u32, 1];
-            queue.run(&ops.silu, [Some(&room.up), None, None, Some(&room.gate), None], Numbers { m: values as u32, ..Default::default() }, groups);
+            let numbers = Numbers { m: values as u32, k: ff as u32, ..Default::default() };
+            match &layer.feed {
+                Feed::Joined(w) => {
+                    matmul.run(queue, w, 2 * ff, e, &room.h, &room.up, n, false);
+                    queue.run(&ops.silu_joined, [Some(&room.up), None, None, Some(&room.gate), None], numbers, groups);
+                }
+                Feed::Apart([gate, up]) => {
+                    matmul.run(queue, gate, ff, e, &room.h, &room.gate, n, false);
+                    matmul.run(queue, up, ff, e, &room.h, &room.up, n, false);
+                    queue.run(&ops.silu, [Some(&room.up), None, None, Some(&room.gate), None], numbers, groups);
+                }
+            }
             matmul.run(queue, &layer.down, e, ff, &room.gate, &room.x, n, true);
             // The card starts on these while the rest are still being written down.
             if il % SENT == SENT - 1 {

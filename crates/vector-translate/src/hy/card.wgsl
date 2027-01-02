@@ -178,6 +178,17 @@ fn attend(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index)
     }
 }
 
+// `silu` for a feed-forward made in one product: `m` values into the output, each row of the
+// input its `k` gates and then its `k` others.
+@compute @workgroup_size(64)
+fn silu_joined(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.y * 4096u * 64u + id.x;
+    if (i >= p.m) { return; }
+    let at = i + (i / p.k) * p.k;
+    let v = a1[at];
+    o1[i] = v / (1.0 + exp(-v)) * a1[at + p.k];
+}
+
 // The feed-forward's gate through SiLU times its other half, `m` values.
 @compute @workgroup_size(64)
 fn silu(@builtin(global_invocation_id) id: vec3<u32>) {
