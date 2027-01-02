@@ -24,14 +24,18 @@ pub mod party;
 /// The Main Menu's switches: remembered for every call, and applied to the one under way.
 #[cfg(feature = "calls")]
 pub async fn set_mic(s: settings::MicState) -> Result<(), String> {
+    let was = settings::mic_state();
     settings::remember_mic(s);
-    // A call's switches, not a game's beside it: the party's are its own.
+    #[cfg(feature = "xdc")]
+    party::follow(was, s);
+    #[cfg(not(feature = "xdc"))]
+    let _ = was;
     if session::snapshot().is_some() {
         session::set_deafened(s.deafened).await?;
         if !s.deafened {
             session::set_muted(s.muted).await?;
         }
-    } else if voice::snapshot().is_some() {
+    } else if voice::channel_snapshot().is_some() {
         voice::set_deafened(s.deafened)?;
         voice::set_muted(s.muted)?;
     }

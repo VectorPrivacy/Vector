@@ -38,6 +38,9 @@ pub struct Layer {
     /// The app waits for this frame to show before it writes the next.
     owed: Cell<bool>,
     open: Rc<Cell<bool>>,
+    /// A button shown while closed, and whether a press on it is still down.
+    press: Cell<Option<[f32; 4]>>,
+    pressed: Cell<bool>,
     /// How big a point is, where the desktop says and the window's own scale doesn't.
     zoom: Cell<Option<f32>>,
     /// The controller's pointer: `[x, y, diameter, border]` in device pixels.
@@ -112,6 +115,8 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
         frame: RefCell::new(None),
         owed: Cell::new(false),
         open: Rc::new(Cell::new(false)),
+        press: Cell::new(None),
+        pressed: Cell::new(false),
         zoom: Cell::new(None),
         pointer: Cell::new(None),
         keys: RefCell::new(vec![(crate::keys::BACKQUOTE.into(), wire::SHIFT)]),
@@ -163,13 +168,14 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
     // what its input shape lets through.
     let taken = |l: &Layer| l.page.is_none() || l.open.get();
     let input = move |l: &Layer, i: Input| send(&FromHost::OverlayInput { label: l.label.clone(), input: i }, &[]);
+    let on_button = |l: &Layer, (x, y): (f32, f32)| l.press.get().is_some_and(|[left, top, w, h]| x >= left && y >= top && x < left + w && y < top + h);
     {
         let l = layer.clone();
         hooks.push(surface.connect_motion_notify_event(move |a, e| {
-            if !taken(&l) {
+            let (x, y) = dev(a, e.position());
+            if !taken(&l) && !l.pressed.get() && !on_button(&l, (x, y)) {
                 return glib::Propagation::Proceed;
             }
-            let (x, y) = dev(a, e.position());
             let held = if e.state().contains(gdk::ModifierType::BUTTON1_MASK) { Some(1) } else { None };
             input(&l, Input::Move { x, y, mods: mods_of(e.state()), held });
             glib::Propagation::Stop
@@ -179,7 +185,10 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
         let l = layer.clone();
         hooks.push(surface.connect_button_press_event(move |a, e| {
             if !taken(&l) {
-                return glib::Propagation::Proceed;
+                if !on_button(&l, dev(a, e.position())) {
+                    return glib::Propagation::Proceed;
+                }
+                l.pressed.set(true);
             }
             if e.event_type() != gdk::EventType::ButtonPress {
                 return glib::Propagation::Stop;
@@ -196,7 +205,7 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
     {
         let l = layer.clone();
         hooks.push(surface.connect_button_release_event(move |a, e| {
-            if !taken(&l) {
+            if !l.pressed.replace(false) && !taken(&l) {
                 return glib::Propagation::Proceed;
             }
             let (x, y) = dev(a, e.position());
@@ -241,11 +250,16 @@ fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, w
     if layer.page.is_some() {
         let l = layer.clone();
         hooks.push(surface.connect_touch_event(move |a, e| {
-            if !taken(&l) {
-                return glib::Propagation::Proceed;
-            }
-            let Some(at) = e.coords() else { return glib::Propagation::Stop };
+            let Some(at) = e.coords() else { return if taken(&l) { glib::Propagation::Stop } else { glib::Propagation::Proceed } };
             let (x, y) = dev(a, at);
+            if !taken(&l) {
+                match e.event_type() {
+                    gdk::EventType::TouchBegin if on_button(&l, (x, y)) => l.pressed.set(true),
+                    gdk::EventType::TouchUpdate if l.pressed.get() => {}
+                    gdk::EventType::TouchEnd | gdk::EventType::TouchCancel if l.pressed.replace(false) => {}
+                    _ => return glib::Propagation::Proceed,
+                }
+            }
             let mods = e.state().map_or(0, mods_of);
             match e.event_type() {
                 gdk::EventType::TouchBegin => input(&l, Input::Down { x, y, button: 1, clicks: 1, mods }),
@@ -594,6 +608,11 @@ impl Layer {
             let side = (2. * r / s).ceil() as i32 + 1;
             self.redraw(((x - r) / s).floor() as i32, ((y - r) / s).floor() as i32, side, side);
         }
+    }
+
+    /// A button showing while closed: presses there are the overlay's.
+    pub fn press_area(&self, area: Option<[f32; 4]>) {
+        self.press.set(area);
     }
 
     /// Open: the overlay takes every press and the keyboard. Closed: the game has both.

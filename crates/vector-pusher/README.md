@@ -25,10 +25,18 @@ relay misbehaves. Everything it needs is in files:
 | `PUSHER_RELAYS` | Vector's | Comma-separated relays to listen on |
 | `PUSHER_SUBJECT` | `https://vectorapp.io` | The VAPID contact push services see |
 | `PUSHER_REPORT_SECS` | `600` | How often it prints its counts |
-| `PUSHER_HOLDS_FILE` | `holds.json` | Held DM tickets: random ids and times |
+| `PUSHER_HOLDS_FILE` | `holds.json` | Muted DM tickets: random ids and times |
+| `PUSHER_HELD_FILE` | `held` | DM pushes waiting on someone at a computer, sealed with the rest key |
+| `PUSHER_HELD_SECS` | `30` | How long one waits to be read there before it rings |
 | `PUSHER_BELLS_DIR` | `bells` | Communities' registrations, sealed |
 | `PUSHER_REST_KEY_FILE` | `bells.key` | What seals them. Made on first run, mode 0600 |
 | `PUSHER_BELLS_MB` | `2048` | Memory they may take. Past it, some of what arrived most recently is dropped, starting with the kind there is most of. Raise it before real use fills half, so a flood can only push out itself and newcomers. Pushes and lists on their way out can take another 1.5 GB in a flood, so leave the machine room for that |
+
+## Upgrading from a build without holding
+
+Build, replace the binary and restart, with the same files; `held` appears beside them and wants the
+same persistent disk. Order against app releases doesn't matter: apps meeting the older pusher ring
+as before, and older apps meeting the new one do too. `SIGTERM` and Ctrl-C both stop it cleanly.
 
 ## Upgrading from a build without Communities
 
@@ -45,6 +53,7 @@ Run one instance per key. Two would each hold part of the registrations.
 - **`bells/`**: phones register again when Vector next opens, within a week at most. Until then they
   don't ring for Communities. Back it up, but only as fresh as you can restore: an old copy forgets
   bans made since, until a moderator's app next looks (within a week).
+- **`held`**: pushes waiting at that moment don't ring. Their messages still arrive when opened.
 - **`bells.key`**: the same as losing `bells/`. The old files are kept beside the new as
   `snap.unreadable-<time>`, for when the wrong key file was mounted. Never back it up with `bells/`.
 - **A crash**: nothing it had answered. The apps still waiting for an answer ask again. Pushes it was

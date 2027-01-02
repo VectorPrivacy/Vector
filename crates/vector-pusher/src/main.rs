@@ -1,7 +1,7 @@
 //! The blind pusher. It listens for sealed push requests addressed to it, opens the one part
 //! sealed to it (a device's push address and VAPID key), and forwards an encrypted body it
 //! cannot read. It never learns who asked or who the device belongs to, and for DMs keeps
-//! nothing: no endpoints, no keys, no delivery log. Counts only.
+//! nothing but what waits a moment while its owner is at a computer ([`desk`]). Counts only.
 //!
 //! Communities ring through [`bells`]: phones register with settings and a push address sealed
 //! under a key only members hold, and a sender's one request carries it. What is kept opens for
@@ -19,9 +19,13 @@
 //! - `PUSHER_REST_KEY_FILE`: the hex key they are sealed with, created (0600) on first run.
 //!   Default `bells.key`. Kept on another disk, a copy of the first shows nothing.
 //! - `PUSHER_BELLS_MB`: the most memory those take. Default 2048.
+//! - `PUSHER_HELD_FILE`: DM pushes waiting while their owner is at a computer, sealed with the
+//!   bells' key. Default `held`.
+//! - `PUSHER_HELD_SECS`: how long an unread one waits. Default 30.
 
 mod bells;
 mod deliver;
+mod desk;
 mod net;
 mod store;
 #[cfg(test)]
@@ -45,6 +49,8 @@ const REFILL_EVERY: Duration = Duration::from_secs(3);
 /// A push service that answered 404/410 is not asked again for this long.
 const GONE_FOR: Duration = Duration::from_secs(3600);
 const MAX_TTL: u32 = 7 * 24 * 3600;
+/// The TTL a ring is sent with.
+const CALL_TTL: u32 = 60;
 /// Deliveries talking to push services at once; the rest wait their turn.
 const IN_FLIGHT: usize = 256;
 /// The same for bells, so a message to thousands never holds up a DM: to the services nearly
@@ -126,6 +132,9 @@ struct Pusher {
     known: deliver::Turns,
     proven: deliver::Turns,
     untried: deliver::Turns,
+    desk: Mutex<desk::Desk>,
+    /// Something began to wait, or stopped.
+    stirred: tokio::sync::Notify,
 }
 
 /// One push to one address.
@@ -167,8 +176,12 @@ async fn main() {
     let budget = std::env::var("PUSHER_BELLS_MB").ok().and_then(|v| v.parse::<usize>().ok()).map(|mb| mb << 20);
     let (ready, due) = tokio::sync::mpsc::unbounded_channel();
     let bell_stats = Arc::new(bells::Stats::default());
+    let rest = load_rest_key(&rest_file);
+    let held_file = std::env::var("PUSHER_HELD_FILE").unwrap_or_else(|_| "held".into());
+    let wait = std::env::var("PUSHER_HELD_SECS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(30);
+    let desk = desk::Desk::open(rest.as_ref().ok().map(|k| (std::path::Path::new(&held_file), *k)), wait * 1000, unix_ms());
     // DMs go on ringing whatever is wrong with the disk.
-    let bells = load_rest_key(&rest_file)
+    let bells = rest
         .and_then(|rest| bells::start(bells_dir.into(), rest, budget, ready, bell_stats.clone()))
         .inspect_err(|e| eprintln!("bells are off: {e}"))
         .ok();
@@ -197,8 +210,11 @@ async fn main() {
         untried: deliver::Turns::new(UNTRIED_EACH),
         lists: tokio::sync::Semaphore::new(LISTS_AT_ONCE),
         answering: tokio::sync::Semaphore::new(ANSWERS_AT_ONCE),
+        desk: Mutex::new(desk),
+        stirred: tokio::sync::Notify::new(),
     });
     pusher.deliver(due);
+    tokio::spawn(pusher.clone().ring_held());
 
     for relay in &relays {
         // The default waits longer the more often a relay has ever failed, up to a minute deaf.
@@ -222,6 +238,8 @@ async fn main() {
     });
 
     let mut notifications = client.notifications();
+    let stop = stop_asked();
+    tokio::pin!(stop);
     loop {
         tokio::select! {
             n = notifications.next() => {
@@ -253,10 +271,27 @@ async fn main() {
                 }
             }
             _ = tokio::time::sleep_until(subscriptions.next_due()) => subscriptions.renew().await,
-            _ = tokio::signal::ctrl_c() => break,
+            _ = &mut stop => break,
         }
     }
+    pusher.desk.lock().unwrap().tidy(unix_ms());
     pusher.report();
+}
+
+/// Ctrl-C, or the stop a service manager sends.
+async fn stop_asked() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = term.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 /// The standing request on one relay for what is addressed to us.
@@ -368,19 +403,21 @@ impl Pusher {
         true
     }
 
-    async fn handle(&self, event: Event) {
+    async fn handle(self: &Arc<Self>, event: Event) {
         // The relay pool has checked its ID and signature before handing it over.
         let shared = wire::Conversation::new(self.keys.secret_key(), &event.pubkey);
         let opened = shared.and_then(|shared| Incoming::open_with(&shared, &event).map(|what| (shared, what)));
         let req = match opened {
             Ok((_, Incoming::Push(req))) => req,
             Ok((_, Incoming::Control(ctl))) => return self.control(ctl.ctl),
+            Ok((_, Incoming::Lease(lease))) => return self.lease(lease),
             Ok((shared, Incoming::Bell(ops))) => return self.bell(&shared, event.pubkey, ops).await,
             Err(_) => {
                 self.stats.rejected.fetch_add(1, Ordering::Relaxed);
                 return;
             }
         };
+        let (seen, order, urgent) = (req.i.clone(), req.o, req.n != 0);
         let Some((cap, body, ttl)) = self.open(req) else {
             self.stats.rejected.fetch_add(1, Ordering::Relaxed);
             return;
@@ -397,6 +434,34 @@ impl Pusher {
             self.stats.limited.fetch_add(1, Ordering::Relaxed);
             return;
         }
+        let mut push = desk::Pending {
+            endpoint: cap.endpoint,
+            vapid: cap.vapid,
+            cap: cap.cap,
+            body,
+            ttl,
+            h: cap.desk,
+            w: cap.who,
+            i: seen,
+            sent: event.created_at.as_secs(),
+            order: if order == 0 { event.created_at.as_secs() * 1000 } else { order },
+            arrived: unix_ms(),
+        };
+        // A call rings for a minute at most, which is how one from an older app is known.
+        if !urgent && ttl > CALL_TTL && !push.h.is_empty() && !push.w.is_empty() {
+            let offer = self.desk.lock().unwrap().offer(push, unix_ms());
+            match offer {
+                desk::Offer::Send(back) => push = *back,
+                desk::Offer::Kept => return self.stirred.notify_one(),
+                desk::Offer::Read => return,
+            }
+        }
+        self.send_dm(&push).await;
+    }
+
+    /// Push one DM, waiting out a service that asks for time.
+    async fn send_dm(&self, push: &desk::Pending) {
+        let desk::Pending { endpoint, vapid, body, ttl, .. } = push;
         let started = Instant::now();
         for (attempt, wait) in std::iter::once(0).chain(RETRY_AFTER).enumerate() {
             if attempt > 0 {
@@ -404,7 +469,7 @@ impl Pusher {
                 tokio::time::sleep(Duration::from_secs(wait)).await;
             }
             let Ok(_slot) = self.slots.acquire().await else { return };
-            let tried = self.attempt(&Push { endpoint: &cap.endpoint, vapid: &cap.vapid, body: &body, ttl, wait: None, keep: false }).await;
+            let tried = self.attempt(&Push { endpoint, vapid, body, ttl: *ttl, wait: None, keep: false }).await;
             drop(_slot);
             match tried {
                 Outcome::Delivered => {
@@ -412,18 +477,18 @@ impl Pusher {
                     return;
                 }
                 Outcome::Gone => {
-                    self.gone.lock().unwrap().insert(cap.endpoint, Instant::now());
+                    self.gone.lock().unwrap().insert(endpoint.clone(), Instant::now());
                     self.stats.gone.fetch_add(1, Ordering::Relaxed);
                     return;
                 }
-                Outcome::Silent if started.elapsed().as_secs() >= u64::from(ttl) => break,
+                Outcome::Silent if started.elapsed().as_secs() >= u64::from(*ttl) => break,
                 Outcome::Silent => {}
                 Outcome::Retry(asked) => {
                     // The service named its own wait: take it, then let the loop's own wait stack on top.
                     if let Some(secs) = asked {
                         tokio::time::sleep(Duration::from_secs(secs.min(MAX_RETRY_WAIT))).await;
                     }
-                    if started.elapsed().as_secs() >= u64::from(ttl) {
+                    if started.elapsed().as_secs() >= u64::from(*ttl) {
                         break;
                     }
                 }
@@ -436,6 +501,45 @@ impl Pusher {
         }
         eprintln!("push given up after retries");
         self.stats.failed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// A computer in use, or just leaving.
+    fn lease(self: &Arc<Self>, lease: vector_push::desk::Lease) {
+        self.stats.controls.fetch_add(1, Ordering::Relaxed);
+        let released = self.desk.lock().unwrap().word(lease, unix_ms());
+        self.ring_now(released);
+        self.stirred.notify_one();
+    }
+
+    fn ring_now(self: &Arc<Self>, released: Vec<(u64, desk::Pending)>) {
+        for (id, push) in released {
+            let me = self.clone();
+            tokio::spawn(async move {
+                // Muted, or its address found dead, since it began to wait.
+                if !me.is_held(&push.cap) && !me.is_gone(&push.endpoint) {
+                    me.send_dm(&push).await;
+                }
+                me.desk.lock().unwrap().done(&push.h, id);
+            });
+        }
+    }
+
+    /// Ring what has waited long enough, and keep the disk up with it.
+    async fn ring_held(self: Arc<Self>) {
+        let mut tidy = tokio::time::interval(Duration::from_secs(1));
+        tidy.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            let next = self.desk.lock().unwrap().next_due();
+            let until = next.map_or(Duration::from_secs(3600), |at| Duration::from_millis(at.saturating_sub(unix_ms())));
+            tokio::select! {
+                _ = tokio::time::sleep(until) => {
+                    let due = self.desk.lock().unwrap().due(unix_ms());
+                    self.ring_now(due);
+                }
+                _ = tidy.tick() => self.desk.lock().unwrap().tidy(unix_ms()),
+                _ = self.stirred.notified() => {}
+            }
+        }
     }
 
     /// Hand a request to the bells, and publish what they answer to the key that asked.
@@ -666,6 +770,8 @@ impl Pusher {
             s.overflow.load(Ordering::Relaxed),
             self.pending.load(Ordering::Relaxed),
         );
+        let d = self.desk.lock().unwrap().counts;
+        println!("desk: kept {} read {} rung {}", d.kept, d.read, d.rung);
         let b = &self.bell_stats;
         println!(
             "bells: phones {} rings {} registers {} moves {} refused {} pushed {} gone {} failed {} waiting {}",
@@ -721,7 +827,11 @@ fn sink() -> Option<&'static str> {
 }
 
 fn unix_now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    unix_ms() / 1000
+}
+
+fn unix_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 /// Ring with the webpki roots, offering h2 before HTTP/1.1.

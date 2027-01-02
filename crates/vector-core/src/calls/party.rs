@@ -60,6 +60,9 @@ struct Party {
     media: Mutex<Option<Arc<dyn VoiceMedia>>>,
     stage: Mutex<Stage>,
     muted: AtomicBool,
+    /// Muted for being among strangers, and the player hasn't said either way yet.
+    unchosen: AtomicBool,
+    game: Option<String>,
     deafened: AtomicBool,
     away: AtomicBool,
     nudge: tokio::sync::Notify,
@@ -108,6 +111,15 @@ pub struct Join {
     pub strangers: bool,
     /// Whether someone the game hasn't placed is heard.
     pub hear_unplaced: bool,
+    /// The game's bundle hash, under which the player's choice to talk to strangers is kept.
+    pub game: Option<String>,
+}
+
+/// Kept beside the game's permissions, so an App Store update carries it over.
+const OPEN_MIC: &str = "voice-chat-open-mic";
+
+fn open_mic(game: Option<&str>) -> Option<bool> {
+    crate::db::miniapps::get_miniapp_permission(game?, OPEN_MIC).ok().flatten()
 }
 
 static JOINING: AtomicU32 = AtomicU32::new(0);
@@ -150,6 +162,7 @@ pub async fn join(req: Join) -> Result<VoiceState, String> {
         Err(_) => None,
     };
     let mic = super::settings::mic_state();
+    let chose = open_mic(req.game.as_deref());
     let party = Arc::new(Party {
         session: crate::db::current_session(),
         chat_id,
@@ -165,7 +178,9 @@ pub async fn join(req: Join) -> Result<VoiceState, String> {
         failed: Mutex::new(HashMap::new()),
         media: Mutex::new(media.map(Arc::from)),
         stage: Mutex::new(Stage::new(req.hear_unplaced)),
-        muted: AtomicBool::new(mic.muted || strangers),
+        muted: AtomicBool::new(mic.muted || (strangers && chose != Some(true))),
+        unchosen: AtomicBool::new(strangers && chose.is_none()),
+        game: req.game,
         deafened: AtomicBool::new(mic.deafened),
         away: AtomicBool::new(false),
         nudge: tokio::sync::Notify::new(),
@@ -303,7 +318,7 @@ async fn dialer(party: Arc<Party>) {
     loop {
         // Gone Public under us: rejoin as strangers must, relayed and muted.
         if !party.strangers && crate::xdc_state::invite::is_public(&party.topic) {
-            let req = Join { topic: party.topic.clone(), title: party.title.clone(), strangers: true, hear_unplaced: party.stage.lock().unwrap_or_else(|e| e.into_inner()).hear_unplaced() };
+            let req = Join { topic: party.topic.clone(), title: party.title.clone(), strangers: true, hear_unplaced: party.stage.lock().unwrap_or_else(|e| e.into_inner()).hear_unplaced(), game: party.game.clone() };
             crate::db::spawn_bound(async move {
                 if let Err(e) = rejoin(req).await {
                     crate::log_warn!("[party] couldn't rejoin a game made public: {e}");
@@ -537,8 +552,48 @@ fn apply_to(party: &Party, m: &dyn VoiceMedia) {
 pub fn set_muted(on: bool) -> Result<(), String> {
     let party = live().ok_or("Not in a voice party")?;
     party.muted.store(on, Ordering::SeqCst);
+    if let (true, Some(game)) = (party.strangers, &party.game) {
+        if let Err(e) = crate::db::miniapps::set_miniapp_permission(game, OPEN_MIC, !on) {
+            crate::log_warn!("[party] couldn't keep the choice to talk: {e}");
+        }
+        party.unchosen.store(false, Ordering::SeqCst);
+    }
     switched(&party, on);
     Ok(())
+}
+
+/// The Main Menu's switches moved. Only what moved is applied: deafening and back mustn't
+/// unmute a player who arrived muted among strangers.
+pub(super) fn follow(was: super::settings::MicState, now: super::settings::MicState) {
+    let Some(party) = live() else { return };
+    let mut off = None;
+    if was.muted != now.muted {
+        party.muted.store(now.muted, Ordering::SeqCst);
+        off = Some(now.muted);
+    }
+    if was.deafened != now.deafened {
+        party.deafened.store(now.deafened, Ordering::SeqCst);
+        off = Some(now.deafened);
+    }
+    let Some(off) = off else { return };
+    if let Some(m) = party.engine() {
+        apply_to(&party, &*m);
+        // A call beside the game chimes for both.
+        if voice::channel_snapshot().is_none() && super::session::snapshot().is_none() {
+            m.chime(if off { Chime::Muted } else { Chime::Unmuted });
+        }
+    }
+    announce_flags(&party);
+}
+
+/// Whether the space lets us hear `npub`: they're placed within reach, or not placed away.
+pub fn hears(npub: &str) -> bool {
+    let (Some(party), Ok(member)) = (live(), PublicKey::from_bech32(npub)) else { return false };
+    let stage = party.stage.lock().unwrap_or_else(|e| e.into_inner());
+    stage.scene().is_none_or(|s| {
+        let cue = s.cue(&member.to_bytes());
+        cue.left > 0.0 || cue.right > 0.0
+    })
 }
 
 pub fn set_deafened(on: bool) -> Result<(), String> {
@@ -662,12 +717,15 @@ fn state(party: &Party) -> VoiceState {
         })
         .collect();
     peers.sort_by(|a, b| a.npub.cmp(&b.npub));
+    let muted = party.muted.load(Ordering::SeqCst);
+    let account = super::settings::mic_state();
     VoiceState {
+        invite_to_talk: muted && party.unchosen.load(Ordering::SeqCst) && !account.muted && !account.deafened,
         community_id: String::new(),
         channel_id: format!("party:{}", party.topic),
         title: Some(party.title.clone()),
         peers,
-        muted: party.muted.load(Ordering::SeqCst),
+        muted,
         deafened: party.deafened.load(Ordering::SeqCst),
         audio: engine.is_some(),
         mic_level: level_of(None),
@@ -753,6 +811,8 @@ mod tests {
             media: Mutex::new(None),
             stage: Mutex::new(Stage::new(true)),
             muted: AtomicBool::new(true),
+            unchosen: AtomicBool::new(false),
+            game: None,
             deafened: AtomicBool::new(false),
             away: AtomicBool::new(false),
             nudge: tokio::sync::Notify::new(),
@@ -816,5 +876,52 @@ mod tests {
         assert!(crate::party_ads::heard("chat", topic).is_empty(), "someone who left isn't dialled again");
         leave().await;
         assert!(snapshot().is_none());
+    }
+
+    fn init_test_db() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
+        let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        let tmp = tempfile::tempdir().unwrap();
+        let npub = Keys::generate().public_key().to_bech32().unwrap();
+        std::fs::create_dir_all(tmp.path().join(&npub)).unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        crate::db::set_current_account(npub.clone()).unwrap();
+        crate::db::init_database(&npub).unwrap();
+        (tmp, guard)
+    }
+
+    #[tokio::test]
+    async fn only_the_players_own_unmute_is_kept_for_a_game_among_strangers() {
+        use super::super::settings::MicState;
+        let _db = init_test_db();
+        let mut mine = party(bind().await, "PARTYCHOICETEST");
+        {
+            let p = Arc::get_mut(&mut mine).unwrap();
+            p.strangers = true;
+            p.game = Some("gamehash".into());
+            p.unchosen = AtomicBool::new(true);
+        }
+        *PARTY.lock().unwrap() = Some(mine.clone());
+        assert!(state(&mine).invite_to_talk);
+
+        // Deafening and back leaves the arrival mute, and keeps nothing.
+        let (open, deaf) = (MicState::default(), MicState { muted: false, deafened: true });
+        follow(open, deaf);
+        follow(deaf, open);
+        assert!(state(&mine).muted && !state(&mine).deafened);
+        assert_eq!(open_mic(Some("gamehash")), None);
+
+        set_muted(false).unwrap();
+        assert_eq!(open_mic(Some("gamehash")), Some(true));
+        assert!(!state(&mine).invite_to_talk);
+
+        // The Main Menu's Mute reaches the game without rewriting its choice.
+        follow(open, MicState { muted: true, deafened: false });
+        assert!(state(&mine).muted);
+        assert_eq!(open_mic(Some("gamehash")), Some(true));
+
+        set_muted(true).unwrap();
+        assert_eq!(open_mic(Some("gamehash")), Some(false));
+        *PARTY.lock().unwrap() = None;
     }
 }

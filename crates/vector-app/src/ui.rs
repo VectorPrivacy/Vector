@@ -867,6 +867,9 @@ enum MenuAct {
     MemberTimeout(String, String, u64),
     /// Kick, or (true) ban, once confirmed.
     MemberRemove(String, String, bool),
+    /// Mute or unmute a person everywhere, as their profile does.
+    MemberMute(String),
+    MemberUnblock(String),
     /// A message's menu row.
     Msg(String, msgmenu_ops::MsgAct),
     /// Ask to hide a run of system lines for everyone.
@@ -3206,7 +3209,7 @@ impl VectorApp {
                 cx,
             ),
             MenuAct::StartTogglePin(key) => self.start_pin(key, cx),
-            act @ (MenuAct::MemberNickname(..) | MenuAct::MemberMini(..) | MenuAct::MemberTimeout(..) | MenuAct::MemberRemove(..)) => {
+            act @ (MenuAct::MemberNickname(..) | MenuAct::MemberMini(..) | MenuAct::MemberMute(..) | MenuAct::MemberUnblock(..) | MenuAct::MemberTimeout(..) | MenuAct::MemberRemove(..)) => {
                 self.member_menu_act(act, window, cx);
             }
             act @ (MenuAct::VoiceVolume(..) | MenuAct::VoiceModerate { .. } | MenuAct::ViewProfile(_)) => {
@@ -3403,11 +3406,9 @@ impl VectorApp {
                 };
                 if self.live {
                     let next = sm.mic;
+                    // Applied as well as kept: a call or a game's voice under way follows it.
                     let _ = backend::run(async move {
-                        vector_core::db::scoped(async move {
-                            vector_core::calls::settings::remember_mic(next)
-                        })
-                        .await
+                        vector_core::db::scoped(async move { vector_core::calls::set_mic(next).await }).await
                     });
                 }
             }
@@ -5434,7 +5435,7 @@ impl VectorApp {
                     popup.text = Some(t::quit_held_text());
                     // Staying is the button Enter and Escape both land on.
                     popup.confirm = t::quit_held_stay();
-                    popup.link = Some((t::quit_held_anyway(), Rc::new(crate::quitguard::quit_anyway)));
+                    popup.danger = Some((t::quit_held_anyway(), Rc::new(crate::quitguard::quit_anyway)));
                     self.ask(popup, PopupAct::KeepOpen, window, cx);
                 }
             }
@@ -5493,6 +5494,10 @@ impl VectorApp {
                 if self.game_prompt.is_some() && self.invitable_games().is_empty() && self.steam_invitable().is_none() {
                     self.game_prompt = None;
                 }
+            }
+            "miniapp_voice_nudge" => {
+                let text = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+                self.voice_nudge(text("label"), text("npub"), cx);
             }
             "overlay_toast" => {
                 let text = |k: &str| SharedString::from(payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string());
@@ -9212,10 +9217,11 @@ impl VectorApp {
     /// The same question in Vector's own window, where nothing can be drawn over the game.
     #[cfg(not(target_family = "wasm"))]
     fn ask_voice_here(&mut self, label: String, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = crate::miniapp::voice::ask_text(&label);
         let asked = crate::miniapp::voice::Asked(Some(label));
         let mut p = kit::Popup::notice(t::miniapp_voice_title(name));
         p.icon = None;
-        p.text = Some(t::miniapp_voice_text());
+        p.text = Some(text);
         p.confirm = t::miniapp_voice_confirm();
         p.cancel = Some(t::dialog_cancel());
         crate::steam::raise(window);
@@ -21571,6 +21577,7 @@ impl VectorApp {
                                 input: None,
                                 fine: None,
                                 link: None,
+                                danger: None,
                             },
                             PopupAct::JoinInvite { key, name: p.name },
                         ));
@@ -23212,6 +23219,32 @@ impl VectorApp {
         .detach();
     }
 
+    fn toggle_person_mute(&mut self, npub: String, cx: &mut Context<Self>) {
+        // The empty DM row holds the mute, as the backend's does; it stays unlisted.
+        self.store.borrow_mut().ensure_dm(&npub);
+        if !self.live {
+            if let Some(chat) = self.store.borrow_mut().chat_mut(&npub) {
+                chat.muted = !chat.muted;
+            }
+            cx.notify();
+            return;
+        }
+        let rx = backend::run(backend::prefs::toggle_mute(npub.clone()));
+        cx.spawn(async move |this, cx| {
+            let Ok(Some(muted)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                let mut store = this.store.borrow_mut();
+                store.ensure_dm(&npub);
+                if let Some(chat) = store.chat_mut(&npub) {
+                    chat.muted = muted;
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn on_profile(
         &mut self,
         act: crate::profile::Act,
@@ -23242,31 +23275,7 @@ impl VectorApp {
                 }
             }
             Act::Message => self.open_chat(npub.into(), window, cx),
-            Act::ToggleMute => {
-                // The empty DM row holds the mute, as the backend's does; it stays unlisted.
-                self.store.borrow_mut().ensure_dm(&npub);
-                if !self.live {
-                    if let Some(chat) = self.store.borrow_mut().chat_mut(&npub) {
-                        chat.muted = !chat.muted;
-                    }
-                    cx.notify();
-                    return;
-                }
-                let rx = backend::run(backend::prefs::toggle_mute(npub.clone()));
-                cx.spawn(async move |this, cx| {
-                    let Ok(Some(muted)) = rx.await else { return };
-                    this.update(cx, |this, cx| {
-                        let mut store = this.store.borrow_mut();
-                        store.ensure_dm(&npub);
-                        if let Some(chat) = store.chat_mut(&npub) {
-                            chat.muted = muted;
-                        }
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .detach();
-            }
+            Act::ToggleMute => self.toggle_person_mute(npub, cx),
             Act::Share | Act::CopyNpub => {
                 let (text, done) = if act == Act::Share {
                     (

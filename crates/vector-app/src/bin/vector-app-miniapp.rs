@@ -362,6 +362,11 @@ mod host {
                     l.input(open);
                 }
             }),
+            ToHost::OverlayPress { label, area } => with(&label, |o| {
+                if let Some(l) = o.layer.borrow().as_ref() {
+                    l.press_area(area);
+                }
+            }),
             ToHost::Cursor { label, at } => with(&label, |o| {
                 if let Some(l) = o.layer.borrow().as_ref() {
                     l.point(at);

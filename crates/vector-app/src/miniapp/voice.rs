@@ -24,6 +24,10 @@ struct Windows {
     refused: HashSet<String>,
     /// The player left from Vector's own controls: no rejoining until the window is reopened.
     left: HashSet<String>,
+    /// Being asked about a game anyone may be in.
+    among_strangers: HashSet<String>,
+    /// Already told once that someone is talking to a muted player.
+    nudged: HashSet<String>,
 }
 
 impl Windows {
@@ -50,19 +54,23 @@ pub async fn join(label: &str, unplaced: Option<&str>) -> Result<Value, String> 
     let gone = "this window is closing"; // i18n-exempt: reply to the Mini App's script
     let (name, _) = super::presence::app_of(label).ok_or(gone)?;
     let hash = super::presence::hash_of(label).ok_or(gone)?;
-    permit(label, &name, &hash).await?;
+    let strangers = super::presence::is_public(label) || vector_core::xdc_state::invite::is_public(&topic);
+    let first = permit(label, &name, &hash, strangers).await?;
     let audio = super::prepare_voice().await;
     let joined = party::join(party::Join {
         topic: topic.clone(),
         title: name,
-        strangers: super::presence::is_public(label),
+        strangers,
         hear_unplaced: unplaced != Some("nowhere"),
+        game: Some(hash.clone()),
     })
     .await;
     if joined.is_err() {
         audio.failed();
     }
-    joined?;
+    if joined?.invite_to_talk && first {
+        super::voice_arrived_muted(label);
+    }
     windows().holder = Some((label.to_string(), hash));
     let label = label.to_string();
     vector_core::db::spawn_bound(feed(label, topic));
@@ -100,6 +108,7 @@ pub async fn closed(label: &str) {
         w.asking.remove(label);
         w.refused.remove(label);
         w.left.remove(label);
+        w.nudged.remove(label);
     }
     let _ = leave(label).await;
 }
@@ -122,23 +131,24 @@ fn answered(hash: &str) -> Result<Option<bool>, String> {
 }
 
 /// The game's Voice Chat permission, asked for the first time it's needed. Only a yes is kept:
-/// a game with no App Store page would have nowhere to undo a no.
-async fn permit(label: &str, name: &str, hash: &str) -> Result<(), String> {
+/// a game with no App Store page would have nowhere to undo a no. `Ok(true)` if just asked.
+async fn permit(label: &str, name: &str, hash: &str, strangers: bool) -> Result<bool, String> {
     if windows().left.contains(label) {
         return Err("The player left the voice party".into()); // i18n-exempt: reply to the Mini App's script
     }
     match answered(hash)? {
-        Some(true) => Ok(()),
+        Some(true) => Ok(false),
         Some(false) => Err("Voice Chat is turned off for this game".into()), // i18n-exempt: reply to the Mini App's script
         None => {
-            ask(label, name).await?;
-            vector_core::db::miniapps::set_miniapp_permission(hash, PERMISSION, true)
+            ask(label, name, strangers).await?;
+            vector_core::db::miniapps::set_miniapp_permission(hash, PERMISSION, true)?;
+            Ok(true)
         }
     }
 }
 
 /// Ask the player, in the host's own dialog, whether this game may use Voice Chat.
-async fn ask(label: &str, name: &str) -> Result<(), String> {
+async fn ask(label: &str, name: &str, strangers: bool) -> Result<(), String> {
     const NO: &str = "The player declined the voice party"; // i18n-exempt: reply to the Mini App's script
     let answered = {
         let mut w = windows();
@@ -150,17 +160,35 @@ async fn ask(label: &str, name: &str) -> Result<(), String> {
         }
         let (tx, rx) = oneshot::channel();
         w.asking.insert(label.to_string(), tx);
+        if strangers {
+            w.among_strangers.insert(label.to_string());
+        }
         rx
     };
     super::ask_voice(label, name);
     let yes = matches!(vector_core::rt::time::timeout(ASK_FOR, answered).await, Ok(Ok(true)));
     let mut w = windows();
     w.asking.remove(label);
+    w.among_strangers.remove(label);
     if !yes {
         w.refused.insert(label.to_string());
         return Err(NO.into());
     }
     Ok(())
+}
+
+/// What the question about window `label` says under its title.
+pub fn ask_text(label: &str) -> gpui::SharedString {
+    if windows().among_strangers.contains(label) { crate::t::miniapp_voice_text_public() } else { crate::t::miniapp_voice_text() }
+}
+
+/// The Unmute on a card over the game.
+#[cfg(any(target_os = "android", target_family = "wasm"))]
+pub fn unmute(label: &str) {
+    if windows().holds(label) {
+        let _ = party::set_deafened(false);
+        let _ = party::set_muted(false);
+    }
 }
 
 /// The player's answer to window `label`'s question.
@@ -226,6 +254,13 @@ async fn feed(label: String, topic: String) {
             ended(&label);
             return;
         };
+        if state.invite_to_talk
+            && !state.deafened
+            && let Some(p) = state.peers.iter().find(|p| p.level > TALKING && party::hears(&p.npub))
+            && windows().nudged.insert(label.clone())
+        {
+            super::voice_nudge(&label, &p.npub);
+        }
         let players: Vec<Value> = state
             .peers
             .iter()

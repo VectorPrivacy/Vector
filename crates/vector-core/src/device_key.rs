@@ -163,10 +163,10 @@ pub fn due() -> bool {
 }
 
 /// What [`FAILED_ROW`] holds while a move runs: still there at the next boot, it was cut short.
-const STARTED: &str = ": started";
+const STARTED: &str = ": started"; // i18n-exempt: a stored marker
 /// A move cut short once, and the one more try it gets.
-const INTERRUPTED: &str = ": interrupted";
-const STARTED_AGAIN: &str = ": started again";
+const INTERRUPTED: &str = ": interrupted"; // i18n-exempt: a stored marker
+const STARTED_AGAIN: &str = ": started again"; // i18n-exempt: a stored marker
 
 /// Seal the open, unsealed account under a fresh keystore-held key: every message, the keys
 /// and every sealed column, in the one transaction Local Encryption uses. On failure nothing has

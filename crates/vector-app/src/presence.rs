@@ -1249,6 +1249,17 @@ pub fn pad_idle_secs() -> Option<f64> {
     PAD_INPUT.lock().unwrap_or_else(|e| e.into_inner()).map(|at| at.elapsed().as_secs_f64())
 }
 
+/// Seconds since a person last touched this device, for what must not mistake an open window for
+/// somebody reading it. `None` where nothing can tell.
+pub fn input_idle_secs() -> Option<f64> {
+    #[cfg(target_os = "linux")]
+    let system = idle_linux::idle_secs(std::time::Duration::from_secs(5));
+    #[cfg(not(target_os = "linux"))]
+    let system = system_idle_secs();
+    let own = gpui::last_input().map(|at| at.elapsed().as_secs_f64());
+    [system, pad_idle_secs(), own].into_iter().flatten().reduce(f64::min)
+}
+
 /// Whether this device reads as idle: no keyboard, pointer or controller input for 10 minutes.
 /// Where the OS won't say (`system`), Vector's own input stands in while it is in the background.
 pub fn idle(system: Option<f64>, pad: Option<f64>, own: f64, window_active: bool) -> bool {

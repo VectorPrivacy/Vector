@@ -121,6 +121,17 @@ pub fn start(keys: Rc<RefCell<Keymap>>, main: AnyWindowHandle, cx: &mut App) {
     .detach();
 }
 
+/// Puts the pointer on `at` in `window`, as a control selected for the next press of A.
+pub fn warp(at: gpui::Point<gpui::Pixels>, window: AnyWindowHandle, cx: &mut App) {
+    cursor(cx).update(cx, |p, cx| {
+        if p.target == Some(window) {
+            p.mapper.at = [f32::from(at.x), f32::from(at.y)];
+            p.show(true);
+            cx.notify();
+        }
+    });
+}
+
 /// An overlay opened or closed: the controller may belong elsewhere now.
 pub fn overlays_changed(cx: &mut App) {
     if cx.has_global::<Shared>() {

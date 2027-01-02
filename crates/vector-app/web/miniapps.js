@@ -157,6 +157,16 @@
     background: #ff5c5c; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6); pointer-events: none;
 }
 .xdc-mic.xdc-muted { background: #8a8a8e; }
+.xdc-voice {
+    position: absolute; z-index: 3; top: 44px; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
+    gap: 14px; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px; border-radius: 14px; white-space: nowrap;
+    background: rgba(16, 18, 20, 0.95); border: 1px solid rgba(255, 255, 255, 0.15); color: #fff;
+    font: 13px/1.3 system-ui, sans-serif; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.xdc-voice div { display: flex; flex-direction: column; min-width: 0; }
+.xdc-voice span { color: #cfcfcf; }
+.xdc-voice button { all: unset; padding: 9px 16px; border-radius: 10px; background: #59fcb3; color: #000; font-weight: 600; cursor: pointer; }
+.xdc-voice button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* The host's question over a running app, which can't reach it: it is outside the app's frame. */
 .xdc-ask {
     position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center;
@@ -338,6 +348,38 @@
         w.el.appendChild(card);
         w.toast = card;
         setTimeout(() => { if (w.toast === card) { card.remove(); w.toast = null; } }, 6000);
+    }
+
+    // A note over the app's window with an Unmute, which the app can't press. Gone by itself.
+    function voiceCard(label, title, body, button) {
+        const w = windows.get(label);
+        if (!w || w.overlay) return;
+        w.card?.remove();
+        const card = document.createElement('div');
+        card.className = 'xdc-voice';
+        card.setAttribute('role', 'status');
+        const words = document.createElement('div');
+        const t = document.createElement('b');
+        t.textContent = title;
+        words.append(t);
+        if (body) {
+            const b = document.createElement('span');
+            b.textContent = body;
+            words.append(b);
+        }
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.textContent = button;
+        go.onclick = () => {
+            card.remove();
+            w.card = null;
+            api?.voiceUnmute(label);
+            w.frame.focus();
+        };
+        card.append(words, go);
+        w.el.appendChild(card);
+        w.card = card;
+        setTimeout(() => { if (w.card === card) { card.remove(); w.card = null; } }, 10000);
     }
 
     /** 0 no party, 1 live, 2 muted. */
@@ -758,7 +800,7 @@
     }
 
     globalThis.__vectorMiniApps = {
-        /** `api`: { closed, overlay, parked, rtJoin, rtSend, rtLeave, call, voiceAnswer, playerError }; `strings`: the window's words. */
+        /** `api`: { closed, overlay, parked, rtJoin, rtSend, rtLeave, call, voiceAnswer, voiceUnmute, playerError }; `strings`: the window's words. */
         setApi(a, strings) { api = a; copy = JSON.parse(strings); },
         /** Why apps can't open here: 'worker' or 'host', else null. */
         check() {
@@ -792,6 +834,7 @@
         toast,
         ask,
         mic,
+        voiceCard,
         immersive,
         /** One delivery: realtime `data` (with `bytes`), a call's `reply`, `updates`, `presence-join` or `voice`. */
         deliver(label, event, data, bytes) {

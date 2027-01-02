@@ -1237,6 +1237,8 @@ pub struct Popup {
     pub fine: Option<SharedString>,
     /// A `.net-link` button after the text; it closes the popup itself.
     pub link: Option<(SharedString, std::rc::Rc<dyn Fn(&mut Window, &mut App)>)>,
+    /// A warning button before the confirm, for the answer no key gives; it closes the popup itself.
+    pub danger: Option<(SharedString, std::rc::Rc<dyn Fn(&mut Window, &mut App)>)>,
 }
 
 impl Popup {
@@ -1255,6 +1257,7 @@ impl Popup {
             input: None,
             fine: None,
             link: None,
+            danger: None,
         }
     }
 }
@@ -1294,14 +1297,27 @@ pub fn modal_card() -> gpui::Div {
 
 /// A modal's button: the accent fill for its one primary action, gray for the rest.
 pub fn dialog_button(id: &'static str, label: SharedString, primary: bool) -> gpui::Stateful<gpui::Div> {
+    if primary {
+        filled_button(id, label, c(crate::theme::ACCENT), c(crate::theme::ACCENT).opacity(0.9), c(0x000000))
+    } else {
+        filled_button(id, label, c(0x1b1c1d), c(0x252627), c(0xffffff))
+    }
+}
+
+/// A modal's button for the answer that can cost something, in the theme's warning colour.
+pub fn danger_button(id: &'static str, label: SharedString) -> gpui::Stateful<gpui::Div> {
+    filled_button(id, label, c(crate::theme::DANGER), c(crate::theme::DANGER).opacity(0.9), c(0xffffff))
+}
+
+fn filled_button(id: &'static str, label: SharedString, fill: gpui::Hsla, over: gpui::Hsla, ink: gpui::Hsla) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .px(px(20.))
         .py(px(10.))
         .rounded(px(12.))
-        .bg(if primary { c(crate::theme::ACCENT) } else { c(0x1b1c1d) })
-        .text_color(if primary { c(0x000000) } else { c(0xffffff) })
-        .hover(move |d| d.bg(if primary { c(crate::theme::ACCENT).opacity(0.9) } else { c(0x252627) }))
+        .bg(fill)
+        .text_color(ink)
+        .hover(move |d| d.bg(over))
         .font_weight(FontWeight::SEMIBOLD)
         .line_height(px(19.2))
         .cursor_pointer()
@@ -1428,6 +1444,7 @@ pub fn popup(
         .flex()
         .justify_center()
         .gap(px(10.))
+        .children(p.danger.clone().map(|(label, go)| danger_button("popup-danger", label).on_click(move |_, w, cx| go(w, cx))))
         .child(dialog_button("popup-confirm", p.confirm.clone(), true).on_click(move |_, w, cx| ok(true, w, cx)));
     if let Some(cancel) = &p.cancel {
         let no = answer.clone();
