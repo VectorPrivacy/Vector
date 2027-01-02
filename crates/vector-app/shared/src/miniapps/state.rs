@@ -227,6 +227,22 @@ impl MiniAppPackage {
         Ok(Self::from_meta(path, file_hash, package_meta, stamp))
     }
 
+    /// The file's SHA-256 in hex, read only when it changed since it was last hashed.
+    pub fn hash_of(path: &std::path::Path) -> Option<String> {
+        let stamp = Self::stamp_of(path).ok()?;
+        let key = path.to_string_lossy();
+        let known = vector_core::db::miniapps::miniapp_file_hash(&key, stamp.0, stamp.1).ok().flatten();
+        let hash = match known {
+            Some(hash) => hash,
+            None => {
+                let hash = hash_file(path).ok()?;
+                let _ = vector_core::db::miniapps::set_miniapp_file_hash(&key, stamp.0, stamp.1, &hash);
+                hash
+            }
+        };
+        Some(bytes_to_hex_string(&hash))
+    }
+
     /// Size and modification time, refusing what no package can be.
     fn stamp_of(path: &std::path::Path) -> Result<(u64, i64), Error> {
         // Pre-check: reject 0-byte or missing files without opening them

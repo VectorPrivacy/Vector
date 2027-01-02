@@ -136,6 +136,10 @@ login-methods-title = Ways to Sign In
 # <b> is bold, <br> a line break. The three names match login-method-qr, -key and -signer.
 login-methods-text = <b>QR Code</b><br>Use a device you're already signed in on. There, open Settings and choose Sign in on Another Device, then scan the code this device shows or type it in. Both devices confirm a number, so your keys pass between them without anyone else being able to read them.<br><br><b>Private Key</b><br>Paste your nsec or type your seed phrase. Good when you have your key backed up and no other device to hand.<br><br><b>Remote Signer</b><br>Keep your key in a signer app such as Amber or nsec.app, which approves what Vector signs. Paste its bunker:// link, or pair it by scanning the code Vector shows.
 login-loading-error = Loading Error
+login-data-damaged-title = This account's data is damaged
+login-data-damaged-keeps-login = Vector can't read what it saved for this account here. A repair starts it fresh and fetches your messages again. The damaged data is kept, and you stay signed in.
+login-data-damaged-needs-key = Vector can't read what it saved for this account here, your key included. A repair starts fresh and keeps the damaged data. You'll then need your nsec or recovery phrase to sign in: if you don't have either, don't clear Vector's data.
+login-data-repair = Repair
 # A toast shown when reading the account from disk failed and Vector is trying again.
 login-load-retrying = Couldn't load your chats yet. Trying again…
 login-signer-open-title = Approve in your signer

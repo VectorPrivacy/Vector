@@ -1316,6 +1316,9 @@ impl EmojiPicker {
                     drawn[group] = at;
                 })
                 .children(faces.into_iter().enumerate().map(|(i, k)| this.kaomoji_item(k, Spot::Face(group, i), cx)))
+                // A recent face is listed again under its category: each group is its own id space.
+                .id(("kao-group", group))
+                .into_any_element()
         };
         let header = |icon: Option<&'static str>, title: SharedString| {
             div()
@@ -1363,6 +1366,7 @@ impl EmojiPicker {
                     .text_size(px(13.))
                     .text_color(white_a(0.5))
                     .child(t::picker_kaomoji_none(&*self.query))
+                    .into_any_element()
             } else {
                 items(self, 0, hits, cx)
             });
@@ -2202,6 +2206,12 @@ impl EmojiPicker {
     }
 }
 
+/// One emoji can be on screen twice (recents and its pack, or two packs), and buttons sharing an
+/// id cancel each other's clicks: every row is its own id space.
+fn scoped(ix: usize, row: AnyElement) -> AnyElement {
+    div().id(("pick-at", ix)).w_full().child(row).into_any_element()
+}
+
 type MediaRef = Option<(Rc<std::cell::RefCell<crate::media::Media>>, bool)>;
 
 /// A custom picture: drawn when decoded, a faint plate while loading, nothing when unavailable.
@@ -2560,8 +2570,8 @@ impl Render for EmojiPicker {
                     )
                     .into_any_element()
                 }
-                Item::Row { cells, last } => Self::row(cells, cols, *last, ring(i), &media, me.clone()),
-                Item::PackRow { cells, last } => Self::pack_row(cells, cols, *last, ring(i), &media, me.clone()),
+                Item::Row { cells, last } => scoped(i, Self::row(cells, cols, *last, ring(i), &media, me.clone())),
+                Item::PackRow { cells, last } => scoped(i, Self::pack_row(cells, cols, *last, ring(i), &media, me.clone())),
                 Item::Dead(i) => {
                     let i = *i;
                     let weak = dead_of.clone();
@@ -2712,6 +2722,80 @@ mod tests {
         cx.run_until_parked();
         assert!(!media.borrow().custom.is_empty(), "the row asked for it");
         assert_eq!(media.borrow().loads_waiting(), 0);
+    }
+
+    #[gpui::test]
+    fn an_emoji_shown_twice_picks_from_either_place(cx: &mut gpui::TestAppContext) {
+        // In recents and its pack, then in two packs.
+        for (used, ids) in [(1., &["a"][..]), (0., &["a", "b"][..])] {
+            let (picker, cx) = cx.add_window_view(|_, cx| EmojiPicker::new(cx));
+            let got = Rc::new(std::cell::Cell::new(0));
+            let count = got.clone();
+            let _watch = cx.update(|_, cx| cx.subscribe(&picker, move |_, _: &PickedCustom, _| count.set(count.get() + 1)));
+            picker.update_in(cx, |p, window, cx| {
+                p.show(window, cx);
+                let emoji = Rc::new(PackEmoji { code: "cat".into(), url: "u".into(), src: "s".into() });
+                let pack = |id: &&str| Pack {
+                    id: id.to_string(),
+                    identifier: id.to_string(),
+                    title: id.to_string(),
+                    logo_url: None,
+                    logo: None,
+                    own: false,
+                    status: 0,
+                    emojis: vec![emoji.clone()],
+                    theme: false,
+                };
+                p.set_usage([(":cat:".to_string(), used)].into_iter().collect(), cx);
+                // Two packs alone: the stock recents would push the second out of view.
+                if used == 0. {
+                    p.collapsed.insert(Section::Recents);
+                }
+                p.set_packs(ids.iter().map(pack).collect(), cx);
+            });
+            cx.run_until_parked();
+            let (cols, rows): (_, Vec<_>) = picker.read_with(cx, |p, _| {
+                let rows = (0..p.items.len())
+                    .filter(|&i| match &p.items[i] {
+                        Item::Row { cells, .. } => matches!(cells[0], Cell::Custom(_)),
+                        item => matches!(item, Item::PackRow { .. }),
+                    })
+                    .map(|i| (matches!(p.items[i], Item::PackRow { .. }), p.list.bounds_for_item(i).expect("drawn")))
+                    .collect();
+                (p.cols, rows)
+            });
+            assert_eq!(rows.len(), 2);
+            for (n, (in_pack, row)) in rows.into_iter().enumerate() {
+                // A pack centres its button in the column; the recents' sits at the column's start.
+                let column = (row.size.width - px(GAP * (cols - 1) as f32)) / cols as f32;
+                let x = if in_pack { column / 2. } else { px(CELL / 2.) };
+                cx.simulate_click(gpui::point(row.left() + x, row.top() + px(10.)), Default::default());
+                assert_eq!(got.get(), n + 1, "row {n} of {ids:?}");
+            }
+        }
+    }
+
+    #[gpui::test]
+    fn a_recent_kaomoji_picks_from_its_category_too(cx: &mut gpui::TestAppContext) {
+        let (picker, cx) = cx.add_window_view(|_, cx| EmojiPicker::new(cx));
+        let got = Rc::new(std::cell::Cell::new(0));
+        let count = got.clone();
+        let _watch = cx.update(|_, cx| cx.subscribe(&picker, move |_, _: &PickedText, _| count.set(count.get() + 1)));
+        picker.update_in(cx, |p, window, cx| {
+            p.show(window, cx);
+            p.set_kaomoji_recents(vec![emoji::KAOMOJI[0].items[0].face.to_string()], cx);
+            p.set_mode(Mode::Kaomoji, cx);
+        });
+        cx.run_until_parked();
+        let both = picker.read_with(cx, |p, _| {
+            let drawn = p.ring.faces.borrow();
+            [drawn[0][0], drawn[1][0]]
+        });
+        for (n, face) in both.into_iter().enumerate() {
+            // Picking moves the face to the front of the recents, which is where it already is.
+            cx.simulate_click(face.center(), Default::default());
+            assert_eq!(got.get(), n + 1, "group {n}");
+        }
     }
 
     #[gpui::test]

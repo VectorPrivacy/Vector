@@ -51,6 +51,10 @@ fn statement_key(sql: &str) -> String {
     key
 }
 
+pub fn census_open() -> bool {
+    OPEN.load(Relaxed)
+}
+
 /// SQLite's word on a statement it finished: its text (parameters unbound) and its run time.
 pub fn note_sql(sql: &str, took: std::time::Duration) {
     if !OPEN.load(Relaxed) {

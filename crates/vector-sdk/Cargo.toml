@@ -51,7 +51,7 @@ i2p = ["vector-core/i2p"]
 # Mini Apps (WebXDC): join the realtime sessions of shared apps. Pulls in Iroh.
 xdc = ["vector-core/xdc"]
 # Voice Channels: hear and speak, in as many calls at once as you like. Pulls in Iroh and
-# libopus (built from source with cmake).
+# Opus (opurs, pure Rust).
 voice = ["dep:vector-media", "vector-core/calls"]
 # Transcribe what's said in a call with Whisper (`voice::Transcriber`). Builds whisper.cpp.
 whisper = ["voice", "dep:whisper-rs"]

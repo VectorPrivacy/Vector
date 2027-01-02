@@ -1,7 +1,9 @@
 // Vector Web's storage, kept where the Tauri web build keeps it, so either build opens the
 // other's accounts: SQLite databases in OPFS under its opfs-sahpool pool (`vector-web`), loose
 // files under OPFS `files/`. OPFS's sync handles exist only in a worker, so this worker holds
-// them; the page keeps each database in memory and sends its changed pages here.
+// them; the page keeps each database in memory and sends its changed pages here. A page can
+// be killed at any instruction, so a commit is recorded whole in `<name>-redo` before it
+// touches the database, and replayed at the next start if it didn't finish.
 //
 // The pool's layout (sqlite-wasm-vfs sahpool): `vector-web/.opaque/<random>`, each file a 4 KiB
 // header (the database's path, NUL-padded to 512 bytes, then its open flags as a big-endian
@@ -143,13 +145,93 @@ async function slotFor(name) {
     return sah;
 }
 
+// A commit record: a mark written last, the database's new size, then each changed block.
+const MARK = 0x56524431;
+const RECORD_HEAD = 16;
+
+function put(sah, bytes, at) {
+    if (sah.write(bytes, { at }) !== bytes.byteLength) throw new Error('Browser storage is full');
+}
+
+function clearRecord(redo) {
+    redo.truncate(HEADER);
+    redo.flush();
+}
+
+function record(redo, size, blocks) {
+    const head = new Uint8Array(RECORD_HEAD);
+    const view = new DataView(head.buffer);
+    view.setFloat64(4, size);
+    view.setUint32(12, blocks.length);
+    try {
+        redo.truncate(HEADER);
+        put(redo, head, HEADER);
+        let at = HEADER + RECORD_HEAD;
+        const entry = new Uint8Array(12);
+        const entryView = new DataView(entry.buffer);
+        for (const [offset, bytes] of blocks) {
+            entryView.setFloat64(0, offset);
+            entryView.setUint32(8, bytes.byteLength);
+            put(redo, entry, at);
+            put(redo, bytes, at + 12);
+            at += 12 + bytes.byteLength;
+        }
+        redo.flush();
+        view.setUint32(0, MARK);
+        put(redo, head.subarray(0, 4), HEADER);
+        redo.flush();
+    } catch (e) {
+        clearRecord(redo);
+        throw e;
+    }
+}
+
+// The recorded commit, or null when none was finished.
+function recorded(redo) {
+    const body = contents(redo);
+    if (body.length < RECORD_HEAD) return null;
+    const view = new DataView(body.buffer);
+    if (view.getUint32(0) !== MARK) return null;
+    const size = view.getFloat64(4);
+    const blocks = [];
+    let at = RECORD_HEAD;
+    for (let i = view.getUint32(12); i > 0; i--) {
+        if (at + 12 > body.length) return null;
+        const offset = view.getFloat64(at);
+        const end = at + 12 + view.getUint32(at + 8);
+        if (end > body.length) return null;
+        blocks.push([offset, body.subarray(at + 12, end)]);
+        at = end;
+    }
+    return { size, blocks };
+}
+
+function apply(db, size, blocks) {
+    for (const [offset, bytes] of blocks) put(db, bytes, HEADER + offset);
+    db.truncate(HEADER + size);
+    db.flush();
+}
+
+// Writes the commit left in `name`'s record, if any, into the database.
+async function replay(name) {
+    const redo = byName.get(`${name}-redo`);
+    if (!redo) return;
+    const commit = recorded(redo);
+    if (commit) apply(await slotFor(name), commit.size, commit.blocks);
+    if (redo.getSize() > HEADER) clearRecord(redo);
+}
+
 // Every database, as of its last commit, for the page to hold. A WAL is folded into its
 // database and its slot freed: the page writes rollback-journal databases, which the old
-// build opens as they are.
+// build opens as they are. A rollback journal left by a killed page goes along, for SQLite to
+// play back: without it that database stays half written.
 async function databases() {
     const out = [];
+    for (const name of [...byName.keys()]) {
+        if (name.endsWith('-redo')) await replay(name.slice(0, -'-redo'.length));
+    }
     for (const [name, sah] of byName) {
-        if (/-(wal|journal|shm)$/.test(name)) continue;
+        if (/-(wal|journal|shm|redo)$/.test(name)) continue;
         let bytes = contents(sah);
         const wal = byName.get(`${name}-wal`);
         const folded = wal ? foldWal(bytes, contents(wal)) : null;
@@ -166,8 +248,13 @@ async function databases() {
         }
         if (wal) release(`${name}-wal`);
         out.push({ name, bytes });
+        const journal = byName.get(`${name}-journal`);
+        // SQLite's own test of a journal worth playing: a header that wasn't zeroed.
+        const undo = journal ? contents(journal) : null;
+        if (undo?.length && undo[0]) out.push({ name: `${name}-journal`, bytes: undo, journal: true });
+        else if (journal) release(`${name}-journal`);
     }
-    for (const name of [...byName.keys()]) if (/-(journal|shm)$/.test(name)) release(name);
+    for (const name of [...byName.keys()]) if (name.endsWith('-shm')) release(name);
     return out;
 }
 
@@ -176,15 +263,35 @@ let files = null;
 async function run(data) {
     switch (data.t) {
         case 'write': {
-            const sah = await slotFor(data.name);
-            for (const [offset, bytes] of data.blocks) sah.write(bytes, { at: HEADER + offset });
-            sah.truncate(HEADER + data.size);
-            sah.flush();
+            // An earlier commit that failed part way is finished first.
+            await replay(data.name);
+            const db = await slotFor(data.name);
+            const redo = await slotFor(`${data.name}-redo`);
+            record(redo, data.size, data.blocks);
+            apply(db, data.size, data.blocks);
+            clearRecord(redo);
             return true;
         }
         case 'delete':
             release(data.name);
+            // What a database leaves behind holds its pages too.
+            release(`${data.name}-journal`);
+            release(`${data.name}-redo`);
             return true;
+        case 'rename': {
+            await replay(data.name);
+            release(`${data.name}-redo`);
+            for (const suffix of ['', '-journal']) {
+                const sah = byName.get(data.name + suffix);
+                if (!sah) continue;
+                release(data.to + suffix);
+                sah.write(header(data.to + suffix, MAIN_DB), { at: 0 });
+                sah.flush();
+                byName.delete(data.name + suffix);
+                byName.set(data.to + suffix, sah);
+            }
+            return true;
+        }
         case 'file':
             return files[data.op](...data.args);
     }

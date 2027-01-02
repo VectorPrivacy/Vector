@@ -4017,6 +4017,13 @@ impl VectorApp {
                     this.downgrade = Some(crate::downgrade::versions(block));
                     return cx.notify();
                 }
+                if let Some(damaged) = info.damaged.clone() {
+                    this.show_login(None, window, cx);
+                    if let Screen::Login(view) = &this.screen {
+                        view.update(cx, |v, cx| v.offer_repair_of(damaged, cx));
+                    }
+                    return;
+                }
                 match (&info.account, info.encrypted) {
                     (Some(_), false) => this.unlock_plain(window, cx),
                     (Some(_), true) => {
@@ -4223,6 +4230,8 @@ impl VectorApp {
             },
         )
         .detach();
+        cx.subscribe_in(&view, window, |this, _, _: &crate::login::Repaired, window, cx| this.reboot(window, cx))
+            .detach();
         cx.subscribe_in(&view, window, |this, _, crate::login::ResetAccount(npub), window, cx| {
             if this.live && !npub.is_empty() {
                 this.remove_account_or(npub.clone(), t::account_logout_failed(), window, cx);
@@ -10067,6 +10076,7 @@ impl Render for VectorApp {
             .child(safe_area(el, self.mobile_overlay.is_some(), window))
             .child(crate::pad::cursor(cx))
             .child(crate::keyboard::keyboard(cx))
+            .children(crate::chrome::resize_handles(window))
     }
 }
 
@@ -12425,38 +12435,7 @@ fn chat_list(
     } else {
         bar.left(px(to)).into_any_element()
     };
-    let invites: Vec<AnyElement> = if requests {
-        store
-            .invites
-            .iter()
-            .filter(|i| {
-                !store
-                    .profiles
-                    .get(i.inviter.as_str())
-                    .is_some_and(|p| p.is_blocked)
-            })
-            .map(|inv| {
-                let id = inv.community_id.clone();
-                let (a, b, d) = (id.clone(), id.clone(), id);
-                crate::community::invite_row(
-                    &store,
-                    inv,
-                    Box::new(cx.listener(move |app, _, window, cx| {
-                        app.open_invite_details(d.clone(), window, cx)
-                    })),
-                    Box::new(cx.listener(move |app, _, window, cx| {
-                        app.answer_invite(a.clone(), true, window, cx)
-                    })),
-                    Box::new(cx.listener(move |app, _, window, cx| {
-                        app.answer_invite(b.clone(), false, window, cx)
-                    })),
-                )
-                .into_any_element()
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let invites = if requests { app.invite_rows(store, cx) } else { Vec::new() };
     let (rows, forced) = chatlist_ops::rows(store, &ids, &app.archive, !invites.is_empty());
     app.sync_chatlist(&rows, store);
     let archive_row = rows
@@ -22529,6 +22508,27 @@ impl VectorApp {
         .detach();
     }
 
+    /// The Community invites waiting, as the Requests tab lists them.
+    fn invite_rows(&self, store: &Store, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        store
+            .invites
+            .iter()
+            .filter(|i| !store.profiles.get(i.inviter.as_str()).is_some_and(|p| p.is_blocked))
+            .map(|inv| {
+                let id = inv.community_id.clone();
+                let (a, b, d) = (id.clone(), id.clone(), id);
+                crate::community::invite_row(
+                    store,
+                    inv,
+                    Box::new(cx.listener(move |app, _, window, cx| app.open_invite_details(d.clone(), window, cx))),
+                    Box::new(cx.listener(move |app, _, window, cx| app.answer_invite(a.clone(), true, window, cx))),
+                    Box::new(cx.listener(move |app, _, window, cx| app.answer_invite(b.clone(), false, window, cx))),
+                )
+                .into_any_element()
+            })
+            .collect()
+    }
+
     fn open_invite_details(
         &mut self,
         community: String,
@@ -29137,9 +29137,11 @@ impl VectorApp {
     /// Every 30 s: idle after 10 minutes without input, back the moment there is some.
     fn start_idle_watch(cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
+            let mut pickup = crate::presence::Pickup::default();
             loop {
                 // Off the main thread: Linux asks the desktop over a socket.
-                let system = cx.background_executor().spawn(async { crate::presence::system_idle_secs() }).await;
+                let (system, input) = cx.background_executor().spawn(async { (crate::presence::system_idle_secs(), crate::presence::input_idle_secs()) }).await;
+                let picked_up = pickup.look(input, web_time::SystemTime::now());
                 let Ok(()) = this.update(cx, |this, cx| {
                     crate::presence::set_live(this.live);
                     if !this.live {
@@ -29153,6 +29155,9 @@ impl VectorApp {
                     if idle != this.idle {
                         this.idle = idle;
                         crate::presence::send("set_idle", move || vector_core::presence::set_idle(idle));
+                    }
+                    if picked_up {
+                        crate::presence::send("picked_up", vector_core::presence::picked_up);
                     }
                     this.refresh_my_presence(cx);
                 }) else {

@@ -41,9 +41,9 @@ pub struct Inputs {
     /// In a one-to-one call.
     pub dm_call: bool,
     pub since_ms: u64,
-    /// When this device last came back to use, from idle or the background (ms).
+    /// When this device was last picked up: after a pause, from idle, or the background (ms).
     pub woke_ms: u64,
-    /// Every kind of device the account is live on; empty for this one alone.
+    /// Every kind of device the account is live on, the one in use first; empty for this one alone.
     pub devs: Vec<String>,
 }
 
@@ -100,6 +100,11 @@ pub(crate) fn update(f: impl FnOnce(&mut Inputs)) {
     }
     self_changed();
     wake();
+}
+
+/// Somebody came back to this device after a pause, short of going idle.
+pub(super) fn picked_up() {
+    update(|i| i.woke_ms = now_ms());
 }
 
 #[cfg(test)]
@@ -217,7 +222,7 @@ pub fn content_for(c: &Config, inputs: &Inputs, a: Audience, view: &super::keys:
     let mut content = Content {
         v: 1,
         st: Some(st),
-        dev: (!c.hide_device).then(|| super::device().as_str().to_string()),
+        dev: (!c.hide_device).then(|| inputs.devs.first().cloned().unwrap_or_else(|| super::device().as_str().to_string())),
         devs: if c.hide_device || inputs.devs.len() < 2 { Vec::new() } else { inputs.devs.clone() },
         since: Some(inputs.since_ms),
         ..Default::default()

@@ -1057,7 +1057,11 @@ fn round_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
 impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Pictures and video keep their own dark surround on every ground.
-        crate::kit::true_colors(self.draw(window, cx))
+        let picture = crate::kit::true_colors(self.draw(window, cx)).into_any_element();
+        match self.windowed.then(|| crate::chrome::resize_handles(window)).flatten() {
+            Some(handles) => div().size_full().relative().child(picture).child(handles).into_any_element(),
+            None => picture,
+        }
     }
 }
 

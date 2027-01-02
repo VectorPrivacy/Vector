@@ -1036,7 +1036,11 @@ pub fn toggle(
         .flex_shrink_0()
         .rounded(px(12.))
         .cursor_pointer()
-        .on_click(click)
+        // Rows that flip on a click of their own hold this switch: one press is one flip.
+        .on_click(move |e, w, cx| {
+            cx.stop_propagation();
+            click(e, w, cx);
+        })
         .bg(if on {
             gpui::linear_gradient(
                 90.,
@@ -6367,6 +6371,29 @@ pub fn view(s: &Settings, width: f32, on: &OnAct, cx: &App) -> AnyElement {
 mod tests {
     use super::{device_rows, VoiceView};
     use crate::backend::transcribe::Model;
+    use gpui::prelude::*;
+
+    struct ClickableRow(usize);
+
+    impl gpui::Render for ClickableRow {
+        fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            let flip = cx.listener(|row, _: &gpui::ClickEvent, _, _| row.0 += 1);
+            let same = cx.listener(|row, _: &gpui::ClickEvent, _, _| row.0 += 1);
+            gpui::div()
+                .id("row")
+                .on_click(flip)
+                .child(gpui::div().w(gpui::px(50.)).debug_selector(|| "switch".into()).child(super::toggle("t", false, false, same)))
+        }
+    }
+
+    #[gpui::test]
+    fn a_switch_in_a_clickable_row_flips_once(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = cx.add_window_view(|_, _| ClickableRow(0));
+        cx.run_until_parked();
+        let at = cx.debug_bounds("switch").expect("the switch is drawn").center();
+        cx.simulate_click(at, gpui::Modifiers::default());
+        assert_eq!(view.read_with(cx, |row, _| row.0), 1);
+    }
 
     fn voice(large: bool, memory_mb: u64, here: &[&str]) -> VoiceView {
         let models = [("tinyasr", 40, 400), ("base", 142, 700), ("small", 466, 1500), ("large-v3", 1080, 4000)]

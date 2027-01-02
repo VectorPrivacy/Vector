@@ -41,6 +41,7 @@ URLs may only use network protocols: ffmpeg is told never to read local files fo
 OpenH264 is compiled from Cisco's source. Cisco's patent licence covers only the binaries Cisco
 distributes, so a program shipped with this feature carries no H.264 patent licence from Cisco.
 
-Building needs `cmake`: libopus is compiled from its bundled source.
+Opus is [opurs](https://github.com/dignifiedquire/opurs), libopus ported to Rust, so no C
+toolchain is needed for it.
 
 License: MIT.

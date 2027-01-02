@@ -148,6 +148,9 @@ pub mod whisper {
         }
     }
 }
+#[cfg(not(target_family = "wasm"))]
+#[path = "../../shared/src/opus.rs"]
+pub mod opus;
 #[path = "../../shared/src/ogg_opus.rs"]
 pub mod ogg_opus;
 #[path = "../../shared/src/mp4_opus.rs"]

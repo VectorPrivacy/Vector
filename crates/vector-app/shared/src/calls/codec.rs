@@ -2,16 +2,16 @@
 
 use super::rate::START_KBPS;
 use super::{ENGINE_RATE, FRAME};
+use crate::opus::{self, Application, Channels, Input};
 
 pub struct Encoder(opus::Encoder);
 
 impl Encoder {
     pub fn new() -> Result<Self, String> {
-        let mut enc = opus::Encoder::new(ENGINE_RATE, opus::Channels::Mono, opus::Application::Voip)
+        let mut enc = opus::encoder(ENGINE_RATE, Channels::Mono, Application::Voip)
             .map_err(|e| format!("opus encoder: {e}"))?;
-        enc.set_vbr(true).map_err(|e| e.to_string())?;
         // In-band FEC lets the decoder rebuild a lost frame from its successor.
-        enc.set_inband_fec(true).map_err(|e| e.to_string())?;
+        enc.set_inband_fec(opus::InbandFec::Enabled);
         let mut enc = Self(enc);
         enc.set_rate(START_KBPS, 10)?;
         Ok(enc)
@@ -20,8 +20,9 @@ impl Encoder {
     /// The bitrate and the loss the encoder should expect: more expected loss and
     /// Opus spends more of the bitrate on FEC, less on the frame itself.
     pub fn set_rate(&mut self, kbps: u32, loss_pct: u32) -> Result<(), String> {
-        self.0.set_bitrate(opus::Bitrate::Bits((kbps * 1000) as i32)).map_err(|e| e.to_string())?;
-        self.0.set_packet_loss_perc(loss_pct as i32).map_err(|e| e.to_string())
+        self.0.set_bitrate(opus::bitrate(kbps * 1000)?);
+        self.0.set_packet_loss(opus::loss(loss_pct)?);
+        Ok(())
     }
 
     /// Encodes one frame into `out`, returning the packet length.
@@ -38,12 +39,11 @@ pub struct ShareEncoder(opus::Encoder);
 
 impl ShareEncoder {
     pub fn new() -> Result<Self, String> {
-        let mut enc = opus::Encoder::new(ENGINE_RATE, opus::Channels::Stereo, opus::Application::Audio)
+        let mut enc = opus::encoder(ENGINE_RATE, Channels::Stereo, Application::Audio)
             .map_err(|e| format!("opus share encoder: {e}"))?;
-        enc.set_vbr(true).map_err(|e| e.to_string())?;
-        enc.set_inband_fec(true).map_err(|e| e.to_string())?;
-        enc.set_bitrate(opus::Bitrate::Bits((SHARE_KBPS * 1000) as i32)).map_err(|e| e.to_string())?;
-        enc.set_packet_loss_perc(10).map_err(|e| e.to_string())?;
+        enc.set_inband_fec(opus::InbandFec::Enabled);
+        enc.set_bitrate(opus::bitrate(SHARE_KBPS * 1000)?);
+        enc.set_packet_loss(opus::loss(10)?);
         Ok(Self(enc))
     }
 
@@ -59,24 +59,24 @@ pub struct Decoder(opus::Decoder);
 
 impl Decoder {
     pub fn new() -> Result<Self, String> {
-        opus::Decoder::new(ENGINE_RATE, opus::Channels::Stereo)
+        opus::decoder(ENGINE_RATE, Channels::Stereo)
             .map(Self)
             .map_err(|e| format!("opus decoder: {e}"))
     }
 
     /// Decodes one packet into one interleaved stereo frame (FRAME * 2 samples); returns frames per channel.
     pub fn decode(&mut self, packet: &[u8], out: &mut [i16]) -> Result<usize, String> {
-        self.0.decode(packet, out, false).map_err(|e| format!("opus decode: {e}"))
+        self.0.decode(opus::received(packet), out).map_err(|e| format!("opus decode: {e}"))
     }
 
     /// Rebuilds the frame BEFORE `next` from the FEC data `next` carries.
     pub fn decode_fec(&mut self, next: &[u8], out: &mut [i16]) -> Result<usize, String> {
-        self.0.decode(next, out, true).map_err(|e| format!("opus fec: {e}"))
+        self.0.decode(opus::recovering(next), out).map_err(|e| format!("opus fec: {e}"))
     }
 
     /// Packet loss concealment: extrapolates one frame from the decoder's state.
     pub fn conceal(&mut self, out: &mut [i16]) -> Result<usize, String> {
-        self.0.decode(&[], out, false).map_err(|e| format!("opus plc: {e}"))
+        self.0.decode(Input::Lost, out).map_err(|e| format!("opus plc: {e}"))
     }
 }
 

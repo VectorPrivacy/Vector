@@ -10777,7 +10777,7 @@ pub async fn create_public_channel<T: Transport + ?Sized>(transport: &T, communi
 /// (§migration) that reuses an existing channel's id so chat history stitches through.
 /// Asserts the id isn't already live in a DIFFERENT held v2 community before minting.
 pub async fn create_public_channel_with_id<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, name: &str, channel_id: ChannelId) -> Result<(), String> {
-    crate::db::scoped(async move {
+    let made = crate::db::scoped(async move {
         // Serialize with the follow worker: the save below writes the WHOLE community
         // row from this caller's struct, so an unserialized concurrent follow adopting
         // a rotation would be rolled back to a stale root (a deaf community).
@@ -10796,7 +10796,9 @@ pub async fn create_public_channel_with_id<T: Transport + ?Sized>(transport: &T,
         crate::db::community::save_community_v2(&updated)?;
         Ok(())
     })
-    .await
+    .await;
+    listen_to_moved_planes().await;
+    made
 }
 
 /// Refuse a channel id already live in a DIFFERENT held v2 community — the same
@@ -11256,7 +11258,7 @@ pub(crate) fn channel_rotation_bit(roster: &crate::community::roles::CommunityRo
 /// epoch, deliver it to everyone the Channel lets in once private, then publish its first sealed
 /// edition, naming this member as its creator and when it stopped being public.
 pub async fn privatize_channel<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, channel_id: &ChannelId) -> Result<(), String> {
-    crate::db::scoped(async move {
+    let made = crate::db::scoped(async move {
         let lock = super::realtime::follow_lock(community.id());
         let _guard = lock.lock().await;
         let signer = crate::signer::active_signer()?;
@@ -11370,13 +11372,15 @@ pub async fn privatize_channel<T: Transport + ?Sized>(transport: &T, community: 
         let _ = refresh_public_links(transport, &updated).await;
         Ok(())
     })
-    .await
+    .await;
+    listen_to_moved_planes().await;
+    made
 }
 
 /// [`create_private_channel`] with a CALLER-CHOSEN id — the migration-only entry point
 /// (§migration) reusing an existing private channel's id so history stitches through.
 pub async fn create_private_channel_with_id<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, name: &str, channel_id: ChannelId) -> Result<(), String> {
-    crate::db::scoped(async move {
+    let made = crate::db::scoped(async move {
         // Serialize with the follow worker across the whole fetch→publish→save span
         // (the memberlist fetch is seconds long; an unserialized follow adopting a
         // rotation meanwhile would be rolled back by the whole-row save below).
@@ -11485,7 +11489,9 @@ pub async fn create_private_channel_with_id<T: Transport + ?Sized>(transport: &T
         let _ = refresh_public_links(transport, &updated).await;
         Ok(())
     })
-    .await
+    .await;
+    listen_to_moved_planes().await;
+    made
 }
 
 // ── Receiving a key vend (CORD-03 "delivered on grant") ──────────────────────
@@ -11891,7 +11897,17 @@ pub async fn publicize_channel<T: Transport + ?Sized>(transport: &T, community: 
             meta.extra.insert(super::community::HISTORY_FIELD.to_string(), history);
         }
     }
-    edit_channel_metadata(transport, community, channel_id, &meta).await
+    let made = edit_channel_metadata(transport, community, channel_id, &meta).await;
+    listen_to_moved_planes().await;
+    made
+}
+
+/// A Channel made or moved here has to be subscribed here: our own edition folds to no change
+/// when it echoes back.
+async fn listen_to_moved_planes() {
+    if let Some(client) = crate::state::nostr_client() {
+        super::realtime::refresh_subscription(&client).await;
+    }
 }
 
 type Planes = Vec<(Epoch, GroupKey)>;

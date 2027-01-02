@@ -28,15 +28,22 @@
     var now = performance.now();
     var s = all.seen[pad.index] || (all.seen[pad.index] = { muted: {}, since: {}, told: {}, pulse: {} });
     if (s.raw === raw && now - s.at < 1) return s.out;
+    // The host says when the engine trades X and Y, and which pads it passes as they are.
+    var as = raw;
+    if (all.trade && raw.length > 3 && !(all.asIs && Object.prototype.hasOwnProperty.call(all.asIs, pad.id))) {
+      as = Array.prototype.slice.call(raw);
+      as[2] = raw[3];
+      as[3] = raw[2];
+    }
     var whole = {}, late = {};
     all.kept.forEach(function (one) {
-      var held = one[0].length > 0 && one[0].every(function (i) { return raw[i] && raw[i].pressed; });
+      var held = one[0].length > 0 && one[0].every(function (i) { return as[i] && as[i].pressed; });
       if (held) one[0].forEach(function (i) { whole[i] = 1; });
       one[1].forEach(function (i) { late[i] = 1; });
     });
-    var out = raw;
-    for (var i = 0; i < raw.length; i++) {
-      var on = raw[i].pressed, show = on, part = !!late[i];
+    var out = as;
+    for (var i = 0; i < as.length; i++) {
+      var on = as[i].pressed, show = on, part = !!late[i];
       if (!on) {
         // A tap that was held back plays now.
         if (s.since[i] && !s.told[i] && !s.muted[i]) s.pulse[i] = now + PULSE;
@@ -51,8 +58,8 @@
         show = !s.muted[i] && (!part || !!s.told[i]);
       }
       if (all.away) show = false;
-      if (show !== on || (all.away && raw[i].value)) {
-        if (out === raw) out = Array.prototype.slice.call(raw);
+      if (show !== on || (all.away && as[i].value)) {
+        if (out === as) out = Array.prototype.slice.call(as);
         out[i] = show ? DOWN : UP;
       }
     }

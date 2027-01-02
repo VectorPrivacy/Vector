@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use js_sys::{Array, Reflect, Uint8Array};
 use rsqlite_vfs::ffi::{
-    SQLITE_ERROR, SQLITE_FCNTL_COMMIT_PHASETWO, SQLITE_FCNTL_PRAGMA, SQLITE_FCNTL_SYNC, SQLITE_IOERR,
+    SQLITE_BUSY, SQLITE_ERROR, SQLITE_LOCK_RESERVED, SQLITE_FCNTL_COMMIT_PHASETWO, SQLITE_FCNTL_PRAGMA, SQLITE_FCNTL_SYNC, SQLITE_IOERR,
     SQLITE_IOERR_DELETE, SQLITE_NOTFOUND, SQLITE_OK, SQLITE_OPEN_MAIN_DB, sqlite3_file, sqlite3_vfs,
 };
 use rsqlite_vfs::{
@@ -29,20 +29,25 @@ pub const VFS_NAME: &str = "vector-web-pool";
 export function pool_databases() { return globalThis.__vectorPool?.dbs ?? []; }
 export function pool_write(name, size, blocks) { return globalThis.__vectorPool.call({ t: 'write', name, size, blocks }); }
 export function pool_delete(name) { return globalThis.__vectorPool.call({ t: 'delete', name }); }
+export function pool_rename(name, to) { return globalThis.__vectorPool.call({ t: 'rename', name, to }); }
 "#)]
 extern "C" {
     fn pool_databases() -> Array;
     fn pool_write(name: &str, size: f64, blocks: Array) -> js_sys::Promise;
     fn pool_delete(name: &str) -> js_sys::Promise;
+    fn pool_rename(name: &str, to: &str) -> js_sys::Promise;
 }
 
 enum Commit {
     Sync(String),
     Delete(String),
+    Rename(String, String, futures::channel::oneshot::Sender<Result<(), String>>),
 }
 
 enum PoolFile {
     Main(PageFile),
+    /// A rollback journal the worker found, for SQLite to play back and delete.
+    Journal(MemChunksFile),
     Temp(MemChunksFile),
 }
 
@@ -116,37 +121,39 @@ impl VfsFile for PoolFile {
     fn read(&self, buf: &mut [u8], offset: usize) -> VfsResult<bool> {
         match self {
             PoolFile::Main(f) => f.read(buf, offset),
-            PoolFile::Temp(f) => f.read(buf, offset),
+            PoolFile::Journal(f) | PoolFile::Temp(f) => f.read(buf, offset),
         }
     }
     fn write(&mut self, buf: &[u8], offset: usize) -> VfsResult<()> {
         match self {
             PoolFile::Main(f) => f.write(buf, offset),
-            PoolFile::Temp(f) => f.write(buf, offset),
+            PoolFile::Journal(f) | PoolFile::Temp(f) => f.write(buf, offset),
         }
     }
     fn truncate(&mut self, size: usize) -> VfsResult<()> {
         match self {
             PoolFile::Main(f) => f.truncate(size),
-            PoolFile::Temp(f) => f.truncate(size),
+            PoolFile::Journal(f) | PoolFile::Temp(f) => f.truncate(size),
         }
     }
     fn flush(&mut self) -> VfsResult<()> {
         match self {
             PoolFile::Main(f) => f.flush(),
-            PoolFile::Temp(f) => f.flush(),
+            PoolFile::Journal(f) | PoolFile::Temp(f) => f.flush(),
         }
     }
     fn size(&self) -> VfsResult<usize> {
         match self {
             PoolFile::Main(f) => f.size(),
-            PoolFile::Temp(f) => f.size(),
+            PoolFile::Journal(f) | PoolFile::Temp(f) => f.size(),
         }
     }
 }
 
 struct Pool {
     files: RefCell<HashMap<String, PoolFile>>,
+    /// The handle writing each database, so two never do at once.
+    writers: RefCell<HashMap<String, usize>>,
     tx: tokio::sync::mpsc::UnboundedSender<Commit>,
 }
 
@@ -157,31 +164,43 @@ impl Pool {
         for entry in pool_databases() {
             let Some(name) = Reflect::get(&entry, &"name".into()).ok().and_then(|n| n.as_string()) else { continue };
             let Ok(bytes) = Reflect::get(&entry, &"bytes".into()) else { continue };
-            let bytes = Uint8Array::new(&bytes).to_vec();
+            let mut bytes = Uint8Array::new(&bytes).to_vec();
+            if Reflect::get(&entry, &"journal".into()).is_ok_and(|j| j.is_truthy()) {
+                let mut journal = MemChunksFile::default();
+                if journal.write(&bytes, 0).is_ok() {
+                    out.insert(name, PoolFile::Journal(journal));
+                }
+                continue;
+            }
             if bytes.len() < 100 {
                 continue;
             }
+            // A damaged header is still held, for SQLite to refuse: skipped, a new database would
+            // be written over it.
             let page_size = match u16::from_be_bytes([bytes[16], bytes[17]]) {
                 1 => 65536,
-                n => n as usize,
+                n if n >= 512 && n.is_power_of_two() => n as usize,
+                _ => 8192,
             };
-            if page_size == 0 {
-                continue;
-            }
+            let file_size = bytes.len();
+            // A cut short last page is read as a whole one, for SQLite to judge.
+            bytes.resize(file_size.next_multiple_of(page_size), 0);
             let blocks = bytes.chunks(page_size).enumerate().map(|(i, b)| (i * page_size, b.to_vec())).collect();
-            out.insert(
-                name,
-                PoolFile::Main(PageFile { file_size: bytes.len(), block_size: page_size, blocks, ..Default::default() }),
-            );
+            out.insert(name, PoolFile::Main(PageFile { file_size, block_size: page_size, blocks, ..Default::default() }));
         }
         out
     }
 
     /// This file's pages changed since its last commit, and its size, for the worker.
-    fn take_changes(&self, name: &str) -> Option<(usize, Array)> {
+    fn take_changes(&self, name: &str) -> Option<(usize, Array, Vec<usize>)> {
+        let writing = self.writers.borrow().contains_key(name);
         let mut files = self.files.borrow_mut();
         let PoolFile::Main(file) = files.get_mut(name)? else { return None };
         file.sync_queued = false;
+        // Half a transaction: its commit asks again.
+        if writing {
+            return None;
+        }
         let size = file.file_size;
         let mut gone = size.next_multiple_of(file.block_size.max(1));
         while file.blocks.remove(&gone).is_some() {
@@ -189,7 +208,9 @@ impl Pool {
         }
         let dirty = std::mem::take(&mut file.dirty);
         let blocks = Array::new();
+        let mut taken = Vec::with_capacity(dirty.len());
         for offset in dirty.into_iter().filter(|&o| o < size) {
+            taken.push(offset);
             if let Some(block) = file.blocks.get(&offset) {
                 let len = block.len().min(size - offset);
                 let pair = Array::new();
@@ -198,17 +219,43 @@ impl Pool {
                 blocks.push(&pair);
             }
         }
-        Some((size, blocks))
+        Some((size, blocks, taken))
+    }
+
+    /// Pages that didn't reach storage go with the next commit: one without them would leave
+    /// the database half of each.
+    fn give_back(&self, name: &str, taken: Vec<usize>) {
+        if let Some(PoolFile::Main(file)) = self.files.borrow_mut().get_mut(name) {
+            file.dirty.extend(taken);
+        }
+    }
+
+    fn release_writer(&self, name: &str, file: *mut sqlite3_file) {
+        let mut writers = self.writers.borrow_mut();
+        if writers.get(name) == Some(&(file as usize)) {
+            writers.remove(name);
+        }
     }
 
     async fn commit_loop(&'static self, mut rx: tokio::sync::mpsc::UnboundedReceiver<Commit>) {
         while let Some(commit) = rx.recv().await {
             let done = match commit {
                 Commit::Sync(name) => match self.take_changes(&name) {
-                    Some((size, blocks)) => JsFuture::from(pool_write(&name, size as f64, blocks)).await,
+                    Some((size, blocks, taken)) => {
+                        let done = JsFuture::from(pool_write(&name, size as f64, blocks)).await;
+                        if done.is_err() {
+                            self.give_back(&name, taken);
+                        }
+                        done
+                    }
                     None => Ok(JsValue::UNDEFINED),
                 },
                 Commit::Delete(name) => JsFuture::from(pool_delete(&name)).await,
+                Commit::Rename(name, to, reply) => {
+                    let done = JsFuture::from(pool_rename(&name, &to)).await;
+                    let _ = reply.send(done.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")));
+                    done
+                }
             };
             if let Err(e) = done {
                 vector_core::log_warn!("[Web] storage write failed: {e:?}");
@@ -241,7 +288,7 @@ impl VfsStore<PoolFile, Pool> for PoolStore {
         let Some(gone) = pool.files.borrow_mut().remove(file) else {
             return Err(VfsError::new(SQLITE_IOERR_DELETE, format!("{file} not found"))); // i18n-exempt: SQLite error
         };
-        if let PoolFile::Main(_) = gone
+        if let PoolFile::Main(_) | PoolFile::Journal(_) = gone
             && pool.tx.send(Commit::Delete(file.into())).is_err()
         {
             return Err(VfsError::new(SQLITE_IOERR_DELETE, format!("{file}: storage worker gone"))); // i18n-exempt: SQLite error
@@ -276,6 +323,46 @@ impl SQLiteIoMethods for PoolIoMethods {
     type Store = PoolStore;
 
     const VERSION: ::std::os::raw::c_int = 1;
+
+    unsafe extern "C" fn xLock(pFile: *mut sqlite3_file, level: ::std::os::raw::c_int) -> ::std::os::raw::c_int {
+        if level < SQLITE_LOCK_RESERVED {
+            return SQLITE_OK;
+        }
+        let vfs_file = unsafe { SQLiteVfsFile::from_file(pFile) };
+        let pool = unsafe { Self::Store::app_data(vfs_file.vfs) };
+        let mut writers = pool.writers.borrow_mut();
+        match writers.get(unsafe { vfs_file.name() } as &str) {
+            Some(&held) if held != pFile as usize => SQLITE_BUSY,
+            _ => {
+                writers.insert(unsafe { vfs_file.name() }.into(), pFile as usize);
+                SQLITE_OK
+            }
+        }
+    }
+
+    unsafe extern "C" fn xUnlock(pFile: *mut sqlite3_file, level: ::std::os::raw::c_int) -> ::std::os::raw::c_int {
+        if level < SQLITE_LOCK_RESERVED {
+            let vfs_file = unsafe { SQLiteVfsFile::from_file(pFile) };
+            unsafe { Self::Store::app_data(vfs_file.vfs) }.release_writer(unsafe { vfs_file.name() }, pFile);
+        }
+        SQLITE_OK
+    }
+
+    /// Only a live writer counts: answering yes for a dead page's would leave its journal
+    /// unplayed, and the database half written.
+    unsafe extern "C" fn xCheckReservedLock(pFile: *mut sqlite3_file, out: *mut ::std::os::raw::c_int) -> ::std::os::raw::c_int {
+        let vfs_file = unsafe { SQLiteVfsFile::from_file(pFile) };
+        let pool = unsafe { Self::Store::app_data(vfs_file.vfs) };
+        let held = pool.writers.borrow().contains_key(unsafe { vfs_file.name() } as &str);
+        unsafe { *out = i32::from(held) };
+        SQLITE_OK
+    }
+
+    unsafe extern "C" fn xClose(pFile: *mut sqlite3_file) -> ::std::os::raw::c_int {
+        let vfs_file = unsafe { SQLiteVfsFile::from_file(pFile) };
+        unsafe { Self::Store::app_data(vfs_file.vfs) }.release_writer(unsafe { vfs_file.name() }, pFile);
+        unsafe { Self::xCloseImpl(pFile) }
+    }
 
     unsafe extern "C" fn xFileControl(
         pFile: *mut sqlite3_file,
@@ -326,9 +413,8 @@ struct PoolVfs<C>(PhantomData<C>);
 impl<C: OsCallback> SQLiteVfs<PoolIoMethods> for PoolVfs<C> {
     const VERSION: ::std::os::raw::c_int = 1;
 
-    fn sleep(dur: Duration) {
-        C::sleep(dur);
-    }
+    // One thread: a lock's holder can't let go while this one sleeps.
+    fn sleep(_dur: Duration) {}
 
     fn random(buf: &mut [u8]) {
         C::random(buf);
@@ -339,12 +425,34 @@ impl<C: OsCallback> SQLiteVfs<PoolIoMethods> for PoolVfs<C> {
     }
 }
 
+thread_local! {
+    static INSTALLED: std::cell::Cell<Option<&'static VfsAppData<Pool>>> = const { std::cell::Cell::new(None) };
+}
+
+/// Move a closed database, and any journal it has, to another name; done once storage has it.
+pub async fn rename(name: &str, to: &str) -> Result<(), String> {
+    let pool = INSTALLED.with(std::cell::Cell::get).ok_or("no storage pool")?; // i18n-exempt: developer error
+    {
+        let mut files = pool.files.borrow_mut();
+        for suffix in ["", "-journal"] {
+            if let Some(file) = files.remove(&format!("{name}{suffix}")) {
+                files.insert(format!("{to}{suffix}"), file);
+            }
+        }
+    }
+    let (reply, done) = futures::channel::oneshot::channel();
+    // Queued behind every commit already asked for.
+    pool.tx.send(Commit::Rename(name.into(), to.into(), reply)).map_err(|_| "storage worker gone")?; // i18n-exempt: developer error
+    done.await.map_err(|_| "storage worker gone")? // i18n-exempt: developer error
+}
+
 /// Register the pool's VFS as SQLite's default, holding what the worker read from it.
 pub fn install<C: OsCallback>() -> Result<(), String> {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let pool = Pool { files: RefCell::new(Pool::preload()), tx };
+    let pool = Pool { files: RefCell::new(Pool::preload()), writers: Default::default(), tx };
     let vfs = register_vfs::<PoolIoMethods, PoolVfs<C>>(VFS_NAME, pool, true).map_err(|e| format!("{e:?}"))?;
     let app: &'static VfsAppData<Pool> = unsafe { PoolStore::app_data(vfs) };
+    INSTALLED.with(|p| p.set(Some(app)));
     // spawn-detached: the storage writer serves every account this page opens.
     wasm_bindgen_futures::spawn_local(app.commit_loop(rx));
     Ok(())

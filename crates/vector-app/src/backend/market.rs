@@ -309,3 +309,49 @@ mod prompt_tests {
         assert_eq!(asks("microphone,voice-chat"), Some(vec!["microphone".to_string()]));
     }
 }
+
+#[cfg(test)]
+mod stale_file_tests {
+    use super::*;
+    use nostr_sdk::prelude::ToBech32;
+
+    #[test]
+    fn an_installed_file_that_is_not_the_listed_one_offers_an_update() {
+        crate::bakes::test_data_dir();
+        let account = nostr_sdk::prelude::Keys::generate().public_key().to_bech32().unwrap();
+        vector_core::db::set_current_account(account.clone()).unwrap();
+        vector_core::db::init_database(&account).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        tauri::set_data_dir(root.path().to_path_buf());
+        let handle = tauri::AppHandle::new(|_, _| {});
+
+        use tauri::Manager;
+        let dir = handle.path().app_data_dir().unwrap().join("miniapps").join("marketplace");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("stale-file-test.xdc");
+        let listed = |bytes: &[u8]| MarketplaceApp {
+            id: "stale-file-test".into(),
+            version: "0.24.7".into(),
+            blossom_hash: vector_core::crypto::sha256_hex(bytes),
+            ..Default::default()
+        };
+        let update_offered = || async {
+            mk::sync_install_status_from_disk(&handle).await;
+            MARKETPLACE_STATE.read().await.get_app("stale-file-test").map(|a| a.update_available)
+        };
+
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            MARKETPLACE_STATE.write().await.merge(MarketplaceApp { signed_at: 2, ..listed(b"new build") });
+
+            // No version was ever recorded for it: the bytes alone say it is old.
+            std::fs::write(&file, b"old build").unwrap();
+            assert_eq!(update_offered().await, Some(true));
+
+            std::fs::write(&file, b"new build").unwrap();
+            assert_eq!(update_offered().await, Some(false));
+
+            MARKETPLACE_STATE.write().await.merge(MarketplaceApp { signed_at: 1, ..listed(b"old build") });
+            assert_eq!(update_offered().await, Some(false), "an older copy from a relay replaces nothing");
+        });
+    }
+}

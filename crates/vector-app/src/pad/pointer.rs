@@ -54,6 +54,10 @@ pub struct Pointer {
 thread_local!(static IN_USE: RefCell<Option<(super::Kind, super::Binds)>> = const { RefCell::new(None) });
 
 /// Whether a controller is what was last used, so hints name its buttons and not keys.
+pub fn connected(cx: &mut App) -> bool {
+    cursor(cx).read(cx).pad.kind != super::Kind::None
+}
+
 pub fn in_use() -> bool {
     IN_USE.with(|u| u.borrow().is_some())
 }
@@ -100,10 +104,11 @@ pub fn start(keys: Rc<RefCell<Keymap>>, main: AnyWindowHandle, cx: &mut App) {
         p.main = Some(main);
     });
     // Every hint on screen changes between keys and buttons with what is in use.
-    let mut was = in_use();
+    // So does the App Store's fit, with what is plugged in.
+    let mut was = (in_use(), false);
     let pointer = cursor(cx);
-    cx.observe(&pointer, move |_, cx| {
-        let now = in_use();
+    cx.observe(&pointer, move |p, cx| {
+        let now = (in_use(), p.read(cx).pad.kind != super::Kind::None);
         if std::mem::replace(&mut was, now) != now {
             cx.refresh_windows();
         }

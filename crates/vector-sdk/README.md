@@ -398,8 +398,8 @@ Models are whisper.cpp's ggml files from [huggingface.co/ggerganov/whisper.cpp](
 
 See [`voice_whisper_bot`](examples/voice_whisper_bot.rs) (a voice assistant),
 [`voice_echo_bot`](examples/voice_echo_bot.rs) (says back what you say) and
-[`voice_radio_bot`](examples/voice_radio_bot.rs) (one track, many Channels). Building needs
-`cmake`, for libopus and whisper.cpp.
+[`voice_radio_bot`](examples/voice_radio_bot.rs) (one track, many Channels). Building the
+`whisper` feature needs `cmake`, for whisper.cpp.
 
 ## Mini Apps (WebXDC)
 

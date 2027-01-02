@@ -125,13 +125,16 @@ impl Default for ClickState {
     }
 }
 
+// The page can't read the system's setting, so its usual one on Windows and macOS.
+const DOUBLE_CLICK_MS: f64 = 500.0;
+
 impl ClickState {
     fn register_click(&mut self, position: Point<Pixels>, time: f64) -> usize {
         let distance = ((f32::from(position.x) - f32::from(self.last_position.x)).powi(2)
             + (f32::from(position.y) - f32::from(self.last_position.y)).powi(2))
         .sqrt();
 
-        if (time - self.last_time) < 400.0 && distance < 5.0 {
+        if (time - self.last_time) < DOUBLE_CLICK_MS && distance < 5.0 {
             self.current_count += 1;
         } else {
             self.current_count = 1;
@@ -301,7 +304,8 @@ impl WebWindowInner {
 
             let button = dom_mouse_button_to_gpui(event.button());
             let modifiers = modifiers_from_mouse_event(&event, this.is_mac);
-            let time = js_sys::Date::now();
+            // When the press happened, not when a busy page got to it.
+            let time = event.time_stamp();
 
             this.pressed_button.set(Some(button));
             let click_count = this.click_state.borrow_mut().register_click(position, time);

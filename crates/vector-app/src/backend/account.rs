@@ -26,6 +26,58 @@ pub struct BootInfo {
     pub downgrade: Option<vector_core::db::DowngradeBlock>,
     /// The remembered account's database would not open.
     pub load_error: Option<String>,
+    /// The remembered account's database is damaged: a repair is offered.
+    pub damaged: Option<Damaged>,
+}
+
+/// An account whose database SQLite refuses.
+#[derive(Debug, Clone)]
+pub struct Damaged {
+    pub npub: String,
+    /// Its sign-in rows can still be read, so a repair needs no key typed again.
+    pub keeps_login: bool,
+}
+
+/// The damage last met, until the screen that reports it takes it.
+static DAMAGED: std::sync::Mutex<Option<Damaged>> = std::sync::Mutex::new(None);
+
+fn database(npub: &str) -> Result<std::path::PathBuf, String> {
+    Ok(db::account_dir(npub)?.join("vector.db"))
+}
+
+/// Remember `npub` as damaged if that is what `error` says.
+fn note_damage(npub: &str, error: &str) {
+    if !db::damaged::is_damage(error) {
+        return;
+    }
+    vector_core::log_warn!("[Account] database damaged: {error}");
+    let keeps_login = database(npub).is_ok_and(|path| db::damaged::Salvage::read(&path).keeps_login());
+    *DAMAGED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Damaged { npub: npub.to_string(), keeps_login });
+}
+
+pub fn take_damaged() -> Option<Damaged> {
+    DAMAGED.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// Set `npub`'s damaged database aside, kept on this device, and start a new one.
+pub async fn repair(npub: String) -> Result<(), String> {
+    let path = database(&npub)?;
+    // A failed open left it current with nothing behind it.
+    if db::get_current_account().is_ok_and(|n| n == npub) {
+        db::close_database();
+        db::clear_current_account_in_memory();
+    }
+    let salvage = db::damaged::Salvage::read(&path);
+    let aside = db::damaged::aside_name(&path);
+    #[cfg(not(target_family = "wasm"))]
+    db::damaged::move_aside(&path, &aside)?;
+    #[cfg(target_family = "wasm")]
+    {
+        let name = |p: &std::path::Path| p.to_string_lossy().into_owned();
+        db::damaged::note_aside(&aside)?;
+        super::webvfs::rename(&name(&path), &name(&aside)).await?;
+    }
+    db::damaged::start_again(&path, salvage)
 }
 
 #[derive(Debug, Clone)]
@@ -47,26 +99,43 @@ pub enum Imported {
 /// An account on disk is real once its setup committed: a stored key, or a keyless signer's
 /// identity. One abandoned before that holds neither.
 pub(super) fn is_committed(npub: &str) -> bool {
+    matches!(stored(npub), Stored::Committed)
+}
+
+enum Stored {
+    Committed,
+    /// No account here, or a setup that never finished.
+    Unfinished,
+    /// A database that can't say which: never to be taken for no account.
+    Damaged(String),
+}
+
+fn stored(npub: &str) -> Stored {
     if !db::get_accounts()
         .unwrap_or_default()
         .iter()
         .any(|n| n == npub)
     {
-        return false;
+        return Stored::Unfinished;
     }
-    let Ok(path) = db::account_dir(npub).map(|d| d.join("vector.db")) else {
-        return false;
+    let Ok(path) = database(npub) else {
+        return Stored::Unfinished;
     };
-    rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).is_ok_and(|conn| committed(&conn))
+    let ask = |flags| rusqlite::Connection::open_with_flags(&path, flags).and_then(|conn| committed(&conn));
+    // A journal left by a killed process is only played back by a writer.
+    match ask(rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).or_else(|_| ask(rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)) {
+        Ok(()) => Stored::Committed,
+        Err(e) if db::damaged::is_damage(&e.to_string()) => Stored::Damaged(e.to_string()),
+        Err(_) => Stored::Unfinished,
+    }
 }
 
-fn committed(conn: &rusqlite::Connection) -> bool {
+fn committed(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     conn.query_row(
         "SELECT 1 FROM settings WHERE key IN ('pkey', 'nip55_user_pubkey') LIMIT 1", // i18n-exempt: SQL
         [],
         |_| Ok(()),
     )
-    .is_ok()
 }
 
 /// Held while boot opens an account: it is current before its database is open, and an upgrade
@@ -89,6 +158,7 @@ pub fn boot() -> BootInfo {
             signer: "local".into(),
             downgrade: Some(block),
             load_error: None,
+            damaged: None,
         };
     }
     let mut load_error = None;
@@ -96,17 +166,31 @@ pub fn boot() -> BootInfo {
     let account = match db::get_current_account() {
         Ok(npub) => Some(npub),
         Err(_) => match db::read_active_account_file().ok().flatten() {
-            Some(npub) if is_committed(&npub) => opened(&npub, &mut load_error).then_some(npub),
-            Some(_) => {
-                let _ = db::clear_active_account_file();
-                None
-            }
+            Some(npub) => match stored(&npub) {
+                Stored::Committed => opened(&npub, &mut load_error).then_some(npub),
+                // The marker stays: this is still the account to open, once repaired.
+                Stored::Damaged(e) => {
+                    note_damage(&npub, &e);
+                    None
+                }
+                Stored::Unfinished => {
+                    let _ = db::clear_active_account_file();
+                    None
+                }
+            },
             // One committed account and no marker: it is the one.
             None => {
                 let committed: Vec<String> = db::get_accounts()
                     .unwrap_or_default()
                     .into_iter()
-                    .filter(|n| is_committed(n))
+                    .filter(|n| match stored(n) {
+                        Stored::Committed => true,
+                        Stored::Damaged(e) => {
+                            note_damage(n, &e);
+                            false
+                        }
+                        Stored::Unfinished => false,
+                    })
                     .collect();
                 match committed.as_slice() {
                     [only] => opened(only, &mut load_error).then(|| only.clone()),
@@ -117,13 +201,15 @@ pub fn boot() -> BootInfo {
     };
     let Some(account) = account else {
         vector_core::transport::prelogin::apply_at_boot();
+        let damaged = take_damaged();
         return BootInfo {
             account: None,
             encrypted: false,
             security_type: "pin".into(),
             signer: "local".into(),
             downgrade: None,
-            load_error,
+            load_error: load_error.filter(|_| damaged.is_none()),
+            damaged,
         };
     };
     state::init_encryption_enabled();
@@ -158,6 +244,7 @@ pub fn boot() -> BootInfo {
         signer,
         downgrade: None,
         load_error: None,
+        damaged: None,
     }
 }
 
@@ -340,6 +427,7 @@ fn opened(npub: &str, error: &mut Option<String>) -> bool {
     match db::set_current_account(npub.to_string()).and_then(|_| db::init_database(npub)) {
         Ok(_) => true,
         Err(e) => {
+            note_damage(npub, &e);
             *error = Some(e);
             false
         }
@@ -369,9 +457,7 @@ fn metadata(npub: &str) -> Option<Account> {
     };
     let path = db::account_dir(npub).ok()?.join("vector.db");
     let conn = rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-    if !committed(&conn) {
-        return None;
-    }
+    committed(&conn).ok()?;
     if let Ok((nickname, display, name, avatar_cached)) = conn.query_row(
         "SELECT nickname, display_name, name, avatar_cached FROM profiles WHERE npub = hide(?1)", // i18n-exempt: SQL
         [npub],
@@ -443,9 +529,17 @@ pub async fn import(key: Zeroizing<String>) -> Result<Imported, String> {
     drop(key);
     *FRESH_ACCOUNT_NPUB.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let npub = keys.public_key().to_bech32().map_err(|e| e.to_string())?;
-    if is_committed(&npub) {
-        db::write_active_account_file(&npub)?;
-        return Ok(Imported::Existing(npub));
+    match stored(&npub) {
+        Stored::Committed => {
+            db::write_active_account_file(&npub)?;
+            return Ok(Imported::Existing(npub));
+        }
+        // Said before a new PIN is asked for, which the damaged file would then refuse.
+        Stored::Damaged(e) => {
+            note_damage(&npub, &e);
+            return Err(e);
+        }
+        Stored::Unfinished => {}
     }
     if state::nostr_client().is_some() {
         return Err(crate::t::login_already_signed_in().into());
@@ -563,6 +657,7 @@ pub(super) async fn open_pending() -> Result<(), String> {
         super::transport::stop_and_join_if_running().await;
     }
     if let Err(e) = db::init_database(&npub) {
+        note_damage(&npub, &e);
         let _ = super::transport::sync_to_active_account().await;
         return Err(e);
     }
@@ -894,7 +989,7 @@ async fn finish_unlock() -> Result<String, String> {
         .to_bech32()
         .map_err(|e| e.to_string())?;
     insert_own_profile(&npub).await;
-    db::init_database(&npub)?;
+    db::init_database(&npub).inspect_err(|e| note_damage(&npub, e))?;
     db::set_current_account(npub.clone())?;
     touch_last_active();
     state::init_encryption_enabled();
