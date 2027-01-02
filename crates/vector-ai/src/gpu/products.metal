@@ -325,31 +325,39 @@ PRODUCT(product_iq2s, IQ2S)
 PRODUCT(product_iq3s, IQ3S)
 PRODUCT(product_iq3xxs, IQ3XXS)
 
-// [`product`] for a few rows of `x`: a simdgroup makes one row of `w` against one of them, its
-// lanes sharing out the weight blocks. Dispatched by `metal_few`'s grid.
+// [`product`] for a few rows of `x`: a simdgroup makes four rows of `w` against one of them,
+// its lanes sharing out the weight blocks.
 template <typename W>
 static void matvec(
     constant P& p, const device uint* w, const device float* x, const device float* bias,
-    device float* out, uint3 group, uint lane)
+    device float* out, uint2 group, uint lane)
 {
-    const uint r = group.z * 32768 + group.x, i = group.y, blocks = p.k / 32;
+    const uint r0 = group.x * 4, i = group.y, blocks = p.k / 32;
     const device float* from = x + (p.a + i) * p.k;
-    float4 part = 0.0;
+    float4 sum = 0.0;
     for (uint block = lane; block < blocks; block += 32) {
         const device float4* xs = (const device float4*)(from + 32 * block);
-        float values[32];
-        W::decode(w, min(r, p.n - 1), p.k, block, (thread float*)values, 0, 8);
-        const thread float4* v = (const thread float4*)values;
-        for (uint q = 0; q < 8; q++) part += v[q] * xs[q];
+        for (uint r = 0; r < 4; r++) {
+            float values[32];
+            W::decode(w, min(r0 + r, p.n - 1), p.k, block, (thread float*)values, 0, 8);
+            const thread float4* v = (const thread float4*)values;
+            float4 part = 0.0;
+            for (uint q = 0; q < 8; q++) part += v[q] * xs[q];
+            sum[r] += part.x + part.y + part.z + part.w;
+        }
     }
-    const float sum = simd_sum(part.x + part.y + part.z + part.w);
-    if (lane != 0 || r >= p.n) return;
-    const uint at = (p.b + i) * p.n + r;
+    sum = simd_sum(sum);
+    if (lane != 0) return;
     if (p.c & 4) {
-        ((device half*)out)[at] = half(finished(p, sum, bias, r, 0.0));
+        device half* to = (device half*)out + (p.b + i) * p.n + r0;
+        for (uint r = 0; r < 4 && r0 + r < p.n; r++)
+            to[r] = half(finished(p, sum[r], bias, r0 + r, 0.0));
         return;
     }
-    out[at] = finished(p, sum, bias, r, p.c & 2 ? out[at] : 0.0);
+    for (uint r = 0; r < 4 && r0 + r < p.n; r++) {
+        device float* to = out + (p.b + i) * p.n + r0 + r;
+        *to = finished(p, sum[r], bias, r0 + r, p.c & 2 ? *to : 0.0);
+    }
 }
 
 #define MATVEC(name, W)                                                                         \
@@ -359,7 +367,7 @@ static void matvec(
         device float* out [[buffer(4)]], uint3 group [[threadgroup_position_in_grid]],          \
         uint lane [[thread_index_in_simdgroup]])                                                \
     {                                                                                           \
-        matvec<W>(p, w, x, bias, out, group, lane);                                          \
+        matvec<W>(p, w, x, bias, out, group.xy, lane);                                          \
     }
 
 MATVEC(matvec_f16, F16)

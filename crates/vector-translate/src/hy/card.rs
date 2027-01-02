@@ -131,7 +131,7 @@ impl Matmul<'_> {
         }
         let (pipeline, groups) = match products.metal(w.format) {
             Some((product, _)) if m >= METAL_ROWS => (product, [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
-            Some((_, matvec)) => (matvec, Products::metal_few(rows, m)),
+            Some((_, matvec)) => (matvec, [rows.div_ceil(4) as u32, m as u32, 1]),
             None if m >= TILED => (products.mul(w.format), [rows.div_ceil(BLOCK.1) as u32, m.div_ceil(BLOCK.0) as u32, 1]),
             None => (products.matvec(w.format), [rows as u32, m as u32, 1]),
         };
@@ -419,7 +419,7 @@ impl Network {
             let numbers = Numbers { m: n as u32, n: part.rows as u32, k: e as u32, ..Default::default() };
             // A row of the vocabulary to a thread, or on Metal four to a SIMD group.
             let (pipeline, groups) = match self.products.metal(part.weight.format) {
-                Some((_, matvec)) => (matvec, Products::metal_few(part.rows, n)),
+                Some((_, matvec)) => (matvec, [part.rows.div_ceil(4) as u32, n as u32, 1]),
                 None => (self.products.long(part.weight.format), [part.rows.div_ceil(64) as u32, n as u32, 1]),
             };
             let bound = [Some(&part.weight.buffer), Some(&self.room.h), None, Some(&part.logits), None];
@@ -591,7 +591,7 @@ mod tests {
                     _ => (products.mul(format), [rows.div_ceil(BLOCK.1) as u32, m.div_ceil(BLOCK.0) as u32, 1]),
                 };
                 let metal = products.metal(format).map(|(product, matvec)| match m {
-                    0..METAL_ROWS => (matvec, Products::metal_few(rows, m)),
+                    0..METAL_ROWS => (matvec, [rows.div_ceil(4) as u32, m as u32, 1]),
                     _ => (product, [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
                 });
                 for (which, (pipeline, groups)) in std::iter::once(("portable", portable)).chain(metal.map(|m| ("Metal", m))) {

@@ -1,7 +1,6 @@
 //! The encoder and decoder as dispatches: the same steps as the processor's, with the caches and
 //! every activation staying on the card.
 
-use vector_ai::gpu::Products;
 use std::sync::Arc;
 
 use wgpu::{Buffer, BufferUsages};
@@ -196,7 +195,7 @@ impl Steps<'_> {
         let numbers = Numbers { c: numbers.c | flags, d: numbers.d | u32::from(!fused && matches!(then, Then::Gelu)), ..numbers };
         let (op, groups) = match fused {
             true if m >= TILED => (Op::Product(w.format), [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
-            true => (Op::Matvec(w.format), Products::metal_few(rows, m)),
+            true => (Op::Matvec(w.format), [rows.div_ceil(4) as u32, m as u32, 1]),
             false if coop => (Op::Product(w.format), [rows.div_ceil(TILE_N) as u32, m.div_ceil(TILE_M) as u32, 1]),
             false if wide => (Op::Matvec(w.format), [rows as u32, m as u32, 1]),
             false => (Op::Mul(w.format), [rows.div_ceil(BLOCK_N) as u32, m.div_ceil(BLOCK_M) as u32, 1]),
