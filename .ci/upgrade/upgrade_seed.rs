@@ -1,10 +1,34 @@
 //! Builds an account the way a released build leaves it. UP_DIR names the data folder,
 //! UP_STEP is `seed` or `enable`.
+use nostr_sdk::prelude::*;
+use vector_core::community::transport::{PlaneFetch, Query, Transport};
+use vector_core::community::v2::service;
 use vector_core::chat::{ChatMetadata, ChatType};
 use vector_core::db::{self, chats::SlimChatDB};
 use vector_core::{Attachment, Message, Reaction, SlimProfile};
 
 const PIN: &str = "123456";
+
+/// A relay that keeps what it is sent, so a real Community can be founded offline.
+#[derive(Default)]
+struct Shelf(std::sync::Mutex<Vec<Event>>);
+
+#[async_trait::async_trait]
+impl Transport for Shelf {
+    async fn publish(&self, event: &Event, _: &[String]) -> Result<(), String> {
+        self.0.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+    async fn fetch(&self, _: &Query, _: &[String]) -> Result<Vec<Event>, String> {
+        Ok(Vec::new())
+    }
+    async fn fetch_plane(&self, _: &Keys, _: &Query, _: &[String]) -> Result<PlaneFetch, String> {
+        Err("offline".into())
+    }
+    async fn publish_durable(&self, event: &Event, relays: &[String]) -> Result<(), String> {
+        self.publish(event, relays).await
+    }
+}
 
 fn open() -> (std::path::PathBuf, serde_json::Value) {
     let dir = std::path::PathBuf::from(std::env::var("UP_DIR").unwrap());
@@ -22,7 +46,20 @@ async fn upgrade_seed() {
     let (_dir, cast) = open();
     let me = cast["me"].as_str().unwrap().to_string();
     match std::env::var("UP_STEP").unwrap().as_str() {
+        "community" => {
+            let keys = Keys::new(SecretKey::parse(cast["nsec"].as_str().unwrap()).unwrap());
+            vector_core::state::MY_SECRET_KEY.store_from_keys(&keys, &[]);
+            vector_core::state::set_my_public_key(keys.public_key());
+            let shelf = Shelf::default();
+            for name in ["Bell Ringers", "Night Shift"] {
+                let c = service::create_community(&shelf, name, vec!["wss://r.invalid".into()], Some(format!("about {name}"))).await.unwrap();
+                let side = service::create_private_channel(&shelf, &c, "officers").await.unwrap();
+                let c = db::community::load_community_v2(c.id()).unwrap().unwrap();
+                service::send_message(&shelf, &c, &side, &format!("welcome to {name}")).await.unwrap();
+            }
+        }
         "enable" => {
+            db::settings::set_pkey(cast["nsec"].as_str().unwrap()).unwrap();
             let kdf = vector_core::crypto::Kdf::fresh();
             let key = vector_core::crypto::derive_key(PIN, &kdf).await;
             std::fs::write(_dir.join("key.hex"), key.iter().map(|b| format!("{b:02x}")).collect::<String>()).unwrap();

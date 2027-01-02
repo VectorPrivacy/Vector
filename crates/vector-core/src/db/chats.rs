@@ -154,8 +154,11 @@ pub fn get_all_chats() -> Result<Vec<SlimChatDB>, String> {
         })
     }).map_err(|e| format!("Failed to query chats: {}", e))?;
 
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to collect chats: {}", e))
+    let mut chats = rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("Failed to collect chats: {}", e))?;
+    // A locked store can't name them: absent rather than chats with no id.
+    chats.retain(|c| !c.id.is_empty());
+    Ok(chats)
 }
 
 /// Keep a wallpaper rumor (sealed at rest) until its chat's request is accepted; only a

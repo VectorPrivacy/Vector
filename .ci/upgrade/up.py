@@ -15,8 +15,8 @@ def add(a, b):
     x = (l*l - a[0] - b[0]) % P
     return x, (l*(a[0]-x) - a[1]) % P
 
-def pubkey():
-    k, r, q = secrets.randbits(255), None, G
+def pubkey(k=None):
+    k, r, q = k or secrets.randbits(255), None, G
     while k:
         if k & 1: r = add(r, q)
         q, k = add(q, q), k >> 1
@@ -47,8 +47,10 @@ def person():
 
 def gen(d, friends):
     os.makedirs(d, exist_ok=True)
-    me = person()
-    json.dump({'me': me['npub'], 'me_hex': me['hex'], 'friends': [person() for _ in range(friends)]}, open(f'{d}/cast.json', 'w'))
+    secret = secrets.randbits(255)
+    raw = pubkey(secret)
+    me = {'npub': bech32('npub', raw), 'hex': raw.hex()}
+    json.dump({'me': me['npub'], 'me_hex': me['hex'], 'nsec': bech32('nsec', secret.to_bytes(32, 'big')), 'friends': [person() for _ in range(friends)]}, open(f'{d}/cast.json', 'w'))
 
 def cast(d): return json.load(open(f'{d}/cast.json'))
 def db_path(d): return f"{d}/{cast(d)['me']}/vector.db"
