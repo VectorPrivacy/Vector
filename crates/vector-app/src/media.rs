@@ -49,6 +49,8 @@ pub struct Transfer {
     pub sent_at: Option<web_time::Instant>,
     /// Where an upload's ring or bar is drawn on its way to `pct`.
     pub glide: Option<Glide>,
+    /// How fast an upload is going, and how long it has left.
+    pub rate: crate::uprate::UploadRate,
 }
 
 /// Upload reports arrive in bursts, so the fill travels to each one over about the gap they have

@@ -5970,9 +5970,11 @@ impl VectorApp {
                     .and_then(Value::as_f64)
                     .unwrap_or(0.);
                 let sent = payload.get("bytesSent").and_then(Value::as_u64).unwrap_or(0);
+                let total = payload.get("bytesTotal").and_then(Value::as_u64).unwrap_or(0);
                 let mut media = self.media.borrow_mut();
                 let t = media.transfers.entry(id.to_string()).or_default();
                 t.upload_pct(p as f32);
+                t.rate.sample(web_time::Instant::now(), sent, total);
                 // The first byte out ends what the upload was doing before; the last starts the publish.
                 if sent > 0 || p >= 100. {
                     t.stage = None;

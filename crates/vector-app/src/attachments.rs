@@ -1024,6 +1024,9 @@ fn download_box(
 fn upload_overlay(ctx: &Ctx, m: &Message, t: Option<&Transfer>, w: f32, h: f32) -> AnyElement {
     const RING: f32 = 48.;
     let note = t.map(Transfer::upload_note).filter(|n| !n.is_empty() && w >= 120. && h >= 118.);
+    let stats = t.filter(|t| !t.publishing()).and_then(|t| t.rate.stats(web_time::Instant::now()));
+    let stats = stats.filter(|_| note.is_none() && w >= 120. && h >= 118.);
+    let shown = stats_shown(&m.id, stats.is_some());
     let group = SharedString::from(format!("upload-{}", m.id));
     div()
         .absolute()
@@ -1054,7 +1057,8 @@ fn upload_overlay(ctx: &Ctx, m: &Message, t: Option<&Transfer>, w: f32, h: f32) 
                         .line_height(px(13.))
                         .text_color(white_a(0.82))
                         .child(n)
-                })),
+                }))
+                .children(stats.map(|s| upload_pill(&s, w >= 200. && h >= 150., RING, shown))),
         )
         .when(!t.is_some_and(Transfer::publishing), |d| {
             // `.upload-cancel-btn`: fills the ring's hole.
@@ -1079,6 +1083,38 @@ fn upload_overlay(ctx: &Ctx, m: &Message, t: Option<&Transfer>, w: f32, h: f32) 
             )
         })
         .into_any_element()
+}
+
+/// How far an upload's speed and time left have faded in.
+fn stats_shown(id: &str, on: bool) -> f32 {
+    crate::kit::ease(format!("upload-stats-{id}").into(), f32::from(u8::from(on)), 0.35, crate::kit::css_ease())
+}
+
+/// What a slow upload says under its ring: the time left, and with room the speed and how far.
+fn upload_pill(s: &crate::uprate::Stats, roomy: bool, ring: f32, shown: f32) -> gpui::Div {
+    let detail = roomy.then(|| [s.speed(), Some(s.amount())].into_iter().flatten().collect::<Vec<_>>().join("  ·  ")); // i18n-exempt: separator
+    div()
+        .absolute()
+        .top(px(ring + 10. - 4. * (1. - shown)))
+        .left(px(ring / 2. - 120.))
+        .w(px(240.))
+        .flex()
+        .justify_center()
+        .opacity(shown)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .px(px(11.))
+                .py(px(if roomy { 5. } else { 3. }))
+                .rounded(px(10.))
+                .bg(gpui::black().opacity(0.62))
+                .whitespace_nowrap()
+                .font_features(crate::kit::tabular())
+                .child(div().text_size(px(12.)).line_height(px(15.)).text_color(white_a(0.94)).child(s.time_left()))
+                .children(detail.map(|d| div().text_size(px(11.)).line_height(px(14.)).text_color(white_a(0.6)).child(d))),
+        )
 }
 
 /// `.miniapp-downloading-spinner`: a 4px ring filled to `pct` from the top, turning once
@@ -1364,6 +1400,11 @@ fn file_box_on(
             .cloned()
             .unwrap_or_default();
         let note = t.note();
+        let stats = t.rate.stats(web_time::Instant::now()).filter(|_| uploading && !t.publishing());
+        let shown = if uploading { stats_shown(&m.id, stats.is_some()) } else { 0. };
+        let line = stats.map(|s| {
+            [Some(s.time_left()), s.speed(), Some(s.amount())].into_iter().flatten().collect::<Vec<_>>().join("  ·  ") // i18n-exempt: separator
+        });
         text.child(
             // The name gives way first, down to a few letters; then the speed, then the size.
             div()
@@ -1409,6 +1450,21 @@ fn file_box_on(
                 ),
         )
         .child(bar(t.drawn()))
+        // It opens its own room, so the card doesn't jump.
+        .children(line.map(|line| {
+            div()
+                .h(px(18. * shown))
+                .overflow_hidden()
+                .opacity(shown)
+                .pt(px(3.))
+                .text_size(px(12.))
+                .line_height(px(15.))
+                .text_color(white_a(0.55))
+                .font_features(crate::kit::tabular())
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(line)
+        }))
     } else {
         let sub = match (label, state) {
             (Some(l), _) => l.to_string(),

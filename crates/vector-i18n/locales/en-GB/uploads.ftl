@@ -42,3 +42,14 @@ file-stage-saving = Saving
 file-stage-sending = Sending
 # $stage is one of the words above; $percent is from 0 to 99.
 file-stage-stage-percent = { $stage } { $percent }%
+# Under a slow upload's ring: how long it should still take. $seconds is from 10 to 55.
+file-upload-left-seconds = About { $seconds } s left
+# $minutes is from 1 to 59.
+file-upload-left-minutes = About { $minutes } min left
+# $hours is 1 or more, $minutes is from 0 to 59.
+file-upload-left-hours = About { $hours } h { $minutes } min left
+file-upload-left-moments = A few seconds left
+# A slow upload that has stopped moving for the moment.
+file-upload-stalled = Waiting for the connection
+# How much of an upload has gone. $done and $total are sizes, like "1.2 GB".
+file-upload-amount = { $done } of { $total }

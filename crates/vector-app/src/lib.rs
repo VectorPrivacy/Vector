@@ -270,6 +270,7 @@ mod touchsel;
 mod sprite;
 mod streamquality;
 mod stretch;
+mod uprate;
 mod video;
 mod av1;
 mod avis;

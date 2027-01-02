@@ -12,6 +12,9 @@ use futures_util::Stream;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
+/// The longest an upload in flight goes without a progress report.
+const REPORT_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// Progress callback function type
 pub type ProgressCallback = std::sync::Arc<dyn Fn(Option<u8>, Option<u64>) -> Result<(), String> + Send + Sync>;
 
@@ -253,6 +256,7 @@ async fn send_upload(
     let response_wait = RESPONSE_WAIT;
     let mut watch = StallWatch::new(total_size, stall_limit, response_wait);
     let mut last_percentage = 0;
+    let mut reported = crate::rt::time::Instant::now();
     let mut poll_interval = crate::rt::time::interval(crate::rt::time::Duration::from_millis(100));
 
     let response = loop {
@@ -290,9 +294,11 @@ async fn send_upload(
                     } else {
                         0
                     };
-                    if percentage != last_percentage {
+                    // A percent of a big file is too coarse to time it by.
+                    if percentage != last_percentage || reported.elapsed() >= REPORT_EVERY {
                         cb(Some(percentage), Some(current_bytes)).map_err(callback_failure)?;
                         last_percentage = percentage;
+                        reported = crate::rt::time::Instant::now();
                     }
                 }
             }

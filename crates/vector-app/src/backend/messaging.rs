@@ -68,6 +68,10 @@ impl SendCallback for Callback {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(msg.id.clone(), Arc::new(AtomicBool::new(false)));
+            UPLOAD_SIZE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(msg.id.clone(), msg.attachments.iter().map(|a| a.size).sum());
             vector_core::activity::upload_began(chat_id, &msg.id, vector_core::activity::FileKind::of(&msg.attachments));
         }
         vector_core::traits::emit_message_new(chat_id, msg);
@@ -90,9 +94,10 @@ impl SendCallback for Callback {
             return Err("Upload cancelled".into()); // i18n-exempt: sentinel, matched by the send path
         }
         vector_core::activity::upload_progress(pending_id, Some(percentage));
+        let total = UPLOAD_SIZE.lock().unwrap_or_else(|e| e.into_inner()).get(pending_id).copied();
         vector_core::emit_event(
             "attachment_upload_progress",
-            &json!({ "id": pending_id, "progress": percentage, "bytesSent": bytes_sent }),
+            &json!({ "id": pending_id, "progress": percentage, "bytesSent": bytes_sent, "bytesTotal": total }),
         );
         Ok(())
     }
