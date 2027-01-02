@@ -88,7 +88,7 @@ The robot icon's form is not modified, but it may be shown in colours that follo
 | Library | Version | License | Copyright | Where |
 |---------|---------|---------|-----------|-------|
 | [FFmpeg](https://ffmpeg.org) | 8.0.3 | [LGPL 2.1 or later](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html) | © the FFmpeg developers | macOS and Windows releases (video compression) |
-| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and ggml | 1.9.5, with Vector's patches | [MIT](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) | © Georgi Gerganov and the ggml authors | voice transcription and dictation, desktop, Android and Vector Web |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and ggml | 1.9.5, with Vector's patches | [MIT](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) | © Georgi Gerganov and the ggml authors | on-device translation, desktop and Android; voice transcription's rules are ported from it |
 | [KleidiAI](https://github.com/ARM-software/kleidiai) | | [Apache 2.0](https://github.com/ARM-software/kleidiai/tree/main/LICENSES) | © Arm Limited | Android arm64 transcription |
 | [Opus](https://opus-codec.org) | 1.6.1 | [BSD 3-Clause](https://opus-codec.org/license/) | © Xiph.Org Foundation, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo | calls and voice channels |
 | [SpeexDSP](https://github.com/xiph/speexdsp) | | [BSD 3-Clause](https://github.com/xiph/speexdsp/blob/master/COPYING) | © Xiph.Org Foundation, Jean-Marc Valin and others; kiss_fft © Mark Borgerding | echo cancellation in calls (`crates/vector-app/shared/csrc/speexdsp`) |
@@ -107,8 +107,6 @@ Vector's macOS, Windows and Linux releases statically link FFmpeg, built by [`sc
 
 | Item | Version | License | Copyright | Files |
 |------|---------|---------|-----------|-------|
-| [Emscripten](https://emscripten.org) runtime | emsdk 6.0.11 | [MIT](https://github.com/emscripten-core/emscripten/blob/main/LICENSE) / University of Illinois/NCSA | © Emscripten authors | `web/whisper/*.js`, `*.wasm` |
-| [Dawn](https://dawn.googlesource.com/dawn) (emdawnwebgpu) | v20260317.182325 | [BSD 3-Clause](https://dawn.googlesource.com/dawn/+/refs/heads/main/LICENSE) | © The Dawn & Tint Authors | `web/whisper/whisper-gpu.*` |
 | [FUTO ACFT Whisper models](https://huggingface.co/futo-org) | base, small (q8_0) | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) | © FUTO | served from `/models/whisper/` by Vector Web |
 
 Desktop and Android download Whisper models on request; they aren't part of the app.

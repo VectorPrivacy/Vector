@@ -12,8 +12,6 @@ description = "The shared base of Vector's on-device inference: CPU features, a 
 bytemuck = { version = "1", features = ["derive"], optional = true }
 
 [features]
-# Worker threads in a browser: web workers sharing the module's memory.
-web-threads = ["dep:wasm_thread"]
 # The graphics card's side, over the wgpu the client draws with.
 gpu = ["dep:wgpu", "dep:bytemuck", "dep:ash", "dep:objc2", "dep:objc2-metal"]
 
@@ -25,7 +23,6 @@ features = ["std", "wgsl", "vulkan", "metal", "dx12"]
 optional = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-wasm_thread = { git = "https://github.com/zed-industries/wasm_thread", rev = "0cf96c7708dfb97ccf3da50347e25edcf75d6937", features = ["es_modules"], optional = true }
 web-time = "1"
 
 [target.'cfg(not(any(target_os = "macos", target_family = "wasm")))'.dependencies]

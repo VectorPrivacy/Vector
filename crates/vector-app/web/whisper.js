@@ -1,5 +1,5 @@
-// Vector Web on GPUI: voice transcription. The client asks; Whisper runs in v0.5.2 Vector Web's
-// workers (web/whisper/), which start on first use and stop once idle, freeing the model.
+// Vector Web: voice transcription. The client asks; Whisper runs in workers of its own
+// (web/whisper/), which start on first use and stop once idle, freeing the model.
 (() => {
     'use strict';
 

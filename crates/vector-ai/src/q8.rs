@@ -180,29 +180,28 @@ unsafe fn simd128<const N: usize>(mut block: *const u8, x: Vectors, first: usize
         let blocks = x.blocks;
         let mut totals = [[f32x4_splat(0.0); 4]; N];
         for b in 0..blocks {
-            // Per vector and four rows: each row's sum in two halves, two rows to a register.
-            let mut acc = [[i32x4_splat(0); 8]; N];
-            for j in 0..BLOCK / 4 {
-                let from: [v128; N] = std::array::from_fn(|n| {
-                    let four = x.values.add((first + n) * blocks * BLOCK + b * BLOCK + j * 4);
-                    i16x8_extend_low_i8x16(v128_load32_splat(four.cast()))
-                });
-                for k in 0..4 {
+            // Each vector's eight groups of four inputs, widened once for all four rows' groups.
+            let from: [[v128; BLOCK / 4]; N] = std::array::from_fn(|n| {
+                let values = x.values.add((first + n) * blocks * BLOCK + b * BLOCK);
+                std::array::from_fn(|j| i16x8_extend_low_i8x16(v128_load32_splat(values.add(j * 4).cast())))
+            });
+            let scales = [block, block.add(16)].map(|at| crate::wasm::load_halves(at.cast()));
+            // Four rows at a time, so the running sums stay in registers.
+            for k in 0..4 {
+                let mut acc = [[i32x4_splat(0); 2]; N];
+                for j in 0..BLOCK / 4 {
                     let w = v128_load(block.add(TILE * 2 + j * TILE * 4 + k * 16).cast());
                     let (low, high) = (i16x8_extend_low_i8x16(w), i16x8_extend_high_i8x16(w));
                     for n in 0..N {
-                        acc[n][2 * k] = i32x4_add(acc[n][2 * k], i32x4_dot_i16x8(low, from[n]));
-                        acc[n][2 * k + 1] = i32x4_add(acc[n][2 * k + 1], i32x4_dot_i16x8(high, from[n]));
+                        acc[n][0] = i32x4_add(acc[n][0], i32x4_dot_i16x8(low, from[n][j]));
+                        acc[n][1] = i32x4_add(acc[n][1], i32x4_dot_i16x8(high, from[n][j]));
                     }
                 }
-            }
-            let scales = [block, block.add(16)].map(|at| crate::wasm::load_halves(at.cast()));
-            for n in 0..N {
-                let theirs = f32x4_splat(*x.scale.add((first + n) * blocks + b));
-                for k in 0..4 {
-                    let (a, c) = (acc[n][2 * k], acc[n][2 * k + 1]);
+                for n in 0..N {
+                    // Each row's sum arrives in two halves, two rows to a register.
+                    let [a, c] = acc[n];
                     let sums = i32x4_add(i32x4_shuffle::<0, 2, 4, 6>(a, c), i32x4_shuffle::<1, 3, 5, 7>(a, c));
-                    let scale = f32x4_mul(scales[k / 2][k % 2], theirs);
+                    let scale = f32x4_mul(scales[k / 2][k % 2], f32x4_splat(*x.scale.add((first + n) * blocks + b)));
                     totals[n][k] = f32x4_add(totals[n][k], f32x4_mul(f32x4_convert_i32x4(sums), scale));
                 }
             }

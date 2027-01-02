@@ -173,6 +173,7 @@ unsafe fn store<const R: usize, const P: usize>(job: &Job, sums: &[[[f32; PANEL]
     }
 }
 
+#[cfg_attr(all(target_arch = "wasm32", target_feature = "simd128"), allow(dead_code))]
 unsafe fn plain<const HALF: bool, const R: usize, const P: usize>(job: &Job) {
     let mut sums = [[[0f32; PANEL]; P]; R];
     unsafe {
@@ -182,12 +183,6 @@ unsafe fn plain<const HALF: bool, const R: usize, const P: usize>(job: &Job) {
                 let mut w = [0f32; PANEL];
                 if HALF {
                     let from = at.cast::<u16>().add(kk * PANEL);
-                    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-                    for j in (0..PANEL).step_by(8) {
-                        let eight = crate::wasm::load_halves(from.add(j));
-                        std::ptr::copy_nonoverlapping(eight.as_ptr().cast::<f32>(), w.as_mut_ptr().add(j), 8);
-                    }
-                    #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
                     for (j, w) in w.iter_mut().enumerate() {
                         *w = half(*from.add(j));
                     }
@@ -198,6 +193,43 @@ unsafe fn plain<const HALF: bool, const R: usize, const P: usize>(job: &Job) {
                     let x = *job.a.add(r * job.lda + kk);
                     for (s, w) in sums[p].iter_mut().zip(&w) {
                         *s += x * w;
+                    }
+                }
+            }
+        }
+        store(job, &sums);
+    }
+}
+
+/// [`plain`] over 128-bit SIMD, half a panel at a time so its sums stay in registers.
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+unsafe fn simd128<const HALF: bool, const R: usize, const P: usize>(job: &Job) {
+    use std::arch::wasm32::*;
+    let mut sums = [[[0f32; PANEL]; P]; R];
+    unsafe {
+        for p in 0..P {
+            let at = job.b.add(p * job.panel);
+            for from in [0, PANEL / 2] {
+                let mut acc = [[f32x4_splat(0.0); 4]; R];
+                for kk in 0..job.k {
+                    let w: [v128; 4] = if HALF {
+                        let halves = at.cast::<u16>().add(kk * PANEL + from);
+                        let (a, b) = (crate::wasm::load_halves(halves), crate::wasm::load_halves(halves.add(8)));
+                        [a[0], a[1], b[0], b[1]]
+                    } else {
+                        let floats = at.cast::<f32>().add(kk * PANEL + from);
+                        std::array::from_fn(|j| v128_load(floats.add(j * 4).cast()))
+                    };
+                    for (r, acc) in acc.iter_mut().enumerate() {
+                        let x = f32x4_splat(*job.a.add(r * job.lda + kk));
+                        for (s, w) in acc.iter_mut().zip(w) {
+                            *s = f32x4_add(*s, f32x4_mul(x, w));
+                        }
+                    }
+                }
+                for (sums, acc) in sums.iter_mut().zip(acc) {
+                    for (j, s) in acc.into_iter().enumerate() {
+                        v128_store(sums[p].as_mut_ptr().add(from + j * 4).cast(), s);
                     }
                 }
             }
@@ -376,6 +408,9 @@ impl Isa {
                 Isa::Avx2 => shapes!(avx2, half, job, rows, count),
                 #[cfg(target_arch = "aarch64")]
                 Isa::Neon => shapes!(neon, half, job, rows, count),
+                #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+                _ => shapes!(simd128, half, job, rows, count),
+                #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
                 _ => shapes!(plain, half, job, rows, count),
             }
         }

@@ -1,0 +1,30 @@
+[package]
+name = "vector-whisper-web"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Vector Web's transcription worker: vector-whisper behind wasm-bindgen"
+publish = false
+
+# A module of its own, so its memory goes when its worker does.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+vector-ai = { path = "../../vector-ai" }
+vector-whisper = { path = "../../vector-whisper", features = ["gpu"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+console_error_panic_hook = "0.1"
+js-sys = "0.3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

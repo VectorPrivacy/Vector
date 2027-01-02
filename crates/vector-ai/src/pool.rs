@@ -79,6 +79,8 @@ struct Shared {
     posted: AtomicUsize,
     wake: Condvar,
     closed: AtomicBool,
+    /// Workers that are running: a browser starts them only once their parent yields.
+    started: AtomicUsize,
 }
 
 impl Shared {
@@ -133,14 +135,23 @@ impl Pool {
             posted: AtomicUsize::new(0),
             wake: Condvar::new(),
             closed: AtomicBool::new(false),
+            started: AtomicUsize::new(0),
         });
         let workers = (0..threads.saturating_sub(1))
             .filter(|i| {
                 let shared = shared.clone();
-                start(format!("ai-worker-{i}"), move || shared.work())
+                start(format!("ai-worker-{i}"), move || {
+                    shared.started.fetch_add(1, Ordering::Relaxed);
+                    shared.work();
+                })
             })
             .count();
         Pool { shared, workers }
+    }
+
+    /// Whether every worker has come up. Until then `run` leaves more to its caller.
+    pub fn ready(&self) -> bool {
+        self.shared.started.load(Ordering::Relaxed) >= self.workers
     }
 
     /// Calls `f(0..n)` across the workers and returns when every call is done.
@@ -183,13 +194,34 @@ impl Drop for Pool {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn start(name: String, work: impl FnOnce() + Send + 'static) -> bool {
-    // A browser's threads are web workers, which only `wasm_thread` can start.
-    #[cfg(all(target_family = "wasm", feature = "web-threads"))]
-    return wasm_thread::Builder::new().name(name).spawn(work).is_ok();
     // spawn-detached: compute on bytes in hand, no account state.
-    #[cfg(not(all(target_family = "wasm", feature = "web-threads")))]
-    return std::thread::Builder::new().name(name).spawn(work).is_ok();
+    std::thread::Builder::new().name(name).spawn(work).is_ok()
+}
+
+#[cfg(target_family = "wasm")]
+fn start(_: String, work: impl FnOnce() + Send + 'static) -> bool {
+    web::HOST.get().is_some_and(|host| (host.spawn)(Box::new(work)))
+}
+
+/// A browser's threads are web workers, which only the page's scripts know how to start.
+#[cfg(target_family = "wasm")]
+pub mod web {
+    pub type Job = Box<dyn FnOnce() + Send>;
+
+    pub(crate) struct Host {
+        pub threads: usize,
+        pub spawn: fn(Job) -> bool,
+    }
+
+    pub(crate) static HOST: std::sync::OnceLock<Host> = std::sync::OnceLock::new();
+
+    /// Gives the pool `threads` to run on, the caller's included: `spawn` runs a job on a new
+    /// one and says whether it could. Before the pool's first use.
+    pub fn set_threads(threads: usize, spawn: fn(Job) -> bool) {
+        let _ = HOST.set(Host { threads: threads.max(1), spawn });
+    }
 }
 
 static SHARED: Mutex<Option<Arc<Pool>>> = Mutex::new(None);

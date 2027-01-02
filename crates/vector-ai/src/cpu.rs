@@ -24,13 +24,13 @@ pub fn dotprod() -> bool {
     false
 }
 
-/// Logical cores; 1 in a browser unless the module brings its own threads (`web-threads`).
+/// Logical cores; in a browser, the threads the host gave the pool.
 pub fn cores() -> usize {
-    static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *N.get_or_init(|| {
-        #[cfg(all(target_family = "wasm", feature = "web-threads"))]
-        return wasm_thread::available_parallelism().map_or(1, |n| n.get().min(8));
-        #[cfg(not(all(target_family = "wasm", feature = "web-threads")))]
-        if cfg!(target_family = "wasm") { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get()) }
-    })
+    #[cfg(target_family = "wasm")]
+    return crate::pool::web::HOST.get().map_or(1, |host| host.threads);
+    #[cfg(not(target_family = "wasm"))]
+    {
+        static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        *N.get_or_init(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+    }
 }

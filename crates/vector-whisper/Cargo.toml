@@ -16,8 +16,6 @@ bytemuck = { version = "1", optional = true }
 [features]
 # Graphics card backend, over the wgpu the client draws with.
 gpu = ["dep:wgpu", "dep:bytemuck", "vector-ai/gpu"]
-# Worker threads in a browser.
-web-threads = ["vector-ai/web-threads"]
 
 [dependencies.wgpu]
 git = "https://github.com/gfx-rs/wgpu"
