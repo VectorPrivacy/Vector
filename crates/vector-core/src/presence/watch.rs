@@ -48,7 +48,8 @@ pub struct View {
     pub st: Option<St>,
     /// Every live slot is a phone.
     pub mobile: bool,
-    /// The kinds of device they're live on (`desktop`, `phone`, `web`, `bot`), each once.
+    /// The kinds of device they're live on (`desktop`, `handheld`, `phone`, `web`, `bot`), each
+    /// once, the one in use first.
     #[serde(default)]
     pub devices: Vec<String>,
     pub act: Vec<Activity>,
@@ -233,12 +234,16 @@ fn merge(p: &Person, now: u64) -> View {
     if st.is_none() {
         return view;
     }
-    let mut kinds: Vec<String> = devices
-        .iter()
-        .flat_map(|s| if s.content.devs.is_empty() { s.content.dev.clone().into_iter().collect() } else { s.content.devs.clone() })
-        .collect();
-    kinds.sort_unstable();
-    kinds.dedup();
+    // Order says which is in use, so it is kept: newest slot first.
+    let mut kinds: Vec<String> = Vec::new();
+    for s in &devices {
+        let listed = if s.content.devs.is_empty() { s.content.dev.as_slice() } else { &s.content.devs };
+        for k in listed {
+            if !kinds.contains(k) {
+                kinds.push(k.clone());
+            }
+        }
+    }
     view.mobile = !kinds.is_empty() && kinds.iter().all(|k| k == "phone");
     view.devices = kinds;
     view.since = devices.iter().filter_map(|s| s.content.since).min();

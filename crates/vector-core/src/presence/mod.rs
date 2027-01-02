@@ -385,6 +385,14 @@ pub fn set_idle(idle: bool) {
     publish::update(|i| i.idle = idle);
 }
 
+/// Input again after a pause: this is now the device the account shows, where it has another.
+pub fn picked_up() {
+    let _rt = on_backend("picked_up");
+    if siblings::any_live(&store::with(|s| s.slot.clone())) {
+        publish::picked_up();
+    }
+}
+
 /// Whether somebody is at this device.
 pub fn in_use() -> bool {
     publish::here()

@@ -29137,9 +29137,11 @@ impl VectorApp {
     /// Every 30 s: idle after 10 minutes without input, back the moment there is some.
     fn start_idle_watch(cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
+            let mut pickup = crate::presence::Pickup::default();
             loop {
                 // Off the main thread: Linux asks the desktop over a socket.
-                let system = cx.background_executor().spawn(async { crate::presence::system_idle_secs() }).await;
+                let (system, input) = cx.background_executor().spawn(async { (crate::presence::system_idle_secs(), crate::presence::input_idle_secs()) }).await;
+                let picked_up = pickup.look(input, web_time::SystemTime::now());
                 let Ok(()) = this.update(cx, |this, cx| {
                     crate::presence::set_live(this.live);
                     if !this.live {
@@ -29153,6 +29155,9 @@ impl VectorApp {
                     if idle != this.idle {
                         this.idle = idle;
                         crate::presence::send("set_idle", move || vector_core::presence::set_idle(idle));
+                    }
+                    if picked_up {
+                        crate::presence::send("picked_up", vector_core::presence::picked_up);
                     }
                     this.refresh_my_presence(cx);
                 }) else {
