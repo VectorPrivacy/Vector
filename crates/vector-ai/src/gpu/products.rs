@@ -89,6 +89,12 @@ impl Products {
         &self.portable(format).unpacked
     }
 
+    /// The grid of Metal's product of a few rows: a group to each output, folded where a side
+    /// of the grid would be too long.
+    pub fn metal_few(rows: usize, m: usize) -> [u32; 3] {
+        [rows.min(32768) as u32, m as u32, rows.div_ceil(32768) as u32]
+    }
+
     /// Metal's tiled product and its product of a few rows.
     pub fn metal(&self, format: Format) -> Option<(&ComputePipeline, &ComputePipeline)> {
         self.metal[format as usize].as_ref().map(|(a, b)| (a, b))

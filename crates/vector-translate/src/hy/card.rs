@@ -1,6 +1,7 @@
 //! Hunyuan-dense on a graphics card, the processor network's steps as dispatches, with the
 //! attention cache and every activation staying on the card.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use vector_ai::gguf::{Gguf, Tensor};
@@ -20,6 +21,8 @@ const CHUNK: usize = 256;
 const SEQUENCES: usize = 16;
 /// Rows of a product from which it is worth tiling.
 const TILED: usize = 16;
+/// The rows of the input from which Metal's block product beats its one for a few.
+const METAL_ROWS: usize = 6;
 /// The shared products' block, rows of the input by rows of the weights.
 const BLOCK: (usize, usize) = (64, 128);
 /// The block the matrix units take.
@@ -37,9 +40,7 @@ struct Ops {
 
 struct Layer {
     attn_norm: Buffer,
-    wq: Weight,
-    wk: Weight,
-    wv: Weight,
+    projections: Projections,
     wo: Weight,
     q_norm: Buffer,
     k_norm: Buffer,
@@ -47,6 +48,13 @@ struct Layer {
     gate: Weight,
     up: Weight,
     down: Weight,
+}
+
+/// The matrices for queries, keys and values: one with their rows on end where the file's
+/// formats match, which the card gets through sooner than three, each small.
+enum Projections {
+    Joined(Weight),
+    Apart([Weight; 3]),
 }
 
 /// One sequence's attention cache: K and V per layer as half floats, a row a token.
@@ -122,8 +130,8 @@ impl Matmul<'_> {
             return;
         }
         let (pipeline, groups) = match products.metal(w.format) {
-            Some((product, _)) if m >= TILED => (product, [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
-            Some((_, matvec)) => (matvec, [rows.div_ceil(4) as u32, m as u32, 1]),
+            Some((product, _)) if m >= METAL_ROWS => (product, [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
+            Some((_, matvec)) => (matvec, Products::metal_few(rows, m)),
             None if m >= TILED => (products.mul(w.format), [rows.div_ceil(BLOCK.1) as u32, m.div_ceil(BLOCK.0) as u32, 1]),
             None => (products.matvec(w.format), [rows as u32, m as u32, 1]),
         };
@@ -238,19 +246,28 @@ impl Network {
             vocabulary.push(Vocabulary { first, rows, weight, logits: card.storage(4 * (SEQUENCES * rows) as u64) });
         }
         weight_bytes += vocab * words;
-        let mut matrix = |name: &str, cols: usize, rows: usize| -> Result<Weight, String> {
-            let t = find(name)?;
-            if t.n_dims != 2 || t.dims[0] != cols as u64 || t.dims[1] != rows as u64 || !cols.is_multiple_of(256) {
-                return Err(format!("{name} is not the shape expected"));
+        // Matrices of `cols` columns and one format, their rows on end.
+        let mut matrix = |names: &[(&str, usize)], cols: usize| -> Result<Weight, String> {
+            let mut format = None;
+            let mut parts = Vec::new();
+            for &(name, rows) in names {
+                let t = find(name)?;
+                if t.n_dims != 2 || t.dims[0] != cols as u64 || t.dims[1] != rows as u64 || !cols.is_multiple_of(256) {
+                    return Err(format!("{name} is not the shape expected"));
+                }
+                let here = Format::of(t.kind).ok_or_else(|| format!("{name} is in an unsupported format"))?;
+                format = Some(here);
+                let len = here.file_len(cols, rows).ok_or_else(|| format!("{name} is not the size expected"))?;
+                parts.push(place(t, len)?);
             }
-            let format = Format::of(t.kind).ok_or_else(|| format!("{name} is in an unsupported format"))?;
-            let len = format.file_len(cols, rows).ok_or_else(|| format!("{name} is not the size expected"))?;
-            let bytes = format.card_len(len);
+            let format = format.ok_or("no matrix named")?;
+            let data = if let [one] = parts[..] { Cow::Borrowed(one) } else { Cow::Owned(parts.concat()) };
+            let bytes = format.card_len(data.len());
             if bytes as u64 > limit {
                 return Err("the model is too large for the card".into());
             }
             weight_bytes += bytes;
-            let buffer = packed(&card, format, place(t, len)?)?;
+            let buffer = packed(&card, format, &data)?;
             staged.add(&card, buffer.size())?;
             Ok(Weight { buffer, format })
         };
@@ -258,23 +275,33 @@ impl Network {
         let mut layers = Vec::new();
         for l in 0..hp.n_layer {
             let name = |s: &str| format!("blk.{l}.{s}.weight");
+            let (q, k, v) = (name("attn_q"), name("attn_k"), name("attn_v"));
+            let three = [(q.as_str(), heads * d), (k.as_str(), kv_heads * d), (v.as_str(), kv_heads * d)];
+            let kinds = [find(&q)?.kind, find(&k)?.kind, find(&v)?.kind];
+            let projections = if kinds == [kinds[0]; 3] {
+                Projections::Joined(matrix(&three, e)?)
+            } else {
+                Projections::Apart([matrix(&three[..1], e)?, matrix(&three[1..2], e)?, matrix(&three[2..], e)?])
+            };
             layers.push(Layer {
                 attn_norm: floats(&name("attn_norm"), e)?,
-                wq: matrix(&name("attn_q"), e, heads * d)?,
-                wk: matrix(&name("attn_k"), e, kv_heads * d)?,
-                wv: matrix(&name("attn_v"), e, kv_heads * d)?,
-                wo: matrix(&name("attn_output"), heads * d, e)?,
+                projections,
+                wo: matrix(&[(&name("attn_output"), e)], heads * d)?,
                 q_norm: floats(&name("attn_q_norm"), d)?,
                 k_norm: floats(&name("attn_k_norm"), d)?,
                 ffn_norm: floats(&name("ffn_norm"), e)?,
-                gate: matrix(&name("ffn_gate"), e, ff)?,
-                up: matrix(&name("ffn_up"), e, ff)?,
-                down: matrix(&name("ffn_down"), ff, e)?,
+                gate: matrix(&[(&name("ffn_gate"), ff)], e)?,
+                up: matrix(&[(&name("ffn_up"), ff)], e)?,
+                down: matrix(&[(&name("ffn_down"), e)], ff)?,
             });
         }
         let mut formats = vec![format];
         for layer in &layers {
-            for w in [&layer.wq, &layer.wk, &layer.wv, &layer.wo, &layer.gate, &layer.up, &layer.down] {
+            let projections = match &layer.projections {
+                Projections::Joined(w) => std::slice::from_ref(w),
+                Projections::Apart(three) => three,
+            };
+            for w in projections.iter().chain([&layer.wo, &layer.gate, &layer.up, &layer.down]) {
                 if !formats.contains(&w.format) {
                     formats.push(w.format);
                 }
@@ -306,7 +333,7 @@ impl Network {
         let room = Room {
             x: floats_of(CHUNK * e),
             h: floats_of(CHUNK.max(SEQUENCES) * e),
-            q_raw: floats_of(CHUNK * heads * d),
+            q_raw: floats_of(CHUNK * (heads + 2 * kv_heads) * d),
             k_raw: floats_of(CHUNK * kv_heads * d),
             q: floats_of(CHUNK * heads * d),
             v: floats_of(CHUNK * kv_heads * d),
@@ -317,9 +344,9 @@ impl Network {
             staging: card.staging(4 * (SEQUENCES * vocab) as u64),
             steps: upload(&card, &steps.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<_>>()),
             halves: products.tiled().is_some().then(|| {
-                let wide = (heads * d).max(ff).max(e);
+                let wide = ((heads + 2 * kv_heads) * d).max(ff).max(e);
                 // The largest matrix, whose rows and columns are the model's and the feed-forward's.
-                (card.storage((2 * CHUNK * wide) as u64), card.storage((2 * e * ff.max(heads * d)) as u64))
+                (card.storage((2 * CHUNK * wide) as u64), card.storage((2 * e * ff.max((heads + 2 * kv_heads) * d)) as u64))
             }),
         };
         let queue = Queue::new(card.clone());
@@ -392,7 +419,7 @@ impl Network {
             let numbers = Numbers { m: n as u32, n: part.rows as u32, k: e as u32, ..Default::default() };
             // A row of the vocabulary to a thread, or on Metal four to a SIMD group.
             let (pipeline, groups) = match self.products.metal(part.weight.format) {
-                Some((_, matvec)) => (matvec, [part.rows.div_ceil(4) as u32, n as u32, 1]),
+                Some((_, matvec)) => (matvec, Products::metal_few(part.rows, n)),
                 None => (self.products.long(part.weight.format), [part.rows.div_ceil(64) as u32, n as u32, 1]),
             };
             let bound = [Some(&part.weight.buffer), Some(&self.room.h), None, Some(&part.logits), None];
@@ -437,19 +464,31 @@ impl Network {
         };
         for (il, layer) in self.layers.iter().enumerate() {
             norm(queue, &layer.attn_norm);
-            matmul.run(queue, &layer.wq, qs, e, &room.h, &room.q_raw, n, false);
-            matmul.run(queue, &layer.wk, kvs, e, &room.h, &room.k_raw, n, false);
-            matmul.run(queue, &layer.wv, kvs, e, &room.h, &room.v, n, false);
+            // Where each of the three landed: the buffer, the width of its rows and the column.
+            let [q_at, k_at, v_at] = match &layer.projections {
+                Projections::Joined(w) => {
+                    let wide = qs + 2 * kvs;
+                    matmul.run(queue, w, wide, e, &room.h, &room.q_raw, n, false);
+                    [0, qs, qs + kvs].map(|column| (&room.q_raw, wide, column))
+                }
+                Projections::Apart([q, k, v]) => {
+                    matmul.run(queue, q, qs, e, &room.h, &room.q_raw, n, false);
+                    matmul.run(queue, k, kvs, e, &room.h, &room.k_raw, n, false);
+                    matmul.run(queue, v, kvs, e, &room.h, &room.v, n, false);
+                    [(&room.q_raw, qs, 0), (&room.k_raw, kvs, 0), (&room.v, kvs, 0)]
+                }
+            };
+            let from = |(_, wide, column): (&Buffer, usize, usize), numbers| Numbers { g: wide as u32, h: column as u32, ..numbers };
             for p in pieces {
                 let (k, v) = &self.caches[p.slot].layers[il];
                 let m = p.tokens.len();
                 let turned = Numbers { m: m as u32, n: d as u32, a: p.at as u32, f: p.past as u32, s: self.hp.eps, ..Default::default() };
-                let bound = [Some(&room.q_raw), Some(&layer.q_norm), Some(&room.steps), Some(&room.q), None];
-                queue.run(&ops.turn_q, bound, Numbers { k: heads as u32, ..turned }, [m as u32, heads as u32, 1]);
-                let bound = [Some(&room.k_raw), Some(&layer.k_norm), Some(&room.steps), Some(k), None];
-                queue.run(&ops.turn_k, bound, Numbers { k: kv_heads as u32, ..turned }, [m as u32, kv_heads as u32, 1]);
+                let bound = [Some(q_at.0), Some(&layer.q_norm), Some(&room.steps), Some(&room.q), None];
+                queue.run(&ops.turn_q, bound, from(q_at, Numbers { k: heads as u32, ..turned }), [m as u32, heads as u32, 1]);
+                let bound = [Some(k_at.0), Some(&layer.k_norm), Some(&room.steps), Some(k), None];
+                queue.run(&ops.turn_k, bound, from(k_at, Numbers { k: kv_heads as u32, ..turned }), [m as u32, kv_heads as u32, 1]);
                 let packed = Numbers { m: m as u32, n: kvs as u32, a: p.at as u32, f: p.past as u32, ..Default::default() };
-                queue.run(&ops.pack, [Some(&room.v), None, None, Some(v), None], packed, [(kvs / 2).div_ceil(64) as u32, m as u32, 1]);
+                queue.run(&ops.pack, [Some(v_at.0), None, None, Some(v), None], from(v_at, packed), [(kvs / 2).div_ceil(64) as u32, m as u32, 1]);
             }
             for p in pieces {
                 let (k, v) = &self.caches[p.slot].layers[il];
@@ -552,7 +591,7 @@ mod tests {
                     _ => (products.mul(format), [rows.div_ceil(BLOCK.1) as u32, m.div_ceil(BLOCK.0) as u32, 1]),
                 };
                 let metal = products.metal(format).map(|(product, matvec)| match m {
-                    0..16 => (matvec, [rows.div_ceil(4) as u32, m as u32, 1]),
+                    0..METAL_ROWS => (matvec, Products::metal_few(rows, m)),
                     _ => (product, [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
                 });
                 for (which, (pipeline, groups)) in std::iter::once(("portable", portable)).chain(metal.map(|m| ("Metal", m))) {

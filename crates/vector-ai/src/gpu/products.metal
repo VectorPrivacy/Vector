@@ -199,15 +199,15 @@ static float finished(constant P& p, float v, const device float* bias, uint r, 
 // or when `x` has no more than 32, the other two take half of each block's columns.
 //
 // A threadgroup's time is its longest chain of multiplies, and a GPU holds more threadgroups the
-// less memory each asks for: hence two sets of accumulators fed in turn, half floats, and one
+// less memory each asks for: hence two sets of accumulators fed in turn, and one
 // buffer used again for the sums and the outputs.
 template <typename W>
 static void product(
     constant P& p, const device uint* w, const device float* x, const device float* bias,
     device float* out, threadgroup float* mem, uint2 group, uint lane, uint sg)
 {
-    threadgroup half* xs = (threadgroup half*)mem;
-    threadgroup half* ws = xs + 64 * 32;
+    threadgroup float* xs = mem;
+    threadgroup float* ws = xs + 64 * 32;
     const uint r0 = group.x * 32, i0 = group.y * 64, me = sg * 32 + lane;
     // This thread's row of `x` and of the weights, and the part of each it brings in.
     const uint row = min(i0 + me / 2, p.m - 1), half_row = (me & 1) * 16;
@@ -226,12 +226,13 @@ static void product(
     for (uint block = 0; block < p.k / 32; block++) {
         threadgroup_barrier(mem_flags::mem_threadgroup);
         const device float4* line = (const device float4*)(x + (p.a + row) * p.k + 32 * block + half_row);
-        threadgroup half4* into = (threadgroup half4*)(xs + (me / 2) * 32 + half_row);
-        for (uint q = 0; q < 4; q++) into[q] = half4(line[q]);
+        threadgroup float4* into = (threadgroup float4*)(xs + (me / 2) * 32 + half_row);
+        for (uint q = 0; q < 4; q++) into[q] = line[q];
         W::decode(w, min(r0 + mine_w, p.n - 1), p.k, block, ws + mine_w * 32, quarter, 2);
         threadgroup_barrier(mem_flags::mem_threadgroup);
         for (uint cb = from; upper && cb < to; cb += 2) {
-            simdgroup_half8x8 a[2][2], b[2][4];
+            simdgroup_float8x8 a[2][2];
+            simdgroup_float8x8 b[2][4];
 #pragma clang loop unroll(full)
             for (uint c = 0; c < 2; c++) {
                 simdgroup_load(a[c][0], xs + at_x * 32 + (cb + c) * 8, 32);
@@ -309,7 +310,7 @@ static void product(
         device float* out [[buffer(4)]], uint3 group [[threadgroup_position_in_grid]],          \
         uint lane [[thread_index_in_simdgroup]], uint sg [[simdgroup_index_in_threadgroup]])    \
     {                                                                                           \
-        threadgroup float mem[(64 * 32 + 32 * 32) / 2];                                         \
+        threadgroup float mem[64 * 32 + 32 * 32];                                         \
         product<W>(p, w, x, bias, out, mem, group.xy, lane, sg);                                \
     }
 
@@ -324,39 +325,31 @@ PRODUCT(product_iq2s, IQ2S)
 PRODUCT(product_iq3s, IQ3S)
 PRODUCT(product_iq3xxs, IQ3XXS)
 
-// [`product`] for a few rows of `x`: a simdgroup makes four rows of `w` against one of them,
-// its lanes sharing out the weight blocks.
+// [`product`] for a few rows of `x`: a simdgroup makes one row of `w` against one of them, its
+// lanes sharing out the weight blocks. Dispatched by `metal_few`'s grid.
 template <typename W>
 static void matvec(
     constant P& p, const device uint* w, const device float* x, const device float* bias,
-    device float* out, uint2 group, uint lane)
+    device float* out, uint3 group, uint lane)
 {
-    const uint r0 = group.x * 4, i = group.y, blocks = p.k / 32;
+    const uint r = group.z * 32768 + group.x, i = group.y, blocks = p.k / 32;
     const device float* from = x + (p.a + i) * p.k;
-    float4 sum = 0.0;
+    float4 part = 0.0;
     for (uint block = lane; block < blocks; block += 32) {
         const device float4* xs = (const device float4*)(from + 32 * block);
-        for (uint r = 0; r < 4; r++) {
-            float values[32];
-            W::decode(w, min(r0 + r, p.n - 1), p.k, block, (thread float*)values, 0, 8);
-            const thread float4* v = (const thread float4*)values;
-            float4 part = 0.0;
-            for (uint q = 0; q < 8; q++) part += v[q] * xs[q];
-            sum[r] += part.x + part.y + part.z + part.w;
-        }
+        float values[32];
+        W::decode(w, min(r, p.n - 1), p.k, block, (thread float*)values, 0, 8);
+        const thread float4* v = (const thread float4*)values;
+        for (uint q = 0; q < 8; q++) part += v[q] * xs[q];
     }
-    sum = simd_sum(sum);
-    if (lane != 0) return;
+    const float sum = simd_sum(part.x + part.y + part.z + part.w);
+    if (lane != 0 || r >= p.n) return;
+    const uint at = (p.b + i) * p.n + r;
     if (p.c & 4) {
-        device half* to = (device half*)out + (p.b + i) * p.n + r0;
-        for (uint r = 0; r < 4 && r0 + r < p.n; r++)
-            to[r] = half(finished(p, sum[r], bias, r0 + r, 0.0));
+        ((device half*)out)[at] = half(finished(p, sum, bias, r, 0.0));
         return;
     }
-    for (uint r = 0; r < 4 && r0 + r < p.n; r++) {
-        device float* to = out + (p.b + i) * p.n + r0 + r;
-        *to = finished(p, sum[r], bias, r0 + r, p.c & 2 ? *to : 0.0);
-    }
+    out[at] = finished(p, sum, bias, r, p.c & 2 ? out[at] : 0.0);
 }
 
 #define MATVEC(name, W)                                                                         \
@@ -366,7 +359,7 @@ static void matvec(
         device float* out [[buffer(4)]], uint3 group [[threadgroup_position_in_grid]],          \
         uint lane [[thread_index_in_simdgroup]])                                                \
     {                                                                                           \
-        matvec<W>(p, w, x, bias, out, group.xy, lane);                                          \
+        matvec<W>(p, w, x, bias, out, group, lane);                                          \
     }
 
 MATVEC(matvec_f16, F16)

@@ -37,11 +37,12 @@ fn rms(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index) t:
 }
 
 // A head rotated by its position (NeoX: value `i` with value `i + n/2`) and RMS normed, into
-// `sums` and `part`. Queries and keys are heads `n` wide, `k` to a row; row `a` on holds tokens at
+// `sums` and `part`. Queries and keys are heads `n` wide, `k` to a row, from column `h` of the
+// input's rows of `g`; row `a` on holds tokens at
 // positions `f` on; `s` is the epsilon and `cu` the angle's step per pair, as floats.
 fn turned(token: u32, head: u32, t: u32) -> vec4<f32> {
     let half = p.n / 8u;
-    let row = (p.a + token) * (p.k * p.n / 4u) + head * (p.n / 4u);
+    let row = (p.a + token) * (p.g / 4u) + p.h / 4u + head * (p.n / 4u);
     var out = vec4<f32>(0.0);
     let pos = f32(p.f + token);
     let i = t % half;
@@ -97,12 +98,13 @@ fn turn_k(@builtin(workgroup_id) id: vec3<u32>, @builtin(local_invocation_index)
     }
 }
 
-// `m` rows `n` wide from row `a` of the input into the cache from row `f`, as half floats.
+// `m` runs of `n` values, from column `h` of the input's rows of `g` from row `a`, into the cache
+// from row `f`, as half floats.
 @compute @workgroup_size(64)
 fn pack(@builtin(global_invocation_id) id: vec3<u32>) {
     let j = id.x;
     if (j >= p.n / 2u || id.y >= p.m) { return; }
-    let at = (p.a + id.y) * p.n + 2u * j;
+    let at = (p.a + id.y) * p.g + p.h + 2u * j;
     ou[(p.f + id.y) * (p.n / 2u) + j] = pack2x16float(vec2<f32>(a1[at], a1[at + 1u]));
 }
 
