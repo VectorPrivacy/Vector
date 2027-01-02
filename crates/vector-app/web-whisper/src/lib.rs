@@ -128,6 +128,8 @@ impl Engine {
     /// encodes only that many frames, which only ACFT-tuned models tolerate.
     pub async fn pass(&mut self, pcm: Vec<f32>, beam: usize, temperature: f32, translate: bool, audio_ctx: usize) -> Result<String, JsValue> {
         let mut params = Params {
+            // Every thread the worker was given: the default stops at four.
+            threads: vector_ai::cpu::cores(),
             language: Some("auto"),
             translate,
             token_timestamps: true,
