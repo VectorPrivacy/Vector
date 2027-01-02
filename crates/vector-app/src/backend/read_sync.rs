@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use vector_core::read_sync::{self, Key, Mark};
-use vector_core::{Message, STATE, db};
+use vector_core::{Message, STATE, db, synced_prefs};
 
 /// Wire key → chat id, extended as keys miss: hashing every chat per landing would repeat work.
 struct Keys;
@@ -50,6 +50,30 @@ pub async fn apply_held() {
         let mark = read_sync::mark(&chat_id);
         if mark.read > 0 && mark.unread().is_none() {
             apply(&chat_id, mark).await;
+        }
+    }
+    apply_archived().await;
+}
+
+/// Archiving reads a chat, so one archived elsewhere, or older history landing under an
+/// archive, is read here too: its row is folded away and must not light a dot.
+pub async fn apply_archived() {
+    let archive = synced_prefs::load_archive();
+    if archive.chats.is_empty() {
+        return;
+    }
+    for chat_id in db::events::unread_counts().await.unwrap_or_default().into_keys() {
+        let Some(at) = archive.at(&chat_id) else { continue };
+        // An explicit Mark as Unread stands.
+        if read_sync::mark(&chat_id).unread().is_some()
+            || STATE.lock().await.get_chat(&chat_id).is_none_or(|c| c.unread_from != [0u8; 32])
+        {
+            continue;
+        }
+        let Ok(Some(id)) = db::events::newest_contact_message_id(&chat_id).await else { continue };
+        // Anything said since the archive brings the chat back, still unread.
+        if db::events::event_created_at(&id).await.ok().flatten().is_some_and(|secs| secs <= at / 1000) {
+            super::messaging::mark_as_read(chat_id, Some(id)).await;
         }
     }
 }
@@ -113,5 +137,41 @@ pub async fn record_unread(chat_id: &str, message_id: Option<&str>) {
     };
     if let Some(at) = at {
         read_sync::local_unread(chat_id, at);
+    }
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn an_unread_chat_under_an_archive_is_read() {
+        crate::bakes::test_data_dir();
+        let me = format!("npub1{}", "r".repeat(58));
+        db::set_current_account(me.clone()).unwrap();
+        db::init_database(&me).unwrap();
+        db::scoped(async {
+            let [old, spoken, open] = ["s", "t", "u"].map(|c| format!("npub1{}", c.repeat(58)));
+            for (n, chat) in [&old, &spoken, &open].into_iter().enumerate() {
+                let msg = Message { id: format!("{}", n + 1).repeat(64), content: "hi".into(), at: 2_000_000, ..Default::default() };
+                let mut state = STATE.lock().await;
+                state.create_dm_chat(chat);
+                state.add_message_to_chat(chat, &msg);
+                let slim = db::chats::SlimChatDB::from_chat(state.get_chat(chat).unwrap(), &state.interner);
+                drop(state);
+                db::chats::save_slim_chat(&slim).unwrap();
+                db::events::save_message(chat, &msg).await.unwrap();
+            }
+            let archive = serde_json::json!({ "v": 1, "chats": { old.clone(): 2_000_000u64, spoken.clone(): 1_000_000u64 } });
+            synced_prefs::save_local_raw(synced_prefs::Pref::Archive, &archive.to_string()).unwrap();
+
+            apply_archived().await;
+
+            let unread = db::events::unread_counts().await.unwrap();
+            assert!(!unread.contains_key(&old));
+            assert_eq!(unread.get(&spoken), Some(&1), "said after it was archived");
+            assert_eq!(unread.get(&open), Some(&1));
+        })
+        .await;
     }
 }
