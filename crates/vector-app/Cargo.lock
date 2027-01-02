@@ -13708,6 +13708,14 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 [[package]]
 name = "vector-ai"
 version = "0.1.0"
+dependencies = [
+ "ash",
+ "bytemuck",
+ "objc2 0.6.5",
+ "objc2-metal 0.3.2",
+ "web-time",
+ "wgpu",
+]
 
 [[package]]
 name = "vector-app"
