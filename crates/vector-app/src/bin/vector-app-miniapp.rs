@@ -41,6 +41,10 @@ mod overlay_layer;
 mod cast;
 
 #[cfg(target_os = "linux")]
+#[path = "../miniapp/pad_layout.rs"]
+mod pad_layout;
+
+#[cfg(target_os = "linux")]
 #[path = "../miniapp/sound_priority.rs"]
 mod sound_priority;
 
@@ -157,6 +161,7 @@ mod host {
     use wry::{RequestAsyncResponder, WebContext, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
     use crate::overlay_layer;
+    use crate::pad_layout;
     use crate::program_host;
     use crate::sound_priority;
     use crate::wire::{self, FromHost, Open, ToHost};
@@ -470,6 +475,7 @@ mod host {
         let blank_first = spec.isolated.is_some();
         builder = builder
             .with_initialization_script_for_main_only(spec.init.clone(), false)
+            .with_initialization_script_for_main_only(pad_layout::script(), false)
             .with_ipc_handler(move |request| {
                 send(&FromHost::Ipc { label: ipc_label.clone(), body: request.into_body() }, &[]);
             })
