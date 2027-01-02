@@ -1458,7 +1458,7 @@ pub async fn seal_or_reuse(
             };
             #[cfg(target_arch = "wasm32")]
             let held = None;
-            Sealed::Body(crate::blossom::UploadBody::Memory(sealed), held)
+            Sealed::Body(crate::blossom::UploadBody::memory(sealed), held)
         }
         FileSource::Sealed { path, blob_sha256, .. } => {
             let len = std::fs::metadata(&path).map_err(|e| format!("Couldn't read the file: {e}"))?.len();
@@ -1531,7 +1531,7 @@ pub fn keep_sent(body: &crate::blossom::UploadBody, hash: &str, key: &str, nonce
         blob_sha256, pt_len, mime: mime.to_string(), origin: crate::db::media_store::Origin::Sent,
     };
     let kept = match body {
-        crate::blossom::UploadBody::Memory(data) => keep_bytes(data, keep(crypto::sha256_hex(data))),
+        crate::blossom::UploadBody::Memory(data, _) => keep_bytes(data, keep(body.sha256().to_string())),
         crate::blossom::UploadBody::File { path, sha256, .. } => keep_file(path, keep(sha256.to_string())),
     };
     kept.inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}")).is_ok()
@@ -1540,10 +1540,10 @@ pub fn keep_sent(body: &crate::blossom::UploadBody, hash: &str, key: &str, nonce
 /// Keep a sent blob in the web's store; it is in memory, as every web upload is.
 #[cfg(target_arch = "wasm32")]
 pub async fn keep_sent(body: &crate::blossom::UploadBody, hash: &str, key: &str, nonce: &str, pt_len: u64, mime: &str) -> bool {
-    let crate::blossom::UploadBody::Memory(data) = body else { return false };
+    let crate::blossom::UploadBody::Memory(data, _) = body else { return false };
     let keep = crate::media::store::Keep {
         hash: crate::simd::hex::hex_to_bytes_32(hash), key: key.to_string(), nonce: nonce.to_string(),
-        blob_sha256: crypto::sha256_hex(data), pt_len, mime: mime.to_string(), origin: crate::db::media_store::Origin::Sent,
+        blob_sha256: body.sha256().to_string(), pt_len, mime: mime.to_string(), origin: crate::db::media_store::Origin::Sent,
     };
     crate::media::store::keep_bytes(data, keep).await.inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}")).is_ok()
 }
@@ -2289,7 +2289,7 @@ mod seal_tests {
             let sealed = seal_or_reuse(source, &hash, &params.key, &params.nonce, "pending-1", stages.clone(), None).await.unwrap();
             let Sealed::Body(body, guard) = sealed else { panic!("nothing to reuse without a database") };
             let ciphertext = match &body {
-                crate::blossom::UploadBody::Memory(b) => b.to_vec(),
+                crate::blossom::UploadBody::Memory(b, _) => b.to_vec(),
                 crate::blossom::UploadBody::File { path, .. } => std::fs::read(path).unwrap(),
             };
             assert_eq!(body.len(), plain.len() as u64 + 16);
