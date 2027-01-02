@@ -25,17 +25,36 @@ const TILED: usize = 16;
 const METAL_ROWS: usize = 6;
 /// Layers to a submission.
 const SENT: usize = 8;
+/// Below this many rows Metal's small steps are used.
+const FEW: usize = 6;
 /// The shared products' block, rows of the input by rows of the weights.
 const BLOCK: (usize, usize) = (64, 128);
 /// The block the matrix units take.
 const TILE: (usize, usize) = (shaders::TILE_M, shaders::TILE_N);
 
-struct Ops {
+/// The small steps that reduce over a row.
+struct Reducing {
     rms: ComputePipeline,
     turn_q: ComputePipeline,
     turn_k: ComputePipeline,
-    pack: ComputePipeline,
     attend: ComputePipeline,
+}
+
+impl Ops {
+    /// Those steps for `m` rows.
+    fn reducing(&self, m: usize) -> &Reducing {
+        match &self.few {
+            Some(few) if m < FEW => few,
+            _ => &self.wide,
+        }
+    }
+}
+
+struct Ops {
+    wide: Reducing,
+    /// Metal's own, quicker for a few rows.
+    few: Option<Reducing>,
+    pack: ComputePipeline,
     silu: ComputePipeline,
     silu_joined: ComputePipeline,
     halve: ComputePipeline,
@@ -330,12 +349,19 @@ impl Network {
         // SAFETY: the shaders keep to the sizes their numbers say, which come from the buffers'.
         let module = unsafe { card.module(include_str!("card.wgsl").to_string()) };
         let pipeline = |entry| card.pipeline(&module, entry);
+        let reducing = |module: &_| {
+            let own = |entry| card.pipeline(module, entry);
+            Reducing { rms: own("rms"), turn_q: own("turn_q"), turn_k: own("turn_k"), attend: own("attend") }
+        };
+        let few = card.metal.then(|| {
+            let entries = vec![("rms", 32), ("turn_q", 32), ("turn_k", 32), ("attend", 128)];
+            // SAFETY: as above, its bindings the layout's.
+            reducing(&unsafe { card.metal_module(include_str!("card.metal").to_string(), entries) })
+        });
         let ops = Ops {
-            rms: pipeline("rms"),
-            turn_q: pipeline("turn_q"),
-            turn_k: pipeline("turn_k"),
+            wide: reducing(&module),
+            few,
             pack: pipeline("pack"),
-            attend: pipeline("attend"),
             silu: pipeline("silu"),
             silu_joined: pipeline("silu_joined"),
             halve: pipeline("halve"),
@@ -459,7 +485,7 @@ impl Network {
     /// `out[b + i] = rms(x[a + i]) * gain` for `m` rows as wide as the model.
     fn norm(&mut self, gain: &Buffer, x: &Buffer, out: &Buffer, m: usize, a: usize, b: usize) {
         let numbers = Numbers { m: m as u32, n: self.sizes.e as u32, a: a as u32, b: b as u32, s: self.hp.eps, ..Default::default() };
-        self.queue.run(&self.ops.rms, [Some(x), Some(gain), None, Some(out), None], numbers, [m as u32, 1, 1]);
+        self.queue.run(&self.ops.reducing(m).rms, [Some(x), Some(gain), None, Some(out), None], numbers, [m as u32, 1, 1]);
     }
 
     /// The layers over one submission's pieces, leaving each finished sequence's last row.
@@ -480,7 +506,7 @@ impl Network {
         let scale = 1.0 / (d as f32).sqrt();
         let norm = |queue: &mut Queue, gain: &Buffer| {
             let numbers = Numbers { m: n as u32, n: e as u32, s: self.hp.eps, ..Default::default() };
-            queue.run(&ops.rms, [Some(&room.x), Some(gain), None, Some(&room.h), None], numbers, [n as u32, 1, 1]);
+            queue.run(&ops.reducing(n).rms, [Some(&room.x), Some(gain), None, Some(&room.h), None], numbers, [n as u32, 1, 1]);
         };
         for (il, layer) in self.layers.iter().enumerate() {
             norm(queue, &layer.attn_norm);
@@ -504,9 +530,9 @@ impl Network {
                 let m = p.tokens.len();
                 let turned = Numbers { m: m as u32, n: d as u32, a: p.at as u32, f: p.past as u32, s: self.hp.eps, ..Default::default() };
                 let bound = [Some(q_at.0), Some(&layer.q_norm), Some(&room.steps), Some(&room.q), None];
-                queue.run(&ops.turn_q, bound, from(q_at, Numbers { k: heads as u32, ..turned }), [m as u32, heads as u32, 1]);
+                queue.run(&ops.reducing(m).turn_q, bound, from(q_at, Numbers { k: heads as u32, ..turned }), [m as u32, heads as u32, 1]);
                 let bound = [Some(k_at.0), Some(&layer.k_norm), Some(&room.steps), Some(k), None];
-                queue.run(&ops.turn_k, bound, from(k_at, Numbers { k: kv_heads as u32, ..turned }), [m as u32, kv_heads as u32, 1]);
+                queue.run(&ops.reducing(m).turn_k, bound, from(k_at, Numbers { k: kv_heads as u32, ..turned }), [m as u32, kv_heads as u32, 1]);
                 let packed = Numbers { m: m as u32, n: kvs as u32, a: p.at as u32, f: p.past as u32, ..Default::default() };
                 queue.run(&ops.pack, [Some(v_at.0), None, None, Some(v), None], from(v_at, packed), [(kvs / 2).div_ceil(64) as u32, m as u32, 1]);
             }
@@ -525,7 +551,7 @@ impl Network {
                     ..Default::default()
                 };
                 let bound = [Some(&room.q), Some(k), Some(v), Some(&room.attended), None];
-                queue.run(&ops.attend, bound, numbers, [m as u32, heads as u32, 1]);
+                queue.run(&ops.reducing(m).attend, bound, numbers, [m as u32, heads as u32, 1]);
             }
             matmul.run(queue, &layer.wo, e, qs, &room.attended, &room.x, n, true);
 
