@@ -169,6 +169,8 @@ pub struct TextInput {
     chip: bool,
     /// Markdown and tags styled in place, with the names a tag may carry.
     decorated: Option<Vec<String>>,
+    /// Names and place links drawn as a bio shows them: no markdown, and a bare npub is a name.
+    bio: bool,
     /// The name a pasted `@npub1…` shows as.
     npub_label: Option<std::rc::Rc<dyn Fn(&str) -> String>>,
     /// What a pasted channel link shows as, seen from the Community named by `here`.
@@ -452,6 +454,16 @@ fn npub_mentions(text: &str) -> Vec<Range<usize>> {
         }
     }
     out
+}
+
+/// The npubs a bio draws as names: bare, `@` or `nostr:`, and none inside a link.
+fn bio_mentions(text: &str) -> Vec<Range<usize>> {
+    let links = crate::markdown::find_urls(text);
+    crate::markdown::find_npubs(text)
+        .into_iter()
+        .filter(|&(start, end, _)| !links.iter().any(|&(a, b)| start < b && end > a))
+        .map(|(start, end, _)| start..end)
+        .collect()
 }
 
 /// What an emoji's art occupies in the drawn text: 1.25em (`.cmp-twemoji`), an em space and a quarter-em.
@@ -2533,7 +2545,8 @@ impl TextInput {
             None => vec![run],
         };
         self.chips.borrow_mut().clear();
-        let runs = match self.decorated.as_ref().filter(|_| !self.content.is_empty() && !self.look.masked) {
+        let names = self.decorated.as_deref().or(self.bio.then_some(&[]));
+        let runs = match names.filter(|_| !self.content.is_empty() && !self.look.masked) {
             Some(names) => self.decorate(runs, names),
             None => runs,
         };
@@ -2555,7 +2568,8 @@ impl TextInput {
         use crate::decorate::Deco;
         let subs = self.subs();
         let labels: Vec<&Sub> = subs.iter().filter(|s| s.label.as_ref().is_some_and(|l| !l.is_empty())).collect();
-        let tokens: Vec<(std::ops::Range<usize>, Deco)> = crate::decorate::tokenize(&self.content, names)
+        let tokens = if self.bio { Vec::new() } else { crate::decorate::tokenize(&self.content, names) };
+        let tokens: Vec<(std::ops::Range<usize>, Deco)> = tokens
             .into_iter()
             .filter(|(r, _)| {
                 // Markdown around a time still styles it, as in the sent message.
@@ -3277,6 +3291,7 @@ impl TextInput {
             colors: None,
             chip: false,
             decorated: None,
+            bio: false,
             npub_label: None,
             link_label: None,
             here: None,
@@ -3442,6 +3457,12 @@ impl TextInput {
         self
     }
 
+    /// Styles names and place links as a bio shows them, markdown left as typed.
+    pub fn as_bio(mut self) -> Self {
+        self.bio = true;
+        self
+    }
+
     /// The names a picked tag shows as, so `@Name` pills.
     pub fn set_mentions(&mut self, names: Vec<String>, cx: &mut Context<Self>) {
         if self.decorated.as_ref() != Some(&names) {
@@ -3527,7 +3548,7 @@ impl TextInput {
         }
         let mut cache = self.subs.borrow_mut();
         // Names can change under the same text, so a draft holding an npub or our link resolves each time.
-        let npubs_named = self.npub_label.is_some() && self.content.contains("@npub1");
+        let npubs_named = self.npub_label.is_some() && self.content.contains(if self.bio { "npub1" } else { "@npub1" });
         let links_named = (self.npub_label.is_some() || self.link_label.is_some()) && self.content.contains("vectorapp.io/");
         if *cache.0 != *self.content || npubs_named || links_named {
             let mut found: Vec<Found> = Vec::new();
@@ -3548,13 +3569,21 @@ impl TextInput {
                 self.times.set(Some((vector_i18n::generation(), holds.map(|h| web_time::Instant::now() + h))));
             }
             if let Some(label) = self.npub_label.as_ref().filter(|_| npubs_named) {
-                found.extend(npub_mentions(&self.content).into_iter().map(|r| {
-                    let name = label(&self.content[r.start + 1..r.end]);
+                let mentions = if self.bio { bio_mentions(&self.content) } else { npub_mentions(&self.content) };
+                found.extend(mentions.into_iter().map(|r| {
+                    let name = label(&self.content[r.end - 63..r.end]);
+                    // A centred field's chip can't follow a name over two rows.
+                    let name = if self.bio { name.replace(' ', "\u{a0}") } else { name };
                     (r, None, Some(format!("@{name}")), None)
                 }));
             }
             if links_named {
-                for r in bare_links(&self.content) {
+                let links = if self.bio {
+                    crate::markdown::find_urls(&self.content).into_iter().map(|(a, b)| a..b).collect()
+                } else {
+                    bare_links(&self.content)
+                };
+                for r in links {
                     let url = &self.content[r.clone()];
                     if let Some(npub) = crate::markdown::profile_link(url) {
                         if let Some(label) = self.npub_label.as_ref() {
@@ -4185,7 +4214,7 @@ pub fn bind_keys(cx: &mut App) {
 
 #[cfg(test)]
 mod npub_tests {
-    use super::{bare_links, npub_mentions, outside_links};
+    use super::{bare_links, bio_mentions, npub_mentions, outside_links};
 
     #[test]
     fn links_are_found_outside_code_and_markdown_targets() {
@@ -4214,6 +4243,14 @@ mod npub_tests {
         let found = npub_mentions(&text);
         assert_eq!(found.len(), 1);
         assert_eq!(&text[found[0].clone()], format!("@{n}"));
+    }
+
+    #[test]
+    fn a_bio_names_npubs_however_written_but_not_inside_links() {
+        let n = "npub1v84qsqlcs56j8dmh6s22eccnpn2d87fdutxhl7rftseh67wzamhqfv9ft6";
+        let text = format!("of {n}, @{n}, nostr:{n} https://njump.me/{n} and x{n}"); // i18n-exempt: fixture
+        let found: Vec<&str> = bio_mentions(&text).into_iter().map(|r| &text[r]).collect();
+        assert_eq!(found, [n.to_string(), format!("@{n}"), format!("nostr:{n}")]);
     }
 }
 
