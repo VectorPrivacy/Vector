@@ -24,7 +24,7 @@ fn rng(seed: u64) -> impl FnMut() -> u64 {
 fn engines() -> Vec<&'static str> {
     let mut v = vec!["generic"];
     if bench::stitched_present() {
-        v.push("stitched");
+        v.extend(["stitched", "narrow"]);
     }
     v
 }
@@ -98,7 +98,7 @@ fn stitched_counter_wraps_like_ctr32be() {
     for start in [u32::MAX - 20, u32::MAX - 7, u32::MAX, 0] {
         let mut block = [0x5au8; 16];
         block[12..].copy_from_slice(&start.to_be_bytes());
-        for len in [16usize, 128, 200, 1024 + 5] {
+        for len in [16usize, 128, 200, 256, 768 + 40, 1024 + 5] {
             let pt: Vec<u8> = (0..len).map(|i| i as u8).collect();
             let mut want = pt.clone();
             ctr::Ctr32BE::<Aes256>::new(&key.into(), &block.into()).apply_keystream(&mut want);
@@ -109,6 +109,13 @@ fn stitched_counter_wraps_like_ctr32be() {
             let mut got = pt.clone();
             s.encrypt(&mut got);
             assert!(got == want, "start {start:#x} len {len}");
+            let mut s = bench::stream("narrow", &key, &[0u8; 16]).unwrap();
+            let Engine::Stitched(gcm) = &mut s.engine else { unreachable!() };
+            // SAFETY: as above.
+            unsafe { gcm.seek(block) };
+            let mut got = pt.clone();
+            s.encrypt(&mut got);
+            assert!(got == want, "narrow start {start:#x} len {len}");
         }
     }
 }

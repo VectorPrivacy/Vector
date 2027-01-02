@@ -210,11 +210,20 @@ pub mod bench {
         }
     }
 
-    /// A stream on the named engine ("stitched" or "generic"), or None if this CPU lacks it.
+    /// A stream on the named engine ("stitched", "narrow" for stitched without VAES, or
+    /// "generic"), or None if this CPU lacks it.
     pub fn stream(engine: &str, key: &[u8; 32], nonce: &[u8; 16]) -> Option<Stream> {
         match engine {
             #[cfg(target_arch = "x86_64")]
             "stitched" if x86::available() => Some(Stream::stitched(key, nonce)),
+            #[cfg(target_arch = "x86_64")]
+            "narrow" if x86::available() => {
+                let mut s = Stream::stitched(key, nonce);
+                if let Engine::Stitched(gcm) = &mut s.engine {
+                    gcm.narrow();
+                }
+                Some(s)
+            }
             "generic" => Some(Stream::generic(key, nonce)),
             _ => None,
         }
