@@ -3,7 +3,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use futures_util::StreamExt as _;
@@ -15,7 +15,7 @@ use crate::whisper::{TimedText, TranscriptionResult, TranscriptionSection};
 /// The name it goes by in the model setting.
 pub const NAME: &str = "tinyasr";
 
-const BASE: &str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models";
+const BASE: &str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/92e3cd22052e233b2eec70f91f5fafb6ceda338b/models";
 
 /// One file as published, gzipped: `name` is what it unpacks to.
 struct File {
@@ -36,7 +36,8 @@ const VAD: File = File { name: "silero_vad.onnx", bytes: 1936861, sha256: "4f4fd
 
 /// A language is heard by the first pack listing it.
 const PACKS: &[Pack] = &[
-    Pack { file: File { name: "en-es-it-pt.tzf", bytes: 32201841, sha256: "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20", plain: "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3" }, langs: &["en", "es", "it", "pt"] },
+    Pack { file: File { name: "en.tzf", bytes: 35370459, sha256: "90099a89382206519d84202a902d818cac6779187932e2b1f4571c48ba314574", plain: "23bdcaa1fa8d67162e9445edf5940ab615dd761c69729337292efb5453e732bb" }, langs: &["en"] },
+    Pack { file: File { name: "en-es-it-pt.tzf", bytes: 32201841, sha256: "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20", plain: "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3" }, langs: &["es", "it", "pt"] },
     Pack { file: File { name: "en-ru-uk.tzf", bytes: 33400935, sha256: "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53", plain: "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69" }, langs: &["ru", "uk"] },
     Pack { file: File { name: "fr-de.tzf", bytes: 32274593, sha256: "bad824503ae2250abab9004e36e863746e540209e01200a2294314e185a6b226", plain: "18d414e8063fc51930fde88790432d1072043f8a23962c494371471d3cdbb4dc" }, langs: &["fr", "de"] },
     Pack { file: File { name: "nl-sv-no-da-is-af.tzf", bytes: 38278216, sha256: "f3953e13b986071c11fc333ae6d9ca973fc0a67e9364fb5203e4ac7082e8d234", plain: "e1e95c3cee91f2c3f812ef772588260b91312858924b791976af831baa1604be" }, langs: &["nl", "sv", "no", "da", "is", "af"] },
@@ -76,7 +77,7 @@ const PACKS: &[Pack] = &[
 ];
 
 /// Megabytes a first use downloads: the detector and one language.
-pub const SIZE_MB: usize = 40;
+pub const SIZE_MB: usize = 41;
 pub const RAM_MB: usize = 400;
 
 /// How much a sender's own languages count: one they always write is ten times as likely.
@@ -99,6 +100,17 @@ fn pack_for(lang: &str) -> Option<&'static Pack> {
         .or_else(|| PACKS.iter().find(|p| p.langs.iter().any(|l| base(l) == base(lang))))
 }
 
+/// English's pack before `en.tzf`: it goes on reading English until that one has arrived.
+const FORMER_EN: &str = "en-es-it-pt.tzf";
+
+/// The pack to read with now: the former English one where only that is here.
+fn on_hand(dir: &Path, wanted: &'static Pack) -> &'static Pack {
+    if wanted.langs != ["en"] || dir.join(wanted.file.name).exists() || !dir.join(FORMER_EN).exists() {
+        return wanted;
+    }
+    PACKS.iter().find(|p| p.file.name == FORMER_EN).unwrap_or(wanted)
+}
+
 /// Whether TinyASR can write down speech in `lang`.
 pub fn covers(lang: &str) -> bool {
     pack_for(lang).is_some()
@@ -115,6 +127,7 @@ pub async fn download<R: Runtime>(handle: &AppHandle<R>) -> Result<(), String> {
 }
 
 pub fn delete<R: Runtime>(handle: &AppHandle<R>) -> bool {
+    DELETIONS.fetch_add(1, Ordering::SeqCst);
     unload();
     dir(handle).is_ok_and(|d| !d.exists() || std::fs::remove_dir_all(d).is_ok())
 }
@@ -193,7 +206,7 @@ async fn fetch<R: Runtime>(handle: &AppHandle<R>, file: &File, language: Option<
     let mut about = serde_json::json!({ "tinyasr": true, "fetch": file.name, "language": language });
     // Raced, as a connection that stalled has no chunk to notice the press at.
     let got = tokio::select! {
-        got = download_to(handle, file, &part, &about) => got,
+        got = download_to(handle, file, &part, Some(&about)) => got,
         () = stopped() => Err("Download cancelled".to_string()),
     };
     let got = got.and_then(|()| unpack(&part, &path));
@@ -205,7 +218,47 @@ async fn fetch<R: Runtime>(handle: &AppHandle<R>, file: &File, language: Option<
     got.map(|()| path)
 }
 
-async fn download_to<R: Runtime>(handle: &AppHandle<R>, file: &File, part: &Path, about: &serde_json::Value) -> Result<(), String> {
+/// One upgrade at a time.
+static UPGRADING: AtomicBool = AtomicBool::new(false);
+/// Counts [`delete`]s, so an upgrade in flight doesn't bring files back.
+static DELETIONS: AtomicU32 = AtomicU32::new(0);
+
+/// Fetches the pack replacing the former English one, in the background and unannounced, so no
+/// transcription waits on it or shows its progress. A failure is retried at the next one.
+fn upgrade<R: Runtime>(handle: &AppHandle<R>, file: &'static File) {
+    if UPGRADING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let handle = *handle;
+    // spawn-detached: app-wide model files, no account state.
+    tokio::spawn(async move {
+        let deletions = DELETIONS.load(Ordering::SeqCst);
+        let deleted = async {
+            while DELETIONS.load(Ordering::SeqCst) == deletions {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        };
+        if let Ok(dir) = dir(&handle) {
+            let part = dir.join(format!("{}.gz.upgrade", file.name));
+            let got = tokio::select! {
+                got = download_to(&handle, file, &part, None) => got,
+                () = deleted => Err("deleted".to_string()),
+            };
+            if got.is_ok() {
+                // Held so a fetch of the same file can't unpack over this one.
+                let _whole = FETCHING.lock().await;
+                if DELETIONS.load(Ordering::SeqCst) == deletions && !dir.join(file.name).exists() {
+                    let _ = unpack(&part, &dir.join(file.name));
+                }
+            }
+            let _ = std::fs::remove_file(&part);
+        }
+        UPGRADING.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Progress is reported only where `about` says what to call it.
+async fn download_to<R: Runtime>(handle: &AppHandle<R>, file: &File, part: &Path, about: Option<&serde_json::Value>) -> Result<(), String> {
     let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true)?;
     let url = format!("{BASE}/{}.gz", file.name);
     let mut out = std::fs::File::create(part).map_err(|e| e.to_string())?;
@@ -233,7 +286,7 @@ async fn download_to<R: Runtime>(handle: &AppHandle<R>, file: &File, part: &Path
                     hash.update(&chunk);
                     out.write_all(&chunk).map_err(|e| e.to_string())?;
                     let now = got * 100 / file.bytes;
-                    if now != percent {
+                    if let Some(about) = about.filter(|_| now != percent) {
                         percent = now;
                         let mut event = about.clone();
                         event["progress"] = now.into();
@@ -395,7 +448,12 @@ pub async fn transcribe<R: Runtime>(
 ) -> Result<TranscriptionResult, String> {
     let pack = pack_for(lang).ok_or_else(|| format!("TinyASR has no model for {lang}"))?;
     let vad = fetch(handle, &VAD, None).await?;
+    let wanted = pack;
+    let pack = on_hand(&dir(handle)?, wanted);
     let file = fetch(handle, &pack.file, Some(base(lang))).await?;
+    if pack.file.name != wanted.file.name {
+        upgrade(handle, &wanted.file);
+    }
     let mut guard = loaded();
     let l = guard.get_or_insert_with(|| Loaded { detector: None, pack: None, used: std::time::Instant::now() });
     if l.pack.as_ref().is_none_or(|(name, _)| *name != pack.file.name) {
@@ -478,14 +536,29 @@ fn sections(words: &[tinyasr::Word], confidence: f32) -> Vec<TranscriptionSectio
 
 #[cfg(test)]
 mod tests {
-    use super::{best, covers, delete_pack_in, installed_in, judge, pack_for, sections};
+    use super::{best, covers, delete_pack_in, installed_in, judge, on_hand, pack_for, sections};
 
     #[test]
     fn a_language_is_found_by_its_base_code() {
-        assert_eq!(pack_for("en").unwrap().file.name, "en-es-it-pt.tzf");
+        assert_eq!(pack_for("en").unwrap().file.name, "en.tzf");
+        assert_eq!(pack_for("pt").unwrap().file.name, "en-es-it-pt.tzf");
         assert_eq!(pack_for("zh").unwrap().file.name, "zh.tzf");
         assert!(covers("no") && covers("ku-Sorani"));
         assert!(!covers("sw") && !covers("cy"));
+    }
+
+    #[test]
+    fn the_former_english_pack_reads_english_until_the_new_one_is_here() {
+        let dir = std::env::temp_dir().join(format!("tinyasr-former-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let read = |lang| on_hand(&dir, pack_for(lang).unwrap()).file.name;
+        assert_eq!(read("en"), "en.tzf");
+        std::fs::write(dir.join("en-es-it-pt.tzf"), [0u8; 1]).unwrap();
+        assert_eq!(read("en"), "en-es-it-pt.tzf");
+        assert_eq!(read("fr"), "fr-de.tzf");
+        std::fs::write(dir.join("en.tzf"), [0u8; 1]).unwrap();
+        assert_eq!(read("en"), "en.tzf");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
