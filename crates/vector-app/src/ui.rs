@@ -867,6 +867,9 @@ enum MenuAct {
     MemberTimeout(String, String, u64),
     /// Kick, or (true) ban, once confirmed.
     MemberRemove(String, String, bool),
+    /// Mute or unmute a person everywhere, as their profile does.
+    MemberMute(String),
+    MemberUnblock(String),
     /// A message's menu row.
     Msg(String, msgmenu_ops::MsgAct),
     /// Ask to hide a run of system lines for everyone.
@@ -3206,7 +3209,7 @@ impl VectorApp {
                 cx,
             ),
             MenuAct::StartTogglePin(key) => self.start_pin(key, cx),
-            act @ (MenuAct::MemberNickname(..) | MenuAct::MemberMini(..) | MenuAct::MemberTimeout(..) | MenuAct::MemberRemove(..)) => {
+            act @ (MenuAct::MemberNickname(..) | MenuAct::MemberMini(..) | MenuAct::MemberMute(..) | MenuAct::MemberUnblock(..) | MenuAct::MemberTimeout(..) | MenuAct::MemberRemove(..)) => {
                 self.member_menu_act(act, window, cx);
             }
             act @ (MenuAct::VoiceVolume(..) | MenuAct::VoiceModerate { .. } | MenuAct::ViewProfile(_)) => {
@@ -23215,6 +23218,32 @@ impl VectorApp {
         .detach();
     }
 
+    fn toggle_person_mute(&mut self, npub: String, cx: &mut Context<Self>) {
+        // The empty DM row holds the mute, as the backend's does; it stays unlisted.
+        self.store.borrow_mut().ensure_dm(&npub);
+        if !self.live {
+            if let Some(chat) = self.store.borrow_mut().chat_mut(&npub) {
+                chat.muted = !chat.muted;
+            }
+            cx.notify();
+            return;
+        }
+        let rx = backend::run(backend::prefs::toggle_mute(npub.clone()));
+        cx.spawn(async move |this, cx| {
+            let Ok(Some(muted)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                let mut store = this.store.borrow_mut();
+                store.ensure_dm(&npub);
+                if let Some(chat) = store.chat_mut(&npub) {
+                    chat.muted = muted;
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn on_profile(
         &mut self,
         act: crate::profile::Act,
@@ -23245,31 +23274,7 @@ impl VectorApp {
                 }
             }
             Act::Message => self.open_chat(npub.into(), window, cx),
-            Act::ToggleMute => {
-                // The empty DM row holds the mute, as the backend's does; it stays unlisted.
-                self.store.borrow_mut().ensure_dm(&npub);
-                if !self.live {
-                    if let Some(chat) = self.store.borrow_mut().chat_mut(&npub) {
-                        chat.muted = !chat.muted;
-                    }
-                    cx.notify();
-                    return;
-                }
-                let rx = backend::run(backend::prefs::toggle_mute(npub.clone()));
-                cx.spawn(async move |this, cx| {
-                    let Ok(Some(muted)) = rx.await else { return };
-                    this.update(cx, |this, cx| {
-                        let mut store = this.store.borrow_mut();
-                        store.ensure_dm(&npub);
-                        if let Some(chat) = store.chat_mut(&npub) {
-                            chat.muted = muted;
-                        }
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .detach();
-            }
+            Act::ToggleMute => self.toggle_person_mute(npub, cx),
             Act::Share | Act::CopyNpub => {
                 let (text, done) = if act == Act::Share {
                     (
