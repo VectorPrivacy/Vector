@@ -193,59 +193,113 @@ static float finished(constant P& p, float v, const device float* bias, uint r, 
 }
 
 // out[(b + i) * n + r] = x[a + i] . w[r], then [`finished`]. `k` is a multiple of 32.
+//
 // A threadgroup of four simdgroups makes 64 rows of `x` by 32 rows of `w`, a weight block at a
-// time, so each weight is decoded once for all 64. A simdgroup takes sixteen of those rows, and
-// multiplies none past `x`'s last.
+// time, so each weight is decoded once for all of them. A simdgroup takes sixteen rows of `x`,
+// or when `x` has no more than 32, the other two take half of each block's columns.
+//
+// A threadgroup's time is its longest chain of multiplies, and a GPU holds more threadgroups the
+// less memory each asks for: hence two sets of accumulators fed in turn, half floats, and one
+// buffer used again for the sums and the outputs.
 template <typename W>
 static void product(
     constant P& p, const device uint* w, const device float* x, const device float* bias,
-    device float* out, threadgroup float* xs, threadgroup float* ws,
-    uint2 group, uint lane, uint sg)
+    device float* out, threadgroup float* mem, uint2 group, uint lane, uint sg)
 {
+    threadgroup half* xs = (threadgroup half*)mem;
+    threadgroup half* ws = xs + 64 * 32;
     const uint r0 = group.x * 32, i0 = group.y * 64, me = sg * 32 + lane;
+    // This thread's row of `x` and of the weights, and the part of each it brings in.
     const uint row = min(i0 + me / 2, p.m - 1), half_row = (me & 1) * 16;
     const uint mine_w = me / 4, quarter = (me & 3) * 2;
-    const bool upper = i0 + sg * 16 < p.m, lower = i0 + sg * 16 + 8 < p.m;
-#define EACH(F) F(0, 0) F(0, 1) F(0, 2) F(0, 3) F(1, 0) F(1, 1) F(1, 2) F(1, 3)
-#define DECLARE(i, j) F8 s##i##j = make_filled_simdgroup_matrix<float, 8, 8>(0.0);
-    EACH(DECLARE)
+    const bool split = p.m <= 32;
+    const uint at_x = (split ? sg & 1 : sg) * 16;
+    const uint from = split ? (sg >> 1) * 2 : 0, to = split ? from + 2 : 4;
+    const bool upper = i0 + at_x < p.m, lower = i0 + at_x + 8 < p.m;
+
+    // Eight rows of `x` (the first index) by eight of the weights.
+    F8 sums[2][4], more[2][4];
+    for (uint i = 0; i < 2; i++)
+        for (uint j = 0; j < 4; j++)
+            sums[i][j] = more[i][j] = make_filled_simdgroup_matrix<float, 8, 8>(0.0);
+
     for (uint block = 0; block < p.k / 32; block++) {
         threadgroup_barrier(mem_flags::mem_threadgroup);
-        const device float4* from = (const device float4*)(x + (p.a + row) * p.k + 32 * block + half_row);
-        threadgroup float4* into = (threadgroup float4*)(xs + (me / 2) * 32 + half_row);
-        into[0] = from[0]; into[1] = from[1]; into[2] = from[2]; into[3] = from[3];
+        const device float4* line = (const device float4*)(x + (p.a + row) * p.k + 32 * block + half_row);
+        threadgroup half4* into = (threadgroup half4*)(xs + (me / 2) * 32 + half_row);
+        for (uint q = 0; q < 4; q++) into[q] = half4(line[q]);
         W::decode(w, min(r0 + mine_w, p.n - 1), p.k, block, ws + mine_w * 32, quarter, 2);
         threadgroup_barrier(mem_flags::mem_threadgroup);
-        for (uint cb = 0; upper && cb < 4; cb++) {
-            F8 a0, a1, b0, b1, b2, b3;
-            simdgroup_load(a0, xs + (sg * 16) * 32 + cb * 8, 32);
-            simdgroup_load(b0, ws + 0 * 32 + cb * 8, 32, ulong2(0), true);
-            simdgroup_load(b1, ws + 8 * 32 + cb * 8, 32, ulong2(0), true);
-            simdgroup_load(b2, ws + 16 * 32 + cb * 8, 32, ulong2(0), true);
-            simdgroup_load(b3, ws + 24 * 32 + cb * 8, 32, ulong2(0), true);
-#define ACCUMULATE(i, j) simdgroup_multiply_accumulate(s##i##j, a##i, b##j, s##i##j);
-            ACCUMULATE(0, 0) ACCUMULATE(0, 1) ACCUMULATE(0, 2) ACCUMULATE(0, 3)
-            if (lower) {
-                simdgroup_load(a1, xs + (sg * 16 + 8) * 32 + cb * 8, 32);
-                ACCUMULATE(1, 0) ACCUMULATE(1, 1) ACCUMULATE(1, 2) ACCUMULATE(1, 3)
+        for (uint cb = from; upper && cb < to; cb += 2) {
+            simdgroup_half8x8 a[2][2], b[2][4];
+#pragma clang loop unroll(full)
+            for (uint c = 0; c < 2; c++) {
+                simdgroup_load(a[c][0], xs + at_x * 32 + (cb + c) * 8, 32);
+#pragma clang loop unroll(full)
+                for (uint j = 0; j < 4; j++)
+                    simdgroup_load(b[c][j], ws + j * 8 * 32 + (cb + c) * 8, 32, ulong2(0), true);
+            }
+#pragma clang loop unroll(full)
+            for (uint j = 0; j < 4; j++) {
+                simdgroup_multiply_accumulate(sums[0][j], a[0][0], b[0][j], sums[0][j]);
+                simdgroup_multiply_accumulate(more[0][j], a[1][0], b[1][j], more[0][j]);
+            }
+            if (!lower) continue;
+#pragma clang loop unroll(full)
+            for (uint c = 0; c < 2; c++)
+                simdgroup_load(a[c][1], xs + (at_x + 8) * 32 + (cb + c) * 8, 32);
+#pragma clang loop unroll(full)
+            for (uint j = 0; j < 4; j++) {
+                simdgroup_multiply_accumulate(sums[1][j], a[0][1], b[0][j], sums[1][j]);
+                simdgroup_multiply_accumulate(more[1][j], a[1][1], b[1][j], more[1][j]);
             }
         }
     }
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-    threadgroup float* mine = xs + sg * 16 * 32;
-#define STORE(i, j) simdgroup_store(s##i##j, mine + i * 8 * 32 + j * 8, 32);
-    EACH(STORE)
-    simdgroup_barrier(mem_flags::mem_threadgroup);
-    for (uint t = lane; t < 16 * 32; t += 32) {
-        const uint i = i0 + sg * 16 + t / 32, r = r0 + t % 32;
-        if (i >= p.m || r >= p.n) continue;
-        device float* to = out + (p.b + i) * p.n + r;
-        *to = finished(p, mine[t], bias, r, p.c & 2 ? *to : 0.0);
+
+    const F8 one = F8(1.0);
+#pragma clang loop unroll(full)
+    for (uint i = 0; i < 2; i++)
+#pragma clang loop unroll(full)
+        for (uint j = 0; j < 4; j++)
+            simdgroup_multiply_accumulate(sums[i][j], more[i][j], one, sums[i][j]);
+    if (split) {
+        // The second pair's halves, handed to the first.
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        if (sg >= 2) {
+#pragma clang loop unroll(full)
+            for (uint i = 0; i < 2; i++)
+#pragma clang loop unroll(full)
+                for (uint j = 0; j < 4; j++)
+                    simdgroup_store(sums[i][j], mem + (sg - 2) * 512 + i * 8 * 32 + j * 8, 32);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        if (sg < 2) {
+#pragma clang loop unroll(full)
+            for (uint i = 0; i < 2; i++)
+#pragma clang loop unroll(full)
+                for (uint j = 0; j < 4; j++) {
+                    F8 other;
+                    simdgroup_load(other, mem + sg * 512 + i * 8 * 32 + j * 8, 32);
+                    simdgroup_multiply_accumulate(sums[i][j], other, one, sums[i][j]);
+                }
+        }
     }
-#undef EACH
-#undef DECLARE
-#undef ACCUMULATE
-#undef STORE
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (split && sg >= 2) return;
+    // Eight rows of outputs at a time, through the simdgroup's own part of the buffer.
+    threadgroup float* mine = mem + sg * 256;
+    for (uint band = 0; band < 2; band++) {
+#pragma clang loop unroll(full)
+        for (uint j = 0; j < 4; j++) simdgroup_store(sums[band][j], mine + j * 8, 32);
+        simdgroup_barrier(mem_flags::mem_threadgroup);
+        for (uint t = lane; t < 8 * 32; t += 32) {
+            const uint i = i0 + at_x + band * 8 + t / 32, r = r0 + t % 32;
+            if (i >= p.m || r >= p.n) continue;
+            device float* o = out + (p.b + i) * p.n + r;
+            *o = finished(p, mine[t], bias, r, p.c & 2 ? *o : 0.0);
+        }
+        simdgroup_barrier(mem_flags::mem_threadgroup);
+    }
 }
 
 #define PRODUCT(name, W)                                                                        \
@@ -255,9 +309,8 @@ static void product(
         device float* out [[buffer(4)]], uint3 group [[threadgroup_position_in_grid]],          \
         uint lane [[thread_index_in_simdgroup]], uint sg [[simdgroup_index_in_threadgroup]])    \
     {                                                                                           \
-        threadgroup float xs[64 * 32];                                                          \
-        threadgroup float ws[32 * 32];                                                           \
-        product<W>(p, w, x, bias, out, xs, ws, group.xy, lane, sg);                             \
+        threadgroup float mem[(64 * 32 + 32 * 32) / 2];                                         \
+        product<W>(p, w, x, bias, out, mem, group.xy, lane, sg);                                \
     }
 
 PRODUCT(product_f16, F16)
