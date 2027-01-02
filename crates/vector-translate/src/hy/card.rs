@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use vector_ai::gguf::{Gguf, Tensor};
 use vector_ai::gpu::wgpu::{Buffer, ComputePipeline};
-use vector_ai::gpu::{Card, Format, Numbers, Products, Queue, Weight, flush, shaders, upload};
+use vector_ai::gpu::{Card, Format, Numbers, Products, Queue, Staged, Weight, packed, shaders, upload};
 use vector_ai::{q5k, q6};
 
 use super::model::{HParams, N_CTX};
@@ -200,7 +200,7 @@ impl Network {
             return Err("the model's sizes don't suit the card".into());
         }
         let ff = usize::try_from(find("blk.0.ffn_down.weight")?.dims[0]).map_err(|_| "the model's sizes are off")?;
-        let (mut staged, mut weight_bytes) = (0, 0);
+        let (mut staged, mut weight_bytes) = (Staged::default(), 0);
         let floats = |name: &str, len: usize| -> Result<Buffer, String> {
             let t = find(name)?;
             if t.kind != F32 || t.dims[0] != len as u64 || t.n_dims != 1 {
@@ -233,9 +233,8 @@ impl Network {
         let mut vocabulary = Vec::new();
         for first in (0..vocab).step_by(part) {
             let rows = part.min(vocab - first);
-            let words = format.words(&from[first * row..(first + rows) * row]);
-            let weight = Weight { buffer: upload(&card, &words), format };
-            flush(&card, &mut staged, weight.buffer.size())?;
+            let weight = Weight { buffer: packed(&card, format, &from[first * row..(first + rows) * row])?, format };
+            staged.add(&card, weight.buffer.size())?;
             vocabulary.push(Vocabulary { first, rows, weight, logits: card.storage(4 * (SEQUENCES * rows) as u64) });
         }
         weight_bytes += vocab * words;
@@ -246,13 +245,13 @@ impl Network {
             }
             let format = Format::of(t.kind).ok_or_else(|| format!("{name} is in an unsupported format"))?;
             let len = format.file_len(cols, rows).ok_or_else(|| format!("{name} is not the size expected"))?;
-            let words = format.words(place(t, len)?);
-            if words.len() as u64 > limit {
+            let bytes = format.card_len(len);
+            if bytes as u64 > limit {
                 return Err("the model is too large for the card".into());
             }
-            weight_bytes += words.len();
-            let buffer = upload(&card, &words);
-            flush(&card, &mut staged, buffer.size())?;
+            weight_bytes += bytes;
+            let buffer = packed(&card, format, place(t, len)?)?;
+            staged.add(&card, buffer.size())?;
             Ok(Weight { buffer, format })
         };
         let out_norm = floats("output_norm.weight", e)?;
@@ -543,7 +542,7 @@ mod tests {
                 }
             }
             let products = Products::new(&card, &[format]);
-            let weight = upload(&card, &format.words(&data));
+            let weight = packed(&card, format, &data).unwrap();
             for m in [3usize, 20] {
                 let x: Vec<f32> = (0..m * cols).map(|i| ((i * 37 % 101) as f32 - 50.0) / 50.0).collect();
                 let input = upload(&card, &x.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>());

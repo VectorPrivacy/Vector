@@ -15,6 +15,7 @@ const SCALE: usize = 208;
 /// Values taken at a time.
 const GROUP: usize = 32;
 /// Vectors taken together, sharing the decoding of the weights.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 const TOGETHER: usize = 4;
 
 /// Float vectors quantised to eight bits, a scale to each 256 values as ggml has for these

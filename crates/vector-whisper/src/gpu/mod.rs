@@ -103,7 +103,7 @@ mod tests {
             let tensor = Tensor { kind, ne: [cols, rows, 1], data: &data };
             let floats = crate::weights::floats(&tensor);
             let g = &gpu.inner;
-            let w = weights::weight(g, &tensor, rows, cols);
+            let w = weights::weight(g, &tensor, rows, cols).unwrap();
             let input = weights::upload(g, bytemuck::cast_slice(&x));
             let buffer = |usage| {
                 g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (4 * m * rows) as u64, usage, mapped_at_creation: false })
@@ -165,7 +165,7 @@ mod tests {
             let data = noise(kind, rows * cols);
             let tensor = Tensor { kind, ne: [cols, rows, 1], data: &data };
             let floats_ = crate::weights::floats(&tensor);
-            let w = weights::weight(g, &tensor, rows, cols);
+            let w = weights::weight(g, &tensor, rows, cols).unwrap();
             let input = weights::upload(g, bytemuck::cast_slice(&x));
             let added = weights::upload(g, bytemuck::cast_slice(&bias));
             let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, c: 1, ..Default::default() };
@@ -200,7 +200,7 @@ mod tests {
             let data = noise(kind, rows * cols);
             let tensor = Tensor { kind, ne: [cols, rows, 1], data: &data };
             let floats_ = crate::weights::floats(&tensor);
-            let w = weights::weight(g, &tensor, rows, cols);
+            let w = weights::weight(g, &tensor, rows, cols).unwrap();
             let input = weights::upload(g, bytemuck::cast_slice(&halves));
             let added = weights::upload(g, bytemuck::cast_slice(&bias));
             let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, c: 1, ..Default::default() };
@@ -248,7 +248,7 @@ mod tests {
             let data = noise(kind, rows * cols);
             let tensor = Tensor { kind, ne: [cols, rows, 1], data: &data };
             let floats_ = crate::weights::floats(&tensor);
-            let w = weights::weight(g, &tensor, rows, cols);
+            let w = weights::weight(g, &tensor, rows, cols).unwrap();
             let input = weights::upload(g, bytemuck::cast_slice(&x));
             let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, ..Default::default() };
             let bound = [Some(&w.buffer), Some(&input), None];

@@ -1,5 +1,6 @@
 //! The card's memory as its driver counts it, asked without making a device.
 
+#[cfg(not(target_family = "wasm"))]
 use std::sync::OnceLock;
 
 /// A card [`super::Card::request`] would take.

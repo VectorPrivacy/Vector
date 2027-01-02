@@ -14,7 +14,7 @@ mod weights;
 pub use free::{Memory, memory};
 pub use products::Products;
 pub use queue::{Numbers, Queue};
-pub use weights::{Format, Weight, flush, upload};
+pub use weights::{Format, Staged, Weight, packed, upload};
 pub use wgpu;
 
 use std::sync::{Arc, Mutex};

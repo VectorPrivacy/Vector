@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 pub use vector_ai::gpu::Weight;
-use vector_ai::gpu::{Format, flush};
+use vector_ai::gpu::{Format, Staged, packed};
 use vector_ai::q4::to_half;
 use wgpu::Buffer;
 
@@ -59,7 +59,7 @@ pub struct DecoderBiases {
 
 pub(super) use vector_ai::gpu::upload;
 
-pub(super) fn weight(gpu: &Inner, t: &Tensor, rows: usize, cols: usize) -> Weight {
+pub(super) fn weight(gpu: &Inner, t: &Tensor, rows: usize, cols: usize) -> Result<Weight, Error> {
     let format = match t.kind {
         Kind::Q8_0 if cols % 32 == 0 => Format::Q8,
         Kind::Q5_0 if cols % 32 == 0 => Format::Q5,
@@ -72,19 +72,19 @@ pub(super) fn weight(gpu: &Inner, t: &Tensor, rows: usize, cols: usize) -> Weigh
             let halves: Vec<u16> = floats(t).into_iter().take(rows * cols).map(to_half).collect();
             upload(gpu, bytemuck::cast_slice(&halves))
         }
-        _ => upload(gpu, &format.words(t.data)),
+        _ => packed(gpu, format, t.data).map_err(Error::Gpu)?,
     };
-    Weight { buffer, format }
+    Ok(Weight { buffer, format })
 }
 
 impl Loaded {
     pub fn new(gpu: &Gpu, file: &File) -> Result<Loaded, Error> {
         let inner = gpu.inner.clone();
         let g = &*inner;
-        let mut staged = 0;
+        let mut staged = Staged::default();
         let model = Model::new(file, &mut |t: &Tensor, rows, cols| {
-            let w = weight(g, t, rows, cols);
-            flush(g, &mut staged, w.buffer.size()).map_err(Error::Gpu)?;
+            let w = weight(g, t, rows, cols)?;
+            staged.add(g, w.buffer.size()).map_err(Error::Gpu)?;
             Ok(w)
         })?;
         let vector = |v: &[f32]| upload(g, bytemuck::cast_slice(v));

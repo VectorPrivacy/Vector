@@ -1,7 +1,9 @@
 //! Weights on the card: blocks repacked into words a shader can address.
 
+use std::sync::Mutex;
+
 use wgpu::util::DeviceExt;
-use wgpu::{Buffer, BufferUsages};
+use wgpu::{Buffer, BufferUsages, WriteOnly};
 
 use super::{Card, grids, shaders};
 use crate::q4::half;
@@ -98,37 +100,61 @@ impl Format {
         }
     }
 
-    /// `data` as the file lays it out, repacked for the card: any table, then each block's scale
-    /// (and minimum) as a float's bits and its other bytes. Half floats go as they are.
-    pub fn words(self, data: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    /// `data` as the file lays it out, repacked for the card into `out`: any table, then each
+    /// block's scale (and minimum) as a float's bits and its other bytes. Half floats go as they
+    /// are. The shared workers take a run of blocks each.
+    fn write(self, data: &[u8], out: WriteOnly<'_, [u8]>) {
         let (_, bytes, words) = self.block();
-        if words == 0 {
-            return data.into();
+        // A format kept as it is copies in runs of this many bytes.
+        let (from, to) = if words == 0 { (4096, 4096) } else { (bytes, words * 4) };
+        let table = self.table();
+        let (mut head, mut out) = out.split_at(table.len());
+        head.copy_from_slice(&table);
+        let pool = crate::pool::shared();
+        let each = data.len().div_ceil(from).div_ceil(4 * crate::cpu::cores()).max(1);
+        let mut runs = Vec::new();
+        for run in data.chunks(each * from) {
+            let len = if words == 0 { run.len() } else { run.len() / from * to };
+            let (piece, rest) = out.split_at(len);
+            runs.push(Mutex::new(Some((run, piece))));
+            out = rest;
         }
-        let mut out = self.table();
-        out.reserve_exact(data.len() / bytes * words * 4);
-        let float = |b: &[u8]| half(u16::from_le_bytes([b[0], b[1]])).to_le_bytes();
-        for block in data.chunks_exact(bytes) {
-            match self {
-                // The file's order: low nibbles, high bits, the small scales, then the scale.
-                Format::Q6 => {
-                    let (values, rest) = block.split_at(192);
-                    out.extend_from_slice(&float(&rest[16..]));
-                    out.extend_from_slice(&rest[..16]);
-                    out.extend_from_slice(values);
-                }
-                Format::Q4K | Format::Q5K => {
-                    out.extend_from_slice(&float(block));
-                    out.extend_from_slice(&float(&block[2..]));
-                    out.extend_from_slice(&block[4..]);
-                }
-                _ => {
-                    out.extend_from_slice(&float(block));
-                    out.extend_from_slice(&block[2..]);
-                }
+        pool.run(runs.len(), |i| {
+            let Some((run, mut piece)) = runs[i].lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+            if words == 0 {
+                return piece.copy_from_slice(run);
+            }
+            // The widest block, six-bit values', is 53 words.
+            let mut packed = [0u8; 212];
+            for block in run.chunks_exact(from) {
+                let (mut one, rest) = piece.split_at(to);
+                self.pack(block, &mut packed[..to]);
+                one.copy_from_slice(&packed[..to]);
+                piece = rest;
+            }
+        });
+    }
+
+    /// One block's words.
+    fn pack(self, block: &[u8], out: &mut [u8]) {
+        let float = |at: usize| half(u16::from_le_bytes([block[at], block[at + 1]])).to_le_bytes();
+        match self {
+            // The file's order: low nibbles, high bits, the small scales, then the scale.
+            Format::Q6 => {
+                out[..4].copy_from_slice(&float(208));
+                out[4..20].copy_from_slice(&block[192..208]);
+                out[20..].copy_from_slice(&block[..192]);
+            }
+            Format::Q4K | Format::Q5K => {
+                out[..4].copy_from_slice(&float(0));
+                out[4..8].copy_from_slice(&float(2));
+                out[8..].copy_from_slice(&block[4..]);
+            }
+            _ => {
+                out[..4].copy_from_slice(&float(0));
+                out[4..].copy_from_slice(&block[2..]);
             }
         }
-        out.into()
     }
 }
 
@@ -141,18 +167,47 @@ pub fn upload(card: &Card, bytes: &[u8]) -> Buffer {
     card.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage: BufferUsages::STORAGE })
 }
 
+/// A buffer of `data` in `format`, repacked straight into its mapping.
+pub fn packed(card: &Card, format: Format, data: &[u8]) -> Result<Buffer, String> {
+    let len = format.card_len(data.len());
+    let buffer = card.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: (len as u64).next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT),
+        usage: BufferUsages::STORAGE,
+        mapped_at_creation: true,
+    });
+    let mut view = buffer.slice(..).get_mapped_range_mut().map_err(|e| e.to_string())?;
+    format.write(data, view.slice(..len));
+    drop(view);
+    buffer.unmap();
+    Ok(buffer)
+}
+
 /// An upload is held twice until the card takes it, so a model goes across this much at a time.
 const STAGED: u64 = 64 << 20;
 
-/// Sends the uploads waiting once they add up to [`STAGED`].
-pub fn flush(card: &Card, staged: &mut u64, added: u64) -> Result<(), String> {
-    *staged += added;
-    if *staged >= STAGED {
-        *staged = 0;
-        card.queue.submit([]);
-        // A browser drives this from its event loop.
-        #[cfg(not(target_family = "wasm"))]
-        card.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
+/// Uploads on their way to the card.
+#[derive(Default)]
+pub struct Staged {
+    waiting: u64,
+    sent: Option<wgpu::SubmissionIndex>,
+}
+
+impl Staged {
+    /// Counts `added`, sending what waits once it adds up to [`STAGED`]. The card takes one batch
+    /// while the next is packed.
+    pub fn add(&mut self, card: &Card, added: u64) -> Result<(), String> {
+        self.waiting += added;
+        if self.waiting < STAGED {
+            return Ok(());
+        }
+        self.waiting = 0;
+        let before = self.sent.replace(card.queue.submit([]));
+        // A browser ignores the wait: its event loop drives the card.
+        if let Some(index) = before {
+            let wait = wgpu::PollType::Wait { submission_index: Some(index), timeout: None };
+            card.device.poll(wait).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
-    Ok(())
 }

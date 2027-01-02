@@ -275,6 +275,7 @@ impl std::ops::Deref for Tiles {
 }
 
 pub struct Matrix {
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     kernel: Option<Kernel>,
     order: Order,
     rows: usize,
