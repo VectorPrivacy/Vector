@@ -16,12 +16,12 @@ pub fn large_enough(memory_mb: u64) -> bool {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         return memory_mb >= 15 * 1024;
     }
-    model::gpu().is_some_and(|g| g.discrete && g.total >= LEAST_CARD)
+    !cfg!(target_os = "android") && model::discrete_gpu() && model::gpu().is_some_and(|(_, _, total)| total >= LEAST_CARD)
 }
 
 /// Whether the 7B may be loaded now (`loaded` false), or may stay loaded (true).
 pub fn room(loaded: bool) -> bool {
-    // Metal's figure only counts this process, so ask macOS how the shared memory is doing.
+    // ggml's Metal figure only counts this process, so ask macOS how the shared memory is doing.
     if cfg!(target_os = "macos") {
         return vector_ai::memory::pressure() <= 1;
     }
@@ -48,14 +48,15 @@ pub fn holds(path: &std::path::Path) -> bool {
 
 /// The GPU memory free now, where there is a GPU.
 fn free() -> Option<usize> {
-    let card = model::gpu()?;
+    let (_, free, total) = model::gpu()?;
     // Vulkan on Windows answers as though no other program held any of a card's memory, so there
     // it is the total less what Windows counts as in use.
     #[cfg(windows)]
-    if card.discrete
+    if model::discrete_gpu()
         && let Some(used) = vector_ai::memory::dedicated_in_use()
     {
-        return Some(card.free.min(card.total.saturating_sub(used)));
+        return Some(free.min(total.saturating_sub(used)));
     }
-    Some(card.free)
+    let _ = total;
+    Some(free)
 }

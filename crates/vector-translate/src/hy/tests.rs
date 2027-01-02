@@ -126,7 +126,7 @@ fn a_freed_gpu_backend_leaves_no_shaders_behind() {
         s.1 as f64 / 1048576.
     };
     let before = held();
-    let (dev, _, _) = super::ggml::gpu().expect("a GPU");
+    let (dev, _, _) = model::gpu().expect("a GPU");
     let listed = held();
     let mut last = 0.;
     for round in 0..3 {
@@ -214,65 +214,4 @@ fn a_batch_says_what_each_would_alone() {
     })
     .unwrap();
     assert_eq!(together.into_inner().unwrap(), alone);
-}
-
-/// Needs the model, as above, and a graphics card.
-#[test]
-#[ignore]
-fn a_card_says_what_the_processor_does() {
-    let Ok(path) = std::env::var("HY_MODEL") else { return };
-    let path = Path::new(&path);
-    let mut cpu = Model::load_keeping(path, Device::Cpu { threads: super::cpu_threads(false) }, false).unwrap();
-    let map = std::sync::Arc::new(super::tiles::open(path, None, false).unwrap());
-    let (gg, _) = super::tiles::read(&map).unwrap();
-    let t = std::time::Instant::now();
-    let mut hp = cpu.hp;
-    if let Ok(n) = std::env::var("HY_LAYERS") {
-        hp.n_layer = n.parse().unwrap();
-    }
-    let ordered = std::sync::Arc::new(super::tiles::open(path, super::tiles::own(), false).unwrap());
-    let (arranged, _) = super::tiles::read(&ordered).unwrap();
-    // The 7B's formats only ggml reads on the processor, and it runs every layer.
-    let mut plain = super::network::Network::reads(&arranged).then(|| super::network::Network::load(&arranged, &ordered, hp, super::cpu_threads(false)).unwrap());
-    let mut card = super::card::Network::load(&gg, &map, hp).unwrap();
-    eprintln!("card loaded in {:?}, {} MB", t.elapsed(), card.weight_bytes >> 20);
-    let text = "Translate the following text into German:\n\nI will be there in ten minutes, save me a seat near the window if you can.";
-    let mut tokens = cpu.prompt_ids(text);
-    // Longer than one submission, so the pieces are joined.
-    if std::env::var_os("HY_LONG").is_some() {
-        tokens = tokens.iter().copied().cycle().take(600).collect();
-    }
-    let (mut ours, mut theirs) = (Vec::new(), Vec::new());
-    let mut past = 0;
-    for step in 0..12 {
-        let t = std::time::Instant::now();
-        match &mut plain {
-            Some(plain) => plain.eval(&[(0, past, &tokens)], &mut theirs).unwrap(),
-            None => cpu.eval(&tokens, &mut theirs).unwrap(),
-        }
-        let cpu_took = t.elapsed();
-        let t = std::time::Instant::now();
-        card.eval(&[(0, past, &tokens)], &mut ours).unwrap();
-        let card_took = t.elapsed();
-        past += tokens.len();
-        let far = ours.iter().zip(&theirs).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
-        let top = |v: &[f32]| (0..v.len()).max_by(|&a, &b| v[a].total_cmp(&v[b])).unwrap() as u32;
-        let (a, b) = (top(&ours), top(&theirs));
-        eprintln!("step {step}: {} tokens, furthest {far:.3}, best {a} ({:.2}) and {b} ({:.2}), card {card_took:?}, processor {cpu_took:?}", tokens.len(), ours[a as usize], theirs[b as usize]);
-        assert!(far < 1.5, "the logits differ by {far}");
-        tokens = vec![b.min(cpu.special_from - 1)];
-    }
-
-    // Two sequences at once say what each does alone.
-    card.add_slot(512).unwrap();
-    let (a, b) = (cpu.prompt_ids("Translate the following text into French:\n\nGood night!"), cpu.prompt_ids("Translate the following text into Spanish:\n\nWhere are you now?"));
-    let (mut first, mut second) = (Vec::new(), Vec::new());
-    card.eval(&[(0, 0, &a)], &mut first).unwrap();
-    card.eval(&[(1, 0, &b)], &mut second).unwrap();
-    first.append(&mut second);
-    let mut together = Vec::new();
-    card.eval(&[(0, 0, &a), (1, 0, &b)], &mut together).unwrap();
-    let far = first.iter().zip(&together).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
-    eprintln!("batch: furthest {far:.3}");
-    assert!(first.len() == together.len() && far < 0.5, "a batch differs by {far}");
 }
