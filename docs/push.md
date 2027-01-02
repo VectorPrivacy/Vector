@@ -8,7 +8,29 @@ How a closed phone or browser rings. Code: `crates/vector-push` (what travels),
 
 A device hands each contact a ticket: its push address sealed to the pusher, and a key to encrypt a
 notice with. A contact's app wakes it by sending both in one event. The pusher keeps nothing but
-which tickets are on hold.
+which tickets are on hold, and the pushes waiting below.
+
+### While you're at a computer
+
+A phone must show every push it gets, so one already read elsewhere has to be stopped at the pusher.
+
+**The phone's names.** Each phone makes a random hold id and a label key, and publishes both to its
+own account only: kind 30078, `d = vector/desk/<hash>`, hashtag `vector-desk`, NIP-44 to self. Only
+that phone writes that record, so devices never overwrite each other. The phone checks the relays
+still have it when Vector starts and every 6 hours, and publishes it again if lost. Until a computer
+has it, the phone rings as ever.
+
+Each ticket's sealed part carries the hold id and a label for the contact holding it,
+`HMAC(label key, their npub)`.
+
+**The computer.** While someone is at it, it leases a hold on the account's phones for 5 minutes,
+renewed every 4, and lets go when they leave or Vector quits. It reports a message as read only if
+somebody has touched the computer since just before it was marked.
+
+**The pusher.** A held phone's push waits 30 seconds (`PUSHER_HELD_SECS`). Reported read, it is
+thrown away. Otherwise, or once no computer holds the phone, each chat rings once with its newest.
+Calls and missed calls never wait. What waits is journalled to disk, sealed with the bells' key, so
+a restart loses none; if it can't be written, it is sent at once.
 
 ## Communities
 
@@ -69,8 +91,19 @@ Whoever floods it with made-up Communities pushes out their own first: it keeps 
 drops from what came in the last day or the newer half of all there is, whichever reaches further back
 (most plentiful kind first, then by lot), and serves whoever has asked least.
 
+For direct messages held as above, whoever runs the pusher (or hacks it) learns when an account is
+at a computer and how many, which pushes were read there and roughly when, and that a phone's
+tickets share a hold id (their push address already says so). A contact's label tells one chat from
+another, and names nobody without the phone's label key. The journal on disk needs the key file.
+
 ## Known limits
 
+- Marked read but nobody touches the computer for a while: the phone rings, once.
+- A sender on an older app names no message, so reads are matched to its pushes by time, and now
+  and then one already read still rings.
+- A contact holding an older ticket wakes the phone at once until they get the new one.
+- A phone that receives messages itself (Android's Run in Background) notifies as before: holding
+  only quiets pushes.
 - A sender's app remembers for 10 minutes that nobody on a line wants every message, so somebody
   who just chose All Messages may miss ordinary ones that long. Mentions always go.
 - A public Channel made private rings a closed phone again only once Vector has been opened.

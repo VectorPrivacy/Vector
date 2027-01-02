@@ -60,6 +60,7 @@ pub async fn adopt(dev: Device) -> Result<(), String> {
         }
     });
     crate::community::bells::busy::note_phone(former_id.as_deref());
+    crate::push_desk::phone_changed();
     // Mutes and blocks made on another device, or before this one turned push on.
     controls_changed();
     // A woken phone with no app open keeps nothing else up to date, but its address has to be.
@@ -196,6 +197,7 @@ pub async fn disable() -> Result<(), String> {
     };
     let Some(old) = old else { return Ok(()) };
     crate::community::bells::busy::note_phone(Some(&old.id));
+    crate::push_desk::phone_changed();
     crate::db::spawn_bound(crate::community::bells::phone::withdraw(old.clone()));
     let holders: Vec<String> = issued.into_iter().filter(|(_, i)| i.sent.starts_with(&old.id)).map(|(npub, _)| npub).collect();
     crate::db::spawn_bound(async move {
@@ -225,7 +227,7 @@ pub async fn share_with(npub: &str) -> Result<bool, String> {
         }
         let fresh = !issued.contains_key(npub);
         let entry = issued.entry(npub.to_string()).or_insert_with(new_issued);
-        let ticket = mint(&device, entry)?;
+        let ticket = mint(&device, npub, entry)?;
         save(ISSUED_KEY, &issued)?;
         if fresh {
             crate::emit_event("push_contacts_changed", &serde_json::json!({}));
@@ -264,7 +266,7 @@ pub async fn prepare(npubs: &[String]) -> Result<(), String> {
 /// these relays. Any change re-issues tickets with the next message to each contact.
 fn ticket_version(device: &Device) -> String {
     let (key, relays) = pusher();
-    format!("{}|{}|{}", device.id, &key[..16], relays.join(","))
+    format!("{}|{}|{}|{}", device.id, &key[..16], relays.join(","), crate::push_desk::ticket_mark())
 }
 
 /// The pusher tickets name. A build can point at its own (`VECTOR_PUSHER`, a hex pubkey,
@@ -278,10 +280,11 @@ pub(crate) fn pusher() -> (&'static str, Vec<String>) {
     (key, relays)
 }
 
-fn mint(device: &Device, issued: &Issued) -> Result<Ticket, String> {
+fn mint(device: &Device, npub: &str, issued: &Issued) -> Result<Ticket, String> {
     let (key, relays) = pusher();
     let pusher = PublicKey::from_hex(key).map_err(|e| e.to_string())?;
-    let cap = vector_push::Capability { endpoint: device.endpoint.clone(), vapid: device.vapid.clone(), cap: issued.cap.clone() };
+    let (desk, who) = crate::push_desk::labels(npub);
+    let cap = vector_push::Capability { endpoint: device.endpoint.clone(), vapid: device.vapid.clone(), cap: issued.cap.clone(), desk, who };
     Ok(Ticket {
         id: device.id.clone(),
         pusher: key.to_string(),
@@ -513,7 +516,7 @@ fn notice_for(rumor: &UnsignedEvent) -> Option<Notice> {
         h: String::new(),
         kind: kind.into(),
         msg: rumor.id?.to_hex(),
-        ts: rumor.created_at.as_secs() * 1000,
+        ts: rumor.created_at.as_secs() * 1000 + rumor.tags.find_kind("ms").and_then(|t| t.content()).and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms < 1000).unwrap_or(0),
         text,
     })
 }
@@ -582,7 +585,7 @@ async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
 
 /// Publish to the pusher's relays we're already connected to; join them just for this only
 /// when we hold none, so a request travels the connections this client already keeps.
-async fn publish(client: &Client, relays: &[String], event: &Event) -> Result<(), String> {
+pub(crate) async fn publish(client: &Client, relays: &[String], event: &Event) -> Result<(), String> {
     use crate::inbox_relays::normalize_relay_url;
     crate::event_size::check(event)?;
     let pool = client.relays().all().await;

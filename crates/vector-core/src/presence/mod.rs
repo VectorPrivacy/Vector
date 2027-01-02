@@ -345,10 +345,12 @@ pub fn started() -> bool {
 /// Go offline at once: every slot replaced with a 30 s expiry. Call before quitting or swapping
 /// accounts; a crash instead lets the slots lapse within 12 minutes.
 pub async fn shutdown() {
+    // Phones are let go whether or not presence ever started.
+    crate::community::bells::busy::release().await;
+    crate::push_desk::release().await;
     if !started() {
         return;
     }
-    crate::community::bells::busy::release().await;
     publish::go_offline().await;
     let (p, w) = {
         let rt = runtime();

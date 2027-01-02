@@ -95,8 +95,18 @@ fn watch(after: Duration) -> Option<Arc<Mutex<Seen>>> {
 }
 
 fn wayland(quiet: Duration) -> Option<f64> {
-    static SEEN: Mutex<Option<Option<Arc<Mutex<Seen>>>>> = Mutex::new(None);
-    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| watch(quiet)).clone()?;
+    static SEEN: Mutex<Vec<(Duration, Option<Arc<Mutex<Seen>>>)>> = Mutex::new(Vec::new());
+    let seen = {
+        let mut watches = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        match watches.iter().find(|(after, _)| *after == quiet) {
+            Some((_, seen)) => seen.clone(),
+            None => {
+                let seen = watch(quiet);
+                watches.push((quiet, seen.clone()));
+                seen
+            }
+        }
+    }?;
     let seen = seen.lock().unwrap_or_else(|e| e.into_inner());
     (!seen.gone).then(|| seen.idled.map_or(0., |at| (quiet + at.elapsed()).as_secs_f64()))
 }

@@ -336,6 +336,7 @@ fn record(chat_id: &str, m: Mark) {
 
 /// The user read `chat_id` up to the message sent at `secs`.
 pub fn local_read(chat_id: &str, secs: u64) {
+    crate::push_desk::read(chat_id, secs);
     let read = secs.min(u32::MAX as u64) as u32;
     let m = mark(chat_id);
     // A read that adds nothing (and ends no Mark as Unread) is not news to anyone.

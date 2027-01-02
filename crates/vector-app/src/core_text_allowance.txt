@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3467 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3474 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 52
 blossom_capabilities.rs 17
@@ -149,6 +149,7 @@ presence/wire.rs 1
 profile/mod.rs 1
 profile/sync.rs 10
 push.rs 12
+push_desk.rs 6
 read_sync.rs 1
 relay_info.rs 1
 resume.rs 14

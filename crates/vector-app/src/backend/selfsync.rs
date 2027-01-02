@@ -36,7 +36,10 @@ pub fn start() {
         } else {
             vector_core::presence::Device::Desktop
         });
-        vector_core::community::bells::start(!crate::handheld::this_device() && !super::push::on_a_phone());
+        let at_desk = !crate::handheld::this_device() && !super::push::on_a_phone();
+        vector_core::community::bells::start(at_desk);
+        vector_core::push_desk::set_input_probe(crate::presence::input_idle_secs);
+        vector_core::push_desk::start(at_desk);
         let mut last: std::collections::HashMap<String, EventId> = std::collections::HashMap::new();
         let mut reading = 0;
         loop {
@@ -75,6 +78,11 @@ async fn subscribe(client: &Client, me: PublicKey) -> Vec<SubscriptionId> {
             .identifiers(synced_prefs::live_d_tags()),
         Filter::new().author(me).kind(Kind::Custom(vector_core::community::v2::kind::COMMUNITY_LIST_FRAG)),
         Filter::new().author(me).kind(Kind::Custom(10030)),
+        // Each phone's record, under an address of its own.
+        Filter::new()
+            .author(me)
+            .kind(Kind::Custom(vector_core::stored_event::event_kind::APPLICATION_SPECIFIC))
+            .hashtag(vector_core::push_desk::RECORD_HASHTAG),
     ];
     let mut ids = Vec::new();
     for f in filters {
@@ -102,6 +110,8 @@ fn route(event: Event) {
                 }
             } else if Pref::from_d_tag(&d).is_some() {
                 ingest_prefs(event).await;
+            } else {
+                vector_core::push_desk::ingest(&event).await;
             }
         });
     } else if kind == vector_core::community::v2::kind::COMMUNITY_LIST_FRAG {

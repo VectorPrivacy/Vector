@@ -474,6 +474,7 @@ pub mod synced_prefs;
 pub mod presence;
 pub mod notify;
 pub mod push;
+pub mod push_desk;
 pub mod wallpaper;
 
 pub mod dm_shared;
