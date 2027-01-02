@@ -108,6 +108,8 @@ pub enum Kind {
     Spoiler {
         id: u32,
         revealed: bool,
+        /// What the words are under the cover, if more than prose.
+        under: Option<Box<Kind>>,
     },
     /// A profile pill.
     Mention(SharedString),
@@ -146,6 +148,22 @@ impl Tip {
 }
 
 impl Kind {
+    /// What the words are, cover or not.
+    fn under(&self) -> &Kind {
+        match self {
+            Kind::Spoiler { under: Some(k), .. } => k,
+            _ => self,
+        }
+    }
+
+    /// What the words act as: a closed cover is only a cover.
+    fn open(&self) -> &Kind {
+        match self {
+            Kind::Spoiler { revealed: true, .. } => self.under(),
+            _ => self,
+        }
+    }
+
     /// Horizontal padding plus border, each side.
     fn pad(&self) -> f32 {
         match self {
@@ -157,13 +175,14 @@ impl Kind {
     }
 
     fn target(&self, text: &str) -> Option<Target> {
-        match self {
+        match self.open() {
             Kind::Plain | Kind::Time(_) | Kind::Tag(_) => None,
             Kind::Link(url) | Kind::LinkTip(url, _) => Some(Target::Link(url.clone())),
             Kind::Code => Some(Target::Code(text.to_string().into())),
             Kind::Spoiler {
                 id,
                 revealed: false,
+                ..
             } => Some(Target::Spoiler(*id)),
             Kind::Spoiler { .. } => None,
             Kind::Mention(npub) => Some(Target::Mention(npub.clone())),
@@ -800,7 +819,7 @@ fn segments(atoms: &[Atom], window: &Window) -> Vec<Seg> {
                 let (open, close) = (!joins(i.checked_sub(1).map(|j| &atoms[j])), !joins(atoms.get(i + 1)));
                 let mut start = 0;
                 let first = segs.len();
-                let ends: Vec<usize> = if matches!(kind, Kind::Time(_)) {
+                let ends: Vec<usize> = if matches!(kind.under(), Kind::Time(_)) {
                     vec![text.len()]
                 } else {
                     unicode_linebreak::linebreaks(text).map(|(e, _)| e).collect()
@@ -862,8 +881,8 @@ fn segments(atoms: &[Atom], window: &Window) -> Vec<Seg> {
             if text.starts_with(char::is_whitespace) {
                 segs[k - 1].brk = true;
             } else if let Atom::Text { text: before, kind: was, .. } = &atoms[segs[k - 1].atom]
-                && !matches!(kind, Kind::Time(_))
-                && !matches!(was, Kind::Time(_))
+                && !matches!(kind.under(), Kind::Time(_))
+                && !matches!(was.under(), Kind::Time(_))
                 && segs[k - 1].range.end == before.len()
                 && breaks_between(before, text)
             {
@@ -1597,7 +1616,7 @@ impl Element for Inline {
                         if let Some(target) = kind.target(&text[..]).filter(|t| !matches!(t, Target::Spoiler(_)) && self.takes(t)) {
                             hits.push((window.insert_hitbox(rect, HitboxBehavior::Normal), target));
                         }
-                        let (lift, hint) = match kind {
+                        let (lift, hint) = match kind.open() {
                             Kind::Mention(_) => (!self.inert_people, None),
                             Kind::Time(hint) if !hint.is_empty() => (false, Some(hint.clone())),
                             Kind::LinkTip(_, tip) => (false, Some(tip.clone())),
@@ -1822,7 +1841,7 @@ impl Element for Inline {
                     if let Some(bg) = look.bg {
                         window.paint_quad(fill(boxed(1.), bg).corner_radii(Corners::all(px(3.))));
                     }
-                    match kind {
+                    match kind.open() {
                         Kind::Code => {
                             let b = boxed(3.);
                             window.paint_quad(
@@ -1892,7 +1911,7 @@ impl Element for Inline {
                 };
                 match kind {
                     Kind::Spoiler { revealed: false, .. } => {}
-                    Kind::Spoiler { id, revealed: true } if let Some(open) = self.select.as_ref().and_then(|k| revealing(k.msg, *id)) => {
+                    Kind::Spoiler { id, revealed: true, .. } if let Some(open) = self.select.as_ref().and_then(|k| revealing(k.msg, *id)) => {
                         // The words come back sharp from where the cover was pressed, glyph by glyph.
                         let Some(run) = veil_runs(&self.atoms, &line.items).into_iter().find(|r| r.id == *id) else { continue };
                         let rect = self.veil_box(line, &run, window);
@@ -2160,10 +2179,10 @@ fn revealing(msg: u64, id: u32) -> Option<Clearing> {
 /// The spoiler an atom lies under, and whether it is open.
 fn veiled(a: &Atom) -> Option<(u32, bool)> {
     match a {
-        Atom::Text { kind: Kind::Spoiler { id, revealed }, .. } => Some((*id, *revealed)),
+        Atom::Text { kind: Kind::Spoiler { id, revealed, .. }, .. } => Some((*id, *revealed)),
         Atom::Image { veil, .. } => *veil,
         Atom::Maths(m) => match m.kind {
-            Kind::Spoiler { id, revealed } => Some((id, revealed)),
+            Kind::Spoiler { id, revealed, .. } => Some((id, revealed)),
             _ => None,
         },
         _ => None,

@@ -270,6 +270,7 @@ pub fn atoms(content: &str, max: usize, look: &Look) -> Vec<Atom> {
             Kind::Spoiler {
                 id: u32::MAX,
                 revealed: false,
+                under: None,
             }
         } else {
             Kind::Plain

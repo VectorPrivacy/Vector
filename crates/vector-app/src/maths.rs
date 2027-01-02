@@ -14,6 +14,7 @@ use crate::inline::{Atom, Kind, Look};
 pub const MAX_PER_MESSAGE: u32 = 64;
 
 /// One run of a formula, which a line never splits.
+#[derive(Clone)]
 pub struct Run {
     formula: Rc<Formula>,
     index: usize,
@@ -283,8 +284,7 @@ mod tests {
             atoms(&markdown::parse(&marked, &ctx), &mut all);
             let run = all.iter().find_map(|a| match a { Atom::Maths(m) => Some(m), _ => None }).expect(src);
             assert_eq!(run.alt.as_ref(), "$x+y$", "{src}");
-            // A spoiler keeps its own look, as its words do.
-            assert_eq!(run.paint.is_some(), !src.contains("||"), "{src}");
+            assert!(run.paint.is_some(), "{src}");
         }
     }
 

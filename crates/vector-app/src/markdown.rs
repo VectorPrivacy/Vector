@@ -136,6 +136,9 @@ fn prepare(src: &str, swaps: &mut Vec<Swap>) -> Vec<(bool, String)> {
             prev_quote = false;
             continue;
         }
+        let hoisted = (indent <= 3).then(|| hoist(trimmed)).flatten().map(|h| format!("{}{h}", &line[..indent]));
+        let line = hoisted.as_deref().unwrap_or(line);
+        let trimmed = line.trim_start_matches(' ');
         let blank = trimmed.trim().is_empty();
         if let Some(rest) = line.strip_prefix("-# ") {
             chunks.push((true, swap_inline(rest, swaps)));
@@ -192,6 +195,27 @@ fn prepare(src: &str, swaps: &mut Vec<Swap>) -> Vec<(bool, String)> {
     chunks
 }
 
+/// A line that is one spoiler opening on a block marker (`||> words||`), with the marker
+/// moved outside it (`> ||words||`).
+fn hoist(line: &str) -> Option<String> {
+    let inner = line.trim_end().strip_prefix("||")?;
+    let end = spoiler_end(inner)?;
+    if &inner[end..] != "||" {
+        return None;
+    }
+    let body = &inner[..end];
+    let hashes = body.bytes().take_while(|&b| b == b'#').count();
+    let marker = match body.as_bytes().first()? {
+        b'>' => 1,
+        b'#' if hashes <= 6 && body[hashes..].starts_with(' ') => hashes + 1,
+        b'-' if body.starts_with("-# ") => 3,
+        b'-' | b'*' if body[1..].starts_with(' ') => 2,
+        _ => return None,
+    };
+    let words = body[marker..].trim_start();
+    (!words.is_empty()).then(|| format!("{} ||{words}||", body[..marker].trim_end()))
+}
+
 /// A `$$` left open on its line, joined with the lines up to the one that closes it, so the
 /// formula is read whole. A blank line, or too much of it, means it never was one.
 fn gather_display<'a>(line: &'a str, rest: &mut std::iter::Peekable<std::str::Split<'a, char>>) -> Option<String> {
@@ -230,13 +254,6 @@ fn push_line(chunks: &mut Vec<(bool, String)>, sub: bool, line: String) {
 
 fn marker(i: usize) -> char {
     char::from_u32(MARK + i as u32).unwrap_or('\u{fffd}')
-}
-
-fn veil_of(kind: &Kind) -> Option<(u32, bool)> {
-    match kind {
-        Kind::Spoiler { id, revealed } => Some((*id, *revealed)),
-        _ => None,
-    }
 }
 
 /// Where a spoiler's words stop: the first `|` outside a formula, whose bars are its own.
@@ -322,8 +339,9 @@ fn swap_inline(line: &str, swaps: &mut Vec<Swap>) -> String {
         if let Some(inner) = rest.strip_prefix("||") {
             if let Some(end) = spoiler_end(inner) {
                 if end > 0 && inner[end..].starts_with("||") {
+                    let words = swap_inline(&inner[..end], swaps);
                     out.push(marker(swaps.len()));
-                    swaps.push(Swap::Spoiler(inner[..end].to_string()));
+                    swaps.push(Swap::Spoiler(words));
                     i += 2 + end + 2;
                     continue;
                 }
@@ -466,7 +484,7 @@ fn find_run(s: &str, ticks: &str) -> Option<usize> {
 }
 
 /// Where inline content goes while it is being collected.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Flags {
     bold: u32,
     italic: u32,
@@ -521,6 +539,10 @@ struct Builder<'a> {
     /// Quotes, lists and items opened past [`MAX_NEST`], whose content joins the deepest kept.
     beyond: u32,
     spoilers: u32,
+    /// Reading a spoiler's words: no block may open and no pill may stand under its cover.
+    covering: bool,
+    /// Runs before this one are never added to.
+    floor: usize,
     tc: Option<Tc>,
     /// Inside a `<details>`: the spoiler its body shows as, once its summary closed.
     details: Option<Option<u32>>,
@@ -602,6 +624,7 @@ impl Builder<'_> {
     fn flush_para(&mut self) {
         let Some(kind) = self.para.take() else { return };
         let atoms = std::mem::take(&mut self.atoms);
+        self.floor = 0;
         if atoms.is_empty() {
             return;
         }
@@ -668,44 +691,74 @@ impl Builder<'_> {
                     }
                 }
                 Swap::Spoiler(s) => {
-                    let id = self.spoilers;
-                    self.spoilers += 1;
-                    let kind = Kind::Spoiler {
-                        id,
-                        revealed: self.ctx.revealed.contains(&id),
-                    };
                     let s = s.clone();
-                    self.spoiled(&s, kind);
+                    self.spoiled(&s);
                 }
             }
             rest = &rest[i + ch.len_utf8()..];
         }
     }
 
-    /// A spoiler's words, any formulas among them typeset under the same cover.
-    fn spoiled(&mut self, s: &str, kind: Kind) {
-        let (mut at, mut shown, mut before) = (0, 0, None);
-        let mut formulas = 0;
-        while at < s.len() {
-            let rest = &s[at..];
-            if rest.starts_with(['$', '\\'])
-                && formulas < crate::maths::MAX_PER_MESSAGE
-                && let Some(f) = delimit::formula(rest, before)
-                && let Some(t) = typeset(f.body, f.display)
-            {
-                self.emoji_text(&s[shown..at], kind.clone());
-                self.maths(t, &rest[..f.len], kind.clone());
-                formulas += 1;
-                at += f.len;
-                shown = at;
-                before = Some('$');
-                continue;
-            }
-            let Some(c) = rest.chars().next() else { break };
-            before = Some(c);
-            at += c.len_utf8();
+    /// `t` with each spoiler marker as its words: what a link's label claims to a reader.
+    fn uncovered<'t>(&self, t: &'t str) -> std::borrow::Cow<'t, str> {
+        let held = |c: char| match self.swaps.get((c as u32).checked_sub(MARK)? as usize)? {
+            Swap::Spoiler(words) => Some(words.as_str()),
+            _ => None,
+        };
+        if !t.chars().any(|c| held(c).is_some()) {
+            return t.into();
         }
-        self.emoji_text(&s[shown..], kind);
+        t.chars().map(|c| held(c).map_or_else(|| c.to_string(), str::to_string)).collect::<String>().into()
+    }
+
+    /// A spoiler's words, read as markdown like any other, then put under one cover.
+    fn spoiled(&mut self, s: &str) {
+        let id = self.spoilers;
+        self.spoilers += 1;
+        let start = self.atoms.len();
+        if s.trim().is_empty() {
+            self.floor = start;
+            self.styled(s, Kind::Plain);
+        } else {
+            let flags = self.flags.clone();
+            let (floor, covering) = (self.floor, self.covering);
+            (self.floor, self.covering) = (start, true);
+            // A leading word keeps the parser inside a paragraph, whatever the words open with.
+            let text = format!("{LEAD}{s}");
+            let mut first = true;
+            let events = TextMergeStream::new(Parser::new_ext(&text, OPTIONS)).filter_map(|ev| match ev {
+                Event::Start(Tag::Paragraph) | Event::End(TagEnd::Paragraph) => None,
+                Event::Text(t) if std::mem::take(&mut first) => Some(Event::Text(t.strip_prefix(LEAD).unwrap_or(&t).to_string().into())),
+                ev => Some(ev),
+            });
+            feed(self, events);
+            // A tag left open ends with the cover.
+            self.flags = flags;
+            (self.floor, self.covering) = (floor, covering);
+        }
+        self.cover(start, id);
+        self.floor = self.atoms.len();
+    }
+
+    /// Every run from `start` on goes under spoiler `id`, keeping its own look.
+    fn cover(&mut self, start: usize, id: u32) {
+        let revealed = self.ctx.revealed.contains(&id);
+        let spoil = |kind: &Kind| Kind::Spoiler {
+            id,
+            revealed,
+            under: (*kind != Kind::Plain).then(|| Box::new(kind.clone())),
+        };
+        for atom in self.atoms.iter_mut().skip(start) {
+            match atom {
+                Atom::Text { kind, .. } => *kind = spoil(kind),
+                Atom::Image { veil, .. } => *veil = Some((id, revealed)),
+                Atom::Maths(run) => {
+                    let run = std::rc::Rc::make_mut(run);
+                    run.kind = spoil(&run.kind);
+                }
+                _ => {}
+            }
+        }
     }
 
     /// A formula's runs as atoms, painted by any colour span it sits in or holds.
@@ -778,8 +831,9 @@ impl Builder<'_> {
         if t.is_empty() {
             return;
         }
+        let go = self.ctx.go.filter(|_| !self.covering);
         if let Some(url) = self.link() {
-            if let Some(pill) = self.ctx.go.and_then(|go| go(&url, &self.look())) {
+            if let Some(pill) = go.and_then(|go| go(&url, &self.look())) {
                 let dup = matches!(self.atoms.last(), Some(Atom::Pill(p)) if matches!(&p.target, crate::inline::Target::Link(u) if *u == url));
                 if !dup {
                     self.atoms.push(Atom::Pill(pill));
@@ -802,7 +856,7 @@ impl Builder<'_> {
         }
         let mut last = 0;
         let mut spans = find_urls(t);
-        if self.ctx.go.is_some() {
+        if go.is_some() {
             let mut from = 0;
             while let Some(off) = t[from..].find("vector://") {
                 let start = from + off;
@@ -817,7 +871,7 @@ impl Builder<'_> {
             if start < last {
                 continue;
             }
-            if let Some(pill) = self.ctx.go.and_then(|go| go(&t[start..end], &self.look())) {
+            if let Some(pill) = go.and_then(|go| go(&t[start..end], &self.look())) {
                 self.tagged(&t[last..start]);
                 self.atoms.push(Atom::Pill(pill));
                 last = end;
@@ -917,7 +971,7 @@ impl Builder<'_> {
                         size: pt,
                         drop: size * 0.2 + (pt - size * 1.15) / 2., tip: None,
                         alt: t[start..end].to_string().into(),
-                        emoji: true, veil: veil_of(&kind),
+                        emoji: true, veil: None,
                     });
                 }
                 crate::media::Custom::Pending => {
@@ -955,7 +1009,7 @@ impl Builder<'_> {
                     size: size * crate::timeline::EMOJI_EM,
                     drop: size * 0.2, tip: None,
                     alt: g.to_string().into(),
-                    emoji: true, veil: veil_of(&kind),
+                    emoji: true, veil: None,
                 });
                 run_start = i + g.len();
             }
@@ -1059,9 +1113,9 @@ impl Builder<'_> {
             text,
             look: l,
             kind: k,
-        }) = self.atoms.last_mut()
+        }) = self.atoms.get_mut(self.floor..).and_then(<[Atom]>::last_mut)
         {
-            if *l == look && *k == kind && !matches!(kind, Kind::Spoiler { .. } | Kind::Code | Kind::Mention(_) | Kind::Tag(_)) {
+            if *l == look && *k == kind && !matches!(kind, Kind::Code | Kind::Mention(_) | Kind::Tag(_)) {
                 *text = format!("{text}{t}").into();
                 return;
             }
@@ -1114,7 +1168,7 @@ impl Builder<'_> {
             "sup" => delta(&mut self.flags.sup),
             "small" => delta(&mut self.flags.small),
             "span" | "abbr" | "code" => {}
-            _ if BLOCK_TAGS.contains(&name.as_str()) => self.html_block(html),
+            _ if BLOCK_TAGS.contains(&name.as_str()) && !self.covering => self.html_block(html),
             _ => self.text(html),
         }
     }
@@ -1177,8 +1231,11 @@ impl Builder<'_> {
         self.ensure_para();
         match self.details {
             Some(Some(id)) => {
-                let kind = Kind::Spoiler { id, revealed: self.ctx.revealed.contains(&id) };
-                self.emoji_text(t, kind);
+                let start = self.atoms.len();
+                self.floor = start;
+                self.emoji_text(t, Kind::Plain);
+                self.cover(start, id);
+                self.floor = self.atoms.len();
             }
             _ => self.text(t),
         }
@@ -1654,6 +1711,8 @@ pub fn plain(src: &str, ctx: &Ctx) -> Vec<Atom> {
         quote_depth: 0,
         beyond: 0,
         spoilers: 0,
+        covering: false,
+        floor: 0,
         details: None,
         tc: None,
     };
@@ -1711,6 +1770,8 @@ fn parse_timed(src: &str, ctx: &Ctx) -> (Vec<Block>, bool) {
         quote_depth: 0,
         beyond: 0,
         spoilers: 0,
+        covering: false,
+        floor: 0,
         details: None,
         tc,
     };
@@ -2095,11 +2156,10 @@ pub mod cache {
 }
 
 fn run(b: &mut Builder, chunks: &[(bool, String)]) {
-    let opts = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES;
     for (sub, text) in chunks {
         if *sub {
             b.open_para(ParaKind::Sub);
-            for ev in TextMergeStream::new(Parser::new_ext(text, opts)) {
+            for ev in TextMergeStream::new(Parser::new_ext(text, OPTIONS)) {
                 match ev {
                     Event::Start(Tag::Paragraph) | Event::End(TagEnd::Paragraph) => {}
                     ev => b.event(ev),
@@ -2109,56 +2169,65 @@ fn run(b: &mut Builder, chunks: &[(bool, String)]) {
             continue;
         }
         // Merged: the parser splits text at every `_` or `*` it might have used, which cut bare URLs.
-        let mut events = TextMergeStream::new(Parser::new_ext(text, opts)).peekable();
-        while let Some(ev) = events.next() {
-            // A markdown link that may not render as one shows its source.
-            if let Event::Start(Tag::Link {
-                dest_url,
-                link_type,
-                ..
-            }) = &ev
-            {
-                let mut inner = Vec::new();
-                for e in events.by_ref() {
-                    if matches!(e, Event::End(TagEnd::Link)) {
-                        break;
-                    }
-                    inner.push(e);
-                }
-                let text: String = inner
-                    .iter()
-                    .filter_map(|e| {
-                        if let Event::Text(t) | Event::Code(t) = e {
-                            Some(t.as_ref())
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-                let (text, dest) = (unmask(&text), unmask(dest_url));
-                let autolink = matches!(
-                    link_type,
-                    pulldown_cmark::LinkType::Autolink | pulldown_cmark::LinkType::Email
-                );
-                if autolink || link_allowed(&text, &dest) {
-                    let url = dest.into_owned();
-                    b.flags.link.push(Some(url.into()));
-                    for e in inner {
-                        b.event(e);
-                    }
-                    b.flags.link.pop();
-                } else if text == dest {
-                    b.text(&text);
-                } else {
-                    b.text(&format!("[{text}]({dest})"));
-                }
-                continue;
-            }
-            b.event(ev);
-        }
+        feed(b, TextMergeStream::new(Parser::new_ext(text, OPTIONS)));
         b.flush_para();
     }
     b.flush_para();
+}
+
+const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH.union(Options::ENABLE_TABLES);
+
+/// Opens a spoiler's words as the paragraph's second word.
+const LEAD: &str = "a ";
+
+fn feed<'e>(b: &mut Builder, events: impl Iterator<Item = Event<'e>>) {
+    let mut events = events;
+    while let Some(ev) = events.next() {
+        // A markdown link that may not render as one shows its source.
+        if let Event::Start(Tag::Link {
+            dest_url,
+            link_type,
+            ..
+        }) = &ev
+        {
+            let mut inner = Vec::new();
+            for e in events.by_ref() {
+                if matches!(e, Event::End(TagEnd::Link)) {
+                    break;
+                }
+                inner.push(e);
+            }
+            let text: String = inner
+                .iter()
+                .filter_map(|e| {
+                    if let Event::Text(t) | Event::Code(t) = e {
+                        Some(t.as_ref())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let (text, dest) = (unmask(&text), unmask(dest_url));
+            let autolink = matches!(
+                link_type,
+                pulldown_cmark::LinkType::Autolink | pulldown_cmark::LinkType::Email
+            );
+            if autolink || link_allowed(&unmask(&b.uncovered(&text)), &dest) {
+                let url = dest.into_owned();
+                b.flags.link.push(Some(url.into()));
+                for e in inner {
+                    b.event(e);
+                }
+                b.flags.link.pop();
+            } else if text == dest {
+                b.text(&text);
+            } else {
+                b.text(&format!("[{text}]({dest})"));
+            }
+            continue;
+        }
+        b.event(ev);
+    }
 }
 
 /// Plain text for a one-line preview: markdown and markers dropped (the reply quote's snippet).
@@ -2323,10 +2392,111 @@ mod custom_tests {
 }
 
 #[cfg(test)]
+mod spoiler_tests {
+    use super::html_tests::atoms;
+    use std::collections::HashSet;
+    use crate::inline::{Atom, Kind};
+
+    /// Each run as (words, look, what it is under a cover, if it is under one).
+    fn runs(src: &str) -> Vec<(String, crate::inline::Look, Option<(u32, Option<Kind>)>)> {
+        atoms(src)
+            .into_iter()
+            .filter_map(|a| match a {
+                Atom::Text { text, look, kind } => {
+                    let under = match kind {
+                        Kind::Spoiler { id, under, .. } => Some((id, under.map(|k| *k))),
+                        _ => None,
+                    };
+                    Some((text.to_string(), look, under))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn one(src: &str) -> (String, crate::inline::Look) {
+        let all = runs(src);
+        assert_eq!(all.len(), 1, "{src}");
+        assert!(all[0].2.is_some(), "{src} is covered");
+        (all[0].0.clone(), all[0].1.clone())
+    }
+
+    #[test]
+    fn styles_work_under_the_cover() {
+        let (text, look) = one("||**bold**||");
+        assert_eq!((text.as_str(), look.weight), ("bold", gpui::FontWeight::BOLD));
+        assert!(one("||*italic*||").1.italic);
+        assert!(one("||<u>under</u>||").1.underline);
+        assert!(one("||~~struck~~||").1.strike);
+        assert!(one("**||bold||**").1.weight == gpui::FontWeight::BOLD);
+        assert_eq!(one("||**\"quoted\"**||").0, "\"quoted\"");
+    }
+
+    #[test]
+    fn nothing_leaks_out_of_the_cover() {
+        let all = runs("a ||b **c** d|| e");
+        let open: String = all.iter().filter(|r| r.2.is_none()).map(|r| r.0.as_str()).collect();
+        assert_eq!(open, "a  e");
+        assert!(all.iter().filter(|r| r.2.is_some()).all(|r| r.2.as_ref().unwrap().0 == 0));
+        let after = runs("||<u>open|| after");
+        assert!(!after.last().unwrap().1.underline, "an unclosed tag ends with the cover");
+    }
+
+    #[test]
+    fn links_and_code_stay_covered_and_keep_what_they_are() {
+        let under = |src: &str| runs(src).remove(0).2.expect("covered").1;
+        assert!(matches!(under("||https://example.com/a_b_c||"), Some(Kind::Link(u)) if u == "https://example.com/a_b_c"));
+        assert!(matches!(under("||`x`||"), Some(Kind::Code)));
+        assert!(matches!(under("||[here](https://example.com)||"), Some(Kind::LinkTip(..))));
+    }
+
+    #[test]
+    fn a_covered_label_cannot_claim_another_site() {
+        let all = runs("[||paypal.com||](https://evil.example)");
+        assert!(all.iter().all(|r| !matches!(r.2, Some((_, Some(Kind::Link(_) | Kind::LinkTip(..)))))));
+        let shown: String = all.iter().map(|r| r.0.as_str()).collect();
+        assert_eq!(shown.replace('\u{2060}', ""), "[paypal.com](https://evil.example)", "shown as written");
+    }
+
+    #[test]
+    fn colour_paints_under_the_cover() {
+        let src = "||red||";
+        let spans = [vector_core::text_color::ColorSpan { from: 0, to: src.len() as u32, effect: vector_core::text_color::Effect::Rainbow, colors: Vec::new() }];
+        let (marked, _) = crate::textcolor::mark(src, &spans, &[]).expect("marked"); // i18n-exempt: fixture
+        let revealed = HashSet::new();
+        let base = crate::inline::Look::new("Rubik", 15., 21., gpui::white()); // i18n-exempt: font name
+        let ctx = crate::markdown::Ctx { base, revealed: &revealed, custom: None, now: 0., mention: None, tags: &[], mask: None, colors: &spans, go: None };
+        let blocks = crate::markdown::parse(&marked, &ctx);
+        let [crate::markdown::Block::Para(p)] = &blocks[..] else { panic!("a paragraph") };
+        assert!(p.atoms.len() > 1 && p.atoms.iter().all(|a| matches!(a, Atom::Text { look, kind: Kind::Spoiler { id: 0, .. }, .. } if look.color != gpui::white())));
+    }
+
+    #[test]
+    fn a_quote_inside_a_spoiler_is_a_covered_quote() {
+        let revealed = HashSet::new();
+        let ctx = crate::markdown::Ctx {
+            base: crate::inline::Look::new("Rubik", 15., 21., gpui::white()), // i18n-exempt: font name
+            revealed: &revealed,
+            custom: None,
+            now: 0.,
+            mention: None,
+            tags: &[],
+            mask: None,
+            colors: &[],
+            go: None,
+        };
+        let blocks = crate::markdown::parse("||>quote in spoiler||", &ctx);
+        let [crate::markdown::Block::Quote(inner)] = &blocks[..] else { panic!("a quote") };
+        let [crate::markdown::Block::Para(p)] = &inner[..] else { panic!("a paragraph") };
+        assert!(matches!(&p.atoms[0], Atom::Text { text, kind: Kind::Spoiler { .. }, .. } if text == "quote in spoiler"));
+    }
+}
+
+#[cfg(test)]
 mod html_tests {
     use super::*;
 
-    fn atoms(src: &str) -> Vec<Atom> {
+    pub(super) fn atoms(src: &str) -> Vec<Atom> {
         let revealed = HashSet::new();
         let ctx = Ctx {
             base: Look::new("Rubik", 15., 21., gpui::white()), // i18n-exempt: font name
@@ -2546,7 +2716,7 @@ mod cache_tests {
         let spoiler = |blocks: &[Block]| {
             blocks.iter().find_map(|b| match b {
                 Block::Para(p) => p.atoms.iter().find_map(|a| match a {
-                    Atom::Text { kind: Kind::Spoiler { id, revealed }, .. } => Some((*id, *revealed)),
+                    Atom::Text { kind: Kind::Spoiler { id, revealed, .. }, .. } => Some((*id, *revealed)),
                     _ => None,
                 }),
                 _ => None,
