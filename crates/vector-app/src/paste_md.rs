@@ -30,10 +30,10 @@ const SKIP: &[&str] = &[
 pub fn clipboard_html() -> Option<String> {
     #[cfg(target_family = "wasm")]
     return gpui_web::pasted_html();
-    #[cfg(not(any(target_os = "android", target_family = "wasm")))]
+    #[cfg(not(any(test, target_os = "android", target_family = "wasm")))]
     return arboard::Clipboard::new().ok()?.get().html().ok();
-    // Android's clipboard reaches GPUI as text only.
-    #[cfg(target_os = "android")]
+    // Android's clipboard reaches GPUI as text only; tests leave the system's alone.
+    #[cfg(any(test, target_os = "android"))]
     None
 }
 

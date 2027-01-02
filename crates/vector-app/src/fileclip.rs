@@ -83,7 +83,8 @@ pub fn purge() {
 
 /// Files on the clipboard, if it holds any: an app that copies a file often puts its path as
 /// text beside it, and the file is what was meant.
-#[cfg(not(target_os = "macos"))]
+// Tests keep to GPUI's stand-in clipboard: the system's is the developer's own.
+#[cfg(any(test, not(target_os = "macos")))]
 pub fn read(cx: &mut gpui::App) -> Vec<PathBuf> {
     cx.read_from_clipboard()
         .iter()
@@ -95,7 +96,7 @@ pub fn read(cx: &mut gpui::App) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", not(test)))]
 #[allow(unused_unsafe)]
 pub fn read(_cx: &mut gpui::App) -> Vec<PathBuf> {
     use objc2_app_kit::NSPasteboard;
@@ -116,7 +117,7 @@ pub fn read(_cx: &mut gpui::App) -> Vec<PathBuf> {
         .collect()
 }
 
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(any(test, target_os = "linux", target_os = "freebsd"))]
 pub fn write(paths: Vec<PathBuf>, cx: &mut gpui::App) -> Result<(), String> {
     cx.write_to_clipboard(gpui::ClipboardItem {
         entries: vec![gpui::ClipboardEntry::ExternalPaths(gpui::ExternalPaths(paths.into()))],
@@ -124,7 +125,7 @@ pub fn write(paths: Vec<PathBuf>, cx: &mut gpui::App) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", not(test)))]
 pub fn write(paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
     use objc2::runtime::ProtocolObject;
     use objc2_app_kit::{NSPasteboard, NSPasteboardWriting};
@@ -141,7 +142,7 @@ pub fn write(paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
     if pb.writeObjects(&array) { Ok(()) } else { Err(crate::t::clip_rejected().into()) }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 pub fn write(paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
     use clipboard_win::{Clipboard, Setter, formats::FileList};
     let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
@@ -161,7 +162,7 @@ pub fn write(paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
     FileList.write_clipboard(&paths[..]).map_err(|e| crate::t::clip_write_failed(e.to_string()).to_string())
 }
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", not(test)))]
 pub fn write(paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
     let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
     match vector_media::android::storage::clipboard_copy_files(&paths) {
@@ -171,7 +172,7 @@ pub fn write(paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "macos", windows, target_os = "android")))]
+#[cfg(not(any(test, target_os = "linux", target_os = "freebsd", target_os = "macos", windows, target_os = "android")))]
 pub fn write(_paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
     Err(crate::t::clip_unsupported().into())
 }
