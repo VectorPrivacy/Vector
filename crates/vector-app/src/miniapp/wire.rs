@@ -44,6 +44,9 @@ pub enum ToHost {
     OverlayFrame { label: String, size: (u32, u32), scale: f32, damage: [u32; 4], ink: [u32; 4] },
     /// Open takes all input; closed, the game does.
     OverlayInput { label: String, open: bool },
+    /// A button showing while the overlay is closed, as `[x, y, w, h]` in device pixels: presses
+    /// there are the overlay's.
+    OverlayPress { label: String, area: Option<[f32; 4]> },
     /// The controller's pointer as `[x, y, diameter, border]` in device pixels, drawn by the host:
     /// moving it then costs no overlay frame.
     Cursor { label: String, at: Option<[f32; 4]> },
@@ -76,6 +79,7 @@ impl ToHost {
             | ToHost::Overlay { label, .. }
             | ToHost::OverlayFrame { label, .. }
             | ToHost::OverlayInput { label, .. }
+            | ToHost::OverlayPress { label, .. }
             | ToHost::OverlayGone { label }
             | ToHost::Cursor { label, .. }
             | ToHost::Replay { label, .. }

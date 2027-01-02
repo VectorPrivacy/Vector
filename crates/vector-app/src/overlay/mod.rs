@@ -5,6 +5,7 @@
 //! which.
 
 mod ask;
+mod voice;
 mod compose;
 pub mod front;
 pub mod host;
@@ -188,6 +189,8 @@ pub enum ToastKind {
     Info,
     /// A clip being written: replaced by its result.
     Saving,
+    /// Someone is talking in the game's party and we're muted.
+    Voice,
 }
 
 pub const TOAST_FOR: std::time::Duration = std::time::Duration::from_secs(6);
@@ -198,6 +201,7 @@ impl ToastKind {
         match self {
             Self::Clip | Self::Shot => std::time::Duration::from_secs(3),
             Self::Saving => std::time::Duration::from_secs(600),
+            Self::Voice => std::time::Duration::from_secs(10),
             _ => TOAST_FOR,
         }
     }
@@ -565,6 +569,8 @@ pub trait Host: 'static {
     fn backdrop(&self, _px: u8, _instant: bool) {}
     /// A field in the open overlay has the keyboard: capture shortcuts type there instead.
     fn typing(&self, _on: bool) {}
+    /// A button shows at `area` while the overlay is closed: presses there are the overlay's.
+    fn press_area(&self, _area: Option<gpui::Bounds<Pixels>>, _window: &mut Window, _cx: &mut App) {}
     /// Whether screenshots and replay frames see the [`Host::backdrop`] blur.
     fn captures_backdrop(&self) -> bool {
         true
@@ -648,6 +654,7 @@ pub struct Overlay {
     pub(crate) lock_open: bool,
     pub(crate) editing: bool,
     asking: Option<ask::Ask>,
+    voice_pick: voice::Pick,
     quit_armed: Option<Instant>,
     /// How far Edit layout has eased in: its parts fade out after `editing` ends.
     pub(crate) edit_k: f32,
@@ -797,6 +804,7 @@ impl Overlay {
             lock_open: false,
             editing: false,
             asking: None,
+            voice_pick: Default::default(),
             quit_armed: None,
             edit_k: 0.,
             edit_folded: false,
@@ -937,10 +945,18 @@ impl Overlay {
         if open && self.hint.is_some() {
             self.hint = None;
         }
+        if !open {
+            self.unpick_voice();
+        }
         if open {
+            // The shortcut a voice note offers opens onto its Unmute.
+            let talked_to = self.toasts.iter().any(|t| t.kind == ToastKind::Voice && t.at.elapsed() < t.kind.lasts());
+            if talked_to {
+                self.pick_voice(cx);
+            }
             // The shortcut a message notice offers opens straight onto its chat.
             let fresh = self.toasts.iter().find(|t| matches!(t.kind, ToastKind::Message | ToastKind::Invite) && t.at.elapsed() < TOAST_FOR).and_then(|t| Some((t.chat.clone()?, t.msg.clone())));
-            if let Some((chat, msg)) = fresh {
+            if let Some((chat, msg)) = fresh.filter(|_| !talked_to) {
                 self.tab = Tab::Chats;
                 self.show_chat(Some(chat.clone()), window, cx);
                 self.replying = None;
@@ -961,7 +977,7 @@ impl Overlay {
             window.focus(&self.focus, cx);
         }
         // A phone's would raise its keyboard over the chat.
-        self.take_composer = open && !self.phone();
+        self.take_composer = open && !self.phone() && !self.voice_pick.selected;
         // A host may hide the window as it shuts, and a hidden window renders nothing.
         self.sync_backdrop();
         if let Some(h) = self.host.clone() {
@@ -1092,6 +1108,9 @@ impl Overlay {
                 }
                 if t != Tab::Chats {
                     self.hide_media(cx);
+                }
+                if t != Tab::Voice {
+                    self.unpick_voice();
                 }
                 self.tab = t;
                 self.status_open = false;
@@ -1819,6 +1838,7 @@ impl Overlay {
         let hub = hub.map(|h| if k > 0. { gpui::zoom(h).scale(1. - 0.03 * k).opacity(1. - k).into_any_element() } else { h });
         let hud = self.hud(tier, &on, window, cx);
         self.take_composer = false;
+        self.release_presses(window, cx);
         // Editing, the hub fades out beneath the editor; leaving, it returns over it.
         let (under, over) = if self.editing { (hub, Some(hud)) } else { (Some(hud), hub) };
         // The app's shared parts (tiles, rows, chips) ask for frames through the easing flag.
@@ -1826,6 +1846,7 @@ impl Overlay {
             window.request_animation_frame();
         }
         let toggle = on.clone();
+        let picked = cx.entity().downgrade();
         let card = self.ask_card(&on, window);
         // Switched off for this game, the request is all that's drawn.
         let alone = self.asking.as_ref().is_some_and(|a| a.alone);
@@ -1842,6 +1863,10 @@ impl Overlay {
             .on_key_down(move |e, w, cx| {
                 if e.keystroke.key == "escape" {
                     toggle(Act::Close, w, cx);
+                    cx.stop_propagation();
+                } else if e.keystroke.key == "enter" && picked.upgrade().is_some_and(|o| o.read(cx).enter_picks(w, cx)) {
+                    // Pressed from outside the overlay's own update, which the action takes again.
+                    toggle(Act::Voice(crate::voice::Act::Talk), w, cx);
                     cx.stop_propagation();
                 }
             })

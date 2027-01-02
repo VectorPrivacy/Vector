@@ -385,7 +385,7 @@ impl Overlay {
         let app = super::app().and_then(|a| a.upgrade())?;
         let from_right = matches!(cfg.place, Place::Spot(s) if s.at().0 >= 1.) || matches!(cfg.place, Place::Free(x, _) if x > 0.5);
         if self.staging() {
-            return Some(self.toast_card(None, t::overlay_toast_sample_title(), t::overlay_toast_sample(), None, ToastKind::Info, 1., 0., on, cx).into_any_element());
+            return Some(self.toast_card(None, t::overlay_toast_sample_title(), t::overlay_toast_sample(), None, ToastKind::Info, 1., 0., None, cx).into_any_element());
         }
         if self.open || self.toasts.is_empty() {
             return None;
@@ -413,15 +413,20 @@ impl Overlay {
             } else {
                 wake(Duration::from_secs_f32((left - 0.2).max(0.)));
             }
-            let card = self.toast_card(avatar, toast.title.clone(), toast.body.clone(), rich, toast.kind, v_out, (1. - v_in) * if from_right { 40. } else { -40. }, on, cx);
+            let act = (toast.kind == ToastKind::Voice).then(|| self.toast_unmute(toast.key, cx)).flatten();
+            let card = self.toast_card(avatar, toast.title.clone(), toast.body.clone(), rich, toast.kind, v_out, (1. - v_in) * if from_right { 40. } else { -40. }, act, cx);
             let open = toast.chat.clone();
-            let (key, file) = (toast.key, toast.file.clone());
+            let (key, file, kind) = (toast.key, toast.file.clone(), toast.kind);
             let on = on.clone();
             col = col.child(
                 div()
                     .id(("overlay-toast", key as usize))
                     .cursor_pointer()
                     .on_click(move |_, w, cx| {
+                        if kind == ToastKind::Voice {
+                            on(Act::Toggle, w, cx);
+                            return;
+                        }
                         if let Some(file) = file.clone() {
                             on(Act::Reveal(file), w, cx);
                         }
@@ -444,7 +449,7 @@ impl Overlay {
 
     #[allow(clippy::too_many_arguments)]
     /// `rich`: the body as inline atoms, when it draws custom emoji.
-    pub(super) fn toast_card(&self, avatar: Option<AnyElement>, title: SharedString, body: SharedString, rich: Option<Vec<crate::inline::Atom>>, kind: ToastKind, alpha: f32, dx: f32, _: &OnAct, _: &mut Context<Self>) -> AnyElement {
+    pub(super) fn toast_card(&self, avatar: Option<AnyElement>, title: SharedString, body: SharedString, rich: Option<Vec<crate::inline::Atom>>, kind: ToastKind, alpha: f32, dx: f32, act: Option<AnyElement>, _: &mut Context<Self>) -> AnyElement {
         let glyph = match kind {
             ToastKind::Message => None,
             ToastKind::Invite => Some("icons/gamepad.svg"),
@@ -452,6 +457,7 @@ impl Overlay {
             ToastKind::Shot => Some("icons/overlay-capture.svg"),
             ToastKind::Info => Some("icons/info.svg"),
             ToastKind::Saving => None,
+            ToastKind::Voice => Some("icons/mic-off.svg"),
         };
         let lead = avatar.unwrap_or_else(|| {
             div()
@@ -468,6 +474,7 @@ impl Overlay {
         let hint = match kind {
             ToastKind::Message => Some(t::overlay_to_reply()),
             ToastKind::Invite => Some(t::overlay_to_view()),
+            ToastKind::Voice => Some(t::voice_to_unmute()),
             _ => None,
         };
         let reply = hint.filter(|_| super::summon_works()).map(|h| div().flex().items_center().gap(px(4.)).mt(px(3.)).children(super::hotkey_caps()).child(div().text_size(px(11.)).text_color(white_a(0.5)).child(h)));
@@ -497,6 +504,7 @@ impl Overlay {
                             None if matches!(kind, ToastKind::Clip | ToastKind::Shot) => div().truncate().text_size(px(13.)).line_height(px(17.)).text_color(white_a(0.72)).child(body).into_any_element(),
                             None => div().text_size(px(13.)).line_height(px(17.)).text_color(white_a(0.72)).line_clamp(2).child(body).into_any_element(),
                         }))
+                        .children(act.map(|a| div().flex().child(a)))
                         .children(reply),
                 ),
         )

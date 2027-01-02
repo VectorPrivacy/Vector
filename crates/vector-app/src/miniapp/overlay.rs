@@ -441,6 +441,12 @@ impl Host for LinuxHost {
         send(&ToHost::OverlayInput { label: self.label.clone(), open });
     }
 
+    fn press_area(&self, area: Option<Bounds<gpui::Pixels>>, window: &mut gpui::Window, _: &mut App) {
+        let k = window.scale_factor();
+        let area = area.map(|a| [f32::from(a.origin.x) * k, f32::from(a.origin.y) * k, f32::from(a.size.width) * k, f32::from(a.size.height) * k]);
+        send(&ToHost::OverlayPress { label: self.label.clone(), area });
+    }
+
     fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<PathBuf>)>, cx: &mut App) {
         let path = crate::capture::shot_path(game);
         let rx = save(|id| ToHost::Screenshot { id, label: self.label.clone(), path: path.to_string_lossy().into_owned() });

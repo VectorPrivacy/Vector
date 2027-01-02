@@ -76,7 +76,11 @@ impl Overlay {
             ask.asked.yes();
         }
         done(&self.game.label);
-        if ask.summoned {
+        // Allowed, the overlay stays on Voice, where the mute is; switched off, it goes again.
+        if yes && !ask.alone {
+            self.expect_party();
+            self.pick_voice(cx);
+        } else if ask.summoned {
             self.set_open(false, window, cx);
         }
         cx.notify();
@@ -121,7 +125,7 @@ impl Overlay {
             .flex_col()
             .gap(px(10.))
             .child(div().text_size(px(17.)).font_weight(FontWeight::BOLD).child(t::miniapp_voice_title(self.game.name.as_str())))
-            .child(div().text_size(px(13.)).line_height(px(19.)).text_color(c(0xb4b4b4)).child(t::miniapp_voice_text()))
+            .child(div().text_size(px(13.)).line_height(px(19.)).text_color(c(0xb4b4b4)).child(crate::miniapp::voice::ask_text(&self.game.label)))
             .child(
                 div()
                     .mt(px(8.))
