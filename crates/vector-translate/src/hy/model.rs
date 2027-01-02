@@ -8,6 +8,7 @@ use std::sync::Arc;
 use vector_ai::gguf::Gguf;
 
 use super::bpe::{Bpe, Pre};
+use super::card;
 use super::ggml::Ggml;
 use super::network::Network;
 use super::{memory, tiles};
@@ -67,6 +68,7 @@ pub enum Device {
 enum Engine {
     Ggml(Box<Ggml>),
     Ours(Box<Network>),
+    Card(Box<card::Network>),
 }
 
 impl Engine {
@@ -74,6 +76,7 @@ impl Engine {
         match self {
             Engine::Ggml(e) => e.slots(),
             Engine::Ours(e) => e.slots(),
+            Engine::Card(e) => e.slots(),
         }
     }
 
@@ -81,6 +84,7 @@ impl Engine {
         match self {
             Engine::Ggml(e) => e.capacity(slot),
             Engine::Ours(e) => e.capacity(slot),
+            Engine::Card(e) => e.capacity(slot),
         }
     }
 
@@ -91,6 +95,7 @@ impl Engine {
                 e.add_slot(len);
                 Ok(())
             }
+            Engine::Card(e) => e.add_slot(len),
         }
     }
 
@@ -98,6 +103,8 @@ impl Engine {
         match self {
             Engine::Ggml(e) => e.kept(slot, n),
             Engine::Ours(e) => e.kept(slot, n),
+            // Only the processor's caches are kept and recalled.
+            Engine::Card(_) => unreachable!("a card's cache stays on it"),
         }
     }
 }
@@ -191,13 +198,18 @@ impl Model {
         // The vocabulary's tables are built beside the weights being packed.
         let bpe = std::thread::spawn(move || Bpe::new(tokens, &merges.iter().map(String::as_str).collect::<Vec<_>>(), pre));
 
-        // Kept for comparing the two, until the graphics card's path is ours too.
+        // For comparing with ggml while it is still linked.
         let ggml = std::env::var_os("HY_GGML").is_some();
         let (engine, device, weight_bytes, mapped) = match device {
             Device::Cpu { threads } if !ggml && Network::reads(gg) => {
                 let network = Network::load(gg, map, hp, threads.max(1))?;
                 let bytes = network.weight_bytes;
                 (Engine::Ours(Box::new(network)), device, bytes, true)
+            }
+            Device::Gpu if !ggml && card::Network::reads(gg) => {
+                let network = card::Network::load(gg, map, hp)?;
+                let bytes = network.weight_bytes;
+                (Engine::Card(Box::new(network)), device, bytes, false)
             }
             _ => {
                 let loaded = Ggml::load(gg, map, order, hp, device, path, keep)?;
@@ -325,6 +337,7 @@ impl Model {
         match &mut self.engine {
             Engine::Ggml(e) => e.eval(&placed, logits)?,
             Engine::Ours(e) => e.eval(&placed, logits)?,
+            Engine::Card(e) => e.eval(&placed, logits)?,
         }
         for &(slot, tokens) in seqs {
             self.held[slot].extend_from_slice(tokens);

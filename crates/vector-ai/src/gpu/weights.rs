@@ -13,10 +13,11 @@ pub enum Format {
     Q8,
     Q5,
     Q4,
+    Q6,
 }
 
 impl Format {
-    pub const COUNT: usize = 4;
+    pub const COUNT: usize = 5;
 
     /// The WGSL that reads it.
     pub(super) fn quad(self) -> &'static str {
@@ -25,6 +26,7 @@ impl Format {
             Format::Q8 => shaders::Q8,
             Format::Q5 => shaders::Q5,
             Format::Q4 => shaders::Q4,
+            Format::Q6 => shaders::Q6,
         }
     }
 
@@ -35,6 +37,7 @@ impl Format {
             Format::Q8 => 1,
             Format::Q5 => 2,
             Format::Q4 => 3,
+            Format::Q6 => return None,
         })
     }
 
@@ -45,11 +48,13 @@ impl Format {
             Format::Q8 => (34, 9),
             Format::Q5 => (22, 6),
             Format::Q4 => (18, 5),
+            Format::Q6 => (210, 53),
         }
     }
 
     /// `data` as the file lays it out, repacked for the card: the scale as a float's bits, then
-    /// the values' bytes. Half floats go as they are.
+    /// the block's other bytes, the sixteen small scales of a six-bit one first. Half floats go
+    /// as they are.
     pub fn words(self, data: &[u8]) -> std::borrow::Cow<'_, [u8]> {
         let (bytes, words) = self.block();
         if words == 0 {
@@ -57,9 +62,16 @@ impl Format {
         }
         let mut out = Vec::with_capacity(data.len() / bytes * words * 4);
         for block in data.chunks_exact(bytes) {
-            let scale = half(u16::from_le_bytes([block[0], block[1]]));
-            out.extend_from_slice(&scale.to_le_bytes());
-            out.extend_from_slice(&block[2..]);
+            if self == Format::Q6 {
+                // The file's order: low nibbles, high bits, the small scales, then the scale.
+                let (values, rest) = block.split_at(192);
+                out.extend_from_slice(&half(u16::from_le_bytes([rest[16], rest[17]])).to_le_bytes());
+                out.extend_from_slice(&rest[..16]);
+                out.extend_from_slice(values);
+            } else {
+                out.extend_from_slice(&half(u16::from_le_bytes([block[0], block[1]])).to_le_bytes());
+                out.extend_from_slice(&block[2..]);
+            }
         }
         out.into()
     }

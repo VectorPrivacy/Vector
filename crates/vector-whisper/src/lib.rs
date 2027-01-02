@@ -17,6 +17,9 @@ mod weights;
 use std::path::Path;
 use std::sync::Arc;
 
+#[cfg(not(target_family = "wasm"))]
+use vector_ai::block_on;
+
 pub use full::{Params, Segment, State, Strategy, Transcript};
 #[cfg(feature = "gpu")]
 pub use gpu::Gpu;
@@ -66,26 +69,6 @@ impl std::error::Error for Error {}
 impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Error {
         Error::Io(e)
-    }
-}
-
-/// Waits on `future` on this thread.
-#[cfg(not(target_family = "wasm"))]
-fn block_on<F: std::future::Future>(future: F) -> F::Output {
-    struct Unpark(std::thread::Thread);
-    impl std::task::Wake for Unpark {
-        fn wake(self: Arc<Self>) {
-            self.0.unpark();
-        }
-    }
-    let waker = Arc::new(Unpark(std::thread::current())).into();
-    let mut context = std::task::Context::from_waker(&waker);
-    let mut future = std::pin::pin!(future);
-    loop {
-        match future.as_mut().poll(&mut context) {
-            std::task::Poll::Ready(out) => return out,
-            std::task::Poll::Pending => std::thread::park(),
-        }
     }
 }
 

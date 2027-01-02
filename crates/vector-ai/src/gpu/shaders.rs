@@ -209,6 +209,25 @@ fn quad(r: u32, j: u32) -> vec4<f32> {
 }
 ";
 
+/// Blocks of 256: the scale's bits, sixteen signed bytes of scales, then each value's low nibble
+/// and high two bits. A half of a block is four runs of 32 values; a byte of nibbles holds a value
+/// of two runs and a byte of high bits one of all four.
+pub const Q6: &str = r"
+fn quad(r: u32, j: u32) -> vec4<f32> {
+    let base = (r * (p.k / 256u) + j / 64u) * 53u;
+    let half = (j & 63u) >> 5u;
+    let q = j & 7u;
+    let run = (j >> 3u) & 3u;
+    let low = w[base + 5u + half * 16u + (run & 1u) * 8u + q];
+    let high = w[base + 37u + half * 8u + q];
+    let nibble = (vec4<u32>(low) >> (vec4<u32>(0u, 8u, 16u, 24u) + 4u * (run >> 1u))) & vec4<u32>(15u);
+    let top = (vec4<u32>(high) >> (vec4<u32>(0u, 8u, 16u, 24u) + 2u * run)) & vec4<u32>(3u);
+    let s = half * 8u + 2u * run + q / 4u;
+    let small = f32(extractBits(bitcast<i32>(w[base + 1u + s / 4u]), 8u * (s & 3u), 8u));
+    return (vec4<f32>(nibble | (top << vec4<u32>(4u))) - 32.0) * small * bitcast<f32>(w[base]);
+}
+";
+
 /// Blocks of 32: the scale's bits, then four words of nibbles laid out as [`Q5`]'s.
 pub const Q4: &str = r"
 fn quad(r: u32, j: u32) -> vec4<f32> {
@@ -288,4 +307,27 @@ fn product(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_in
         held = TILE_M * TILE_N,
     );
     ["enable f16;\nenable wgpu_cooperative_matrix;\n", COMMON, &body].concat()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn valid(source: &str) {
+        let module = naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+        let capabilities = naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32
+            | naga::valid::Capabilities::SHADER_FLOAT16
+            | naga::valid::Capabilities::COOPERATIVE_MATRIX;
+        let mut validator = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), capabilities);
+        validator.validate(&module).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+    }
+
+    #[test]
+    fn every_module_is_valid() {
+        for quad in [F16, Q8, Q5, Q4, Q6] {
+            valid(&[COMMON, BINDINGS, WEIGHTED, &product(false), quad].concat());
+            valid(&["enable f16;\n", COMMON, BINDINGS, WEIGHTED, &product(true), quad].concat());
+        }
+        valid(&coop_product());
+    }
 }

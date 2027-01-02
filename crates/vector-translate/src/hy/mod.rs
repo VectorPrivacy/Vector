@@ -4,6 +4,7 @@
 
 mod batch;
 mod bpe;
+mod card;
 mod langs;
 mod memory;
 mod ggml;
