@@ -693,8 +693,11 @@ impl VectorApp {
                 t::store_failed_action(),
                 async move { backend::market::install(install_id).await.map(Some) },
                 move |this, path, _| {
+                    // The download reads the listing afresh, so it may be newer than the card's.
+                    let version = backend::market::find(&patch_id).map_or(version, |a| a.version);
                     if let Some(n) = this.nexus.as_mut() {
                         n.patch(&patch_id, |a| {
+                            a.version = version.clone();
                             a.installed = true;
                             a.installed_version = Some(version);
                             a.local_path = path;
@@ -718,8 +721,10 @@ impl VectorApp {
             t::store_failed_action(),
             async move { backend::market::update(run_id).await.map(Some) },
             move |this, path, _| {
+                let version = backend::market::find(&patch_id).map_or(version, |a| a.version);
                 if let Some(n) = this.nexus.as_mut() {
                     n.patch(&patch_id, |a| {
+                        a.version = version.clone();
                         a.installed_version = Some(version);
                         a.update_available = false;
                         if path.is_some() {

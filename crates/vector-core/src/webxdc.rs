@@ -410,6 +410,22 @@ pub fn parse_marketplace_event(event: &Event) -> Option<MarketplaceApp> {
     })
 }
 
+/// One app's listing as the relays hold it now; None when none of them answers with it. Bounded,
+/// so an install offline or behind a silent relay goes on with the listing it already has.
+pub async fn newest_listing(client: &Client, app_id: &str) -> Option<MarketplaceApp> {
+    let filter = Filter::new()
+        .kind(Kind::from(MINIAPP_MARKETPLACE_KIND))
+        .author(PublicKey::from_bech32(TRUSTED_PUBLISHER).ok()?)
+        .identifier(app_id);
+    listing_from(client, filter, crate::relay_request_timeout(std::time::Duration::from_secs(4))).await
+}
+
+async fn listing_from(client: &Client, filter: Filter, wait: std::time::Duration) -> Option<MarketplaceApp> {
+    let fetch = async { client.fetch_events(filter).timeout(wait).await };
+    let events = crate::rt::time::timeout(wait + std::time::Duration::from_secs(1), fetch).await.ok()?.ok()?;
+    events.iter().filter_map(parse_marketplace_event).max_by_key(|app| app.signed_at)
+}
+
 /// The publisher-supplied metadata of a marketplace listing.
 pub struct MarketplaceListing<'a> {
     pub app_id: &'a str,
@@ -760,5 +776,70 @@ mod app_id_tests {
             assert!(!is_safe_app_id(id), "should reject {:?}", id);
         }
         assert!(!is_safe_app_id(&"x".repeat(129)), "129 chars should be rejected");
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod newest_listing_tests {
+    use super::*;
+    use std::time::Duration;
+
+    async fn client_for(url: &str) -> Client {
+        let client = crate::nostr_client_builder().build();
+        client.add_relay(url).await.unwrap();
+        client.connect().await;
+        client
+    }
+
+    async fn publish(client: &Client, keys: &Keys, version: &str, at: u64) {
+        let listing = MarketplaceListing {
+            app_id: "game",
+            name: "Game",
+            description: "",
+            version,
+            categories: Vec::new(),
+            changelog: None,
+            developer: None,
+            source_url: None,
+            permissions: None,
+            released_at: None,
+        };
+        let event = EventBuilder::new(Kind::from(MINIAPP_MARKETPLACE_KIND), "")
+            .tags(marketplace_tags(&listing, "ab", "https://example.com/game.xdc", 1, None))
+            .custom_created_at(Timestamp::from_secs(at))
+            .finalize(keys)
+            .unwrap();
+        client.send_event(&event).await.unwrap();
+    }
+
+    fn game(keys: &Keys) -> Filter {
+        Filter::new().kind(Kind::from(MINIAPP_MARKETPLACE_KIND)).author(keys.public_key()).identifier("game")
+    }
+
+    #[tokio::test]
+    async fn a_republished_app_reads_as_its_newest_listing() {
+        let relay = nostr_sdk::local_relay::LocalRelay::builder().build();
+        relay.run().await.unwrap();
+        let client = client_for(&relay.url().await.to_string()).await;
+        let keys = Keys::generate();
+        publish(&client, &keys, "1.0.0", 1_000).await;
+        publish(&client, &keys, "1.0.1", 2_000).await;
+
+        let newest = listing_from(&client, game(&keys), Duration::from_secs(5)).await.unwrap();
+        assert_eq!(newest.version, "1.0.1");
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_or_silent_relay_gives_up_in_time() {
+        let keys = Keys::generate();
+        // Accepts the connection and never says a word.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let silent_url = format!("ws://{}", silent.local_addr().unwrap());
+        for url in ["ws://127.0.0.1:1".to_string(), silent_url] {
+            let client = client_for(&url).await;
+            let started = web_time::Instant::now();
+            assert!(listing_from(&client, game(&keys), Duration::from_secs(1)).await.is_none());
+            assert!(started.elapsed() < Duration::from_secs(3), "{url} held the install up");
+        }
     }
 }

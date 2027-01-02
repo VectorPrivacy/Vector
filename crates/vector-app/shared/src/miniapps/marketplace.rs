@@ -136,6 +136,24 @@ impl MarketplaceState {
         *self = Self::new();
     }
 
+    /// Take one listing learned outside a full fetch, unless the one held was signed later.
+    pub fn merge(&mut self, mut app: MarketplaceApp) {
+        if let Some(held) = self.apps.get(&app.id) {
+            if held.signed_at > app.signed_at {
+                return;
+            }
+            app.installed = held.installed;
+            app.local_path = held.local_path.clone();
+            app.installed_version = held.installed_version.clone();
+            app.update_available = held.update_available;
+            if held.icon_url == app.icon_url {
+                app.icon_cached = held.icon_cached.clone();
+            }
+            app = app.over(held);
+        }
+        self.upsert_app(app);
+    }
+
     /// Add or update an app in the cache
     pub fn upsert_app(&mut self, app: MarketplaceApp) {
         // If the app already exists with a different hash, remove the stale index entry
@@ -383,6 +401,14 @@ async fn recache_miniapp_icon<R: Runtime>(
     cache_miniapp_icon(handle, app_id, icon_url).await;
 }
 
+/// A download takes what is listed now, not what was listed when the store was last read.
+async fn refresh_listing(app_id: &str) {
+    let Some(client) = nostr_client() else { return };
+    if let Some(app) = vector_core::webxdc::newest_listing(&client, app_id).await {
+        MARKETPLACE_STATE.write().await.merge(app);
+    }
+}
+
 /// Download and install a marketplace app
 pub async fn install_marketplace_app<R: tauri::Runtime>(
     handle: &tauri::AppHandle<R>,
@@ -392,6 +418,13 @@ pub async fn install_marketplace_app<R: tauri::Runtime>(
     if !is_safe_app_id(app_id) {
         return Err("Invalid app id".to_string());
     }
+    // Update status to downloading
+    {
+        let mut state = MARKETPLACE_STATE.write().await;
+        state.set_install_status(app_id, InstallStatus::Downloading { progress: 0 });
+    }
+    refresh_listing(app_id).await;
+
     // Get app info from cache
     let app = {
         let state = MARKETPLACE_STATE.read().await;
@@ -399,12 +432,6 @@ pub async fn install_marketplace_app<R: tauri::Runtime>(
     };
 
     let app = app.ok_or_else(|| format!("App not found: {}", app_id))?;
-
-    // Update status to downloading
-    {
-        let mut state = MARKETPLACE_STATE.write().await;
-        state.set_install_status(app_id, InstallStatus::Downloading { progress: 0 });
-    }
 
     // Get the miniapps directory
     let app_data_dir = handle.path().app_data_dir()
@@ -526,22 +553,24 @@ pub async fn check_app_installed<R: tauri::Runtime>(
 /// Convergent by construction: safe to run after a storage clear even if an
 /// install was in flight, since disk is the single source of truth.
 pub async fn sync_install_status_from_disk<R: tauri::Runtime>(handle: &tauri::AppHandle<R>) {
-    let apps_info: Vec<(String, String)> = {
+    let apps_info: Vec<(String, String, String)> = {
         let state = MARKETPLACE_STATE.read().await;
-        // A delisted app offers no updates: an empty version says so.
-        state.get_apps().iter().map(|a| (a.id.clone(), if a.delisted { String::new() } else { a.version.clone() })).collect()
+        // A delisted app offers no updates: an empty hash says so.
+        state.get_apps().into_iter().map(|a| {
+            let listed = if a.delisted { String::new() } else { a.blossom_hash };
+            (a.id, a.version, listed)
+        }).collect()
     };
 
-    for (app_id, marketplace_version) in apps_info {
+    for (app_id, marketplace_version, listed_hash) in apps_info {
         if let Some(path) = check_app_installed(handle, &app_id).await {
-            // App is installed, check version for updates
+            // The file says what is installed: a recorded version can be missing or wrong.
+            let file = std::path::PathBuf::from(&path);
+            let held = tokio::task::spawn_blocking(move || super::state::MiniAppPackage::hash_of(&file)).await.ok().flatten();
+            let update_available = !listed_hash.is_empty() && held.is_some_and(|h| !h.eq_ignore_ascii_case(&listed_hash));
             let installed_version = crate::db::get_miniapp_installed_version(&app_id)
-                .unwrap_or(None);
-
-            let update_available = match &installed_version {
-                Some(installed_ver) => !marketplace_version.is_empty() && installed_ver != &marketplace_version,
-                None => false, // No version recorded - assume current (file exists, so treat as up-to-date)
-            };
+                .unwrap_or(None)
+                .filter(|v| !update_available || v != &marketplace_version);
 
             let mut state = MARKETPLACE_STATE.write().await;
             state.set_install_status(&app_id, InstallStatus::Installed { path });
@@ -609,6 +638,13 @@ pub async fn update_marketplace_app<R: tauri::Runtime>(
     if !is_safe_app_id(app_id) {
         return Err("Invalid app id".to_string());
     }
+    // Update status to downloading
+    {
+        let mut state = MARKETPLACE_STATE.write().await;
+        state.set_install_status(app_id, InstallStatus::Downloading { progress: 0 });
+    }
+    refresh_listing(app_id).await;
+
     // Get app info from cache
     let app = {
         let state = MARKETPLACE_STATE.read().await;
@@ -616,12 +652,6 @@ pub async fn update_marketplace_app<R: tauri::Runtime>(
     };
 
     let app = app.ok_or_else(|| format!("App not found: {}", app_id))?;
-
-    // Update status to downloading
-    {
-        let mut state = MARKETPLACE_STATE.write().await;
-        state.set_install_status(app_id, InstallStatus::Downloading { progress: 0 });
-    }
 
     // Get the miniapps directory
     let app_data_dir = handle.path().app_data_dir()
@@ -839,6 +869,11 @@ pub async fn publish_to_marketplace<T: vector_core::signer::VectorSigner + Clone
     crate::inbox_relays::send_event_pool_first_ok(&client, &event)
         .await
         .map_err(|e| format!("Failed to publish marketplace event: {}", e))?;
+
+    // The publisher's own store must not go on offering the file this replaces.
+    if let Some(app) = parse_marketplace_event(&event).filter(|a| a.publisher == TRUSTED_PUBLISHER) {
+        MARKETPLACE_STATE.write().await.merge(app);
+    }
 
     log_info!("Published marketplace event for app: {}", listing.app_id);
     Ok(event.id.to_hex())
