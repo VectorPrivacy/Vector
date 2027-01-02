@@ -291,10 +291,10 @@ fn swap_inline(line: &str, swaps: &mut Vec<Swap>) -> String {
             continue;
         }
         let rest = &line[i..];
-        // A link's `$` belongs to its address.
-        if rest.starts_with("http://") || rest.starts_with("https://") {
-            let end = rest.find(|c: char| c.is_whitespace() || matches!(c, '<' | '`' | '|')).unwrap_or(rest.len());
-            out.push_str(&rest[..end]);
+        // A link's `$`, `_`, `*` and `~` belong to its address.
+        if let Some(end) = url_run(rest) {
+            let url = mask_url(&rest[..end], &out);
+            out.push_str(&url);
             i += end;
             continue;
         }
@@ -357,8 +357,61 @@ fn swap_inline(line: &str, swaps: &mut Vec<Swap>) -> String {
     out
 }
 
-/// A pack emoji's disambiguating `~` (`:love~2:`) rides through markdown as this, not strikethrough.
+/// A pack emoji's disambiguating `~` (`:love~2:`) and a URL's `~` ride through markdown as
+/// this, not strikethrough; its `_` and `*` likewise, not emphasis.
 const TILDE: char = '\u{F0220}';
+const UNDERSCORE: char = '\u{F0221}';
+const STAR: char = '\u{F0222}';
+
+/// The length of the http(s) address opening `s`, up to where markup or space ends it.
+fn url_run(s: &str) -> Option<usize> {
+    let b = s.as_bytes();
+    let scheme = |p: &str| b.get(..p.len()).is_some_and(|h| h.eq_ignore_ascii_case(p.as_bytes()));
+    (scheme("http://") || scheme("https://"))
+        .then(|| s.find(|c: char| c.is_whitespace() || matches!(c, '<' | '`' | '|')).unwrap_or(s.len()))
+}
+
+/// `url` with its delimiters hidden from markdown. Those it ends on may close emphasis opened
+/// `before` it, as may a `*` or `~` anywhere in it.
+fn mask_url<'a>(url: &'a str, before: &str) -> std::borrow::Cow<'a, str> {
+    let body = url.trim_end_matches(['_', '*', '~', '.', ',', ';', ':', '!', '?', ')', '"', '\'']).len();
+    let (star, tilde) = (!before.contains('*'), !before.contains('~'));
+    let mask = |c: char| match c {
+        '_' => Some(UNDERSCORE),
+        '*' if star => Some(STAR),
+        '~' if tilde => Some(TILDE),
+        _ => None,
+    };
+    if !url[..body].chars().any(|c| mask(c).is_some()) {
+        return url.into();
+    }
+    let mut out: String = url[..body].chars().map(|c| mask(c).unwrap_or(c)).collect();
+    out.push_str(&url[body..]);
+    out.into()
+}
+
+/// [`mask_url`] over every address in `src`.
+pub fn mask_urls(src: &str) -> std::borrow::Cow<'_, str> {
+    let (mut out, mut kept, mut from) = (String::new(), 0, 0);
+    while let Some(off) = src[from..].find(['h', 'H']) {
+        let at = from + off;
+        let Some(len) = url_run(&src[at..]) else {
+            from = at + 1;
+            continue;
+        };
+        out.push_str(&src[kept..at]);
+        let line = out.rfind('\n').map_or(0, |i| i + 1);
+        let url = mask_url(&src[at..at + len], &out[line..]);
+        out.push_str(&url);
+        kept = at + len;
+        from = kept;
+    }
+    if kept == 0 {
+        return src.into();
+    }
+    out.push_str(&src[kept..]);
+    out.into()
+}
 
 /// The length of a `:name~n:` shortcode opening `s`.
 fn tilde_shortcode(s: &str) -> Option<usize> {
@@ -384,8 +437,14 @@ fn tilde_shortcode(s: &str) -> Option<usize> {
     }
 }
 
-fn untilde(t: &str) -> std::borrow::Cow<'_, str> {
-    if t.contains(TILDE) { t.replace(TILDE, "~").into() } else { t.into() }
+fn unmask(t: &str) -> std::borrow::Cow<'_, str> {
+    let real = |c: char| match c {
+        TILDE => '~',
+        UNDERSCORE => '_',
+        STAR => '*',
+        c => c,
+    };
+    if t.contains([TILDE, UNDERSCORE, STAR]) { t.chars().map(real).collect::<String>().into() } else { t.into() }
 }
 
 /// Where a backtick run exactly `ticks` long next starts.
@@ -1130,7 +1189,7 @@ impl Builder<'_> {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag),
             Event::Text(t) => {
-                let t = untilde(&t);
+                let t = unmask(&t);
                 if self.code.is_some() {
                     let t = self.restored(&t).into_owned();
                     if let Some((_, code)) = &mut self.code {
@@ -1141,11 +1200,11 @@ impl Builder<'_> {
                 }
             }
             Event::Code(t) => {
-                let t = self.restored(&t).into_owned();
+                let t = self.restored(&unmask(&t)).into_owned();
                 self.code_span(&t)
             }
-            Event::InlineHtml(h) => self.inline_html(&h),
-            Event::Html(h) => self.html_block(&h),
+            Event::InlineHtml(h) => self.inline_html(&unmask(&h)),
+            Event::Html(h) => self.html_block(&unmask(&h)),
             Event::SoftBreak | Event::HardBreak => {
                 self.ensure_para();
                 self.atoms.push(Atom::Break);
@@ -1205,9 +1264,9 @@ impl Builder<'_> {
             Tag::Emphasis => self.flags.italic += 1,
             Tag::Strong => self.flags.bold += 1,
             Tag::Strikethrough => self.flags.strike += 1,
-            Tag::Link { dest_url, .. } => self.flags.link.push(Some(dest_url.to_string().into())),
+            Tag::Link { dest_url, .. } => self.flags.link.push(Some(unmask(&dest_url).into_owned().into())),
             Tag::Image { dest_url, .. } => {
-                self.flags.image = Some((dest_url.to_string(), String::new()))
+                self.flags.image = Some((unmask(&dest_url).into_owned(), String::new()))
             }
             Tag::Table(align) => {
                 self.flush_para();
@@ -2076,21 +2135,22 @@ fn run(b: &mut Builder, chunks: &[(bool, String)]) {
                         }
                     })
                     .collect();
+                let (text, dest) = (unmask(&text), unmask(dest_url));
                 let autolink = matches!(
                     link_type,
                     pulldown_cmark::LinkType::Autolink | pulldown_cmark::LinkType::Email
                 );
-                if autolink || link_allowed(&text, dest_url) {
-                    let url = dest_url.to_string();
+                if autolink || link_allowed(&text, &dest) {
+                    let url = dest.into_owned();
                     b.flags.link.push(Some(url.into()));
                     for e in inner {
                         b.event(e);
                     }
                     b.flags.link.pop();
-                } else if text == dest_url.as_ref() {
+                } else if text == dest {
                     b.text(&text);
                 } else {
-                    b.text(&format!("[{text}]({dest_url})"));
+                    b.text(&format!("[{text}]({dest})"));
                 }
                 continue;
             }
@@ -2115,11 +2175,12 @@ pub fn flatten(src: &str) -> String {
         at = r.end;
     }
     masked.push_str(&src[at..]);
+    let masked = mask_urls(&masked);
     let opts = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES;
     let mut out = String::new();
     for ev in Parser::new_ext(&masked, opts) {
         match ev {
-            Event::Text(t) | Event::Code(t) => t.chars().for_each(|c| match (c as u32).checked_sub(0x10F000).map(|i| i as usize) {
+            Event::Text(t) | Event::Code(t) => unmask(&t).chars().for_each(|c| match (c as u32).checked_sub(0x10F000).map(|i| i as usize) {
                 Some(i) if i < held => out.push_str(&src[formulas[i].clone()]),
                 _ => out.push(c),
             }),
@@ -2295,6 +2356,45 @@ mod html_tests {
                 _ => None,
             })
             .unwrap_or_else(|| panic!("no run {text:?}"))
+    }
+
+    #[test]
+    fn addresses_keep_their_underscores_stars_and_tildes() {
+        let links = |src: &str| -> Vec<(String, String, bool)> {
+            atoms(src)
+                .into_iter()
+                .filter_map(|a| match a {
+                    Atom::Text { text, look, kind: Kind::Link(u) | Kind::LinkTip(u, _) } => {
+                        Some((text.replace('\u{2060}', ""), u.to_string(), look.italic))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        for url in [
+            "https://x.com/_BarboDoll_/status/2139005319078359199", // i18n-exempt: fixture
+            "https://x.com/__init__", // i18n-exempt: fixture
+            "https://x.com/BarboDoll_", // i18n-exempt: fixture
+            "https://a.io/*b*/~c~/~~d~~/**e**", // i18n-exempt: fixture
+        ] {
+            let want = vec![(url.to_string(), url.to_string(), false)];
+            let found = links(&format!("see {url} now"));
+            assert_eq!(found.iter().map(|l| l.1.clone()).collect::<Vec<_>>(), [url.to_string()], "{url}");
+            assert_eq!(found, want, "{url}");
+            assert_eq!(links(url), want, "{url}");
+            assert_eq!(links(&format!("<{url}>")), want, "{url}");
+            assert_eq!(flatten(url), url);
+        }
+        let url = "https://a.io/x_y_"; // i18n-exempt: fixture
+        assert_eq!(links(&format!("[here]({url})"))[0].1, url);
+        // Marks opened before an address still close after it.
+        for (open, shut) in [("_", "_"), ("*", "*"), ("**", "**"), ("~~", "~~")] {
+            let found = links(&format!("{open}see https://a.io/a_b{shut}")); // i18n-exempt: fixture
+            assert_eq!(found[0].1, "https://a.io/a_b", "{open}");
+        }
+        assert!(links("_https://a.io/a_b_")[0].2); // i18n-exempt: fixture
+        let code = atoms("`https://a.io/_b_`"); // i18n-exempt: fixture
+        assert!(code.iter().any(|a| matches!(a, Atom::Text { text, kind: Kind::Code, .. } if text.as_ref() == "https://a.io/_b_")));
     }
 
     #[test]

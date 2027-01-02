@@ -186,8 +186,18 @@ pub fn tokenize(src: &str, names: &[String]) -> Vec<(Range<usize>, Deco)> {
     scan(&String::from_utf8_lossy(&masked), names)
 }
 
+/// Addresses' delimiters as letters, byte for byte, so they open no mark.
+fn hide_addresses(src: &str) -> std::borrow::Cow<'_, str> {
+    match crate::markdown::mask_urls(src) {
+        std::borrow::Cow::Borrowed(_) => src.into(),
+        std::borrow::Cow::Owned(m) => src.chars().zip(m.chars()).map(|(c, m)| if c == m { c.to_string() } else { "a".repeat(c.len_utf8()) }).collect::<String>().into(),
+    }
+}
+
 fn scan(src: &str, names: &[String]) -> Vec<(Range<usize>, Deco)> {
     let mut out = Vec::new();
+    let hidden = hide_addresses(src);
+    let src: &str = &hidden;
     let mut i = 0;
     let mut blocks = fences(src).into_iter().peekable();
     while i < src.len() {
@@ -290,6 +300,12 @@ mod tests {
                 (k, src[r].to_string())
             })
             .collect()
+    }
+
+    #[test]
+    fn an_address_opens_no_mark() {
+        assert_eq!(kinds("https://x.com/_BarboDoll_/status/1 *a*", &[]).iter().filter(|k| k.0 == "italic").count(), 1); // i18n-exempt: fixture
+        assert!(kinds("é https://x.com/_b_/**c**", &[]).is_empty()); // i18n-exempt: fixture
     }
 
     #[test]
