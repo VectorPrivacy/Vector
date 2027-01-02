@@ -43,7 +43,7 @@ pub use memory::has as gpu_has;
 
 /// A graphics card's own memory, where there is one. Loads the driver.
 pub fn card_memory() -> Option<usize> {
-    model::discrete_gpu().then(model::gpu).flatten().map(|(_, _, total)| total)
+    model::gpu().filter(|g| g.discrete).map(|g| g.total)
 }
 pub use tiles::{DISK_ROOM, beside as kept_beside, claimed, path as tiles_path, quiet, sweep};
 
@@ -166,7 +166,7 @@ pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
         out.push(Device::Gpu);
         return out;
     }
-    if model::gpu().is_some_and(|(_, free, _)| free >= GPU_FREE) {
+    if model::gpu().is_some_and(|g| g.free >= GPU_FREE) {
         out.push(Device::Gpu);
     }
     if fast_cpu() {
@@ -197,7 +197,7 @@ pub fn worth_fetching(memory_mb: u64, phone: bool) -> bool {
     let devices = devices(memory_mb, phone);
     devices.iter().any(|d| matches!(d, Device::Cpu { .. }))
         || devices.contains(&Device::Gpu)
-            && (cfg!(all(target_os = "macos", target_arch = "aarch64")) || model::gpu().is_some_and(|(_, _, total)| total >= GPU_DEFAULT_TOTAL))
+            && (cfg!(all(target_os = "macos", target_arch = "aarch64")) || model::gpu().is_some_and(|g| g.total >= GPU_DEFAULT_TOTAL))
 }
 
 /// Where Hy would run here before anything is measured, if it may run at all.

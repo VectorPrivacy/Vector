@@ -614,7 +614,7 @@ impl Drop for Ggml {
     }
 }
 
-/// The GPU Hy would run on, a discrete one before an integrated one, with its free and total
+/// The GPU ggml would run on, a discrete one before an integrated one, with its free and total
 /// memory in bytes.
 pub fn gpu() -> Option<(g::ggml_backend_dev_t, usize, usize)> {
     unsafe {
@@ -625,12 +625,6 @@ pub fn gpu() -> Option<(g::ggml_backend_dev_t, usize, usize)> {
         g::ggml_backend_dev_memory(d, &mut free, &mut total);
         Some((d, free, total))
     }
-}
-
-/// Whether [`gpu`] is a card with memory of its own rather than the processor's.
-pub fn discrete_gpu() -> bool {
-    // SAFETY: a device ggml lists stays valid for the process.
-    gpu().is_some_and(|(d, _, _)| unsafe { g::ggml_backend_dev_type(d) == g::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU })
 }
 
 /// ggml reports every repacked tensor at info level; only warnings and errors are worth a line.

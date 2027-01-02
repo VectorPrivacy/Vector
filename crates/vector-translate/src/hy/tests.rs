@@ -126,7 +126,7 @@ fn a_freed_gpu_backend_leaves_no_shaders_behind() {
         s.1 as f64 / 1048576.
     };
     let before = held();
-    let (dev, _, _) = model::gpu().expect("a GPU");
+    let (dev, _, _) = super::ggml::gpu().expect("a GPU");
     let listed = held();
     let mut last = 0.;
     for round in 0..3 {

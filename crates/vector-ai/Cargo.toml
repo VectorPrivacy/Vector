@@ -13,7 +13,7 @@ bytemuck = { version = "1", features = ["derive"], optional = true }
 
 [features]
 # The graphics card's side, over the wgpu the client draws with.
-gpu = ["dep:wgpu", "dep:bytemuck"]
+gpu = ["dep:wgpu", "dep:bytemuck", "dep:ash", "dep:objc2", "dep:objc2-metal"]
 
 [dependencies.wgpu]
 git = "https://github.com/gfx-rs/wgpu"
@@ -21,6 +21,13 @@ rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007"
 default-features = false
 features = ["std", "wgsl", "vulkan", "metal", "dx12"]
 optional = true
+
+[target.'cfg(not(any(target_os = "macos", target_family = "wasm")))'.dependencies]
+ash = { version = "0.38", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLResource"], optional = true }
 
 [dev-dependencies]
 naga = { git = "https://github.com/gfx-rs/wgpu", rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007", features = ["wgsl-in"] }

@@ -4,11 +4,13 @@
 //! Every shader binds the same six slots: a dispatch's [`Numbers`] and five buffers, of which
 //! only the fourth is written.
 
+mod free;
 mod products;
 mod queue;
 pub mod shaders;
 mod weights;
 
+pub use free::{Memory, memory};
 pub use products::Products;
 pub use queue::{Numbers, Queue};
 pub use weights::{Format, Weight, flush, upload};

@@ -13,7 +13,10 @@ use super::ggml::Ggml;
 use super::network::Network;
 use super::{memory, tiles};
 
-pub use super::ggml::{discrete_gpu, gpu};
+/// The card Hy may run on. A phone's processor beats its graphics.
+pub fn gpu() -> Option<vector_ai::gpu::Memory> {
+    (!cfg!(target_os = "android")).then(vector_ai::gpu::memory).flatten()
+}
 
 /// Models alive now: ggml's Metal teardown at exit aborts while any of their buffers live.
 static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
