@@ -6,12 +6,12 @@ use std::sync::Arc;
 use vector_ai::gguf::{Gguf, Tensor};
 use vector_ai::gpu::wgpu::{Buffer, ComputePipeline};
 use vector_ai::gpu::{Card, Format, Numbers, Products, Queue, Weight, flush, shaders, upload};
-use vector_ai::q6;
+use vector_ai::{q5k, q6};
 
 use super::model::{HParams, N_CTX};
 
 const F32: u32 = 0;
-const Q4_0: u32 = 2;
+const Q5_K: u32 = 13;
 const Q6_K: u32 = 14;
 
 /// Tokens one submission takes; longer inputs go a piece at a time.
@@ -131,6 +131,22 @@ impl Matmul<'_> {
     }
 }
 
+/// The vocabulary's matrix in the file, where the processor looks tokens' rows up.
+enum Table {
+    Q6(q6::Matrix),
+    Q5K { map: Arc<memmap2::Mmap>, at: usize, row: usize, rows: usize },
+}
+
+impl Table {
+    fn row(&self, r: usize, out: &mut [f32]) {
+        match self {
+            // An id outside the vocabulary must not be read.
+            Table::Q6(m) => m.row(r.min(m.rows() - 1), out),
+            &Table::Q5K { ref map, at, row, rows } => q5k::row(&map[at + r.min(rows - 1) * row..][..row], out),
+        }
+    }
+}
+
 pub struct Network {
     hp: HParams,
     sizes: Sizes,
@@ -138,8 +154,7 @@ pub struct Network {
     products: Products,
     ops: Ops,
     vocabulary: Vec<Vocabulary>,
-    /// The same matrix in the file, where the processor looks tokens' rows up.
-    embed: q6::Matrix,
+    embed: Table,
     /// Those rows on their way to the card.
     rows: Vec<f32>,
     out_norm: Buffer,
@@ -164,11 +179,9 @@ struct Piece<'a> {
 impl Network {
     /// Whether the kernels here read this file.
     pub fn reads(gg: &Gguf) -> bool {
-        gg.tensors.iter().all(|t| {
-            match t.name == "token_embd.weight" {
-                true => t.kind == Q6_K,
-                false => t.n_dims != 2 || t.kind == F32 || t.kind == Q4_0,
-            }
+        gg.tensors.iter().all(|t| match t.name == "token_embd.weight" {
+            true => t.kind == Q6_K || t.kind == Q5_K,
+            false => t.n_dims != 2 || Format::of(t.kind).is_some(),
         })
     }
 
@@ -197,16 +210,22 @@ impl Network {
         };
         let limit = card.device.limits().max_storage_buffer_binding_size;
         let table = find("token_embd.weight")?;
-        if table.kind != Q6_K || table.dims[0] != e as u64 || table.dims[1] != vocab as u64 {
-            return Err("token_embd.weight is not the shape expected".into());
-        }
-        let bytes = q6::Matrix::len_for(e, vocab).ok_or("token_embd.weight is not the size expected")?;
+        let kind = Format::of(table.kind).filter(|_| table.dims[0] == e as u64 && table.dims[1] == vocab as u64);
+        let format = kind.ok_or("token_embd.weight is not the shape expected")?;
+        let bytes = format.file_len(e, vocab).ok_or("token_embd.weight is not the size expected")?;
         let from = place(table, bytes)?;
-        let store: vector_ai::q4::Store = map.clone();
+        let row = bytes / vocab;
         let at = gg.data_offset + table.offset as usize;
-        let embed = q6::Matrix::held(store, at..at + bytes, e, vocab).ok_or("token_embd.weight is not the size expected")?;
-        let row = e / 256 * 210;
-        let words = e / 256 * 212;
+        let embed = match format {
+            Format::Q6 => {
+                let store: vector_ai::q4::Store = map.clone();
+                let held = q6::Matrix::held(store, at..at + bytes, e, vocab);
+                Table::Q6(held.ok_or("token_embd.weight is not the size expected")?)
+            }
+            Format::Q5K => Table::Q5K { map: map.clone(), at, row, rows: vocab },
+            _ => return Err("token_embd.weight is in an unsupported format".into()),
+        };
+        let words = format.card_len(row);
         let part = usize::try_from(limit).unwrap_or(usize::MAX) / words / 64 * 64;
         if part == 0 {
             return Err("the model is too large for the card".into());
@@ -214,8 +233,8 @@ impl Network {
         let mut vocabulary = Vec::new();
         for first in (0..vocab).step_by(part) {
             let rows = part.min(vocab - first);
-            let words = Format::Q6.words(&from[first * row..(first + rows) * row]);
-            let weight = Weight { buffer: upload(&card, &words), format: Format::Q6 };
+            let words = format.words(&from[first * row..(first + rows) * row]);
+            let weight = Weight { buffer: upload(&card, &words), format };
             flush(&card, &mut staged, weight.buffer.size())?;
             vocabulary.push(Vocabulary { first, rows, weight, logits: card.storage(4 * (SEQUENCES * rows) as u64) });
         }
@@ -225,11 +244,8 @@ impl Network {
             if t.n_dims != 2 || t.dims[0] != cols as u64 || t.dims[1] != rows as u64 || !cols.is_multiple_of(256) {
                 return Err(format!("{name} is not the shape expected"));
             }
-            let (format, len) = match t.kind {
-                Q4_0 => (Format::Q4, rows * (cols / 32) * 18),
-                Q6_K => (Format::Q6, rows * (cols / 256) * 210),
-                _ => return Err(format!("{name} is in an unsupported format")),
-            };
+            let format = Format::of(t.kind).ok_or_else(|| format!("{name} is in an unsupported format"))?;
+            let len = format.file_len(cols, rows).ok_or_else(|| format!("{name} is not the size expected"))?;
             let words = format.words(place(t, len)?);
             if words.len() as u64 > limit {
                 return Err("the model is too large for the card".into());
@@ -257,7 +273,15 @@ impl Network {
                 down: matrix(&name("ffn_down"), ff, e)?,
             });
         }
-        let products = Products::new(&card, &[Format::Q4, Format::Q6]);
+        let mut formats = vec![format];
+        for layer in &layers {
+            for w in [&layer.wq, &layer.wk, &layer.wv, &layer.wo, &layer.gate, &layer.up, &layer.down] {
+                if !formats.contains(&w.format) {
+                    formats.push(w.format);
+                }
+            }
+        }
+        let products = Products::new(&card, &formats);
         // SAFETY: the shaders keep to the sizes their numbers say, which come from the buffers'.
         let module = unsafe { card.module(include_str!("card.wgsl").to_string()) };
         let pipeline = |entry| card.pipeline(&module, entry);
@@ -394,8 +418,7 @@ impl Network {
         let n: usize = pieces.iter().map(|p| p.tokens.len()).sum();
         self.rows.resize(n * e, 0.0);
         for (&id, out) in pieces.iter().flat_map(|p| p.tokens).zip(self.rows.chunks_exact_mut(e)) {
-            // An id outside the vocabulary must not be read.
-            self.embed.row((id as usize).min(self.embed.rows() - 1), out);
+            self.embed.row(id as usize, out);
         }
         let room = &self.room;
         let bytes: Vec<u8> = self.rows.iter().flat_map(|v| v.to_le_bytes()).collect();
@@ -462,11 +485,87 @@ impl Network {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    const Q4_0: u32 = 2;
+
     #[test]
     fn the_shaders_are_valid() {
         let source = include_str!("card.wgsl");
         let module = naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
         let mut validator = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32);
         validator.validate(&module).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+    }
+
+    /// Each format as the card reads it against ggml's own reading, on blocks of any bytes.
+    #[test]
+    fn the_card_reads_each_format_as_ggml_does() {
+        use vector_ai::gpu::Format;
+        use whisper_rs_sys as g;
+        let Ok(card) = vector_ai::block_on(Card::request("test")) else {
+            eprintln!("no graphics card: skipped");
+            return;
+        };
+        let card = Arc::new(card);
+        let (rows, cols) = (40usize, 512usize);
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 32) as u8
+        };
+        for kind in [Q4_0, 12, 13, Q6_K, 18, 21, 22] {
+            let format = Format::of(kind).unwrap();
+            let len = format.file_len(cols, rows).unwrap();
+            let mut data: Vec<u8> = (0..len).map(|_| next()).collect();
+            let block = len / rows / (cols / if kind == Q4_0 { 32 } else { 256 });
+            // Small finite scales and minima, where each format keeps them.
+            let small = vector_ai::q4::to_half(0.01).to_le_bytes();
+            for b in data.chunks_exact_mut(block) {
+                match kind {
+                    Q6_K => b[208..].copy_from_slice(&small),
+                    12 | 13 => b[..4].copy_from_slice(&[small[0], small[1], small[0], small[1]]),
+                    _ => b[..2].copy_from_slice(&small),
+                }
+            }
+            let mut floats = vec![0.0f32; rows * cols];
+            // SAFETY: the type's own reader over whole rows of its blocks.
+            unsafe {
+                let traits = g::ggml_get_type_traits(kind as g::ggml_type);
+                let read = (*traits).to_float.expect("a reader");
+                for (from, to) in data.chunks_exact(len / rows).zip(floats.chunks_exact_mut(cols)) {
+                    read(from.as_ptr().cast(), to.as_mut_ptr(), cols as i64);
+                }
+            }
+            let products = Products::new(&card, &[format]);
+            let weight = upload(&card, &format.words(&data));
+            for m in [3usize, 20] {
+                let x: Vec<f32> = (0..m * cols).map(|i| ((i * 37 % 101) as f32 - 50.0) / 50.0).collect();
+                let input = upload(&card, &x.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>());
+                let out = card.storage((4 * m * rows) as u64);
+                let staging = card.staging((4 * m * rows) as u64);
+                let mut queue = Queue::new(card.clone());
+                let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, ..Default::default() };
+                let (pipeline, groups) = match m {
+                    0..16 => (products.matvec(format), [rows as u32, m as u32, 1]),
+                    _ => (products.mul(format), [rows.div_ceil(BLOCK.1) as u32, m.div_ceil(BLOCK.0) as u32, 1]),
+                };
+                queue.run(pipeline, [Some(&weight), Some(&input), None, Some(&out), None], numbers, groups);
+                queue.copy(&out, 0, &staging, 0, (4 * m * rows) as u64);
+                let mut bytes = Vec::new();
+                vector_ai::block_on(queue.read(&staging, (4 * m * rows) as u64, &mut bytes)).unwrap();
+                let got: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|&b| f32::from_le_bytes(b)).collect();
+                for i in 0..m {
+                    for r in 0..rows {
+                        let terms = || (0..cols).map(|c| floats[r * cols + c] * x[i * cols + c]);
+                        let (want, size): (f32, f32) = (terms().sum(), terms().map(f32::abs).sum());
+                        let got = got[i * rows + r];
+                        assert!((got - want).abs() <= 1e-3 * (1.0 + size), "type {kind}, {m} rows, [{i}][{r}]: {got} not {want}");
+                    }
+                }
+            }
+            card.check().unwrap();
+        }
     }
 }

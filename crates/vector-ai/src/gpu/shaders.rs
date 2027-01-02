@@ -228,6 +228,113 @@ fn quad(r: u32, j: u32) -> vec4<f32> {
 }
 ";
 
+// The formats below hold 256 values a block. A quad is read whole: its four values share a scale.
+
+/// Scale and minimum of the block's, then twelve bytes holding a six-bit scale and minimum for
+/// each eighth of it, then nibbles: 32 values' low halves and the 32 after them in the high ones.
+pub const Q4K: &str = r"
+fn six(at: u32, i: u32) -> u32 { return (w[at + i / 4u] >> (8u * (i % 4u))) & 255u; }
+
+fn quad(r: u32, j: u32) -> vec4<f32> {
+    let base = (r * (p.k / 256u) + j / 64u) * 37u;
+    let q = j & 63u;
+    let half = (q >> 3u) & 1u;
+    let is = 2u * (q >> 4u) + half;
+    let at = base + 2u;
+    var d: u32;
+    var m: u32;
+    if (is < 4u) {
+        d = six(at, is) & 63u;
+        m = six(at, is + 4u) & 63u;
+    } else {
+        d = (six(at, is + 4u) & 15u) | ((six(at, is - 4u) >> 6u) << 4u);
+        m = (six(at, is + 4u) >> 4u) | ((six(at, is) >> 6u) << 4u);
+    }
+    let word = w[base + 5u + 8u * (q >> 4u) + (q & 7u)];
+    let v = (vec4<u32>(word) >> (vec4<u32>(0u, 8u, 16u, 24u) + 4u * half)) & vec4<u32>(15u);
+    return vec4<f32>(v) * (bitcast<f32>(w[base]) * f32(d)) - bitcast<f32>(w[base + 1u]) * f32(m);
+}
+";
+
+/// As [`Q4K`] with each value's fifth bit ahead of the nibbles.
+pub const Q5K: &str = r"
+fn six(at: u32, i: u32) -> u32 { return (w[at + i / 4u] >> (8u * (i % 4u))) & 255u; }
+
+fn quad(r: u32, j: u32) -> vec4<f32> {
+    let base = (r * (p.k / 256u) + j / 64u) * 45u;
+    let q = j & 63u;
+    let half = (q >> 3u) & 1u;
+    let is = 2u * (q >> 4u) + half;
+    let at = base + 2u;
+    var d: u32;
+    var m: u32;
+    if (is < 4u) {
+        d = six(at, is) & 63u;
+        m = six(at, is + 4u) & 63u;
+    } else {
+        d = (six(at, is + 4u) & 15u) | ((six(at, is - 4u) >> 6u) << 4u);
+        m = (six(at, is + 4u) >> 4u) | ((six(at, is) >> 6u) << 4u);
+    }
+    let word = w[base + 13u + 8u * (q >> 4u) + (q & 7u)];
+    let low = (vec4<u32>(word) >> (vec4<u32>(0u, 8u, 16u, 24u) + 4u * half)) & vec4<u32>(15u);
+    let high = (vec4<u32>(w[base + 5u + (q & 7u)]) >> (vec4<u32>(0u, 8u, 16u, 24u) + (2u * (q >> 4u) + half))) & vec4<u32>(1u);
+    return vec4<f32>(low | (high << vec4<u32>(4u))) * (bitcast<f32>(w[base]) * f32(d)) - bitcast<f32>(w[base + 1u]) * f32(m);
+}
+";
+
+/// The imatrix formats: a table of magnitudes at the start, then blocks of the scale's bits,
+/// indices into the table, a sign a value and small scales.
+pub const IQ2S: &str = r"
+fn quad(r: u32, j: u32) -> vec4<f32> {
+    let base = 2048u + (r * (p.k / 256u) + j / 64u) * 21u;
+    let q = j & 63u;
+    let sub = q >> 3u;
+    let four = (q >> 1u) & 3u;
+    let half = q & 1u;
+    let low = (w[base + 1u + sub] >> (8u * four)) & 255u;
+    let high = (w[base + 17u + sub / 4u] >> (8u * (sub % 4u) + 2u * four)) & 3u;
+    let entry = low | (high << 8u);
+    let grid = unpack4xU8(w[2u * entry + half]);
+    let signs = (w[base + 9u + sub] >> (8u * four + 4u * half)) & 15u;
+    let small = (w[base + 19u + sub / 4u] >> (8u * (sub % 4u) + 4u * (four >> 1u))) & 15u;
+    let scale = bitcast<f32>(w[base]) * (0.5 + f32(small)) * 0.25;
+    return select(vec4<f32>(grid), -vec4<f32>(grid), (vec4<u32>(signs) & vec4<u32>(1u, 2u, 4u, 8u)) != vec4<u32>(0u)) * scale;
+}
+";
+
+pub const IQ3S: &str = r"
+fn quad(r: u32, j: u32) -> vec4<f32> {
+    let base = 512u + (r * (p.k / 256u) + j / 64u) * 28u;
+    let q = j & 63u;
+    let sub = q >> 3u;
+    let within = q & 7u;
+    let low = (w[base + 1u + q / 4u] >> (8u * (q % 4u))) & 255u;
+    let high = (w[base + 17u + sub / 4u] >> (8u * (sub % 4u) + within)) & 1u;
+    let grid = unpack4xU8(w[low | (high << 8u)]);
+    let signs = (w[base + 19u + sub] >> (8u * (within >> 1u) + 4u * (within & 1u))) & 15u;
+    let small = (w[base + 27u] >> (4u * sub)) & 15u;
+    let scale = bitcast<f32>(w[base]) * f32(1u + 2u * small);
+    return select(vec4<f32>(grid), -vec4<f32>(grid), (vec4<u32>(signs) & vec4<u32>(1u, 2u, 4u, 8u)) != vec4<u32>(0u)) * scale;
+}
+";
+
+pub const IQ3XXS: &str = r"
+fn quad(r: u32, j: u32) -> vec4<f32> {
+    let base = 256u + (r * (p.k / 256u) + j / 64u) * 25u;
+    let q = j & 63u;
+    let sub = q >> 3u;
+    let four = (q >> 1u) & 3u;
+    let half = q & 1u;
+    let grid = unpack4xU8(w[(w[base + 1u + q / 4u] >> (8u * (q % 4u))) & 255u]);
+    let word = w[base + 17u + sub];
+    // Seven signs are stored; the eighth is their parity.
+    var signs = (word >> (7u * four)) & 127u;
+    signs |= (countOneBits(signs) & 1u) << 7u;
+    let scale = bitcast<f32>(w[base]) * (0.5 + f32(word >> 28u)) * 0.5;
+    return select(vec4<f32>(grid), -vec4<f32>(grid), (vec4<u32>(signs >> (4u * half)) & vec4<u32>(1u, 2u, 4u, 8u)) != vec4<u32>(0u)) * scale;
+}
+";
+
 /// Blocks of 32: the scale's bits, then four words of nibbles laid out as [`Q5`]'s.
 pub const Q4: &str = r"
 fn quad(r: u32, j: u32) -> vec4<f32> {
@@ -324,7 +431,7 @@ mod tests {
 
     #[test]
     fn every_module_is_valid() {
-        for quad in [F16, Q8, Q5, Q4, Q6] {
+        for quad in [F16, Q8, Q5, Q4, Q6, Q4K, Q5K, IQ2S, IQ3S, IQ3XXS] {
             valid(&[COMMON, BINDINGS, WEIGHTED, &product(false), quad].concat());
             valid(&["enable f16;\n", COMMON, BINDINGS, WEIGHTED, &product(true), quad].concat());
         }

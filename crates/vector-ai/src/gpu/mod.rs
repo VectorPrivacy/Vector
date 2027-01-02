@@ -5,6 +5,7 @@
 //! only the fourth is written.
 
 mod free;
+mod grids;
 mod products;
 mod queue;
 pub mod shaders;

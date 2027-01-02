@@ -231,7 +231,9 @@ fn a_card_says_what_the_processor_does() {
         hp.n_layer = n.parse().unwrap();
     }
     let ordered = std::sync::Arc::new(super::tiles::open(path, super::tiles::own(), false).unwrap());
-    let mut plain = super::network::Network::load(&super::tiles::read(&ordered).unwrap().0, &ordered, hp, super::cpu_threads(false)).unwrap();
+    let (arranged, _) = super::tiles::read(&ordered).unwrap();
+    // The 7B's formats only ggml reads on the processor, and it runs every layer.
+    let mut plain = super::network::Network::reads(&arranged).then(|| super::network::Network::load(&arranged, &ordered, hp, super::cpu_threads(false)).unwrap());
     let mut card = super::card::Network::load(&gg, &map, hp).unwrap();
     eprintln!("card loaded in {:?}, {} MB", t.elapsed(), card.weight_bytes >> 20);
     let text = "Translate the following text into German:\n\nI will be there in ten minutes, save me a seat near the window if you can.";
@@ -244,7 +246,10 @@ fn a_card_says_what_the_processor_does() {
     let mut past = 0;
     for step in 0..12 {
         let t = std::time::Instant::now();
-        plain.eval(&[(0, past, &tokens)], &mut theirs).unwrap();
+        match &mut plain {
+            Some(plain) => plain.eval(&[(0, past, &tokens)], &mut theirs).unwrap(),
+            None => cpu.eval(&tokens, &mut theirs).unwrap(),
+        }
         let cpu_took = t.elapsed();
         let t = std::time::Instant::now();
         card.eval(&[(0, past, &tokens)], &mut ours).unwrap();

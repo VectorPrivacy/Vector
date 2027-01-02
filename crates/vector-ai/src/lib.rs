@@ -10,6 +10,7 @@ pub mod memory;
 pub mod pool;
 pub mod ggml;
 pub mod q4;
+pub mod q5k;
 pub mod q6;
 #[cfg(target_arch = "aarch64")]
 mod q4_dot;
