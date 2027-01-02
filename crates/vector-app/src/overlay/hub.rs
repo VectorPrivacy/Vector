@@ -362,7 +362,7 @@ impl Overlay {
         }
         let v_in = ease((age / 0.5).min(1.), 0.2, 1., 0.3, 1.);
         let v_out = (left / 0.2).clamp(0., 1.);
-        let card = self.toast_card(None, toast.title.clone(), toast.body.clone(), None, toast.kind, v_out, 0., on, cx);
+        let card = self.toast_card(None, toast.title.clone(), toast.body.clone(), None, toast.kind, v_out, 0., None, cx);
         let (key, file) = (toast.key, toast.file.clone());
         let on = on.clone();
         let trim = toast.file.clone().filter(|_| toast.kind == super::ToastKind::Clip && crate::clipedit::AVAILABLE).map(|clip| {

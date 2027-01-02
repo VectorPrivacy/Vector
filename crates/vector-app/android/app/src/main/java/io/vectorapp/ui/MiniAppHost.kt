@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Outline
 import android.graphics.Rect
 import android.net.Uri
@@ -40,7 +41,10 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
@@ -742,6 +746,57 @@ object MiniAppHost {
             .setNegativeButton(no) { _, _ -> answer(false) }
         show(dialog) { answer(false) }
     } }
+
+    private var card: View? = null
+
+    /** A note over game `label`'s page with an Unmute, which the page can't press. Gone by itself. */
+    @JvmStatic fun voiceCard(label: String, title: String, body: String, button: String) { main.post {
+        val p = page?.takeIf { it.label == label && !it.overlay && !it.parked } ?: return@post
+        val ctx = p.frame.context
+        val dp = { v: Int -> (v * ctx.resources.displayMetrics.density).roundToInt() }
+        fun line(words: String, size: Float, colour: Int) = TextView(ctx).apply {
+            text = words
+            textSize = size
+            setTextColor(colour)
+        }
+        val words = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(line(title, 14f, Color.WHITE))
+            if (body.isNotEmpty()) addView(line(body, 12f, Color.rgb(0xcf, 0xcf, 0xcf)))
+        }
+        val note = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(0xf2, 0x10, 0x12, 0x14))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.argb(0x26, 0xff, 0xff, 0xff))
+            }
+            elevation = dp(8).toFloat()
+        }
+        val unmute = Button(ctx).apply {
+            text = button
+            isAllCaps = false
+            setTextColor(Color.BLACK)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(0x59, 0xfc, 0xb3))
+                cornerRadius = dp(10).toFloat()
+            }
+            setOnClickListener {
+                (note.parent as? ViewGroup)?.removeView(note)
+                nativeVoiceUnmute(label)
+                p.web.requestFocus()
+            }
+        }
+        note.addView(words)
+        note.addView(unmute, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginStart = dp(14) })
+        (card?.parent as? ViewGroup)?.removeView(card)
+        card = note
+        p.frame.addView(note, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(16) })
+        main.postDelayed({ (note.parent as? ViewGroup)?.removeView(note) }, 10_000)
+    } }
+
+    @JvmStatic external fun nativeVoiceUnmute(label: String)
 
     /** A message slides out of the page's edge tab; a tap opens the overlay on its chat. */
     @JvmStatic fun toast(label: String, title: String, body: String, face: IntArray, width: Int) {

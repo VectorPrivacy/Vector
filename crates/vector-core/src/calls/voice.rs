@@ -135,6 +135,9 @@ pub struct VoiceState {
     pub can_video: bool,
     /// What each picture of ours is set to send, camera then screen.
     pub video_targets: [Option<VideoTarget>; 2],
+    /// A game among strangers muted us on arrival, and the player has yet to choose.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub invite_to_talk: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq)]
@@ -1092,6 +1095,7 @@ fn state(v: &Voice) -> VoiceState {
         camera: sending.camera,
         can_video: v.can_video.load(Ordering::SeqCst),
         video_targets,
+        invite_to_talk: false,
     }
 }
 

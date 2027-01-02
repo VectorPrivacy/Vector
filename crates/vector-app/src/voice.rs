@@ -52,6 +52,8 @@ pub struct Session {
     pub mic: bool,
     pub server_muted: bool,
     pub server_deafened: bool,
+    /// A game among strangers muted us on arrival, and we have yet to choose.
+    pub invite_to_talk: bool,
     /// Our screen and camera go to whoever watches; `viewers` are watching the screen.
     pub sharing: bool,
     pub viewers: u32,
@@ -526,6 +528,8 @@ pub enum Act {
     MicAccess,
     /// A control of the party's strip, beside a call.
     Beside(Box<Act>),
+    /// Unmute in a game's party that muted us on arrival.
+    Talk,
     Camera(bool),
     Share(bool),
     /// Open the stream quality sheet.
@@ -1973,6 +1977,47 @@ pub fn beside(voice: &Voice, chrome: f32, win: gpui::Size<Pixels>, on: &OnAct) -
         );
     let pos = voice.beside_pos.or_else(|| Some(gpui::point(px((f32::from(win.width) / 2. - 150.).max(8.)), px(chrome + BESIDE_TOP))));
     Some(voice.beside_float.place(pos, chrome, body, grab))
+}
+
+/// A game's party beside a call, as a row of the overlay's Voice tab.
+pub fn party_row(s: &Session, on: &OnAct) -> AnyElement {
+    let own: OnAct = {
+        let on = on.clone();
+        Rc::new(move |a, w, cx| on(Act::Beside(Box::new(a)), w, cx))
+    };
+    let muted = s.mic_off() || !s.mic;
+    div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .gap(px(6.))
+        .p(px(5.))
+        .pl(px(12.))
+        .rounded_full()
+        .bg(white_a(0.05))
+        .child(icon("icons/gamepad.svg", 15., white_a(0.6)))
+        .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(c(0xf6f6f6)).child(s.title.clone().unwrap_or_default()))
+        .child(
+            held_btn("overlay-party-mic", muted, false)
+                .tip(if muted { t::start_unmute() } else { t::start_mute() })
+                .on_click(click(&own, Act::Mic))
+                .child(icon(if muted { "icons/mic-off.svg" } else { "icons/mic-on.svg" }, 17., if muted { c(ACCENT) } else { white_a(0.88) })),
+        )
+        .child(
+            held_btn("overlay-party-deafen", s.deafened, false)
+                .tip(if s.deafened { t::start_undeafen() } else { t::start_deafen() })
+                .on_click(click(&own, Act::Deafen))
+                .child(icon(if s.deafened { "icons/volume-mute.svg" } else { "icons/volume-max.svg" }, 17., if s.deafened { c(ACCENT) } else { white_a(0.88) })),
+        )
+        .child(
+            round_btn("overlay-party-leave", 28.)
+                .tip(t::voice_leave())
+                .bg(c(crate::call::DANGER))
+                .hover(|d| d.bg(c(0xff4db6)))
+                .on_click(click(&own, Act::Leave))
+                .child(phone(17., c(0xffffff), true)),
+        )
+        .into_any_element()
 }
 
 /// `.voice-bar`: the call we are in, as the 1:1 call's pill, off its own channel's screen.

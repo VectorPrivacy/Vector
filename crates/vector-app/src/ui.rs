@@ -3403,11 +3403,9 @@ impl VectorApp {
                 };
                 if self.live {
                     let next = sm.mic;
+                    // Applied as well as kept: a call or a game's voice under way follows it.
                     let _ = backend::run(async move {
-                        vector_core::db::scoped(async move {
-                            vector_core::calls::settings::remember_mic(next)
-                        })
-                        .await
+                        vector_core::db::scoped(async move { vector_core::calls::set_mic(next).await }).await
                     });
                 }
             }
@@ -5493,6 +5491,10 @@ impl VectorApp {
                 if self.game_prompt.is_some() && self.invitable_games().is_empty() && self.steam_invitable().is_none() {
                     self.game_prompt = None;
                 }
+            }
+            "miniapp_voice_nudge" => {
+                let text = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+                self.voice_nudge(text("label"), text("npub"), cx);
             }
             "overlay_toast" => {
                 let text = |k: &str| SharedString::from(payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string());
@@ -9212,10 +9214,11 @@ impl VectorApp {
     /// The same question in Vector's own window, where nothing can be drawn over the game.
     #[cfg(not(target_family = "wasm"))]
     fn ask_voice_here(&mut self, label: String, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = crate::miniapp::voice::ask_text(&label);
         let asked = crate::miniapp::voice::Asked(Some(label));
         let mut p = kit::Popup::notice(t::miniapp_voice_title(name));
         p.icon = None;
-        p.text = Some(t::miniapp_voice_text());
+        p.text = Some(text);
         p.confirm = t::miniapp_voice_confirm();
         p.cancel = Some(t::dialog_cancel());
         crate::steam::raise(window);
