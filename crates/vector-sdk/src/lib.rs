@@ -130,7 +130,8 @@
 //! [`user`](CommandBuilder::user) (an npub), and [`choice`](CommandBuilder::choice). Read them
 //! back off the [`CommandCtx`] with `ctx.str/int/number/flag(name)`. A matched command runs its
 //! handler and never reaches [`on_message`](VectorBot::on_message), so commands and free-form
-//! chat coexist; the manifest publishes automatically once the bot starts listening. See the
+//! chat coexist, and neither does a command the member aimed at another bot (see
+//! [`is_for_another_bot`](VectorBot::is_for_another_bot)); the manifest publishes automatically once the bot starts listening. See the
 //! [`slash_command_bot`](https://github.com/VectorPrivacy/Vector/blob/master/crates/vector-sdk/examples/slash_command_bot.rs)
 //! example for a full bot.
 //!
@@ -2322,7 +2323,7 @@ where
         };
         // A registered slash command consumes the message (its handler runs
         // instead of the chat handler — commands aren't chat).
-        if bot.try_command(&incoming) {
+        if bot.try_command(&incoming) || bot.is_for_another_bot(&incoming) {
             return;
         }
         #[cfg(feature = "xdc")]

@@ -494,6 +494,15 @@ impl VectorBot {
         MenuRegistration { bot: self.clone(), name: name.to_string(), target }
     }
 
+    /// The member aimed this slash command at a different bot, so it isn't yours to answer.
+    /// [`on_message`](Self::on_message) never delivers one; [`on_event`](Self::on_event) does,
+    /// since a moderator bot has to see everything, so check this before parsing `/` text there.
+    /// A command typed without picking a bot is for whoever has it, and answers `false`.
+    pub fn is_for_another_bot(&self, incoming: &IncomingMessage) -> bool {
+        let addressed = &incoming.message.addressed_bots;
+        !addressed.is_empty() && !addressed.iter().any(|n| n == self.npub()) && incoming.text().trim_start().starts_with('/')
+    }
+
     /// Intercept `incoming` as a command if its content matches a registration.
     /// Returns true when consumed. A parse against the manifest that matches a
     /// NAME but fails typing/required checks replies with the error and still
@@ -502,11 +511,8 @@ impl VectorBot {
         if incoming.is_mine() || self.commands().is_empty() {
             return false;
         }
-        // Recipient-tagged for other bot(s) only → ordinary chat for us, even on
-        // a manifest match (two bots may share a command name). Untagged =
-        // broadcast — the legacy-client path — so the tag is never REQUIRED.
-        let addressed = &incoming.message.addressed_bots;
-        if !addressed.is_empty() && !addressed.iter().any(|n| n == self.npub()) {
+        // Two bots may share a command name.
+        if self.is_for_another_bot(incoming) {
             return false;
         }
         let content = incoming.text().trim();
@@ -862,8 +868,15 @@ mod tests {
             },
         };
 
-        // Tagged for another bot: NOT consumed (ordinary chat for us).
+        // Tagged for another bot: neither run nor ours, even among several.
         assert!(!bot.try_command(&incoming(vec!["npub1other".into()])));
+        assert!(bot.is_for_another_bot(&incoming(vec!["npub1other".into()])));
+        assert!(!bot.is_for_another_bot(&incoming(vec!["npub1other".into(), me.clone()])));
+        assert!(!bot.is_for_another_bot(&incoming(vec![])));
+        // A tag alone doesn't hide ordinary chat.
+        let mut chat = incoming(vec!["npub1other".into()]);
+        chat.message.content = "ping".into();
+        assert!(!bot.is_for_another_bot(&chat));
         // Tagged for us: consumed + handler runs.
         assert!(bot.try_command(&incoming(vec![me.clone()])));
         // Untagged broadcast: consumed.
