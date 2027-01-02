@@ -1,4 +1,5 @@
-//! Elementwise and vector passes, compiled again for AVX2 and picked at run time.
+//! Elementwise and vector passes, compiled again for AVX2 and AVX-512 and picked at run time.
+//! Every width gives the same results: sums run in sixteen lanes whatever holds them.
 
 use crate::q4::{half, to_half};
 
@@ -13,6 +14,14 @@ macro_rules! wide {
                 #[target_feature(enable = "avx2,fma,f16c")]
                 unsafe fn avx2($($arg: $ty),*) $(-> $ret)? {
                     body($($arg),*)
+                }
+                #[target_feature(enable = "avx512f,avx2,fma,f16c")]
+                unsafe fn avx512($($arg: $ty),*) $(-> $ret)? {
+                    body($($arg),*)
+                }
+                if crate::cpu::avx512f() {
+                    // SAFETY: the processor has it, and with it the rest.
+                    return unsafe { avx512($($arg),*) };
                 }
                 if crate::cpu::avx2_fma() {
                     // SAFETY: the processor has them.
