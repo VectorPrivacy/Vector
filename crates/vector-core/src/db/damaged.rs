@@ -16,9 +16,10 @@ fn carried() -> impl Iterator<Item = &'static str> {
     super::settings::PROTECTED_SETTINGS
         .iter()
         .copied()
-        // Half a rekey has nothing to resume in an empty database.
-        .filter(|k| *k != "migration_state")
-        .chain(["nip55_user_pubkey", "keep_media"])
+        // Half a rekey has nothing to resume in an empty database, and the backfill runs again on it.
+        .filter(|k| !matches!(*k, "migration_state" | "community_at_rest_encrypted"))
+        // Sealed from its first write, whether or not the backfill ever runs here.
+        .chain(["nip55_user_pubkey", "keep_media", super::hide::SEALED_MARK])
 }
 
 /// The rows of a damaged database that a repair carries over.
@@ -165,7 +166,8 @@ mod tests {
             .unwrap()
             .execute_batch(
                 "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-                 INSERT INTO settings VALUES ('pkey', 'sealed-key'), ('security_type', 'pin'), ('other', 'x');",
+                 INSERT INTO settings VALUES ('pkey', 'sealed-key'), ('security_type', 'pin'), ('other', 'x'),
+                   ('identities_sealed', '1'), ('community_at_rest_encrypted', '11');",
             )
             .unwrap();
         let salvage = Salvage::read(&db);
@@ -177,5 +179,7 @@ mod tests {
         assert_eq!(crate::db::settings::get_pkey().unwrap().as_deref(), Some("sealed-key"));
         assert_eq!(crate::db::settings::get_sql_setting("security_type".into()).unwrap().as_deref(), Some("pin"));
         assert_eq!(crate::db::settings::get_sql_setting("other".into()).unwrap(), None);
+        assert_eq!(crate::db::settings::get_sql_setting(super::super::hide::SEALED_MARK.into()).unwrap().as_deref(), Some("1"));
+        assert_eq!(crate::db::settings::get_sql_setting("community_at_rest_encrypted".into()).unwrap(), None);
     }
 }
