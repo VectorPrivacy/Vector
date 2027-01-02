@@ -127,13 +127,14 @@ GPUI on every platform: its own workspace and lockfile, vendored GPUI fork under
 | `vector-calls` | Platform-free half of calls: wire format, jitter buffer, rate control |
 | `vector-push`, `vector-pusher` | Sealed push notifications and the blind pusher that forwards them |
 | `vector-i18n` | App text: built-in en-GB catalogue, language packs, typed lookups (`TRANSLATING.md`) |
-| `vector-ai`, `vector-ocr` | Shared base of on-device inference; on-device OCR |
+| `vector-ai`, `vector-ocr` | Shared base of on-device inference (CPU and card kernels, worker pool, model files); on-device OCR |
+| `vector-whisper` | Speech to text in Rust over `vector-ai`, reading whisper.cpp's model files; Vector Web builds it as its own module (`vector-app/web-whisper`) |
 | `vector-spell` | Spelling over Hunspell dictionaries for Linux and Vector Web, where no system checker answers |
 | `vector-argon2id`, `vector-jxl`, `vector-tags` | SIMD Argon2id, pure-Rust JPEG XL encoder, audio file tags |
 | `vector-installer` | Windows installer: installs, updates, repairs, removes |
 
 `crates/Cargo.toml` is the workspace for most of them; `vector-app`, `vector-i18n`, `vector-translate`,
-`vector-ai`, `vector-ocr` and `vector-installer` are not members, so `cargo -p` from `crates/` misses them.
+`vector-ai`, `vector-ocr`, `vector-whisper` and `vector-installer` are not members, so `cargo -p` from `crates/` misses them.
 
 ### Vector Lab (`crates/vector-lab/`)
 
@@ -339,15 +340,15 @@ Key crates: `gpui` (vendored fork), `nostr-sdk` 0.45, `tokio`, `rusqlite` 0.41, 
 
 `[patch.crates-io]` in `crates/Cargo.toml` and `crates/vector-app/Cargo.toml` pins forks:
 - `nostr` — `SecretKey`'s Drop used `non_secure_erase`, which the compiler can optimise away; the fork zeroizes with volatile writes
-- `whisper-rs-sys` — whisper.cpp 1.9.5 plus `scripts/whisper/patches` (shared with Vector Web, applied
+- `whisper-rs-sys` — whisper.cpp 1.9.5 plus `scripts/whisper/patches` (kept for ggml, which Hy-MT translation runs on; applied
   through `WHISPER_PATCHES` in the repo-root `.cargo/config.toml`, which Gradle's Android step also reads); KleidiAI on Android arm64, x86-64-v3
 
 ## Platform Notes
 
-- **macOS**: floor is 12 (Monterey); `MACOSX_DEPLOYMENT_TARGET` lives in `crates/vector-app/.cargo/config.toml`. Metal GPU for Whisper. Ad-hoc signed, not notarised.
+- **macOS**: floor is 12 (Monterey); `MACOSX_DEPLOYMENT_TARGET` lives in `crates/vector-app/.cargo/config.toml`. Metal GPU for Whisper (`vector-whisper`'s own kernels). Ad-hoc signed, not notarised.
 - **Linux**: Vulkan and `libxkbcommon-x11` are loaded at runtime, never linked, so a package installs without them.
 - **Android**: API 26+. Vulkan GPU disabled for Whisper (device freeze).
 - **Features** (`vector-app`): `whisper`, `video` (FFmpeg), `tor` and `i2p` are on by default. CI and release
   builds pass `--no-default-features` and name each one, so a new default feature must be added there too.
-  `whisper` covers speech to text and Hy-MT translation (all of whisper.cpp); in code gate on the `speech` and
+  `whisper` covers speech to text and Hy-MT translation; in code gate on the `speech` and
   `hy` cfgs from `build.rs`, as Vector Web transcribes without the feature.

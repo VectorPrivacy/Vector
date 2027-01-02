@@ -26,6 +26,11 @@ cp shared/resources/sounds/notif-prelude.mp3 shared/resources/sounds/notif-techn
 cp ../../web/sw.js ../../web/bells.js web/www/
 cp ../../web/meta/* web/www/
 cp shared/ui/icons/vector_warning.svg web/www/icons/
+# Transcription: a module of its own (web-whisper), always optimised, whatever the client's profile.
+cargo +nightly build -Zbuild-std=std,panic_abort --target wasm32-unknown-unknown \
+    --release --manifest-path web-whisper/Cargo.toml
+wasm-bindgen --target web --no-typescript --out-name engine --out-dir web/www/web/whisper \
+    web-whisper/target/wasm32-unknown-unknown/release/vector_whisper_web.wasm
 web/languages.sh
 web/dictionaries.sh
 wasm-bindgen --target web --out-dir web/www/pkg "target/wasm32-unknown-unknown/$dir/vector-app-web.wasm"

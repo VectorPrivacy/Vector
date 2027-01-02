@@ -22,8 +22,8 @@ Needs nightly Rust with `rust-src`, the `wasm32-unknown-unknown` target and `was
   Communities' (`node --test scripts/test-web-bells.mjs`).
 - **`web/preflight.js`**: the browser check run before the client loads.
 - **`web/xdc/`**: the Mini App origins' host page, service worker and bridge.
-- **`web/whisper/`**: the WebAssembly Whisper engine and its model downloader
-  (`scripts/whisper-web/build.sh` rebuilds it).
+- **`web/whisper/`**: the transcription workers and the model downloader. The engine they run is
+  `crates/vector-app/web-whisper`, which the client's build script compiles in beside them.
 - **`web/meta/`**: manifest and icons.
 
 Hosting needs cross-origin isolation (COOP/COEP) for shared memory; `crates/vector-app/web/serve.mjs`

@@ -3,23 +3,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use futures_util::StreamExt;
 use sha2::Digest as _;
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+use vector_whisper::{Params, Strategy, Transcript, Whisper, heads};
 use tauri::{AppHandle, Runtime, Manager, Emitter};
 use serde::Serialize;
 
 /// Cancellation flag for in-progress model downloads
 static DOWNLOAD_CANCELLED: AtomicBool = AtomicBool::new(false);
 
-/// Cached WhisperContext — avoids reloading model weights + GPU init on every transcription.
-/// WhisperContext internally uses Arc<WhisperInnerContext>, and both WhisperContext and
-/// WhisperState implement Send + Sync, so this is safe.
+/// The loaded model, kept so its weights aren't read again for every transcription.
 struct CachedWhisperCtx {
     model_path: String,
-    ctx: WhisperContext,
-    /// Desktop keeps the state as well: building one reserves four GPU graphs (~20 ms on Metal).
-    /// Not after a beam retry, which grows its KV cache sevenfold; and Android builds one per
-    /// transcription, so an idle phone holds no compute buffers.
-    state: Option<whisper_rs::WhisperState>,
+    model: Whisper,
+    /// Desktop keeps the state as well, with its buffers. Not after a beam retry, which grows its
+    /// cache sevenfold; and Android makes one per transcription, so an idle phone holds none.
+    state: Option<vector_whisper::State>,
     gpu: bool,
 }
 
@@ -29,8 +26,8 @@ pub static GPU_ROOM: std::sync::OnceLock<fn(usize) -> bool> = std::sync::OnceLoc
 
 static WHISPER_CTX_CACHE: Mutex<Option<CachedWhisperCtx>> = Mutex::new(None);
 
-/// Set at quit: a running transcription stops at whisper.cpp's next abort check, within
-/// milliseconds, and lets go of the context.
+/// Set at quit: a running transcription stops at the engine's next check, within milliseconds,
+/// and lets go of the model.
 pub static WHISPER_ABORT: AtomicBool = AtomicBool::new(false);
 
 /// The flag that stops the window being read now; set while the cache lock is held.
@@ -49,21 +46,6 @@ impl Drop for ActiveCancel {
     }
 }
 
-/// Gives whisper.cpp's eight-bit matrices on the CPU to our kernels, where this processor has
-/// one. Takes hold on models loaded from then on.
-fn take_cpu_matrices() {
-    unsafe extern "C" {
-        /// Added by our whisper.cpp patches.
-        fn ggml_vector_set_kernels(kernels: *const vector_ai::ggml::Kernels);
-    }
-    if let Some(kernels) = vector_ai::ggml::kernels() {
-        // SAFETY: the table is static and laid out as the patch declares it.
-        unsafe { ggml_vector_set_kernels(kernels) };
-    }
-}
-
-/// whisper-rs hands a callback's state to the trampoline as the closure type itself, which only a
-/// closure with no state survives: this reads its flags from statics.
 fn aborted() -> bool {
     WHISPER_ABORT.load(Ordering::Relaxed)
         || ACTIVE_CANCEL.try_lock().is_ok_and(|g| g.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)))
@@ -123,13 +105,11 @@ pub struct TimedText {
     pub at: i64,
 }
 
-/// The alignment heads that time each token (DTW); each model has its own. Flash attention
-/// can't give them, so a model timed this way runs without it.
-fn alignment_heads(model: &str) -> Option<whisper_rs::DtwModelPreset> {
-    use whisper_rs::DtwModelPreset as P;
+/// The alignment heads that time each token (DTW); each model has its own.
+fn alignment_heads(model: &str) -> Option<heads::Heads> {
     Some(match model {
-        "small" => P::Small,
-        "large-v3" => P::LargeV3,
+        "small" => heads::SMALL,
+        "large-v3" => heads::LARGE_V3,
         _ => return None,
     })
 }
@@ -141,22 +121,19 @@ fn alignment_lag(model: &str) -> i64 {
 
 /// A segment's text tokens with their times; bytes of one character split across tokens stay
 /// together.
-fn timed_tokens(seg: &whisper_rs::WhisperSegment, eot: whisper_rs::WhisperTokenId, dtw: Option<i64>) -> Vec<TimedText> {
+fn timed_tokens(model: &Whisper, segment: &vector_whisper::Segment, dtw: Option<i64>) -> Vec<TimedText> {
     let mut out = Vec::new();
     let mut held: Vec<u8> = Vec::new();
     let mut held_at = 0i64;
-    for t in 0..seg.n_tokens() {
-        let Some(tok) = seg.get_token(t) else { continue };
-        let data = tok.token_data();
-        if data.id >= eot {
+    for token in &segment.tokens {
+        if token.id >= model.end_of_text() {
             continue;
         }
-        let Ok(bytes) = tok.to_bytes() else { continue };
         if held.is_empty() {
-            let cs = dtw.filter(|_| data.t_dtw >= 0).map_or(data.t0, |lag| data.t_dtw + lag);
+            let cs = dtw.filter(|_| token.t_dtw >= 0).map_or(token.t0, |lag| token.t_dtw + lag);
             held_at = cs * 10;
         }
-        held.extend_from_slice(bytes);
+        held.extend_from_slice(model.token_bytes(token.id));
         if let Ok(text) = std::str::from_utf8(&held) {
             out.push(TimedText { text: text.to_string(), at: held_at });
             held.clear();
@@ -205,7 +182,7 @@ pub(crate) fn country(id: i32) -> &'static str {
     }
 }
 
-/// One published model file: nothing else is handed to whisper.cpp.
+/// One published model file: nothing else is handed to the engine.
 #[derive(Clone, Copy)]
 pub struct Published {
     pub bytes: u64,
@@ -298,8 +275,8 @@ fn is_acft(path: &str) -> bool {
     std::path::Path::new(path).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("_acft_"))
 }
 
-/// Threads for whisper.cpp. Phones skip their efficiency cluster: ggml splits most work evenly,
-/// so every op waits on the slowest core.
+/// Threads for transcription. Phones skip their efficiency cluster: work is split evenly, so
+/// every op waits on the slowest core.
 pub(crate) fn whisper_threads() -> i32 {
     let all = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4);
     #[cfg(target_os = "android")]
@@ -329,22 +306,6 @@ fn performance_cores(ratings: &[u64], ratio: f64) -> Option<usize> {
         return None;
     }
     Some(ratings.iter().filter(|&&r| r > slowest).count())
-}
-
-/// ggml-cpu is built for x86-64-v3 (see whisper-rs-sys): a CPU without those instructions gets an
-/// error here rather than an illegal-instruction crash.
-fn whisper_cpu_supported() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    #[cfg(all(target_arch = "x86_64", not(target_os = "macos")))]
-    {
-        let ok = std::arch::is_x86_feature_detected!("avx2")
-            && std::arch::is_x86_feature_detected!("fma")
-            && std::arch::is_x86_feature_detected!("f16c")
-            && std::arch::is_x86_feature_detected!("bmi2");
-        if !ok {
-            return Err("Voice transcription needs a processor with AVX2".into());
-        }
-    }
-    Ok(())
 }
 
 /// Detect repetition loops in transcription output.
@@ -450,12 +411,35 @@ pub fn last_inference_ms() -> u64 {
     LAST_INFERENCE_MS.load(Ordering::Relaxed)
 }
 
+/// The model on the graphics card when asked and possible, else on the processor; `true` when on
+/// the card.
+#[cfg(any(target_os = "macos", all(any(windows, target_os = "linux"), target_arch = "x86_64")))]
+fn open_model(path: &str, gpu: bool) -> Result<(Whisper, bool), vector_whisper::Error> {
+    if gpu {
+        // A driver drawing in software is slower than our processor kernels.
+        let card = vector_whisper::Gpu::new().and_then(|card| {
+            if card.is_software() {
+                return Err(vector_whisper::Error::Gpu(format!("{} draws in software", card.name())));
+            }
+            Whisper::open_on(path, &card)
+        });
+        match card {
+            Ok(model) => return Ok((model, true)),
+            Err(e) => println!("[Whisper] GPU init failed ({e}), falling back to CPU"),
+        }
+    }
+    Ok((Whisper::open(path)?, false))
+}
+
+#[cfg(not(any(target_os = "macos", all(any(windows, target_os = "linux"), target_arch = "x86_64"))))]
+fn open_model(path: &str, _gpu: bool) -> Result<(Whisper, bool), vector_whisper::Error> {
+    Ok((Whisper::open(path)?, false))
+}
+
 /// One transcription, on the GPU where it has room unless `cpu`; `on_gpu` reports which ran.
 async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: &[f32], window: Option<&Window>, known: Option<&str>, cpu: bool, on_gpu: &mut bool) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     use std::time::Instant;
     let t_total = Instant::now();
-
-    whisper_cpu_supported()?;
 
     let model_def = MODELS.iter().find(|m| m.name == model_name);
     // Safety net: low-quality models (tiny/base) produce unreliable translations
@@ -464,7 +448,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
 
     // --- Phase 1: Model path resolution (downloads if needed) ---
     let t0 = Instant::now();
-    let (source_path, model_path) = published_model(handle, model_name).await?;
+    let model_path = published_model(handle, model_name).await?;
     let t_model_load = t0.elapsed();
 
     // --- Phase 2: Context acquisition (cached or fresh) ---
@@ -478,20 +462,8 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     let cache_hit = matches!(cache_guard.as_ref(), Some(cached) if cached.model_path == model_path);
 
     if !cache_hit {
-        take_cpu_matrices();
         // Free the old model first: two resident at once can fail a GPU's allocation.
         *cache_guard = None;
-
-        // Different model or first run — create new context
-        let mut ctx_params = WhisperContextParameters::default();
-        let heads = alignment_heads(model_name);
-        ctx_params.flash_attn(true);
-        if let Some(model_preset) = heads.clone() {
-            ctx_params.dtw_parameters(whisper_rs::DtwParameters {
-                mode: whisper_rs::DtwMode::ModelPreset { model_preset },
-                ..Default::default()
-            });
-        }
 
         // Android: CPU-only (Vulkan GPU hangs freeze the entire device via compositor stall)
         // Desktop: try GPU first, fall back to CPU
@@ -500,42 +472,10 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
         if !room {
             println!("[Whisper] the GPU is too full for this model, using the CPU");
         }
-        let use_gpu = !cpu && room && !cfg!(target_os = "android") && std::env::var_os("VECTOR_WHISPER_CPU").is_none_or(|v| v != "1");
-        ctx_params.use_gpu(use_gpu);
-        let mut gpu = use_gpu;
-
-        let ctx = if use_gpu {
-            match WhisperContext::new_with_params(&model_path, ctx_params) {
-                Ok(ctx) => {
-                    println!("[Whisper] GPU context initialized");
-                    ctx
-                }
-                Err(gpu_err) => {
-                    println!("[Whisper] GPU init failed ({}), falling back to CPU", gpu_err);
-                    let mut cpu_params = WhisperContextParameters::default();
-                    cpu_params.flash_attn(true);
-                    if let Some(model_preset) = heads.clone() {
-                        cpu_params.dtw_parameters(whisper_rs::DtwParameters {
-                            mode: whisper_rs::DtwMode::ModelPreset { model_preset },
-                            ..Default::default()
-                        });
-                    }
-                    cpu_params.use_gpu(false);
-                    gpu = false;
-                    WhisperContext::new_with_params(&model_path, cpu_params)?
-                }
-            }
-        } else {
-            println!("[Whisper] CPU context initialized");
-            WhisperContext::new_with_params(&model_path, ctx_params)?
-        };
-
-        *cache_guard = Some(CachedWhisperCtx {
-            model_path: model_path.clone(),
-            ctx,
-            state: None,
-            gpu,
-        });
+        let use_gpu = !cpu && room && std::env::var_os("VECTOR_WHISPER_CPU").is_none_or(|v| v != "1");
+        let (model, gpu) = open_model(&model_path, use_gpu)?;
+        println!("[Whisper] {} context initialized", if gpu { "GPU" } else { "CPU" });
+        *cache_guard = Some(CachedWhisperCtx { model_path: model_path.clone(), model, state: None, gpu });
     }
     let t_ctx_init = t0.elapsed();
 
@@ -547,91 +487,69 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     let language = window.and_then(|w| w.language.clone());
     // The cache lock is held to the end, so this window is the only one that can be cancelled.
     let cancel_guard = ActiveCancel::set(window.and_then(|w| w.cancel.clone()));
-    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    params.set_abort_callback_safe(aborted);
-    params.set_print_realtime(false);
-    params.set_print_progress(false);
-    params.set_print_timestamps(true);
-    params.set_language(Some(language.as_deref().or(known).unwrap_or("auto")));
-    params.set_token_timestamps(true);
-    params.set_max_len(30);
-    params.set_split_on_word(true);
-    params.set_translate(translate);
-    params.set_suppress_nst(!window.is_some_and(|w| w.sounds));
-    params.set_no_context(true);
-    // Skip segmentation overhead for very short audio (under 5s) where
-    // there's only one meaningful segment — longer clips need segments
-    // for the frontend's "active segment" highlight during playback
-    if audio.len() < 16000 * 5 {
-        params.set_single_segment(true);
-    }
-
     let n_threads = window.and_then(|w| w.threads).unwrap_or_else(whisper_threads);
-    params.set_n_threads(n_threads);
+    let mut params = Params {
+        threads: n_threads as usize,
+        language: Some(language.as_deref().or(known).unwrap_or("auto")),
+        token_timestamps: true,
+        max_len: 30,
+        split_on_word: true,
+        translate,
+        suppress_non_speech: !window.is_some_and(|w| w.sounds),
+        // Skip segmentation for very short audio (under 5s), where there's only one meaningful
+        // segment; longer clips need segments for the "active segment" highlight during playback.
+        single_segment: audio.len() < 16000 * 5,
+        align: alignment_heads(model_name),
+        stop: Some(&aborted),
+        ..Default::default()
+    };
 
     // ACFT models support dynamic audio_ctx: encoder processes only actual audio
     // frames instead of the full 30s window, giving 3-5x speedup on short audio.
     // suppress_blank must be disabled for ACFT — truncated audio_ctx can produce
     // legitimate blanks, and suppressing them causes decoder hallucination loops.
     if is_acft(&model_path) {
-        let audio_ctx = std::cmp::min(1500, (audio.len() as f64 / 320.0).ceil() as i32 + 32);
-        params.set_audio_ctx(audio_ctx);
-        params.set_suppress_blank(false);
+        params.audio_ctx = std::cmp::min(1500, (audio.len() as f64 / 320.0).ceil() as usize + 32);
+        params.suppress_blank = false;
     }
 
-    // --- Phase 4: State (kept on desktop, else built from the cached context) ---
+    // --- Phase 4: State (kept on desktop, else made from the cached model) ---
     let t0 = Instant::now();
-    let mut state = match cached.state.take() {
-        Some(state) => state,
-        None => cached.ctx.create_state()?,
-    };
+    let mut state = cached.state.take().unwrap_or_else(|| cached.model.state());
     let t_state_create = t0.elapsed();
 
     // Minimum confidence threshold — below this, retry with different strategy
     const MIN_CONFIDENCE: f32 = 0.40;
 
-    let eot = cached.ctx.token_eot();
+    let model = &cached.model;
     let dtw = alignment_heads(model_name).map(|_| alignment_lag(model_name));
-    // Helper: extract results from a completed whisper state
-    let extract_results = |state: &whisper_rs::WhisperState| -> (Vec<TranscriptionSection>, f32, &'static str, &'static str) {
-        let num_segments = state.full_n_segments();
-        let detected_lang = state.full_lang_id_from_state();
-        let language = whisper_rs::get_lang_str(detected_lang).unwrap_or("");
-        let lang_str = country(detected_lang);
+    // Helper: extract results from a finished transcript
+    let extract_results = |heard: &Transcript| -> (Vec<TranscriptionSection>, f32, &'static str, &'static str) {
+        let language = heard.language;
+        let lang_str = vector_whisper::language_id(language).map_or("auto", |id| country(id as i32));
 
         let mut sections = Vec::new();
-        for i in 0..num_segments {
-            let seg = match state.get_segment(i) {
-                Some(s) => s,
-                None => continue,
-            };
-            let segment = seg.to_str_lossy().unwrap_or_default().to_string();
-            let start_time = seg.start_timestamp();
-
-            let n_tokens = seg.n_tokens();
-            let avg_prob = if n_tokens > 0 {
-                let sum: f32 = (0..n_tokens)
-                    .filter_map(|t| seg.get_token(t))
-                    .map(|tok| tok.token_probability())
-                    .sum();
-                sum / n_tokens as f32
-            } else {
+        for seg in &heard.segments {
+            let segment = seg.text().into_owned();
+            let avg_prob = if seg.tokens.is_empty() {
                 0.0
+            } else {
+                seg.tokens.iter().map(|t| t.p).sum::<f32>() / seg.tokens.len() as f32
             };
 
             let trimmed = segment.trim();
             // Music and room noise between sentences: Whisper writes stock phrases over them.
             let tag = window.is_some_and(|w| w.sounds) && is_sound_tag(trimmed);
-            let silent = windowed && !tag && seg.no_speech_probability() > 0.6 && avg_prob < 0.6;
+            let silent = windowed && !tag && seg.no_speech > 0.6 && avg_prob < 0.6;
             if !silent && !trimmed.is_empty() &&
                !trimmed.eq(",") &&
                !trimmed.eq(".") &&
                !trimmed.eq("[BLANK_AUDIO]") {
                 sections.push(TranscriptionSection {
                     text: segment,
-                    at: start_time * 10,
+                    at: seg.start * 10,
                     confidence: avg_prob,
-                    tokens: timed_tokens(&seg, eot, dtw),
+                    tokens: timed_tokens(model, seg, dtw),
                 });
             }
         }
@@ -658,10 +576,10 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
 
     // --- Phase 5: Inference with confidence-gated retry ---
     let t0 = Instant::now();
-    state.full(params, audio)?;
+    let heard = state.transcribe(&params, audio)?;
     let t_first_pass = t0.elapsed();
 
-    let (mut sections, mut overall_confidence, mut lang_str, mut language) = extract_results(&state);
+    let (mut sections, mut overall_confidence, mut lang_str, mut language) = extract_results(&heard);
     let mut t_inference = t_first_pass;
     let mut retries_used = 0;
 
@@ -669,7 +587,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     if overall_confidence < MIN_CONFIDENCE && !sections.is_empty() && !windowed {
         // Retry 1: beam search (explores multiple hypotheses, breaks repetition loops)
         // Retry 2: beam search + elevated temperature (more sampling diversity)
-        let retry_configs: [(i32, f32); 2] = [(5, 0.0), (5, 0.6)];
+        let retry_configs: [(usize, f32); 2] = [(5, 0.0), (5, 0.6)];
 
         for &(beam_size, temp) in &retry_configs {
             let strategy_name = if temp > 0.0 {
@@ -680,48 +598,32 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
             println!("[Whisper]   pass {} conf={:.1}% — retrying with {}",
                 retries_used + 1, overall_confidence * 100.0, strategy_name);
 
-            let mut retry_params = FullParams::new(
-                SamplingStrategy::BeamSearch { beam_size, patience: 1.0 }
-            );
-            retry_params.set_abort_callback_safe(aborted);
-            retry_params.set_print_realtime(false);
-            retry_params.set_print_progress(false);
-            retry_params.set_print_timestamps(true);
-            retry_params.set_language(Some(known.unwrap_or("auto")));
-            retry_params.set_token_timestamps(true);
-            retry_params.set_max_len(30);
-            retry_params.set_split_on_word(true);
-            retry_params.set_translate(translate);
-            retry_params.set_suppress_nst(true);
-            retry_params.set_no_context(true);
-            retry_params.set_n_threads(n_threads);
-            if temp > 0.0 {
-                retry_params.set_temperature(temp);
-            }
-            retry_params.set_temperature_inc(0.0); // no further internal retries
-            if audio.len() < 16000 * 5 {
-                retry_params.set_single_segment(true);
-            }
-            if is_acft(&model_path) {
-                let audio_ctx = std::cmp::min(1500, (audio.len() as f64 / 320.0).ceil() as i32 + 32);
-                retry_params.set_audio_ctx(audio_ctx);
-                retry_params.set_suppress_blank(false);
-            }
+            let retry_params = Params {
+                strategy: Strategy::Beam { size: beam_size },
+                language: Some(known.unwrap_or("auto")),
+                suppress_non_speech: true,
+                temperature: temp,
+                temperature_inc: 0.0, // no further internal retries
+                ..params.clone()
+            };
 
-            // The same state and samples: whisper.cpp keeps the spectrogram (and, up to 30 s, the
+            // The same state and samples: the spectrogram is kept (and, up to 30 s, the
             // encoding), so a retry mostly decodes again.
             let t_retry = Instant::now();
-            let retry = state.full(retry_params, audio);
+            let retry = state.transcribe(&retry_params, audio);
             let retry_elapsed = t_retry.elapsed();
             t_inference += retry_elapsed;
             retries_used += 1;
-            if let Err(e) = retry {
-                // a beam search can fail to grow its cache; what the earlier pass found still stands
-                println!("[Whisper]   {} failed ({}), keeping the earlier result", strategy_name, e);
-                break;
-            }
+            let retry = match retry {
+                Ok(retry) => retry,
+                Err(e) => {
+                    // a beam search can fail to grow its cache; what the earlier pass found still stands
+                    println!("[Whisper]   {} failed ({}), keeping the earlier result", strategy_name, e);
+                    break;
+                }
+            };
 
-            let (new_sections, new_confidence, new_lang, new_language) = extract_results(&state);
+            let (new_sections, new_confidence, new_lang, new_language) = extract_results(&retry);
 
             // Keep the retry result if it improved confidence
             if new_confidence > overall_confidence {
@@ -765,10 +667,6 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     println!("[Whisper]   TOTAL:         {:>10?}  (RTF={:.2}x)", total_time, rtf);
     println!("[Whisper]   confidence: {:.1}% | lang: {}", overall_confidence * 100.0, lang_str);
     println!("[Whisper] ----------------------------------------");
-
-    if model_path == source_path {
-        aligned::convert_soon(source_path.into());
-    }
 
     Ok(TranscriptionResult {
         sections,
@@ -904,9 +802,9 @@ pub async fn list_models(app_handle: tauri::AppHandle) -> Vec<WhisperModelStatus
         .collect()
 }
 
-/// The file to load, downloading it where it isn't here: as resolved, and what to open. One that
-/// isn't the published model is deleted unopened and fetched again.
-async fn published_model<R: Runtime>(handle: &AppHandle<R>, model_name: &str) -> Result<(String, String), Box<dyn std::error::Error + Send + Sync>> {
+/// The file to load, downloading it where it isn't here. One that isn't the published model is
+/// deleted unopened and fetched again.
+async fn published_model<R: Runtime>(handle: &AppHandle<R>, model_name: &str) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
     // A bad aligned copy can leave a bad original behind it, then the fresh download.
     for _ in 0..3 {
         let source = download_whisper_model(handle, model_name).await?;
@@ -915,7 +813,7 @@ async fn published_model<R: Runtime>(handle: &AppHandle<R>, model_name: &str) ->
         let loaded = WHISPER_CTX_CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|c| c.model_path == path);
         let model = MODELS.iter().find(|m| m.name == model_name).ok_or("Unknown model")?;
         if loaded || pinned::check(std::path::Path::new(&path), &[model.published, stock_published(model)])? {
-            return Ok((source, path));
+            return Ok(path);
         }
         println!("[Whisper] not the published model, deleting: {path}");
         pinned::remove(std::path::Path::new(&path))?;
@@ -1143,7 +1041,6 @@ async fn fetch_model<R: Runtime>(handle: &AppHandle<R>, model_def: &WhisperModel
     pinned::remember(&model_path, &got);
 
     println!("\nModel downloaded to: {}", model_path.display());
-    aligned::convert_soon(model_path.clone());
 
     Ok(model_path.to_string_lossy().to_string())
 }
@@ -1258,428 +1155,41 @@ mod pinned {
     }
 }
 
-/// Models rewritten so their weights can be mapped rather than copied: whisper.cpp (patch 0014)
-/// maps the whole file and Metal reads the weights where they lie, so a loaded model costs
-/// clean file pages instead of ~1x its size in heap. The rewrite keeps every byte of the
-/// original in order and only pads each tensor's data to a 64-byte offset, behind a header
-/// naming the source it came from.
+/// Aligned copies of models, which earlier versions made on macOS, some in place of the original.
+/// The engine reads them; none are made any more.
 pub mod aligned {
-    use sha2::{Digest, Sha256};
     use std::fs::File;
-    use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+    use std::io::Read;
     use std::path::{Path, PathBuf};
-    use std::sync::atomic::{AtomicBool, Ordering};
 
     const MAGIC: u32 = 0x4c41_5756; // "VWAL"
     const VERSION: u32 = 1;
     const ALIGN: u64 = 64;
-    const GGML_MAGIC: u32 = 0x6767_6d6c;
     /// magic, version, alignment, source size, source mtime, source SHA-256.
     const HEADER: u64 = 4 + 4 + 4 + 8 + 8 + 32;
-
-    static ENABLED: AtomicBool = AtomicBool::new(false);
-    static CONVERTING: AtomicBool = AtomicBool::new(false);
-    /// The part file being written, for a quit to take away.
-    static WRITING: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
-
-    /// At quit: a copy still being written is dropped, its original untouched.
-    pub fn abandon() {
-        if let Some(part) = WRITING.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            let _ = std::fs::remove_file(part);
-        }
-    }
-
-    /// A client that loads aligned models turns them on (`VECTOR_WHISPER_ALIGNED=0` keeps them
-    /// off: no new copies, and an existing copy that replaced its original loads by copying).
-    /// Only where mapping saves memory: Metal on macOS. Repacked CPU weights copy anyway.
-    pub fn enable() {
-        let off = std::env::var_os("VECTOR_WHISPER_ALIGNED").is_some_and(|v| v == "0");
-        ENABLED.store(cfg!(target_os = "macos") && !off, Ordering::Relaxed);
-    }
-
-    pub fn enabled() -> bool {
-        ENABLED.load(Ordering::Relaxed)
-    }
-
-    /// Whether the aligned copy replaces the original (the default) or sits beside it
-    /// (`VECTOR_WHISPER_ALIGNED_LAYOUT=side`).
-    fn replaces() -> bool {
-        !std::env::var("VECTOR_WHISPER_ALIGNED_LAYOUT").is_ok_and(|v| v == "side")
-    }
 
     /// `ggml-small-q8_0.bin` -> `ggml-small-q8_0.vwal`.
     pub fn path_for(model: &Path) -> PathBuf {
         model.with_extension("vwal")
     }
 
-    fn mtime_ns(meta: &std::fs::Metadata) -> i64 {
-        meta.modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_nanos() as i64)
-    }
-
-    /// The aligned copy of `model` when it exists and still matches its source (by size and
-    /// modification time; the content was checked when it was written).
+    /// The aligned copy of `model`, when it is all there is of it.
     pub fn usable(model: &Path) -> Option<PathBuf> {
         let is_copy = model.extension().is_some_and(|e| e == "vwal");
-        let original = if is_copy { None } else { std::fs::metadata(model).ok() };
-        // With its original gone the copy is the model, whatever the switch says.
-        if original.is_some() && !enabled() {
+        if !is_copy && model.exists() {
             return None;
         }
         let path = if is_copy { model.to_path_buf() } else { path_for(model) };
-        let mut f = File::open(&path).ok()?;
-        let mut h = [0u8; HEADER as usize];
-        f.read_exact(&mut h).ok()?;
-        let u32_at = |i: usize| u32::from_le_bytes(h[i..i + 4].try_into().unwrap());
-        if u32_at(0) != MAGIC || u32_at(4) != VERSION || u32_at(8) as u64 != ALIGN {
-            return None;
-        }
-        let src_len = u64::from_le_bytes(h[12..20].try_into().unwrap());
-        let src_mtime = i64::from_le_bytes(h[20..28].try_into().unwrap());
-        match original {
-            Some(meta) => (meta.len() == src_len && mtime_ns(&meta) == src_mtime).then_some(path),
-            None => Some(path),
-        }
+        let mut header = [0u8; HEADER as usize];
+        File::open(&path).ok()?.read_exact(&mut header).ok()?;
+        let u32_at = |i: usize| u32::from_le_bytes(header[i..i + 4].try_into().unwrap());
+        (u32_at(0) == MAGIC && u32_at(4) == VERSION && u32_at(8) as u64 == ALIGN).then_some(path)
     }
 
     /// The digest of the original an aligned copy was written from.
     pub fn source_sha256(copy: &Path) -> std::io::Result<String> {
-        let mut h = [0u8; HEADER as usize];
-        File::open(copy)?.read_exact(&mut h)?;
-        Ok(h[HEADER as usize - 32..].iter().map(|b| format!("{b:02x}")).collect())
-    }
-
-    /// Bytes free on the volume holding `dir`.
-    #[cfg(target_os = "macos")]
-    fn free_bytes(dir: &Path) -> Option<u64> {
-        use std::os::unix::ffi::OsStrExt;
-        let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
-        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-        // SAFETY: a valid C path and a zeroed out-struct for statvfs to fill.
-        (unsafe { libc::statvfs(c.as_ptr(), &mut st) } == 0).then(|| st.f_bavail as u64 * st.f_frsize as u64)
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    fn free_bytes(_dir: &Path) -> Option<u64> {
-        None
-    }
-
-    fn type_size(ttype: i32) -> Option<(u64, u64)> {
-        // (block size in elements, bytes per block) of the ggml types Whisper models use.
-        Some(match ttype {
-            0 => (1, 4),
-            1 => (1, 2),
-            2 => (32, 18),
-            3 => (32, 20),
-            6 => (32, 22),
-            7 => (32, 24),
-            8 => (32, 34),
-            9 => (32, 36),
-            10 => (256, 84),
-            11 => (256, 110),
-            12 => (256, 144),
-            13 => (256, 176),
-            14 => (256, 210),
-            15 => (256, 292),
-            30 => (1, 2), // BF16
-            _ => return None,
-        })
-    }
-
-    /// Reads a model's stream from `pos`: every byte of the original goes to the digest and to
-    /// `out` (flagged at each tensor's first data bytes). With `padded`, the stream is an aligned
-    /// copy's and the padding before each tensor's data is skipped. Returns the tensor count.
-    fn walk<R: Read>(
-        src: &mut R,
-        mut pos: u64,
-        padded: bool,
-        digest: &mut Sha256,
-        out: &mut dyn FnMut(&[u8], bool) -> std::io::Result<()>,
-    ) -> Result<usize, String> {
-        fn take<R: Read>(
-            src: &mut R,
-            padded: bool,
-            n: usize,
-            data: bool,
-            pos: &mut u64,
-            digest: &mut Sha256,
-            out: &mut dyn FnMut(&[u8], bool) -> std::io::Result<()>,
-        ) -> Result<Vec<u8>, String> {
-            if data && padded {
-                let pad = ((ALIGN - *pos % ALIGN) % ALIGN) as usize;
-                let mut skip = [0u8; ALIGN as usize];
-                src.read_exact(&mut skip[..pad]).map_err(|e| e.to_string())?;
-                *pos += pad as u64;
-            }
-            let mut b = vec![0u8; n];
-            src.read_exact(&mut b).map_err(|e| e.to_string())?;
-            *pos += n as u64;
-            digest.update(&b);
-            out(&b, data).map_err(|e| e.to_string())?;
-            Ok(b)
-        }
-        let i32_of = |b: &[u8]| i32::from_le_bytes(b[..4].try_into().unwrap());
-        if u32::from_le_bytes(take(src, padded, 4, false, &mut pos, digest, out)?[..4].try_into().unwrap()) != GGML_MAGIC {
-            return Err("not a ggml model".into());
-        }
-        let _hparams = take(src, padded, 11 * 4, false, &mut pos, digest, out)?;
-        let n_mel = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?) as usize;
-        let n_fft = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?) as usize;
-        let _filters = take(src, padded, n_mel * n_fft * 4, false, &mut pos, digest, out)?;
-        let n_vocab = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?);
-        for _ in 0..n_vocab.max(0) {
-            let len = u32::from_le_bytes(take(src, padded, 4, false, &mut pos, digest, out)?[..4].try_into().unwrap()) as usize;
-            if len > 0 {
-                take(src, padded, len, false, &mut pos, digest, out)?;
-            }
-        }
-        let mut tensors = 0;
-        loop {
-            let mut first = [0u8; 4];
-            let got = src.read(&mut first).map_err(|e| e.to_string())?;
-            if got == 0 {
-                break;
-            }
-            if got < 4 {
-                src.read_exact(&mut first[got..]).map_err(|e| e.to_string())?;
-            }
-            pos += 4;
-            digest.update(first);
-            out(&first, false).map_err(|e| e.to_string())?;
-            let n_dims = i32_of(&first);
-            let length = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?);
-            let ttype = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?);
-            if !(0..=4).contains(&n_dims) || !(1..=512).contains(&length) {
-                return Err("bad tensor header".into());
-            }
-            let mut elements: u64 = 1;
-            for _ in 0..n_dims {
-                elements *= i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?).max(0) as u64;
-            }
-            take(src, padded, length as usize, false, &mut pos, digest, out)?;
-            let (blk, bytes) = type_size(ttype).ok_or_else(|| format!("unknown tensor type {ttype}"))?;
-            let mut left = elements / blk * bytes;
-            let mut first_chunk = true;
-            while left > 0 {
-                let n = left.min(1 << 20) as usize;
-                take(src, padded, n, first_chunk, &mut pos, digest, out)?;
-                first_chunk = false;
-                left -= n as u64;
-            }
-            tensors += 1;
-        }
-        Ok(tensors)
-    }
-
-    /// Writes the aligned copy of `model` beside it: to a temporary file, synced, read back and
-    /// checked against the source's digest, then renamed into place. Any failure leaves only
-    /// the original. Returns the aligned path.
-    pub fn convert(model: &Path) -> Result<PathBuf, String> {
-        let meta = std::fs::metadata(model).map_err(|e| e.to_string())?;
-        let path = path_for(model);
-        // The part file needs the model's size, and a margin is left for everything else.
-        let need = meta.len() + (512 << 20);
-        if let Some(free) = path.parent().and_then(free_bytes) {
-            if free < need {
-                return Err(format!("{} MB free, {} MB needed", free >> 20, need >> 20));
-            }
-        }
-        let tmp = path.with_extension("vwal.part");
-        *WRITING.lock().unwrap_or_else(|e| e.into_inner()) = Some(tmp.clone());
-        let result = (|| -> Result<(), String> {
-            let mut src = BufReader::with_capacity(1 << 20, File::open(model).map_err(|e| e.to_string())?);
-            let file = File::create(&tmp).map_err(|e| e.to_string())?;
-            let mut w = BufWriter::with_capacity(1 << 20, file);
-            let mut header = Vec::with_capacity(HEADER as usize);
-            header.extend_from_slice(&MAGIC.to_le_bytes());
-            header.extend_from_slice(&VERSION.to_le_bytes());
-            header.extend_from_slice(&(ALIGN as u32).to_le_bytes());
-            header.extend_from_slice(&meta.len().to_le_bytes());
-            header.extend_from_slice(&mtime_ns(&meta).to_le_bytes());
-            header.extend_from_slice(&[0u8; 32]);
-            w.write_all(&header).map_err(|e| e.to_string())?;
-            let mut at = HEADER;
-            let mut digest = Sha256::new();
-            walk(&mut src, 0, false, &mut digest, &mut |b, data| {
-                if data {
-                    let pad = (ALIGN - at % ALIGN) % ALIGN;
-                    w.write_all(&[0u8; ALIGN as usize][..pad as usize])?;
-                    at += pad;
-                }
-                w.write_all(b)?;
-                at += b.len() as u64;
-                Ok(())
-            })?;
-            let sha: [u8; 32] = digest.finalize().into();
-            let mut file = w.into_inner().map_err(|e| e.to_string())?;
-            file.seek(SeekFrom::Start(HEADER - 32)).map_err(|e| e.to_string())?;
-            file.write_all(&sha).map_err(|e| e.to_string())?;
-            file.sync_all().map_err(|e| e.to_string())?;
-            drop(file);
-            // Read back: the original's bytes, padding left out, must hash the same.
-            let mut back = BufReader::with_capacity(1 << 20, File::open(&tmp).map_err(|e| e.to_string())?);
-            let mut h = [0u8; HEADER as usize];
-            back.read_exact(&mut h).map_err(|e| e.to_string())?;
-            if h[HEADER as usize - 32..] != sha {
-                return Err("header digest mismatch".into());
-            }
-            let mut check = Sha256::new();
-            walk(&mut back, HEADER, true, &mut check, &mut |_, _| Ok(()))?;
-            let back_sha: [u8; 32] = check.finalize().into();
-            if back_sha != sha {
-                return Err("read-back digest mismatch".into());
-            }
-            std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-            if let Some(dir) = path.parent().and_then(|d| File::open(d).ok()) {
-                let _ = dir.sync_all();
-            }
-            Ok(())
-        })();
-        WRITING.lock().unwrap_or_else(|e| e.into_inner()).take();
-        if let Err(e) = result {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e);
-        }
-        // Only once the copy is in place and verified: a crash before this leaves both.
-        if replaces() {
-            let _ = std::fs::remove_file(model);
-        }
-        Ok(path)
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        /// A legacy model: header, a 2x3 mel bank, two tokens, an odd-length tensor name so the
-        /// data starts unaligned, and two F32 tensors.
-        fn legacy(dir: &Path) -> PathBuf {
-            let mut b = Vec::new();
-            b.extend_from_slice(&GGML_MAGIC.to_le_bytes());
-            for v in [51865i32, 1500, 384, 6, 4, 448, 384, 6, 4, 80, 1] {
-                b.extend_from_slice(&v.to_le_bytes());
-            }
-            b.extend_from_slice(&2i32.to_le_bytes());
-            b.extend_from_slice(&3i32.to_le_bytes());
-            for f in [0.5f32, 1.0, 1.5, 2.0, 2.5, 3.0] {
-                b.extend_from_slice(&f.to_le_bytes());
-            }
-            b.extend_from_slice(&2i32.to_le_bytes());
-            for tok in ["a", "bcd"] {
-                b.extend_from_slice(&(tok.len() as u32).to_le_bytes());
-                b.extend_from_slice(tok.as_bytes());
-            }
-            for (name, n) in [("encoder.conv1.bias", 5i32), ("decoder.odd.length.name", 3)] {
-                b.extend_from_slice(&1i32.to_le_bytes());
-                b.extend_from_slice(&(name.len() as i32).to_le_bytes());
-                b.extend_from_slice(&0i32.to_le_bytes());
-                b.extend_from_slice(&n.to_le_bytes());
-                b.extend_from_slice(name.as_bytes());
-                for i in 0..n {
-                    b.extend_from_slice(&(i as f32 * 1.25).to_le_bytes());
-                }
-            }
-            let p = dir.join("ggml-test.bin");
-            std::fs::write(&p, b).unwrap();
-            p
-        }
-
-        #[test]
-        fn the_copy_pads_tensor_data_and_keeps_every_byte() {
-            let dir = std::env::temp_dir().join(format!("vwal-{}-{:?}", std::process::id(), std::time::SystemTime::now()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            let src = legacy(&dir);
-            let original = std::fs::read(&src).unwrap();
-            let out = convert(&src).unwrap();
-            // Replaced: the verified copy is the only model left.
-            assert!(!src.exists());
-            let a = std::fs::read(&out).unwrap();
-            // Each tensor's data begins on a 64-byte offset: find the floats 0.0, 1.25 after names.
-            for name in ["encoder.conv1.bias", "decoder.odd.length.name"] {
-                let at = a.windows(name.len()).position(|w| w == name.as_bytes()).unwrap() + name.len();
-                let data = (at as u64 + ALIGN - 1) / ALIGN * ALIGN;
-                assert!(a[at..data as usize].iter().all(|&z| z == 0));
-                assert_eq!(&a[data as usize + 4..data as usize + 8], &1.25f32.to_le_bytes());
-            }
-            // The original's bytes, padding left out, hash as the source does.
-            let mut d = Sha256::new();
-            let mut f = BufReader::new(File::open(&out).unwrap());
-            let mut h = [0u8; HEADER as usize];
-            f.read_exact(&mut h).unwrap();
-            assert_eq!(walk(&mut f, HEADER, true, &mut d, &mut |_, _| Ok(())).unwrap(), 2);
-            let want: [u8; 32] = Sha256::digest(&original).into();
-            let got: [u8; 32] = d.finalize().into();
-            assert_eq!(got, want);
-            assert_eq!(&h[HEADER as usize - 32..], &want);
-            ENABLED.store(true, Ordering::Relaxed);
-            assert_eq!(usable(&src), Some(out.clone()));
-            // A source that comes back changed (a fresh download) no longer matches the copy.
-            std::fs::write(&src, b"changed").unwrap();
-            assert_eq!(usable(&src), None);
-            let _ = std::fs::remove_dir_all(&dir);
-        }
-
-        #[test]
-        fn a_truncated_source_leaves_no_copy() {
-            let dir = std::env::temp_dir().join(format!("vwal-t-{}-{:?}", std::process::id(), std::time::SystemTime::now()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            let src = legacy(&dir);
-            let b = std::fs::read(&src).unwrap();
-            std::fs::write(&src, &b[..b.len() - 3]).unwrap();
-            assert!(convert(&src).is_err());
-            assert!(src.exists());
-            assert!(!path_for(&src).exists());
-            assert!(!path_for(&src).with_extension("vwal.part").exists());
-            let _ = std::fs::remove_dir_all(&dir);
-        }
-    }
-
-    /// Converts `model` on a background thread unless an aligned copy is current or one is
-    /// being written already. Never on a transcription's own path.
-    pub fn convert_soon(model: PathBuf) {
-        if !enabled() || model.extension().is_some_and(|e| e == "vwal") || CONVERTING.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        if usable(&model).is_some() {
-            // A rewrite cut short (a quit mid-write) leaves its part file, and one cut short
-            // between the rename and the delete leaves the original: neither is needed now.
-            let _ = std::fs::remove_file(path_for(&model).with_extension("vwal.part"));
-            if replaces() && model.exists() {
-                let _ = std::fs::remove_file(&model);
-            }
-            CONVERTING.store(false, Ordering::Release);
-            return;
-        }
-        if !model.exists() {
-            CONVERTING.store(false, Ordering::Release);
-            return;
-        }
-        // spawn-detached: rewrites one model file, no account state.
-        let spawned = std::thread::Builder::new().name("whisper-align".into()).spawn(move || {
-            // This thread alone in the background band: its IO and CPU yield to the app's.
-            #[cfg(target_os = "macos")]
-            {
-                extern "C" {
-                    fn setpriority(which: i32, who: u32, prio: i32) -> i32;
-                }
-                const PRIO_DARWIN_THREAD: i32 = 3;
-                const PRIO_DARWIN_BG: i32 = 0x1000;
-                // SAFETY: affects only the calling thread.
-                unsafe { setpriority(PRIO_DARWIN_THREAD, 0, PRIO_DARWIN_BG) };
-            }
-            let t = std::time::Instant::now();
-            match convert(&model) {
-                Ok(p) => println!("[Whisper] aligned copy written in {:?}: {}", t.elapsed(), p.display()),
-                Err(e) => println!("[Whisper] aligned copy not written: {e}"),
-            }
-            CONVERTING.store(false, Ordering::Release);
-        });
-        if spawned.is_err() {
-            CONVERTING.store(false, Ordering::Release);
-        }
+        let mut header = [0u8; HEADER as usize];
+        File::open(copy)?.read_exact(&mut header)?;
+        Ok(header[HEADER as usize - 32..].iter().map(|b| format!("{b:02x}")).collect())
     }
 }
