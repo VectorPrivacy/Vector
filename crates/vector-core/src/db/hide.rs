@@ -93,6 +93,11 @@ fn sealed() -> bool {
     crate::db::current_session().scoped::<Sealed, Sealed>().0.load(Ordering::Acquire)
 }
 
+/// Sealed and not yet unlocked: what is read now names nobody, so no cache may keep it.
+pub(crate) fn locked() -> bool {
+    forced().is_none() && sealed() && !crate::state::ENCRYPTION_KEY.has_key()
+}
+
 /// The key a sealed store names people with. A locked store, and work left over from another
 /// account, have none: refused, so nothing is written or looked up in the clear.
 fn live_key<R>(f: impl FnOnce(&[u8; 32]) -> R) -> rusqlite::Result<R> {

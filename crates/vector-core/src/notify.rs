@@ -55,7 +55,7 @@ fn store() -> Arc<RwLock<Store>> {
 /// and [`is_loaded`] is what tells a writer not to act on the emptiness.
 pub fn warm() {
     let cell = store();
-    if cell.read().map(|g| g.loaded).unwrap_or(false) {
+    if cell.read().map(|g| g.loaded).unwrap_or(false) || crate::db::hide::locked() {
         return;
     }
     let rows = match crate::db::notify::load_all() {
@@ -73,6 +73,7 @@ pub fn warm() {
 /// stored" — so anything that WRITES state derived from it must check this
 /// first, the same rule `synced_prefs::is_hydrated` applies to publishing.
 pub fn is_loaded() -> bool {
+    warm();
     store().read().map(|g| g.loaded).unwrap_or(false)
 }
 
@@ -146,6 +147,8 @@ pub fn channel_is_listed(channel_id: &str) -> bool {
 }
 
 pub fn prefs(scope_id: &str) -> ScopePrefs {
+    // A store opened locked is read on the first ask after unlock.
+    warm();
     store()
         .read()
         .ok()
@@ -154,6 +157,7 @@ pub fn prefs(scope_id: &str) -> ScopePrefs {
 }
 
 pub fn all_prefs() -> HashMap<String, ScopePrefs> {
+    warm();
     store().read().map(|g| g.scopes.clone()).unwrap_or_default()
 }
 
