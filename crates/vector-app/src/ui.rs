@@ -10076,6 +10076,7 @@ impl Render for VectorApp {
             .child(safe_area(el, self.mobile_overlay.is_some(), window))
             .child(crate::pad::cursor(cx))
             .child(crate::keyboard::keyboard(cx))
+            .children(crate::chrome::resize_handles(window))
     }
 }
 
