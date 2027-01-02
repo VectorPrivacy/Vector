@@ -2365,11 +2365,6 @@ impl VectorCore {
             service::create_public_channel(&transport, &community, name).await
         }
         .map_err(VectorError::Other)?;
-        // Subscribe the new channel's chat plane now — waiting on the round-trip of
-        // our own vsk-2 edition would leave the creator deaf to first replies.
-        if let Some(client) = state::nostr_client() {
-            crate::community::v2::realtime::refresh_subscription(&client).await;
-        }
         Ok(crate::simd::hex::bytes_to_hex_32(&id.0))
     }
 
@@ -2402,9 +2397,6 @@ impl VectorCore {
                 crate::log_warn!("[v2:create] channel {} stands without its view or topic: {e}", &channel_id[..12]);
             }
         }
-        if let Some(client) = state::nostr_client() {
-            crate::community::v2::realtime::refresh_subscription(&client).await;
-        }
         Ok(channel_id)
     }
 
@@ -2422,9 +2414,6 @@ impl VectorCore {
             if session.is_live() {
                 self.register_v2_chats(&fresh, &session).await;
             }
-        }
-        if let Some(client) = state::nostr_client() {
-            crate::community::v2::realtime::refresh_subscription(&client).await;
         }
         Ok(crate::simd::hex::bytes_to_hex_32(&id.0))
     }
