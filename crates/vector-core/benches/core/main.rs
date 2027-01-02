@@ -10,6 +10,7 @@
 mod community;
 mod compact;
 mod db_reads;
+mod dm;
 mod kdf;
 mod parse;
 mod pool;
@@ -55,6 +56,7 @@ const ALL: &[(&str, fn())] = &[
     ("compact::profile_lookup", compact::profile_lookup),
     ("community::load_encrypted", community::load_encrypted),
     ("community::policy_window", community::policy_window),
+    ("dm::catch_up", dm::catch_up),
     ("concord::live_dispatch", concord_live_dispatch),
     ("concord::history_catchup", concord_history_catchup),
     ("concord::control_fold", concord_control_fold),
