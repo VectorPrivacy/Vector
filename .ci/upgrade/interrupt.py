@@ -1,6 +1,6 @@
 """Kill the upgrade at random moments, let it finish on the next unlock, and compare.
    python3 interrupt.py OPEN_BINARY SEEDED_DIR ROUNDS"""
-import sys, os, shutil, subprocess, random, time, json, io, contextlib
+import gc, sys, os, shutil, subprocess, random, time, json, io, contextlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv, args = [sys.argv[0], 'noop'], sys.argv[1:]
 def noop(): pass
@@ -14,6 +14,7 @@ def start():
     p = subprocess.Popen([binary, '--nocapture', '--test-threads=1'], env={**os.environ, 'UP_DIR': work}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     return p
 def fresh():
+    gc.collect()  # Windows can't delete a database a dropped connection still holds.
     shutil.rmtree(work, ignore_errors=True); shutil.copytree(seeded, work)
 
 # When each stage is reached, from launch.

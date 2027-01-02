@@ -88,6 +88,19 @@ def extra(d):
         put('xdc_controls', topic=f't{n}', wrap_id='w', t='open', author=hx, plane='p', at_ms=1, body='{}')
         put('xdc_guest', topic=f't{n}', invite='{}', chat_id=npub, message_id=hid(n,'m'), joined_at=1)
         put('miniapps_history', name=f'app{n}', src_url=f'/x/{n}', last_opened_at=1)
+    for n, f in enumerate(cast(d)['friends'][:6]):
+        cid, ch = hid(n, 'community'), hid(n, 'channel')
+        put('communities', community_id=cid, server_root_key=bytes([n]) * 32, name=f'Community {n}', relays='["wss://r.invalid"]', created_at=1, owner_pubkey=f['hex'], banlist=json.dumps([f['hex']]), roles=json.dumps({f['npub']: 1}))
+        put('community_channels', community_id=cid, channel_id=ch, channel_key=bytes([n]) * 32, name=f'general {n}', epoch=1, created_at=1)
+        put('community_epoch_keys', community_id=cid, scope_id=ch, epoch=1, key=bytes([n]) * 32, created_at=1)
+        put('community_guestbook', community_id=cid, events=json.dumps([{'pubkey': f['hex']}]))
+        put('community_guestbook_events', community_id=cid, event_id=hid(n, 'g'), body=json.dumps({'by': f['npub']}))
+        put('community_departures_seen', community_id=cid, body=json.dumps([f['hex']]))
+        put('community_owed_authors', book=1, channel_id=ch, body=bytes.fromhex(f['hex']))
+        put('chats', chat_identifier=ch, chat_type=1, participants=json.dumps([x['npub'] for x in cast(d)['friends'][:5]]), metadata='{}', last_read='', created_at=1)
+        (chat_id,) = c.execute('SELECT id FROM chats WHERE chat_identifier = ?', [ch]).fetchone()
+        for i, who in enumerate(cast(d)['friends'][:5]):
+            put('events', id=bytes.fromhex(hid(n * 100 + i, 'cm')), kind=9, chat_id=chat_id, content=f'hello from member {i}', tags=json.dumps([['p', who['hex']]]), created_at=100 + i, received_at=100 + i, npub=who['npub'])
     c.commit()
     print('extra rows in', sorted(set(done)))
 
