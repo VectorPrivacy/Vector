@@ -189,6 +189,7 @@ fn probe() -> Option<f64> {
 async fn computer(lab: Lab, name: &str) {
     let nsec = lab.wait("nsec", 60).await.expect("the account");
     if !turn(&lab, &format!("start-{name}")).await {
+        Checks::new(&lab, name).note("not needed", "");
         return;
     }
     // "third" is the first computer opened again.
