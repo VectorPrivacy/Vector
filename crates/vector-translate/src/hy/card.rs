@@ -23,6 +23,8 @@ const SEQUENCES: usize = 16;
 const TILED: usize = 16;
 /// The rows of the input from which Metal's block product beats its one for a few.
 const METAL_ROWS: usize = 6;
+/// Layers to a submission.
+const SENT: usize = 8;
 /// The shared products' block, rows of the input by rows of the weights.
 const BLOCK: (usize, usize) = (64, 128);
 /// The block the matrix units take.
@@ -516,6 +518,10 @@ impl Network {
             let groups = [values.div_ceil(64).min(4096) as u32, values.div_ceil(4096 * 64) as u32, 1];
             queue.run(&ops.silu, [Some(&room.up), None, None, Some(&room.gate), None], Numbers { m: values as u32, ..Default::default() }, groups);
             matmul.run(queue, &layer.down, e, ff, &room.gate, &room.x, n, true);
+            // The card starts on these while the rest are still being written down.
+            if il % SENT == SENT - 1 {
+                queue.submit();
+            }
         }
         for p in pieces.iter().filter(|p| p.last) {
             let row = (4 * e) as u64;
