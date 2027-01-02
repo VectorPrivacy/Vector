@@ -18,6 +18,8 @@ const MAX_PACKAGE_BYTES: usize = 500 * 1024 * 1024;
 struct Market {
     apps: HashMap<String, MarketplaceApp>,
     by_hash: HashMap<String, String>,
+    /// Installed packages' hashes, read from each file once.
+    on_disk: HashMap<String, String>,
     last_sync: u64,
 }
 
@@ -32,6 +34,24 @@ impl Market {
             self.by_hash.insert(app.blossom_hash.clone(), app.id.clone());
         }
         self.apps.insert(app.id.clone(), app);
+    }
+
+    /// Take one listing learned outside a full fetch, unless the one held was signed later.
+    fn merge(&mut self, mut app: MarketplaceApp) {
+        if let Some(held) = self.apps.get(&app.id) {
+            if held.signed_at > app.signed_at {
+                return;
+            }
+            app.installed = held.installed;
+            app.local_path = held.local_path.clone();
+            app.installed_version = held.installed_version.clone();
+            app.update_available = held.update_available;
+            if held.icon_url == app.icon_url {
+                app.icon_cached = held.icon_cached.clone();
+            }
+            app = app.over(held);
+        }
+        self.upsert(app);
     }
 
     fn set_installed(&mut self, id: &str, path: Option<String>, version: Option<String>, update: bool) {
@@ -157,14 +177,27 @@ async fn cache_icons() {
 
 /// Install state follows what the origin's files hold.
 async fn sync_installs() {
-    for (id, version) in market(|m| m.apps.values().map(|a| (a.id.clone(), if a.delisted { String::new() } else { a.version.clone() })).collect::<Vec<_>>()) {
+    let listed: Vec<(String, String, String)> = market(|m| {
+        m.apps.values().map(|a| (a.id.clone(), a.version.clone(), if a.delisted { String::new() } else { a.blossom_hash.clone() })).collect()
+    });
+    for (id, version, hash) in listed {
         let path = install_path(&id);
         if vector_core::webfiles::exists(&path).await {
-            let installed = db::miniapps::get_miniapp_installed_version(&id).unwrap_or(None);
-            let update = !version.is_empty() && installed.as_ref().is_some_and(|v| v != &version);
+            let held = match market(|m| m.on_disk.get(&id).cloned()) {
+                Some(held) => Some(held),
+                None => vector_core::webfiles::read(&path).await.ok().map(|b| vector_core::crypto::sha256_hex(&b)),
+            };
+            if let Some(held) = &held {
+                market(|m| m.on_disk.insert(id.clone(), held.clone()));
+            }
+            let update = !hash.is_empty() && held.is_some_and(|h| !h.eq_ignore_ascii_case(&hash));
+            let installed = db::miniapps::get_miniapp_installed_version(&id).unwrap_or(None).filter(|v| !update || v != &version);
             market(|m| m.set_installed(&id, Some(path.to_string_lossy().into()), installed, update));
         } else {
-            market(|m| m.set_installed(&id, None, None, false));
+            market(|m| {
+                m.on_disk.remove(&id);
+                m.set_installed(&id, None, None, false);
+            });
         }
     }
 }
@@ -209,6 +242,13 @@ fn listing(id: &str) -> Result<MarketplaceApp, String> {
 }
 
 async fn put(id: &str, updating: bool) -> Result<String, String> {
+    // A download takes what is listed now, not what was listed when the store was last read.
+    if is_safe_app_id(id)
+        && let Some(client) = vector_core::state::nostr_client()
+        && let Some(app) = vector_core::webxdc::newest_listing(&client, id).await
+    {
+        market(|m| m.merge(app));
+    }
     let app = listing(id)?;
     let path = install_path(id);
     let old_hash = if updating { vector_core::webfiles::read(&path).await.ok().map(|b| vector_core::crypto::sha256_hex(&b)) } else { None };
@@ -218,7 +258,10 @@ async fn put(id: &str, updating: bool) -> Result<String, String> {
     if let Some(old) = old_hash.filter(|h| h != &app.blossom_hash) {
         let _ = db::miniapps::copy_miniapp_permissions(&old, &app.blossom_hash);
     }
-    market(|m| m.set_installed(id, Some(path_str.clone()), Some(app.version.clone()), false));
+    market(|m| {
+        m.on_disk.insert(id.to_string(), app.blossom_hash.clone());
+        m.set_installed(id, Some(path_str.clone()), Some(app.version.clone()), false);
+    });
     if updating {
         let _ = db::miniapps::update_miniapp_version(id, &app.version);
     } else {
@@ -248,7 +291,10 @@ pub async fn uninstall(id: String, name: String) -> Result<(), String> {
     }
     vector_core::webfiles::remove(&install_path(&id)).await;
     let _ = db::miniapps::remove_miniapp_from_history(&name);
-    market(|m| m.set_installed(&id, None, None, false));
+    market(|m| {
+        m.on_disk.remove(&id);
+        m.set_installed(&id, None, None, false);
+    });
     Ok(())
 }
 
@@ -445,6 +491,9 @@ pub async fn publish(file: String, listing: Listing) -> Result<String, String> {
     let event = vector_core::webxdc::build_marketplace_event(&signer, &listing.borrow(""), &hash, &url, size, icon).await?;
     let client = vector_core::state::nostr_client().ok_or_else(|| crate::t::miniapp_store_not_ready().to_string())?;
     vector_core::inbox_relays::send_event_pool_first_ok(&client, &event).await.map_err(|e| e.to_string())?;
+    if let Some(app) = parse_marketplace_event(&event).filter(|a| a.publisher == TRUSTED_PUBLISHER) {
+        market(|m| m.merge(app));
+    }
     Ok(event.id.to_hex())
 }
 
