@@ -59,6 +59,7 @@ const ALL: &[(&str, fn())] = &[
     ("community::policy_window", community::policy_window),
     ("boot::account_load", boot::account_load),
     ("dm::catch_up", dm::catch_up),
+    ("dm::over_distance", dm::over_distance),
     ("concord::live_dispatch", concord_live_dispatch),
     ("concord::history_catchup", concord_history_catchup),
     ("concord::control_fold", concord_control_fold),

@@ -229,6 +229,8 @@ vector-push = { path = "../vector-push", version = "0.2.0", features = ["server"
 # (`start_paused`) so timing-based tests (e.g. the inbox-relays debounce window) resolve
 # deterministically instead of depending on wall-clock margins under parallel CPU load.
 tokio = { version = "1.49.0", features = ["test-util"] }
+# An in-process relay with NIP-77, for the catch-up bench.
+nostr-sdk = { version = "0.45.6", features = ["local-relay"] }
 
 # `cargo bench` runs benches/core alone, not the unit tests rebuilt optimised.
 [lib]
