@@ -84,12 +84,15 @@ pub async fn account(shared: bool) -> Result<Account, String> {
 
 /// The npub's word for `bell`, asked of its signer once per key.
 async fn signed_card(bell: &Bell, keep: bool) -> Result<Card, String> {
-    let me = crate::state::my_public_key().ok_or("not signed in")?;
+    let me = crate::state::my_public_key();
     let public = bell.public().serialize();
     let kept = get_sql_setting(CARD_KEY.into())?.and_then(|s| Card::from_event(&crate::event_json::event(&s).ok()?));
-    if let Some(c) = kept.filter(|c| c.bell == public && c.npub == me.to_bytes()) {
+    // A push read with Vector closed has the account's database open but nobody signed in:
+    // the card kept there is that account's own.
+    if let Some(c) = kept.filter(|c| c.bell == public && me.is_none_or(|m| c.npub == m.to_bytes())) {
         return Ok(c);
     }
+    let me = me.ok_or("not signed in")?;
     let unsigned = EventBuilder::new(Kind::Custom(CARD_KIND), Card::content(&bell.public()))
         .tag(Tag::identifier(CARD_D))
         .finalize_unsigned_with_id(me);
