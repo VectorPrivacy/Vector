@@ -12,18 +12,9 @@ use core::arch::x86_64::*;
 /// x^63 + x^62 + x^57: the low half of POLYVAL's reduction constant.
 const P1: u64 = 0xC200_0000_0000_0000;
 
-/// The stitched path's instructions are present, and the CPU is one it was measured
-/// on: with VAES the `aes` crate has a wider path that has not been compared yet.
+/// The stitched path's instructions are present. It beats the generic engine with VAES too,
+/// whose wider AES still waits on a GHASH pass of its own.
 pub(super) fn available() -> bool {
-    std::arch::is_x86_feature_detected!("aes")
-        && std::arch::is_x86_feature_detected!("pclmulqdq")
-        && std::arch::is_x86_feature_detected!("ssse3")
-        && std::arch::is_x86_feature_detected!("sse4.1")
-        && !std::arch::is_x86_feature_detected!("vaes")
-}
-
-/// The instructions alone, for tests and the bench.
-pub(super) fn instructions_present() -> bool {
     std::arch::is_x86_feature_detected!("aes")
         && std::arch::is_x86_feature_detected!("pclmulqdq")
         && std::arch::is_x86_feature_detected!("ssse3")

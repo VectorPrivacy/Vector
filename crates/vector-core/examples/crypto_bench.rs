@@ -132,7 +132,6 @@ fn gcm_sweep() {
         return;
     }
     println!("\n== AES-256-GCM engines: median generic/stitched time ratio, pairs stitched won of {PAIRS}");
-    println!("   (production uses stitched on this CPU: {})", bench::stitched_in_production());
     let key = [7u8; 32];
     let nonce = [1u8; 16];
     for len in [0usize, 16, 64, 128, 256, 512, 1024, 4096, 65536, 1 << 20] {

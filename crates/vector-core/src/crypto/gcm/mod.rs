@@ -82,7 +82,7 @@ impl Stream {
 
     #[cfg(target_arch = "x86_64")]
     fn stitched(key: &[u8; 32], nonce: &[u8; 16]) -> Self {
-        // SAFETY: callers establish `x86::instructions_present()`.
+        // SAFETY: callers establish `x86::available()`.
         let gcm = unsafe { x86::Gcm::new(key, nonce) };
         Stream { engine: Engine::Stitched(gcm), len: 0, closed: false }
     }
@@ -173,6 +173,20 @@ pub fn open(key: &[u8; 32], nonce: &[u8; 16], data: &mut [u8], tag: &[u8; TAG_LE
     }
 }
 
+/// [`open`], but a bad tag leaves `data` as the ciphertext it was: the keystream applied again
+/// undoes the decryption, so no unauthenticated plaintext survives either.
+pub fn open_or_restore(key: &[u8; 32], nonce: &[u8; 16], data: &mut [u8], tag: &[u8; TAG_LEN]) -> Result<(), TagMismatch> {
+    let mut s = Stream::new(key, nonce);
+    s.decrypt(data);
+    if tags_equal(&s.finish(), tag) {
+        return Ok(());
+    }
+    if Keystream::new(key, nonce).apply_at(0, data).is_err() {
+        super::wipe(data);
+    }
+    Err(TagMismatch)
+}
+
 /// Every byte compared, whatever the first difference.
 pub fn tags_equal(a: &[u8; TAG_LEN], b: &[u8; TAG_LEN]) -> bool {
     let diff = a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y));
@@ -188,18 +202,6 @@ pub mod bench {
     pub fn stitched_present() -> bool {
         #[cfg(target_arch = "x86_64")]
         {
-            x86::instructions_present()
-        }
-        #[cfg(not(target_arch = "x86_64"))]
-        {
-            false
-        }
-    }
-
-    /// Whether production picks the stitched engine on this CPU.
-    pub fn stitched_in_production() -> bool {
-        #[cfg(target_arch = "x86_64")]
-        {
             x86::available()
         }
         #[cfg(not(target_arch = "x86_64"))]
@@ -212,7 +214,7 @@ pub mod bench {
     pub fn stream(engine: &str, key: &[u8; 32], nonce: &[u8; 16]) -> Option<Stream> {
         match engine {
             #[cfg(target_arch = "x86_64")]
-            "stitched" if x86::instructions_present() => Some(Stream::stitched(key, nonce)),
+            "stitched" if x86::available() => Some(Stream::stitched(key, nonce)),
             "generic" => Some(Stream::generic(key, nonce)),
             _ => None,
         }

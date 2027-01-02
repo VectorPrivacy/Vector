@@ -1228,17 +1228,18 @@ impl VectorCore {
                 last_err = "plaintext blob fails its hash claim".to_string();
                 next_source!();
             }
-            let (sent, got) = (crate::crypto::sha256_hex(&encrypted), encrypted.len());
-            match crate::crypto::decrypt_data_owned(encrypted, &attachment.key, &attachment.nonce) {
+            let got = encrypted.len();
+            match crate::crypto::open_attachment(encrypted, &attachment.key, &attachment.nonce) {
                 Ok(plain) => {
                     if i > 1 {
                         log_net_info!("[Download] fallback source {}/{} served {}", i, candidates.len(), url);
                     }
                     return Ok(plain);
                 }
-                Err(e) => {
+                Err((e, served)) => {
                     // A host serving wrong bytes under the right URL must not
                     // veto sources still holding the real ciphertext.
+                    let sent = crate::crypto::sha256_hex(&served);
                     last_err = format!("decrypt: {e}");
                     log_net_fail!("[Download] {url} doesn't open: {last_err}; {got} bytes of {}, {}", attachment.size, crate::blossom::address_verdict(&url, &sent));
                     next_source!();

@@ -373,18 +373,33 @@ pub fn decrypt_data(encrypted_data: &[u8], key_hex: &str, nonce_hex: &str) -> Re
 
 /// [`decrypt_data`] in place, for a caller that owns the ciphertext: the plaintext
 /// comes back in the same allocation, so nothing the size of the file is copied.
-pub fn decrypt_data_owned(mut data: Vec<u8>, key_hex: &str, nonce_hex: &str) -> Result<Vec<u8>, String> {
+pub fn decrypt_data_owned(data: Vec<u8>, key_hex: &str, nonce_hex: &str) -> Result<Vec<u8>, String> {
+    open_attachment(data, key_hex, nonce_hex).map_err(|(e, _)| e)
+}
+
+/// [`decrypt_data_owned`], handing the bytes back as they came when they don't open: a caller
+/// that names what it was served hashes them then, and never on the way to success.
+pub fn open_attachment(mut data: Vec<u8>, key_hex: &str, nonce_hex: &str) -> Result<Vec<u8>, (String, Vec<u8>)> {
     if data.len() < gcm::TAG_LEN {
-        return Err(format!("Invalid Input: encrypted data too small ({} bytes, minimum 16 bytes required for authentication tag)", data.len()));
+        let e = format!("Invalid Input: encrypted data too small ({} bytes, minimum 16 bytes required for authentication tag)", data.len());
+        return Err((e, data));
     }
-    let (mut key, nonce) = attachment_params(key_hex, nonce_hex, "Invalid decryption key")?;
+    let (mut key, nonce) = match attachment_params(key_hex, nonce_hex, "Invalid decryption key") {
+        Ok(params) => params,
+        Err(e) => return Err((e, data)),
+    };
     let body = data.len() - gcm::TAG_LEN;
     let tag: [u8; gcm::TAG_LEN] = data[body..].try_into().unwrap();
     data.truncate(body);
-    let opened = gcm::open(&key, &nonce, &mut data, &tag);
+    let opened = gcm::open_or_restore(&key, &nonce, &mut data, &tag);
     key.zeroize();
-    opened.map_err(|_| "aead::Error".to_string())?;
-    Ok(data)
+    match opened {
+        Ok(()) => Ok(data),
+        Err(_) => {
+            data.extend_from_slice(&tag);
+            Err(("aead::Error".to_string(), data))
+        }
+    }
 }
 
 /// Calculate SHA-256 hash of data, returned as hex string.
@@ -1300,6 +1315,10 @@ mod attachment_cipher_tests {
             assert_eq!(hex::encode(&sealed), want, "seal len={len}");
             let ct = hex::decode(want).unwrap();
             assert_eq!(decrypt_data(&ct, &params.key, &params.nonce).unwrap(), pt, "open len={len}");
+            let mut bad = ct.clone();
+            *bad.last_mut().unwrap() ^= 1;
+            let (_, served) = open_attachment(bad.clone(), &params.key, &params.nonce).unwrap_err();
+            assert_eq!(served, bad, "a refused blob comes back as served, len={len}");
         }
     }
 }

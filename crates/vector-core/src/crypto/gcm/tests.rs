@@ -140,6 +140,25 @@ fn a_bad_tag_is_refused_and_leaves_no_plaintext() {
 }
 
 #[test]
+fn a_restoring_open_hands_back_the_ciphertext_on_a_bad_tag() {
+    let mut r = rng(0x1234_5678_9abc_def0);
+    let key: [u8; 32] = core::array::from_fn(|_| r() as u8);
+    let nonce: [u8; 16] = core::array::from_fn(|_| r() as u8);
+    for len in [0usize, 1, 16, 17, 4096, (1 << 20) + 13] {
+        let pt: Vec<u8> = (0..len).map(|_| r() as u8).collect();
+        let (ct, tag) = reference(&key, &nonce, &pt);
+        let mut data = ct.clone();
+        assert!(open_or_restore(&key, &nonce, &mut data, &tag).is_ok());
+        assert_eq!(data, pt);
+        let mut bad = tag;
+        bad[0] ^= 1;
+        let mut data = ct.clone();
+        assert_eq!(open_or_restore(&key, &nonce, &mut data, &bad), Err(TagMismatch));
+        assert_eq!(data, ct, "len {len}");
+    }
+}
+
+#[test]
 fn the_keystream_opens_any_range_of_a_sealed_message() {
     let key = [0x2cu8; 32];
     let nonce = [0x91u8; 16];
