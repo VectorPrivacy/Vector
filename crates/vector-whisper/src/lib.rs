@@ -90,26 +90,42 @@ enum Weights {
 impl Whisper {
     /// Loads a model to run on the processor.
     pub fn open(path: impl AsRef<Path>) -> Result<Whisper, Error> {
-        Whisper::from_bytes(&map(path.as_ref())?)
+        let map = map(path.as_ref())?;
+        Whisper::read(&map, |taken| forget(&map, taken))
     }
 
     /// The weights are copied out, so `bytes` may be dropped afterwards.
     pub fn from_bytes(bytes: &[u8]) -> Result<Whisper, Error> {
+        Whisper::read(bytes, |_| ())
+    }
+
+    /// `taken` hears of each tensor's bytes once they are copied out.
+    fn read(bytes: &[u8], taken: impl Fn(&[u8])) -> Result<Whisper, Error> {
         let file = file::File::parse(bytes)?;
-        let model = model::Model::new(&file, &mut weights::Weight::load)?;
+        let model = model::Model::new(&file, &mut |t: &file::Tensor, rows, cols| {
+            let weight = weights::Weight::load(t, rows, cols)?;
+            taken(t.data);
+            Ok(weight)
+        })?;
         Ok(Whisper { meta: Arc::new(model::Meta::new(&file)), weights: Weights::Cpu(Arc::new(model)) })
     }
 
     /// Loads a model onto the graphics card.
     #[cfg(feature = "gpu")]
     pub fn open_on(path: impl AsRef<Path>, gpu: &Gpu) -> Result<Whisper, Error> {
-        Whisper::from_bytes_on(&map(path.as_ref())?, gpu)
+        let map = map(path.as_ref())?;
+        Whisper::read_on(&map, gpu, |taken| forget(&map, taken))
     }
 
     #[cfg(feature = "gpu")]
     pub fn from_bytes_on(bytes: &[u8], gpu: &Gpu) -> Result<Whisper, Error> {
+        Whisper::read_on(bytes, gpu, |_| ())
+    }
+
+    #[cfg(feature = "gpu")]
+    fn read_on(bytes: &[u8], gpu: &Gpu, taken: impl Fn(&[u8])) -> Result<Whisper, Error> {
         let file = file::File::parse(bytes)?;
-        let loaded = gpu::Loaded::new(gpu, &file)?;
+        let loaded = gpu::Loaded::new(gpu, &file, taken)?;
         Ok(Whisper { meta: Arc::new(model::Meta::new(&file)), weights: Weights::Gpu(Arc::new(loaded)) })
     }
 
@@ -142,4 +158,16 @@ fn map(path: &Path) -> Result<memmap2::Mmap, Error> {
     let file = std::fs::File::open(path)?;
     // SAFETY: model files are only ever replaced whole, never rewritten in place.
     Ok(unsafe { memmap2::Mmap::map(&file)? })
+}
+
+/// Drops the pages behind a copied tensor, so a load holds the model once rather than twice.
+fn forget(map: &memmap2::Mmap, taken: &[u8]) {
+    #[cfg(unix)]
+    {
+        let at = taken.as_ptr() as usize - map.as_ptr() as usize;
+        // SAFETY: a page of a read-only file mapping read again comes back from the file.
+        let _ = unsafe { map.unchecked_advise_range(memmap2::UncheckedAdvice::DontNeed, at, taken.len()) };
+    }
+    #[cfg(not(unix))]
+    let _ = (map, taken);
 }

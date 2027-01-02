@@ -78,13 +78,14 @@ pub(super) fn weight(gpu: &Inner, t: &Tensor, rows: usize, cols: usize) -> Resul
 }
 
 impl Loaded {
-    pub fn new(gpu: &Gpu, file: &File) -> Result<Loaded, Error> {
+    pub fn new(gpu: &Gpu, file: &File, taken: impl Fn(&[u8])) -> Result<Loaded, Error> {
         let inner = gpu.inner.clone();
         let g = &*inner;
         let mut staged = Staged::default();
         let model = Model::new(file, &mut |t: &Tensor, rows, cols| {
             let w = weight(g, t, rows, cols)?;
             staged.add(g, w.buffer.size()).map_err(Error::Gpu)?;
+            taken(t.data);
             Ok(w)
         })?;
         let vector = |v: &[f32]| upload(g, bytemuck::cast_slice(v));
