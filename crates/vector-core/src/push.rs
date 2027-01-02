@@ -170,6 +170,8 @@ fn load_issued() -> HashMap<String, Issued> {
 }
 
 fn save_issued(issued: &HashMap<String, Issued>) -> Result<(), String> {
+    // Hidden before the write lock, so a PIN change must wait.
+    let _seal = crate::crypto::gate::sealing();
     let hidden = issued
         .iter()
         .map(|(npub, i)| Ok((crate::db::hide::hide_text(npub)?, i)))
