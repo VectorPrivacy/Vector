@@ -1561,7 +1561,10 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
     conn.set_prepared_statement_cache_capacity(64);
     conn.trace_v2(rusqlite::trace::TraceEventCodes::SQLITE_TRACE_PROFILE, Some(|e: rusqlite::trace::TraceEvent<'_>| {
         if let rusqlite::trace::TraceEvent::Profile(stmt, took) = e {
-            crate::boot_probe::note_sql(&stmt.sql(), took);
+            // Only then: reading a statement's text walks all of it.
+            if crate::boot_probe::census_open() {
+                crate::boot_probe::note_sql(&stmt.sql(), took);
+            }
         }
     }))
     .map_err(|e| format!("Failed to trace statements: {e}"))?;
