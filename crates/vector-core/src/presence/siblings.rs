@@ -30,7 +30,7 @@ pub struct Claim {
     pub dev: String,
     #[serde(default)]
     pub since: u64,
-    /// When the device last came back to use (from idle, or the background), ms.
+    /// When the device was last picked up (after a pause, from idle, or the background), ms.
     #[serde(default)]
     pub woke: u64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -150,6 +150,7 @@ pub(crate) fn merge(local: &Inputs, mine: &str, now: u64) -> Merged {
 pub(crate) struct Merged {
     pub inputs: Inputs,
     pub lead: bool,
+    /// Each kind once: in use before Away, then the most recently picked up first.
     pub devs: Vec<String>,
     /// Another device is live.
     pub siblings: bool,
@@ -181,9 +182,14 @@ pub(crate) fn merge_claims(local: &Inputs, me: &Claim, mine: &str, others: &[(&s
             .cloned(),
         devs: Vec::new(),
     };
-    let mut devs: Vec<String> = all.iter().filter(|(_, c)| !c.dev.is_empty()).map(|(_, c)| c.dev.clone()).collect();
-    devs.sort_unstable();
-    devs.dedup();
+    // Stable: `all` is already most recent first.
+    all.sort_by_key(|(_, c)| c.away());
+    let mut devs: Vec<String> = Vec::new();
+    for (_, c) in &all {
+        if !c.dev.is_empty() && !devs.contains(&c.dev) {
+            devs.push(c.dev.clone());
+        }
+    }
     Merged { inputs, lead, devs, siblings: !others.is_empty() }
 }
 
@@ -360,7 +366,7 @@ mod tests {
         let m = merge_claims(&phone, &me, "p", &[("d", &desk)]);
         assert!(m.inputs.playing.is_some(), "the desktop's game is the account's");
         assert!(!m.lead, "the device with the activity publishes it");
-        assert_eq!(m.devs, vec!["desktop".to_string(), "phone".to_string()]);
+        assert_eq!(m.devs, vec!["phone".to_string(), "desktop".to_string()], "the one picked up last first");
         assert_eq!(m.inputs.since_ms, 50);
     }
 
@@ -372,6 +378,20 @@ mod tests {
         assert!(!merge_claims(&local, &me, "a", &[("b", &phone)]).inputs.idle);
         let asleep = Claim { bg: true, ..phone };
         assert!(merge_claims(&local, &me, "a", &[("b", &asleep)]).inputs.idle);
+    }
+
+    #[test]
+    fn the_device_in_hand_is_listed_first() {
+        let order = |me: &Claim, others: &[(&str, &Claim)]| merge_claims(&Inputs::default(), me, "a", others).devs.join(" ");
+        let deck = claim("handheld", 20);
+        let desk = claim("desktop", 10);
+        assert_eq!(order(&desk, &[("b", &deck)]), "handheld desktop", "picked up since the desktop was");
+        // A game left running doesn't keep an unused device in front.
+        let left = Claim { idle: true, playing: Some(game()), ..claim("desktop", 30) };
+        assert_eq!(order(&deck, &[("b", &left)]), "handheld desktop");
+        let asleep = Claim { idle: true, ..deck.clone() };
+        assert_eq!(order(&asleep, &[("b", &Claim { idle: true, ..desk })]), "handheld desktop", "all Away: the last one used first");
+        assert_eq!(order(&left, &[("b", &claim("desktop", 5)), ("c", &deck)]), "handheld desktop", "each kind once, by its best device");
     }
 
     #[test]
