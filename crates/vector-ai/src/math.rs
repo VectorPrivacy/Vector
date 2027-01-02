@@ -252,6 +252,12 @@ pub fn dot_half(a: &[f32], b: &[u16]) -> f32 {
             return unsafe { avx2(a, b) };
         }
     }
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    {
+        let (total, n) = crate::wasm::dot_half(a, b);
+        return total + a[n..].iter().zip(&b[n..]).map(|(a, &b)| a * half(b)).sum::<f32>();
+    }
+    #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
     a.iter().zip(b).map(|(a, &b)| a * half(b)).sum()
 }
 
@@ -282,7 +288,11 @@ pub fn axpy_half(out: &mut [f32], s: f32, v: &[u16]) {
             return unsafe { avx2(out, s, v) };
         }
     }
-    for (o, &v) in out.iter_mut().zip(v) {
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    let done = crate::wasm::axpy_half(out, s, v);
+    #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+    let done = 0;
+    for (o, &v) in out[done..].iter_mut().zip(&v[done..]) {
         *o += s * half(v);
     }
 }
@@ -319,5 +329,24 @@ mod tests {
         let mut out = vec![0; x.len()];
         to_halves(&x, &mut out);
         assert!(x.iter().zip(&out).all(|(&x, &h)| h == to_half(x)));
+    }
+
+    #[test]
+    fn half_products_match_one_at_a_time() {
+        for len in [0, 1, 7, 8, 16, 31, 64, 133] {
+            let a: Vec<f32> = (0..len).map(|i| (i as f32 * 0.37).sin()).collect();
+            // Subnormals, ordinary values and negatives.
+            let b: Vec<u16> = (0..len).map(|i| [0x0001, 0x8003, 0x3c00, 0xc100, 0x0400, 0x7bff, 0x1234][i % 7]).collect();
+            let want: f32 = a.iter().zip(&b).map(|(a, &b)| a * half(b)).sum();
+            // The kernels sum in another order, so the bound is the terms', not the total's.
+            let size: f32 = a.iter().zip(&b).map(|(a, &b)| (a * half(b)).abs()).sum();
+            assert!((dot_half(&a, &b) - want).abs() <= size * 1e-6 + 1e-6, "dot of {len}: {} not {want}", dot_half(&a, &b));
+            let mut out = a.clone();
+            axpy_half(&mut out, 0.5, &b);
+            for i in 0..len {
+                let want = a[i] + 0.5 * half(b[i]);
+                assert!((out[i] - want).abs() <= want.abs() * 1e-6, "axpy {i} of {len}");
+            }
+        }
     }
 }

@@ -17,6 +17,8 @@ mod q4_dot;
 #[cfg(target_arch = "aarch64")]
 mod q4_neon;
 pub mod q8;
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+mod wasm;
 
 /// Waits on `future` on this thread.
 #[cfg(not(target_family = "wasm"))]

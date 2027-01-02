@@ -12,6 +12,8 @@ description = "The shared base of Vector's on-device inference: CPU features, a 
 bytemuck = { version = "1", features = ["derive"], optional = true }
 
 [features]
+# Worker threads in a browser: web workers sharing the module's memory.
+web-threads = ["dep:wasm_thread"]
 # The graphics card's side, over the wgpu the client draws with.
 gpu = ["dep:wgpu", "dep:bytemuck", "dep:ash", "dep:objc2", "dep:objc2-metal"]
 
@@ -22,6 +24,10 @@ default-features = false
 features = ["std", "wgsl", "vulkan", "metal", "dx12"]
 optional = true
 
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm_thread = { git = "https://github.com/zed-industries/wasm_thread", rev = "0cf96c7708dfb97ccf3da50347e25edcf75d6937", features = ["es_modules"], optional = true }
+web-time = "1"
+
 [target.'cfg(not(any(target_os = "macos", target_family = "wasm")))'.dependencies]
 ash = { version = "0.38", optional = true }
 
@@ -31,3 +37,11 @@ objc2-metal = { version = "0.3", default-features = false, features = ["std", "M
 
 [dev-dependencies]
 naga = { git = "https://github.com/gfx-rs/wgpu", rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007", features = ["wgsl-in"] }
+
+# A browser's own graphics interface. Only the features add up with the entry above.
+[target.'cfg(target_family = "wasm")'.dependencies.wgpu]
+git = "https://github.com/gfx-rs/wgpu"
+rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007"
+default-features = false
+features = ["webgpu"]
+optional = true

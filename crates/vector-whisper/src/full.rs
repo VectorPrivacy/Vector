@@ -63,7 +63,7 @@ pub struct Params<'a> {
 impl Default for Params<'_> {
     fn default() -> Self {
         Params {
-            threads: std::thread::available_parallelism().map_or(1, |n| n.get()).min(4),
+            threads: vector_ai::cpu::cores().min(4),
             language: None,
             translate: false,
             strategy: Strategy::Greedy { best_of: 1 },

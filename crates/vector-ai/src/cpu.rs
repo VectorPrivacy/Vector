@@ -24,13 +24,13 @@ pub fn dotprod() -> bool {
     false
 }
 
-/// Logical cores; 1 in a browser, which hands a module no threads of its own.
+/// Logical cores; 1 in a browser unless the module brings its own threads (`web-threads`).
 pub fn cores() -> usize {
     static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *N.get_or_init(|| {
-        if cfg!(target_family = "wasm") {
-            return 1;
-        }
-        std::thread::available_parallelism().map_or(1, |n| n.get())
+        #[cfg(all(target_family = "wasm", feature = "web-threads"))]
+        return wasm_thread::available_parallelism().map_or(1, |n| n.get().min(8));
+        #[cfg(not(all(target_family = "wasm", feature = "web-threads")))]
+        if cfg!(target_family = "wasm") { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get()) }
     })
 }

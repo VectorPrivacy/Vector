@@ -4,7 +4,13 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+#[cfg(not(target_family = "wasm"))]
+use std::time::Instant;
+// A browser has no std clock.
+#[cfg(target_family = "wasm")]
+use web_time::Instant;
 
 thread_local! {
     static SERIAL: Cell<bool> = const { Cell::new(false) };
@@ -100,7 +106,6 @@ impl Shared {
             while self.posted.load(Ordering::Relaxed) == seen && !self.closed.load(Ordering::Relaxed) {
                 std::hint::spin_loop();
                 spins = spins.wrapping_add(1);
-                // No clock to read in a browser's worker without threads, and none is started.
                 if spins % 64 == 0 && since.elapsed() >= WATCH {
                     let mut queue = self.lock();
                     while self.posted.load(Ordering::Relaxed) == seen && !self.closed.load(Ordering::Relaxed) {
@@ -132,8 +137,7 @@ impl Pool {
         let workers = (0..threads.saturating_sub(1))
             .filter(|i| {
                 let shared = shared.clone();
-                // spawn-detached: compute on bytes in hand, no account state.
-                std::thread::Builder::new().name(format!("ai-worker-{i}")).spawn(move || shared.work()).is_ok()
+                start(format!("ai-worker-{i}"), move || shared.work())
             })
             .count();
         Pool { shared, workers }
@@ -177,6 +181,15 @@ impl Drop for Pool {
         self.shared.closed.store(true, Ordering::Relaxed);
         self.shared.wake.notify_all();
     }
+}
+
+fn start(name: String, work: impl FnOnce() + Send + 'static) -> bool {
+    // A browser's threads are web workers, which only `wasm_thread` can start.
+    #[cfg(all(target_family = "wasm", feature = "web-threads"))]
+    return wasm_thread::Builder::new().name(name).spawn(work).is_ok();
+    // spawn-detached: compute on bytes in hand, no account state.
+    #[cfg(not(all(target_family = "wasm", feature = "web-threads")))]
+    return std::thread::Builder::new().name(name).spawn(work).is_ok();
 }
 
 static SHARED: Mutex<Option<Arc<Pool>>> = Mutex::new(None);

@@ -30,6 +30,8 @@ pub enum Kernel {
     Dot,
     /// Arm with the 8-bit matrix ones too.
     I8mm,
+    /// A browser's 128-bit SIMD, which only [`crate::q8`] has kernels for.
+    Wasm,
 }
 
 impl Kernel {
@@ -44,7 +46,7 @@ impl Kernel {
                 Kernel::Avx512 => has!("avx512f") && has!("avx512bw") && has!("avx512vnni") && has!("f16c"),
                 Kernel::AvxVnni => has!("avx2") && has!("avxvnni") && has!("fma") && has!("f16c"),
                 Kernel::Avx2 => has!("avx2") && has!("fma") && has!("f16c"),
-                Kernel::Neon | Kernel::Dot | Kernel::I8mm => false,
+                Kernel::Neon | Kernel::Dot | Kernel::I8mm | Kernel::Wasm => false,
             }
         }
         #[cfg(target_arch = "aarch64")]
@@ -59,7 +61,7 @@ impl Kernel {
         }
         #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         {
-            false
+            cfg!(all(target_arch = "wasm32", target_feature = "simd128")) && self == Kernel::Wasm
         }
     }
 
@@ -245,10 +247,10 @@ fn in_bands(tiles: usize, each: [usize; 2], from: &[u8], to: &mut [u8], band: im
     if cores == 1 {
         bands.for_each(|(from, to)| band(from, to));
     } else {
-        std::thread::scope(|s| {
-            for (from, to) in bands {
-                s.spawn(|| band(from, to));
-            }
+        let bands: Vec<_> = bands.map(std::sync::Mutex::new).collect();
+        crate::pool::shared().run(bands.len(), |i| {
+            let (from, to) = &mut *bands[i].lock().unwrap_or_else(|e| e.into_inner());
+            band(from, to);
         });
     }
 }
@@ -387,7 +389,7 @@ impl Matrix {
             for tile in tiles {
                 let mut v = 0;
                 match kernel {
-                    Kernel::Neon | Kernel::Dot | Kernel::I8mm => unreachable!("an Arm kernel"),
+                    Kernel::Neon | Kernel::Dot | Kernel::I8mm | Kernel::Wasm => unreachable!("not an x86 kernel"),
                     Kernel::Avx512 => {
                         while v + 4 <= n {
                             self.tile::<4>(x, v, tile, out);
@@ -427,6 +429,7 @@ impl Matrix {
             match self.kernel.expect("unsupported processor") {
                 Kernel::Neon => tiles.for_each(|tile| self.tile_neon(x, tile, out)),
                 kernel @ (Kernel::Dot | Kernel::I8mm) => tiles.for_each(|tile| self.tile_dot(x, tile, out, kernel == Kernel::I8mm)),
+                Kernel::Wasm => unreachable!("a browser's kernel"),
                 _ => unreachable!("an x86 kernel"),
             }
         }
@@ -649,6 +652,10 @@ pub(crate) fn quantise(block: &[f32], out: &mut [i8; BLOCK]) -> (f32, i32) {
     if let Ok(block) = <&[f32; BLOCK]>::try_from(block) {
         // SAFETY: NEON is part of every aarch64.
         return unsafe { quantise_neon(block, out) };
+    }
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    if let Ok(block) = <&[f32; BLOCK]>::try_from(block) {
+        return crate::wasm::quantise(block, out);
     }
     quantise_plain(block, out)
 }

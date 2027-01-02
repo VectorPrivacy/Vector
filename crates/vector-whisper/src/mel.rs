@@ -150,12 +150,8 @@ pub fn spectrogram(samples: &[f32], filters: &Filters, threads: usize) -> Mel {
     if threads == 1 {
         one(0, audible);
     } else {
-        std::thread::scope(|s| {
-            for (i, chunk) in audible.chunks_mut(per * n_mel).enumerate() {
-                let one = &one;
-                s.spawn(move || one(i * per, chunk));
-            }
-        });
+        let chunks: Vec<_> = audible.chunks_mut(per * n_mel).map(std::sync::Mutex::new).collect();
+        vector_ai::pool::shared().run(chunks.len(), |i| one(i * per, &mut chunks[i].lock().unwrap_or_else(|e| e.into_inner())));
     }
 
     let mut data = vec![0f32; frames * n_mel];

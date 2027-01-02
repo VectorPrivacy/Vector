@@ -182,6 +182,12 @@ unsafe fn plain<const HALF: bool, const R: usize, const P: usize>(job: &Job) {
                 let mut w = [0f32; PANEL];
                 if HALF {
                     let from = at.cast::<u16>().add(kk * PANEL);
+                    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+                    for j in (0..PANEL).step_by(8) {
+                        let eight = crate::wasm::load_halves(from.add(j));
+                        std::ptr::copy_nonoverlapping(eight.as_ptr().cast::<f32>(), w.as_mut_ptr().add(j), 8);
+                    }
+                    #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
                     for (j, w) in w.iter_mut().enumerate() {
                         *w = half(*from.add(j));
                     }

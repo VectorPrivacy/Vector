@@ -52,7 +52,9 @@ impl Vectors {
 pub fn best() -> Option<Kernel> {
     #[cfg(target_arch = "aarch64")]
     return (!std::arch::is_aarch64_feature_detected!("dotprod")).then_some(Kernel::Neon);
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    return Some(Kernel::Wasm);
+    #[cfg(not(any(target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128"))))]
     Kernel::best()
 }
 
@@ -121,7 +123,7 @@ pub unsafe fn mul(kernel: Kernel, packed: &[u8], rows: usize, x: Vectors, tiles:
                     (Kernel::AvxVnni, _) => vnni::<1>(data, x, v, to, rows, left),
                     (Kernel::Avx2, 2..) => plain::<2>(data, x, v, to, rows, left),
                     (Kernel::Avx2, _) => plain::<1>(data, x, v, to, rows, left),
-                    (Kernel::Neon | Kernel::Dot | Kernel::I8mm, _) => unreachable!("an x86 processor"),
+                    (Kernel::Neon | Kernel::Dot | Kernel::I8mm | Kernel::Wasm, _) => unreachable!("an x86 processor"),
                 };
             }
         }
@@ -144,10 +146,76 @@ pub unsafe fn mul(kernel: Kernel, packed: &[u8], rows: usize, x: Vectors, tiles:
             }
         }
     }
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    unsafe {
+        assert_eq!(kernel, Kernel::Wasm, "unsupported processor");
+        let n = x.n;
+        for tile in tiles {
+            let data = packed.as_ptr().add(tile * x.blocks * PACKED);
+            let left = (rows - tile * TILE).min(TILE);
+            let at = out.add(tile * TILE);
+            let mut v = 0;
+            while v < n {
+                let to = at.add(v * rows);
+                v += match n - v {
+                    2.. => simd128::<2>(data, x, v, to, rows, left),
+                    _ => simd128::<1>(data, x, v, to, rows, left),
+                };
+            }
+        }
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128"))))]
     {
         let _ = (kernel, out);
         unreachable!("unsupported processor");
+    }
+}
+
+/// `N` vectors from `first` against one tile of 16 rows: each row's 32 products are summed as
+/// exact integers, then scaled.
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+unsafe fn simd128<const N: usize>(mut block: *const u8, x: Vectors, first: usize, out: *mut f32, stride: usize, left: usize) -> usize {
+    use std::arch::wasm32::*;
+    unsafe {
+        let blocks = x.blocks;
+        let mut totals = [[f32x4_splat(0.0); 4]; N];
+        for b in 0..blocks {
+            // Per vector and four rows: each row's sum in two halves, two rows to a register.
+            let mut acc = [[i32x4_splat(0); 8]; N];
+            for j in 0..BLOCK / 4 {
+                let from: [v128; N] = std::array::from_fn(|n| {
+                    let four = x.values.add((first + n) * blocks * BLOCK + b * BLOCK + j * 4);
+                    i16x8_extend_low_i8x16(v128_load32_splat(four.cast()))
+                });
+                for k in 0..4 {
+                    let w = v128_load(block.add(TILE * 2 + j * TILE * 4 + k * 16).cast());
+                    let (low, high) = (i16x8_extend_low_i8x16(w), i16x8_extend_high_i8x16(w));
+                    for n in 0..N {
+                        acc[n][2 * k] = i32x4_add(acc[n][2 * k], i32x4_dot_i16x8(low, from[n]));
+                        acc[n][2 * k + 1] = i32x4_add(acc[n][2 * k + 1], i32x4_dot_i16x8(high, from[n]));
+                    }
+                }
+            }
+            let scales = [block, block.add(16)].map(|at| crate::wasm::load_halves(at.cast()));
+            for n in 0..N {
+                let theirs = f32x4_splat(*x.scale.add((first + n) * blocks + b));
+                for k in 0..4 {
+                    let (a, c) = (acc[n][2 * k], acc[n][2 * k + 1]);
+                    let sums = i32x4_add(i32x4_shuffle::<0, 2, 4, 6>(a, c), i32x4_shuffle::<1, 3, 5, 7>(a, c));
+                    let scale = f32x4_mul(scales[k / 2][k % 2], theirs);
+                    totals[n][k] = f32x4_add(totals[n][k], f32x4_mul(f32x4_convert_i32x4(sums), scale));
+                }
+            }
+            block = block.add(PACKED);
+        }
+        for (n, totals) in totals.into_iter().enumerate() {
+            let mut rows = [0f32; TILE];
+            for (k, four) in totals.into_iter().enumerate() {
+                v128_store(rows.as_mut_ptr().add(k * 4).cast(), four);
+            }
+            std::ptr::copy_nonoverlapping(rows.as_ptr(), out.add(n * stride), left);
+        }
+        N
     }
 }
 
@@ -413,7 +481,7 @@ mod tests {
     #[test]
     fn matches_the_plain_product() {
         let mut seed = 11;
-        for kernel in [Kernel::Avx512, Kernel::AvxVnni, Kernel::Avx2, Kernel::Neon].into_iter().filter(|k| k.available()) {
+        for kernel in [Kernel::Avx512, Kernel::AvxVnni, Kernel::Avx2, Kernel::Neon, Kernel::Wasm].into_iter().filter(|k| k.available()) {
             for (cols, rows, vectors) in [(32, 1, 1), (64, 16, 2), (96, 17, 3), (128, 33, 7), (256, 50, 9)] {
                 let blocks = cols / BLOCK;
                 let q8: Vec<u8> = (0..rows * blocks)
