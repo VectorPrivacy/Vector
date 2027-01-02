@@ -76,8 +76,8 @@ fn platform() -> Device {
     let matches = |query: &str| window.match_media(query).ok().flatten().is_some_and(|m| m.matches());
     let navigator = window.navigator();
     Device {
-        touch: matches("(any-pointer: coarse)") || navigator.max_touch_points() > 0,
-        keys: matches("(any-pointer: fine)"),
+        touch: matches("(any-pointer: coarse)") || navigator.max_touch_points() > 0, // i18n-exempt: a CSS media query
+        keys: matches("(any-pointer: fine)"), // i18n-exempt: a CSS media query
         pad: navigator.get_gamepads().is_ok_and(|pads| pads.iter().any(|p| !p.is_null())),
     }
 }
