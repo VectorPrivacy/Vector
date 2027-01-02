@@ -833,7 +833,9 @@ impl VectorApp {
     }
 
     pub(super) fn nexus_view(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let device = crate::inputs::device(crate::pad::connected(cx));
         let n = self.nexus.as_mut()?;
+        n.device = device;
         // The spotlight moves on by itself unless a pointer rests on it.
         let count = n.spotlight().len();
         n.swipe.animate(window);
