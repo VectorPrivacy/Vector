@@ -63,7 +63,7 @@ web-time = "1"
 
 [features]
 default = ["whisper"]
-whisper = ["dep:whisper-rs", "dep:vector-ai", "dep:tinyasr", "dep:flate2"]
+whisper = ["dep:vector-whisper", "dep:whisper-rs-sys", "dep:vector-ai", "dep:tinyasr", "dep:flate2"]
 # The F-Droid flavour: its store installs every update, so no in-app installer.
 fdroid = []
 
@@ -77,7 +77,8 @@ gdk = "0.18"
 webkit2gtk = { version = "2.0", features = ["v2_40"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-whisper-rs = { version = "0.15.1", features = ["metal"], optional = true }
+vector-whisper = { path = "../../vector-whisper", features = ["gpu"], optional = true }
+whisper-rs-sys = { version = "0.14.1", features = ["metal"], optional = true }
 libc = "0.2"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSError", "NSProcessInfo", "NSBundle", "NSDictionary", "NSSet", "NSURL"] }
@@ -100,19 +101,23 @@ cc = "1"
 
 # Android transcribes on the CPU too, as the Tauri client does there.
 [target.'cfg(target_os = "android")'.dependencies]
-whisper-rs = { version = "0.15.1", optional = true }
+vector-whisper = { path = "../../vector-whisper", optional = true }
+whisper-rs-sys = { version = "0.14.1", optional = true }
 jni = "0.21.1"
 zeroize = "1.8"
 ndk-context = "0.1.1"
 # AAudio streams opened as a phone call's (the patched crate, as the desktop client's).
 ndk = { version = "0.9", default-features = false, features = ["audio"] }
 
-# Vulkan on x86-64 Windows and Linux; ARM transcribes on the CPU, as the desktop client does.
+# The graphics card on x86-64 Windows and Linux; ARM transcribes on the CPU. whisper.cpp stays for
+# Hy translation's ggml, whose backends these pick.
 [target.'cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))'.dependencies]
-whisper-rs = { version = "0.15.1", features = ["vulkan"], optional = true }
+vector-whisper = { path = "../../vector-whisper", features = ["gpu"], optional = true }
+whisper-rs-sys = { version = "0.14.1", features = ["vulkan"], optional = true }
 
 [target.'cfg(all(any(windows, target_os = "linux"), not(target_arch = "x86_64")))'.dependencies]
-whisper-rs = { version = "0.15.1", optional = true }
+vector-whisper = { path = "../../vector-whisper", optional = true }
+whisper-rs-sys = { version = "0.14.1", optional = true }
 
 [dev-dependencies]
 # The call denoiser is checked against it, bit for bit.

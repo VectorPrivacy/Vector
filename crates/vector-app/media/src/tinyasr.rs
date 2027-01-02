@@ -478,7 +478,7 @@ pub async fn transcribe<R: Runtime>(
     words.extend(t.flatten());
     l.used = std::time::Instant::now();
     let language = base(lang);
-    let country = whisper_rs::get_lang_id(language).map_or("auto", crate::whisper::country);
+    let country = vector_whisper::language_id(language).map_or("auto", |id| crate::whisper::country(id as i32));
     Ok(TranscriptionResult {
         sections: sections(&words, confidence),
         lang: country.to_string(),

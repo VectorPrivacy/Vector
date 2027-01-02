@@ -35,8 +35,6 @@ fn replaced(_: &str) -> bool {
 
 #[cfg(not(target_family = "wasm"))]
 fn app() -> Result<tauri::AppHandle, String> {
-    // Every model path here (list, download, delete, transcribe) knows aligned copies.
-    whisper::aligned::enable();
     let _ = whisper::GPU_ROOM.set(vector_translate::hy::gpu_has);
     let app = vector_media::TAURI_APP.get().copied().ok_or_else(|| "Audio engine not started".to_string())?; // i18n-exempt: developer error
     static TAKE_OVER: std::sync::Once = std::sync::Once::new();
