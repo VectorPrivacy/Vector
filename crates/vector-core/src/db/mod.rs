@@ -38,6 +38,7 @@ pub mod upgrade;
 pub mod saved;
 #[cfg(target_arch = "wasm32")]
 pub mod webfs;
+pub mod damaged;
 pub mod xdc_state;
 mod remove;
 pub use remove::{finish_removals, remove_account_files};

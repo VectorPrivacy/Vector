@@ -61,6 +61,10 @@ impl EventEmitter<PickAccount> for LoginView {}
 pub struct ResetAccount(pub String);
 impl EventEmitter<ResetAccount> for LoginView {}
 
+/// A damaged account was repaired: boot again onto it.
+pub struct Repaired;
+impl EventEmitter<Repaired> for LoginView {}
+
 /// The pre-login account pill (`#login-account-picker`) and its list of the other accounts.
 struct Picker {
     rows: Vec<crate::switcher::Row>,
@@ -148,6 +152,8 @@ pub struct LoginView {
     popup_reauth: bool,
     /// The open popup offers to reset this device's copy of the account.
     popup_reset: bool,
+    /// The damaged account the open popup offers to repair.
+    popup_repair: Option<String>,
     /// The open popup is the warning before a new account takes the phone's prompt.
     popup_bio_setup: bool,
     live: bool,
@@ -248,6 +254,7 @@ impl LoginView {
             reauth_from: Step::Start,
             popup_reauth: false,
             popup_reset: false,
+            popup_repair: None,
             popup_bio_setup: false,
             live: false,
             offer: crate::lang::offer().map(|o| LangOffer { tag: o.tag, name: o.name, busy: None, error: None }),
@@ -644,7 +651,46 @@ impl LoginView {
         true
     }
 
+    /// Explain a damaged database and offer to repair it, if that is what just failed.
+    fn offer_repair(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(damaged) = account::take_damaged() else { return false };
+        self.offer_repair_of(damaged, cx);
+        true
+    }
+
+    pub fn offer_repair_of(&mut self, damaged: account::Damaged, cx: &mut Context<Self>) {
+        let mut p = Popup::notice(t::login_data_damaged_title());
+        p.text = Some(if damaged.keeps_login { t::login_data_damaged_keeps_login() } else { t::login_data_damaged_needs_key() });
+        p.cancel = Some(t::dialog_cancel());
+        p.confirm = t::login_data_repair();
+        self.popup = Some(p);
+        self.popup_reauth = false;
+        self.popup_reset = false;
+        self.popup_bio_setup = false;
+        self.popup_repair = Some(damaged.npub);
+        cx.notify();
+    }
+
+    fn repair(&mut self, npub: String, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = backend::run(account::repair(npub));
+        cx.spawn_in(window, async move |this, cx| {
+            let result = rx.await.unwrap_or_else(|_| Err(t::backend_stopped().into()));
+            this.update_in(cx, |this, window, cx| match result {
+                // Adding a profile, the account on screen is another: only the sign-in is retried.
+                Ok(()) if this.adding.is_some() => this.back_to_start(window, cx),
+                Ok(()) => cx.emit(Repaired),
+                Err(e) => this.show_error(e, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn show_error(&mut self, title: impl Into<SharedString>, cx: &mut Context<Self>) {
+        if self.offer_repair(cx) {
+            return;
+        }
+        self.popup_repair = None;
         self.popup = Some(Popup::notice(title));
         self.popup_reauth = false;
         self.popup_reset = false;
@@ -694,6 +740,9 @@ impl LoginView {
 
     fn answer_popup(&mut self, yes: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.popup = None;
+        if let Some(npub) = self.popup_repair.take().filter(|_| yes) {
+            self.repair(npub, window, cx);
+        }
         if std::mem::take(&mut self.popup_reauth) && yes {
             self.start_reauth(true, window, cx);
         }
@@ -1164,6 +1213,7 @@ impl LoginView {
         p.cancel = Some(t::dialog_cancel());
         p.confirm = t::dialog_confirm();
         self.popup = Some(p);
+        self.popup_repair = None;
         self.popup_reauth = false;
         self.popup_reset = true;
         cx.notify();
@@ -1301,7 +1351,9 @@ impl LoginView {
                         .unwrap_or_default();
                     cx.emit(LoggedIn { npub });
                 }
+                Err(_) if this.offer_repair(cx) => this.open_encryption(cx),
                 Err(e) => {
+                    this.popup_repair = None;
                     let mut p = Popup::notice(if security == "password" {
                         t::login_save_password_failed()
                     } else {
@@ -1353,6 +1405,9 @@ impl LoginView {
                 }
                 Err(e) => {
                     this.set_title(if this.cred == Cred::Pin { t::login_enter_pin() } else { t::login_enter_password() }, false, cx);
+                    if this.offer_repair(cx) {
+                        return;
+                    }
                     if !this.offer_reauth(&e, cx) {
                         this.show_error(e, cx);
                     }

@@ -98,6 +98,7 @@ pub fn remove_account_files(npub: &str) -> Result<(), String> {
     let dir = super::account_dir(npub)?;
     close_within(&dir);
     super::webfs::delete_db(&dir.join("vector.db"))?;
+    super::damaged::delete_aside(&dir)?;
     super::webfs::remove_tree(super::get_app_data_dir()?, &dir)
 }
 
