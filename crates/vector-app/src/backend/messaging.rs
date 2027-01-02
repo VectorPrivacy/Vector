@@ -8,10 +8,10 @@ use serde_json::json;
 use vector_core::sending::{SendCallback, SendConfig};
 use vector_core::{Message, STATE, db};
 
-/// Cancel flags for uploads in flight, by pending id.
 /// Cancelled uploads whose failure is still to persist: the row goes instead.
 static CANCELLED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static UPLOAD_CANCEL: LazyLock<Mutex<HashMap<String, Arc<AtomicBool>>>> =
+/// Uploads in flight, by pending id: the cancel flag, and the bytes there are to send.
+static UPLOAD_CANCEL: LazyLock<Mutex<HashMap<String, (Arc<AtomicBool>, u64)>>> =
     LazyLock::new(Default::default);
 /// A failure's reason, from `on_failed_reason` to the `on_failed` that follows it.
 static FAIL_REASONS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
@@ -21,7 +21,7 @@ pub fn cancel_all_uploads() {
     let mut uploads = UPLOAD_CANCEL.lock().unwrap_or_else(|e| e.into_inner());
     uploads
         .values()
-        .for_each(|flag| flag.store(true, std::sync::atomic::Ordering::Release));
+        .for_each(|(flag, _)| flag.store(true, std::sync::atomic::Ordering::Release));
     uploads.clear();
     FAIL_REASONS.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
@@ -32,7 +32,7 @@ pub fn uploading() -> bool {
 }
 
 pub fn cancel_upload(pending_id: &str) {
-    if let Some(flag) = UPLOAD_CANCEL.lock().unwrap_or_else(|e| e.into_inner()).get(pending_id) {
+    if let Some((flag, _)) = UPLOAD_CANCEL.lock().unwrap_or_else(|e| e.into_inner()).get(pending_id) {
         flag.store(true, Ordering::Relaxed);
     }
 }
@@ -67,18 +67,14 @@ impl SendCallback for Callback {
             UPLOAD_CANCEL
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .insert(msg.id.clone(), Arc::new(AtomicBool::new(false)));
-            UPLOAD_SIZE
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert(msg.id.clone(), msg.attachments.iter().map(|a| a.size).sum());
+                .insert(msg.id.clone(), (Arc::new(AtomicBool::new(false)), msg.attachments.iter().map(|a| a.size).sum()));
             vector_core::activity::upload_began(chat_id, &msg.id, vector_core::activity::FileKind::of(&msg.attachments));
         }
         vector_core::traits::emit_message_new(chat_id, msg);
     }
 
     fn cancel_token(&self, pending_id: &str) -> Option<Arc<AtomicBool>> {
-        UPLOAD_CANCEL.lock().unwrap_or_else(|e| e.into_inner()).get(pending_id).cloned()
+        UPLOAD_CANCEL.lock().unwrap_or_else(|e| e.into_inner()).get(pending_id).map(|(flag, _)| flag.clone())
     }
 
     fn on_upload_progress(
@@ -94,7 +90,7 @@ impl SendCallback for Callback {
             return Err("Upload cancelled".into()); // i18n-exempt: sentinel, matched by the send path
         }
         vector_core::activity::upload_progress(pending_id, Some(percentage));
-        let total = UPLOAD_SIZE.lock().unwrap_or_else(|e| e.into_inner()).get(pending_id).copied();
+        let total = UPLOAD_CANCEL.lock().unwrap_or_else(|e| e.into_inner()).get(pending_id).map(|(_, size)| *size);
         vector_core::emit_event(
             "attachment_upload_progress",
             &json!({ "id": pending_id, "progress": percentage, "bytesSent": bytes_sent, "bytesTotal": total }),
@@ -142,7 +138,7 @@ impl SendCallback for Callback {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(old_id)
-            .is_some_and(|f| f.load(Ordering::Relaxed));
+            .is_some_and(|(flag, _)| flag.load(Ordering::Relaxed));
         if cancelled {
             FAIL_REASONS.lock().unwrap_or_else(|e| e.into_inner()).remove(old_id);
             CANCELLED.lock().unwrap_or_else(|e| e.into_inner()).push(old_id.to_string());

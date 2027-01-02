@@ -1113,7 +1113,7 @@ fn upload_pill(s: &crate::uprate::Stats, roomy: bool, ring: f32, shown: f32) -> 
                 .whitespace_nowrap()
                 .font_features(crate::kit::tabular())
                 .child(div().text_size(px(12.)).line_height(px(15.)).text_color(white_a(0.94)).child(s.time_left()))
-                .children(detail.map(|d| div().text_size(px(11.)).line_height(px(14.)).text_color(white_a(0.6)).child(d))),
+                .children(detail.map(|d| div().text_size(px(11.)).line_height(px(14.)).text_color(white_a(0.7)).child(d))),
         )
 }
 
