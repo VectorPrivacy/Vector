@@ -380,6 +380,117 @@ static void matvec_nibbles(
     rows_out(p, sum, bias, out, r0, i);
 }
 
+// [`matvec`] for the other formats it is quicker for. Each gives one row's part of a block of thirty-two
+// values, reading a block's scales once; `total` is the sum of that stretch of `x`.
+static inline float4 flipped(uint grid, uint signs) {
+    const float4 v = float4(as_type<uchar4>(grid));
+    return as_type<float4>(as_type<uint4>(v) ^ ((uint4(signs) << uint4(31, 30, 29, 28)) & 0x80000000u));
+}
+
+struct DotQ6 {
+    static float part(const device uint* w, uint row, uint k, uint block, const thread float4* x, float total) {
+        const device uint* from = w + (row * (k / 256) + block / 8) * 53;
+        const uint sub = block & 7, side = sub >> 2, run = sub & 3, s = side * 8 + 2 * run;
+        const float scale = as_type<float>(from[0]);
+        float sum = 0.0;
+        for (uint half_ = 0; half_ < 2; half_++) {
+            const float small = float(extract_bits(as_type<int>(from[1 + (s + half_) / 4]), 8 * ((s + half_) & 3), 8));
+            float some = 0.0;
+            for (uint t = 4 * half_; t < 4 * half_ + 4; t++) {
+                const uint low = from[5 + side * 16 + (run & 1) * 8 + t], high = from[37 + side * 8 + t];
+                const uint4 nibble = (uint4(low) >> (uint4(0, 8, 16, 24) + 4 * (run >> 1))) & 15u;
+                const uint4 top = (uint4(high) >> (uint4(0, 8, 16, 24) + 2 * run)) & 3u;
+                some += dot(float4(nibble | (top << 4u)) - 32.0, x[t]);
+            }
+            sum += some * (small * scale);
+        }
+        return sum;
+    }
+};
+
+struct DotQ4K {
+    static float part(const device uint* w, uint row, uint k, uint block, const thread float4* x, float total) {
+        const device uint* from = w + (row * (k / 256) + block / 8) * 37;
+        const uint sub = block & 7;
+        const float2 s = k_scales(from, sub * 8);
+        float sum = 0.0;
+        for (uint t = 0; t < 8; t++) {
+            const uint word = from[5 + 8 * (sub >> 1) + t];
+            sum += dot(float4((uint4(word) >> (uint4(0, 8, 16, 24) + 4 * (sub & 1))) & 15u), x[t]);
+        }
+        return sum * s.x - total * s.y;
+    }
+};
+
+struct DotQ5K {
+    static float part(const device uint* w, uint row, uint k, uint block, const thread float4* x, float total) {
+        const device uint* from = w + (row * (k / 256) + block / 8) * 45;
+        const uint sub = block & 7;
+        const float2 s = k_scales(from, sub * 8);
+        float sum = 0.0;
+        for (uint t = 0; t < 8; t++) {
+            const uint word = from[13 + 8 * (sub >> 1) + t];
+            const uint4 low = (uint4(word) >> (uint4(0, 8, 16, 24) + 4 * (sub & 1))) & 15u;
+            const uint4 high = (uint4(from[5 + t]) >> (uint4(0, 8, 16, 24) + sub)) & 1u;
+            sum += dot(float4(low | (high << 4u)), x[t]);
+        }
+        return sum * s.x - total * s.y;
+    }
+};
+
+struct DotIQ3S {
+    static float part(const device uint* w, uint row, uint k, uint block, const thread float4* x, float total) {
+        const device uint* from = w + 512 + (row * (k / 256) + block / 8) * 28;
+        const uint sub = block & 7;
+        const uint highs = from[17 + sub / 4] >> (8 * (sub % 4)), signs = from[19 + sub];
+        float sum = 0.0;
+        for (uint half_ = 0; half_ < 2; half_++) {
+            const uint lows = from[1 + 2 * sub + half_];
+            for (uint t = 4 * half_; t < 4 * half_ + 4; t++) {
+                const uint at = ((lows >> (8 * (t & 3))) & 255u) | (((highs >> t) & 1u) << 8);
+                sum += dot(flipped(w[at], signs >> (8 * (t >> 1) + 4 * (t & 1))), x[t]);
+            }
+        }
+        return sum * as_type<float>(from[0]) * float(1 + 2 * ((from[27] >> (4 * sub)) & 15u));
+    }
+};
+
+// A simdgroup makes four rows of `w` against one of `x`, its lanes sharing out the blocks.
+template <typename W>
+static void matvec_direct(
+    constant P& p, const device uint* w, const device float* x, const device float* bias,
+    device float* out, uint2 group, uint lane)
+{
+    const uint r0 = group.x * 4, i = group.y, blocks = p.k / 32;
+    const device float* from = x + (p.a + i) * p.k;
+    float4 sum = 0.0;
+    for (uint block = lane; block < blocks; block += 32) {
+        const device float4* at = (const device float4*)(from + 32 * block);
+        float4 xs[8];
+        float4 sums = 0.0;
+        for (uint q = 0; q < 8; q++) {
+            xs[q] = at[q];
+            sums += xs[q];
+        }
+        const float total = sums.x + sums.y + sums.z + sums.w;
+        for (uint r = 0; r < 4; r++)
+            sum[r] += W::part(w, min(r0 + r, p.n - 1), p.k, block, xs, total);
+    }
+    sum = simd_sum(sum);
+    if (lane != 0) return;
+    rows_out(p, sum, bias, out, r0, i);
+}
+
+#define DIRECT(name, W)                                                                         \
+    [[kernel]] void name(                                                                       \
+        constant P& p [[buffer(0)]], const device uint* w [[buffer(1)]],                        \
+        const device float* x [[buffer(2)]], const device float* bias [[buffer(3)]],            \
+        device float* out [[buffer(4)]], uint3 group [[threadgroup_position_in_grid]],          \
+        uint lane [[thread_index_in_simdgroup]])                                                \
+    {                                                                                           \
+        matvec_direct<W>(p, w, x, bias, out, group.xy, lane);                                   \
+    }
+
 // [`product`] for a few rows of `x`: a simdgroup makes four rows of `w` against one of them,
 // its lanes sharing out the weight blocks.
 template <typename W>
@@ -427,9 +538,9 @@ MATVEC(matvec_q5, Q5)
 {
     matvec_nibbles(p, w, x, bias, out, group.xy, lane);
 }
-MATVEC(matvec_q6, Q6)
-MATVEC(matvec_q4k, Q4K)
-MATVEC(matvec_q5k, Q5K)
+DIRECT(matvec_q6, DotQ6)
+DIRECT(matvec_q4k, DotQ4K)
+DIRECT(matvec_q5k, DotQ5K)
 MATVEC(matvec_iq2s, IQ2S)
-MATVEC(matvec_iq3s, IQ3S)
+DIRECT(matvec_iq3s, DotIQ3S)
 MATVEC(matvec_iq3xxs, IQ3XXS)
