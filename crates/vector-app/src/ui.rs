@@ -4017,6 +4017,13 @@ impl VectorApp {
                     this.downgrade = Some(crate::downgrade::versions(block));
                     return cx.notify();
                 }
+                if let Some(damaged) = info.damaged.clone() {
+                    this.show_login(None, window, cx);
+                    if let Screen::Login(view) = &this.screen {
+                        view.update(cx, |v, cx| v.offer_repair_of(damaged, cx));
+                    }
+                    return;
+                }
                 match (&info.account, info.encrypted) {
                     (Some(_), false) => this.unlock_plain(window, cx),
                     (Some(_), true) => {
@@ -4223,6 +4230,8 @@ impl VectorApp {
             },
         )
         .detach();
+        cx.subscribe_in(&view, window, |this, _, _: &crate::login::Repaired, window, cx| this.reboot(window, cx))
+            .detach();
         cx.subscribe_in(&view, window, |this, _, crate::login::ResetAccount(npub), window, cx| {
             if this.live && !npub.is_empty() {
                 this.remove_account_or(npub.clone(), t::account_logout_failed(), window, cx);
