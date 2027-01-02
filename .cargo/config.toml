@@ -1,6 +1,8 @@
 # At the repo root because cargo reads config from the directory it runs in, and Gradle's
 # Android step runs cargo from here: a copy under src-tauri never reached shipped APKs.
 [env]
+# Opus's NEON kernels on 32-bit ARM use intrinsics Rust hasn't stabilised: lets that one crate.
+RUSTC_BOOTSTRAP = "opurs"
 # whisper-rs-sys applies these to its copy of whisper.cpp (scripts/whisper-web/build.sh does too).
 WHISPER_PATCHES = { value = "scripts/whisper/patches", relative = true }
 # Without STAT4 a cached statement keeps its plan: with it, rebinding a value that an index

@@ -1,7 +1,7 @@
-//! The codecs Vector decodes audio files with: symphonia's, plus Opus through libopus (as calls
-//! use), which symphonia demuxes from Ogg but cannot decode.
+//! The codecs Vector decodes audio files with: symphonia's, plus Opus (as calls use), which
+//! symphonia demuxes from Ogg but cannot decode.
 
-use std::sync::{LazyLock, Mutex};
+use std::sync::LazyLock;
 
 use symphonia::core::audio::{AsAudioBufferRef, AudioBuffer, AudioBufferRef, Channels, Signal, SignalSpec};
 use symphonia::core::codecs::{
@@ -10,6 +10,8 @@ use symphonia::core::codecs::{
 use symphonia::core::errors::{decode_error, unsupported_error, Result};
 use symphonia::core::formats::Packet;
 use symphonia::core::support_codec;
+
+use crate::opus;
 
 static REGISTRY: LazyLock<CodecRegistry> = LazyLock::new(|| {
     let mut registry = CodecRegistry::new();
@@ -38,8 +40,7 @@ fn output_gain(head: Option<&[u8]>) -> f32 {
 
 struct OpusDecoder {
     params: CodecParameters,
-    // libopus's decoder is Send but not Sync; symphonia's trait asks for both.
-    decoder: Mutex<opus::Decoder>,
+    decoder: opus::Decoder,
     channels: usize,
     /// The header's output gain, which RFC 7845 has every player apply.
     gain: f32,
@@ -56,12 +57,12 @@ impl Decoder for OpusDecoder {
             2 => opus::Channels::Stereo,
             _ => return unsupported_error("opus: more than two channels"),
         };
-        let Ok(decoder) = opus::Decoder::new(48_000, mode) else {
+        let Ok(decoder) = opus::decoder(48_000, mode) else {
             return unsupported_error("opus: decoder unavailable");
         };
         Ok(Self {
             params: params.clone(),
-            decoder: Mutex::new(decoder),
+            decoder,
             channels,
             gain: output_gain(params.extra_data.as_deref()),
             interleaved: vec![0.0; MAX_FRAME * channels],
@@ -74,9 +75,7 @@ impl Decoder for OpusDecoder {
     }
 
     fn reset(&mut self) {
-        if let Ok(decoder) = self.decoder.get_mut() {
-            let _ = decoder.reset_state();
-        }
+        self.decoder.reset();
     }
 
     fn codec_params(&self) -> &CodecParameters {
@@ -85,11 +84,7 @@ impl Decoder for OpusDecoder {
 
     fn decode(&mut self, packet: &Packet) -> Result<AudioBufferRef<'_>> {
         self.buf.clear();
-        let decoded = match self.decoder.get_mut() {
-            Ok(decoder) => decoder.decode_float(&packet.data, &mut self.interleaved, false),
-            Err(_) => return decode_error("opus: decoder poisoned"),
-        };
-        let Ok(frames) = decoded else {
+        let Ok(frames) = self.decoder.decode_float(opus::received(&packet.data), &mut self.interleaved) else {
             return decode_error("opus: undecodable packet");
         };
         self.buf.render_reserved(Some(frames));
