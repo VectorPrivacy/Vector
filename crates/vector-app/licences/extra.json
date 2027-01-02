@@ -36,11 +36,11 @@
   },
   {
     "name": "Opus",
-    "version": "1.6.1",
+    "version": "0.1.0",
     "licence": "BSD-3-Clause",
-    "url": "https://opus-codec.org",
-    "credit": "Audio in calls, voice channels and voice messages.",
-    "texts": ["crate:opusic-sys/opus/COPYING"],
+    "url": "https://github.com/dignifiedquire/opurs",
+    "credit": "Audio in calls, voice channels and voice messages: opurs, the libopus codec ported to Rust.",
+    "texts": ["crate:opurs/LICENSE"],
     "main": true
   },
   {

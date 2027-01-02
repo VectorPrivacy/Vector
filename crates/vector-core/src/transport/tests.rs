@@ -2641,7 +2641,7 @@ async fn a_cancel_stops_an_upload_in_every_phase() {
             let r = crate::blossom::upload_body_with_progress_and_failover(
                 signer,
                 servers,
-                crate::blossom::UploadBody::Memory(Arc::new(vec![7u8; 4096])),
+                crate::blossom::UploadBody::memory(Arc::new(vec![7u8; 4096])),
                 Some("image/png"),
                 true,
                 Arc::new(|_, _| Ok(())),

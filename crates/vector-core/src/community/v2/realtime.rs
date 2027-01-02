@@ -3178,4 +3178,58 @@ mod tests {
         let next_rekey = derive::channel_rekey_group_key(&c.community_root, &c.channels[1].id, Epoch(2)).pk();
         assert!(authors.contains(&next_rekey), "a private channel's next rekey plane is subscribed");
     }
+
+    /// Our own edition folds to no change when it echoes back, so whoever moves a Channel's
+    /// address has to re-subscribe there and then, or hears nothing at it until a restart.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_channel_we_make_or_move_is_listened_to_at_once() {
+        use super::super::service;
+        use nostr_sdk::prelude::ToBech32;
+        let _g = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        crate::transport::set_preference(Some(crate::transport::Kind::Clearnet));
+        let tmp = tempfile::tempdir().unwrap();
+        let keys = Keys::generate();
+        let npub = keys.public_key().to_bech32().unwrap();
+        std::fs::create_dir_all(tmp.path().join(&npub)).unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        crate::db::set_current_account(npub.clone()).unwrap();
+        crate::db::init_database(&npub).unwrap();
+        crate::state::MY_SECRET_KEY.store_from_keys(&keys, &[]);
+        crate::state::set_my_public_key(keys.public_key());
+
+        let relay = nostr_sdk::local_relay::LocalRelay::builder().build();
+        relay.run().await.unwrap();
+        let url = relay.url().await.to_string();
+        let client = crate::nostr_client_builder().build();
+        client.add_managed_relay(url.as_str()).await.unwrap();
+        client.connect().await;
+        crate::state::set_nostr_client(client.clone());
+        clear().await;
+
+        let transport = crate::community::transport::LiveTransport::with_timeout(std::time::Duration::from_secs(10));
+        let community = service::create_community_on_roles_v2(&transport, "Deaf", vec![url], None).await.unwrap();
+        refresh_subscription(&client).await;
+
+        let held = || crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+        let address = |id: &crate::community::ChannelId| {
+            let c = held();
+            let (secret, epoch) = c.channel_secret(c.channel(id).unwrap());
+            crate::simd::hex::bytes_to_hex_32(&derive::channel_group_key(&secret, id, epoch).pk().to_bytes())
+        };
+
+        let public = service::create_channel_in(&transport, &held(), "lounge", false, None).await.unwrap();
+        assert!(subscribed_author_set().await.contains(&address(&public)), "a new public channel");
+        let private = service::create_channel_in(&transport, &held(), "mods", true, None).await.unwrap();
+        assert!(subscribed_author_set().await.contains(&address(&private)), "a new private channel");
+
+        service::privatize_channel(&transport, &held(), &public).await.unwrap();
+        assert!(subscribed_author_set().await.contains(&address(&public)), "a channel made private");
+        service::publicize_channel(&transport, &held(), &public).await.unwrap();
+        assert!(subscribed_author_set().await.contains(&address(&public)), "a channel made public again");
+
+        let _ = crate::state::take_nostr_client();
+        clear().await;
+    }
 }

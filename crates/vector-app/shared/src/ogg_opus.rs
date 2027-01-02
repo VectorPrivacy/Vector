@@ -1,6 +1,6 @@
 //! Ogg Opus (RFC 7845) files, written from Opus packets and measured without decoding.
 //!
-//! No libopus in here: the packets come from libopus natively and WebCodecs in the browser.
+//! No codec in here: the packets come from `opus` natively and WebCodecs in the browser.
 
 /// Opus counts every granule in 48 kHz samples, whatever rate went in.
 pub const GRANULE_RATE: u64 = 48_000;

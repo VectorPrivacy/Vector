@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use iroh::endpoint::Connection;
+use opurs::{Application, Channels, Input, SampleRate};
 use tokio::sync::{mpsc, Notify};
 use vector_core::calls::platform::{AudioStart, CallAudio, CallPlatform, LinkConn};
 use vector_core::calls::voice::VoiceMedia;
@@ -26,6 +27,9 @@ pub mod video;
 /// How many heard frames may wait for the program before the oldest is dropped: 40 s of one
 /// speaker, or a few seconds of a busy call.
 const HEARD_QUEUE: usize = 2048;
+const OPUS_RATE: SampleRate = SampleRate::Hz48000;
+const _: () = assert!(ENGINE_RATE == 48_000);
+
 /// The Opus bitrate a call starts at, mono or stereo, in kbit/s. A mesh uploads it once per peer.
 pub const DEFAULT_KBPS: u32 = 64;
 /// The lowest bitrate a call accepts, in kbit/s.
@@ -302,27 +306,27 @@ fn level_of(pcm: &[i16]) -> f32 {
 /// One stereo encoder that sends a frame with matching sides as a mono packet: the whole
 /// bitrate goes to one channel when a second would carry nothing.
 struct Voice {
-    enc: opus::Encoder,
+    enc: opurs::Encoder,
     stereo: Option<bool>,
     kbps: u32,
 }
 
 impl Voice {
-    fn new() -> Result<Self, opus::Error> {
-        let mut enc = opus::Encoder::new(ENGINE_RATE, opus::Channels::Stereo, opus::Application::Audio)?;
-        enc.set_inband_fec(true)?;
-        enc.set_packet_loss_perc(10)?;
+    fn new() -> Result<Self, opurs::Error> {
+        let mut enc = opurs::Encoder::new(OPUS_RATE, Channels::Stereo, Application::Audio)?;
+        enc.set_inband_fec(opurs::InbandFec::Enabled);
+        enc.set_packet_loss(opurs::PacketLoss::try_from(10u8)?);
         Ok(Voice { enc, stereo: None, kbps: 0 })
     }
 
     /// Sides that differ leave the choice to Opus, which still goes mono at a starved rate.
-    fn shape(&mut self, stereo: bool, kbps: u32) -> Result<(), opus::Error> {
+    fn shape(&mut self, stereo: bool, kbps: u32) -> Result<(), opurs::Error> {
         if self.stereo != Some(stereo) {
-            self.enc.set_force_channels(if stereo { None } else { Some(opus::Channels::Mono) })?;
+            self.enc.set_force_channels(if stereo { None } else { Some(Channels::Mono) })?;
             self.stereo = Some(stereo);
         }
         if self.kbps != kbps {
-            self.enc.set_bitrate(opus::Bitrate::Bits(kbps as i32 * 1000))?;
+            self.enc.set_bitrate(opurs::Bitrate::try_from(kbps * 1000)?);
             self.kbps = kbps;
         }
         Ok(())
@@ -330,7 +334,7 @@ impl Voice {
 
     /// One interleaved stereo frame (FRAME * 2 samples) at `kbps` into `out`, returning the
     /// packet length.
-    fn encode(&mut self, frame: &[i16], kbps: u32, out: &mut [u8]) -> Result<usize, opus::Error> {
+    fn encode(&mut self, frame: &[i16], kbps: u32, out: &mut [u8]) -> Result<usize, opurs::Error> {
         self.shape(frame.chunks_exact(2).any(|lr| lr[0] != lr[1]), kbps)?;
         let room = out.len().min(MAX_PACKET);
         self.enc.encode(frame, &mut out[..room])
@@ -407,7 +411,7 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
 
 /// Read one peer's frames, decode them in order, and hand them to the program.
 async fn receive(endpoint: [u8; 32], conn: Connection, engine: std::sync::Weak<Engine>, audible: Arc<AtomicBool>, level: Arc<AtomicU32>, sparse: Arc<AtomicBool>) {
-    let Ok(mut decoder) = opus::Decoder::new(ENGINE_RATE, opus::Channels::Mono) else { return };
+    let Ok(mut decoder) = opurs::Decoder::new(OPUS_RATE, Channels::Mono) else { return };
     let mut last: Option<u16> = None;
     let mut pcm = vec![0i16; FRAME * 6];
     let mut quiet = QUIET_TAIL;
@@ -439,7 +443,7 @@ async fn receive(endpoint: [u8; 32], conn: Connection, engine: std::sync::Weak<E
             continue;
         }
         quiet = 0;
-        let Ok(n) = decoder.decode(frame.payload, &mut pcm, false) else { continue };
+        let Ok(n) = decoder.decode(Input::Packet(frame.payload), &mut pcm) else { continue };
         level.store(level_of(&pcm[..n]).to_bits(), Ordering::Relaxed);
         let Some(engine) = engine.upgrade() else { return };
         if engine.deafened.load(Ordering::Relaxed) || !audible.load(Ordering::Relaxed) {
@@ -582,15 +586,15 @@ mod tests {
 
     #[test]
     fn opus_round_trips_a_tone() {
-        let mut enc = opus::Encoder::new(ENGINE_RATE, opus::Channels::Mono, opus::Application::Audio).unwrap();
-        let mut dec = opus::Decoder::new(ENGINE_RATE, opus::Channels::Mono).unwrap();
+        let mut enc = opurs::Encoder::new(OPUS_RATE, Channels::Mono, Application::Audio).unwrap();
+        let mut dec = opurs::Decoder::new(OPUS_RATE, Channels::Mono).unwrap();
         let tone: Vec<i16> = (0..FRAME * 10).map(|i| ((i as f32 * 440.0 * std::f32::consts::TAU / ENGINE_RATE as f32).sin() * 12_000.0) as i16).collect();
         let mut packet = vec![0u8; 1500];
         let mut out = vec![0i16; FRAME];
         let mut energy = 0.0;
         for chunk in tone.chunks(FRAME) {
             let n = enc.encode(chunk, &mut packet).unwrap();
-            let got = dec.decode(&packet[..n], &mut out, false).unwrap();
+            let got = dec.decode(Input::Packet(&packet[..n]), &mut out).unwrap();
             assert_eq!(got, FRAME);
             energy += level_of(&out);
         }
@@ -611,20 +615,20 @@ mod tests {
         }).collect();
         let channels = |voice: &mut Voice, frame: &[i16], packet: &mut [u8]| {
             let n = voice.encode(frame, DEFAULT_KBPS, packet).unwrap();
-            opus::packet::get_nb_channels(&packet[..n]).unwrap()
+            opurs::packet::Packet::parse(&packet[..n]).unwrap().channels()
         };
-        assert_eq!(channels(&mut voice, &mono, &mut packet), opus::Channels::Mono);
-        assert_eq!(channels(&mut voice, &wide, &mut packet), opus::Channels::Stereo);
+        assert_eq!(channels(&mut voice, &mono, &mut packet), Channels::Mono);
+        assert_eq!(channels(&mut voice, &wide, &mut packet), Channels::Stereo);
         // Opus eases back to mono over a couple of frames rather than cutting the second side.
         let back = (0..4).map(|_| channels(&mut voice, &mono, &mut packet)).collect::<Vec<_>>();
-        assert_eq!(back.last(), Some(&opus::Channels::Mono), "{back:?}");
+        assert_eq!(back.last(), Some(&Channels::Mono), "{back:?}");
 
-        let mut stereo_ear = opus::Decoder::new(ENGINE_RATE, opus::Channels::Stereo).unwrap();
+        let mut stereo_ear = opurs::Decoder::new(OPUS_RATE, Channels::Stereo).unwrap();
         let mut out = vec![0i16; FRAME * 2];
         let (mut left, mut apart) = (0f64, 0f64);
         for _ in 0..5 {
             let n = voice.encode(&wide, DEFAULT_KBPS, &mut packet).unwrap();
-            stereo_ear.decode(&packet[..n], &mut out, false).unwrap();
+            stereo_ear.decode(Input::Packet(&packet[..n]), &mut out).unwrap();
         }
         for lr in out.chunks_exact(2) {
             left += (lr[0] as f64).powi(2);
@@ -708,9 +712,9 @@ mod tests {
         }).collect();
         let last = (0..6).map(|_| {
             let n = voice.encode(&wide, MIN_KBPS, &mut packet).unwrap();
-            opus::packet::get_nb_channels(&packet[..n]).unwrap()
+            opurs::packet::Packet::parse(&packet[..n]).unwrap().channels()
         }).last();
-        assert_eq!(last, Some(opus::Channels::Mono), "at 8 kbit/s Opus spends it all on one channel");
+        assert_eq!(last, Some(Channels::Mono), "at 8 kbit/s Opus spends it all on one channel");
     }
 
     #[tokio::test]

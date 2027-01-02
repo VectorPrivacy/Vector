@@ -170,7 +170,10 @@ async fn apply(pref: Pref, json: &str) {
             "hidden_banners_updated",
             serde_json::json!({ "ids": IdList::from_json(json).ids }),
         ),
-        Pref::Archive => emit_archive(&ArchiveMap::from_json(json)),
+        Pref::Archive => {
+            emit_archive(&ArchiveMap::from_json(json));
+            super::read_sync::apply_archived().await;
+        }
         Pref::Settings => {
             vector_core::traits::emit_event_json("synced_settings_updated", SyncedSettings::from_json(json).view())
         }

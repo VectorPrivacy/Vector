@@ -69,20 +69,13 @@ pub enum Badge {
 }
 
 impl Badge {
-    /// A desktop keeps the dot; without one a handheld is a controller, then a web session a globe,
-    /// and only phones a phone.
+    /// The shape of the device in use, which is listed first. A desktop keeps the dot.
     pub fn of(view: &View) -> Self {
-        let on = |kind: &str| view.devices.iter().any(|d| d == kind);
-        if view.st.is_none() || on("desktop") {
-            Badge::Dot
-        } else if on("handheld") {
-            Badge::Gamepad
-        } else if on("web") {
-            Badge::Web
-        } else if !view.devices.is_empty() && view.devices.iter().all(|d| d == "phone") {
-            Badge::Phone
-        } else {
-            Badge::Dot
+        match view.devices.first().filter(|_| view.st.is_some()).map(String::as_str) {
+            Some("handheld") => Badge::Gamepad,
+            Some("web") => Badge::Web,
+            Some("phone") => Badge::Phone,
+            _ => Badge::Dot,
         }
     }
 }
@@ -1260,6 +1253,27 @@ pub fn input_idle_secs() -> Option<f64> {
     [system, pad_idle_secs(), own].into_iter().flatten().reduce(f64::min)
 }
 
+/// A gap this long without input, then some, means somebody moved to this device.
+const PAUSE_SECS: f64 = 120.;
+
+/// Notices this device being picked up again, well before a pause counts as Away.
+#[derive(Default)]
+pub struct Pickup {
+    paused: bool,
+    looked: Option<web_time::SystemTime>,
+}
+
+impl Pickup {
+    /// `input` is the seconds since the last input, where anything tells. The clock is the wall's,
+    /// so time asleep counts as a pause.
+    pub fn look(&mut self, input: Option<f64>, now: web_time::SystemTime) -> bool {
+        let slept = self.looked.replace(now).and_then(|at| now.duration_since(at).ok()).is_some_and(|gap| gap.as_secs_f64() >= PAUSE_SECS);
+        let was = std::mem::take(&mut self.paused) || slept;
+        self.paused = input.map_or(was, |secs| secs >= PAUSE_SECS);
+        was && !self.paused
+    }
+}
+
 /// Whether this device reads as idle: no keyboard, pointer or controller input for 10 minutes.
 /// Where the OS won't say (`system`), Vector's own input stands in while it is in the background.
 pub fn idle(system: Option<f64>, pad: Option<f64>, own: f64, window_active: bool) -> bool {
@@ -1272,7 +1286,23 @@ pub fn idle(system: Option<f64>, pad: Option<f64>, own: f64, window_active: bool
 
 #[cfg(test)]
 mod idle_tests {
-    use super::{IDLE_AFTER_SECS as T, idle};
+    use super::{IDLE_AFTER_SECS as T, PAUSE_SECS, Pickup, idle};
+
+    #[test]
+    fn input_after_a_pause_picks_the_device_up() {
+        let start = web_time::SystemTime::now();
+        let at = |secs| start + std::time::Duration::from_secs(secs);
+        let mut p = Pickup::default();
+        assert!(!p.look(Some(1.), at(0)), "steady use is nothing new");
+        assert!(!p.look(Some(PAUSE_SECS), at(30)));
+        assert!(p.look(Some(2.), at(60)));
+        assert!(!p.look(Some(2.), at(90)), "once per pause");
+        // Asleep between two looks, then used: or only later.
+        assert!(p.look(Some(1.), at(4000)));
+        assert!(!p.look(Some(3000.), at(9000)));
+        assert!(p.look(Some(1.), at(9030)));
+        assert!(!p.look(None, at(9060)), "nothing tells");
+    }
 
     #[test]
     fn a_controller_in_use_is_not_away() {
@@ -1416,10 +1446,10 @@ mod tests {
         let on = Some(St::Online);
         assert_eq!(of(&["phone"], on), Badge::Phone);
         assert_eq!(of(&["web"], on), Badge::Web);
-        assert_eq!(of(&["phone", "web"], on), Badge::Web);
-        assert_eq!(of(&["handheld", "phone", "web"], on), Badge::Gamepad);
-        assert_eq!(of(&["desktop", "handheld"], on), Badge::Dot);
-        assert_eq!(of(&["desktop", "phone", "web"], on), Badge::Dot);
+        assert_eq!(of(&["web", "phone"], on), Badge::Web);
+        assert_eq!(of(&["handheld", "desktop"], on), Badge::Gamepad);
+        assert_eq!(of(&["phone", "desktop"], on), Badge::Phone);
+        assert_eq!(of(&["desktop", "handheld", "phone"], on), Badge::Dot);
         assert_eq!(of(&[], on), Badge::Dot);
         assert_eq!(of(&["web"], None), Badge::Dot);
     }

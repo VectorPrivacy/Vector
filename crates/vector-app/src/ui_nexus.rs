@@ -693,8 +693,11 @@ impl VectorApp {
                 t::store_failed_action(),
                 async move { backend::market::install(install_id).await.map(Some) },
                 move |this, path, _| {
+                    // The download reads the listing afresh, so it may be newer than the card's.
+                    let version = backend::market::find(&patch_id).map_or(version, |a| a.version);
                     if let Some(n) = this.nexus.as_mut() {
                         n.patch(&patch_id, |a| {
+                            a.version = version.clone();
                             a.installed = true;
                             a.installed_version = Some(version);
                             a.local_path = path;
@@ -718,8 +721,10 @@ impl VectorApp {
             t::store_failed_action(),
             async move { backend::market::update(run_id).await.map(Some) },
             move |this, path, _| {
+                let version = backend::market::find(&patch_id).map_or(version, |a| a.version);
                 if let Some(n) = this.nexus.as_mut() {
                     n.patch(&patch_id, |a| {
+                        a.version = version.clone();
                         a.installed_version = Some(version);
                         a.update_available = false;
                         if path.is_some() {
@@ -833,7 +838,9 @@ impl VectorApp {
     }
 
     pub(super) fn nexus_view(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let device = crate::inputs::device(crate::pad::connected(cx));
         let n = self.nexus.as_mut()?;
+        n.device = device;
         // The spotlight moves on by itself unless a pointer rests on it.
         let count = n.spotlight().len();
         n.swipe.animate(window);

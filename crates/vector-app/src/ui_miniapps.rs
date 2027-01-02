@@ -1319,10 +1319,7 @@ impl VectorApp {
                 "steam-join",
                 on,
                 true,
-                cx.listener(move |app, _, _, cx| {
-                    cx.stop_propagation();
-                    app.set_steam_join(!on, cx);
-                }),
+                cx.listener(move |app, _, _, cx| app.set_steam_join(!on, cx)),
             ))
             .into_any_element()
     }

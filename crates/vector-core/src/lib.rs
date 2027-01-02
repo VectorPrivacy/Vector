@@ -1228,17 +1228,18 @@ impl VectorCore {
                 last_err = "plaintext blob fails its hash claim".to_string();
                 next_source!();
             }
-            let (sent, got) = (crate::crypto::sha256_hex(&encrypted), encrypted.len());
-            match crate::crypto::decrypt_data_owned(encrypted, &attachment.key, &attachment.nonce) {
+            let got = encrypted.len();
+            match crate::crypto::open_attachment(encrypted, &attachment.key, &attachment.nonce) {
                 Ok(plain) => {
                     if i > 1 {
                         log_net_info!("[Download] fallback source {}/{} served {}", i, candidates.len(), url);
                     }
                     return Ok(plain);
                 }
-                Err(e) => {
+                Err((e, served)) => {
                     // A host serving wrong bytes under the right URL must not
                     // veto sources still holding the real ciphertext.
+                    let sent = crate::crypto::sha256_hex(&served);
                     last_err = format!("decrypt: {e}");
                     log_net_fail!("[Download] {url} doesn't open: {last_err}; {got} bytes of {}, {}", attachment.size, crate::blossom::address_verdict(&url, &sent));
                     next_source!();
@@ -2364,11 +2365,6 @@ impl VectorCore {
             service::create_public_channel(&transport, &community, name).await
         }
         .map_err(VectorError::Other)?;
-        // Subscribe the new channel's chat plane now — waiting on the round-trip of
-        // our own vsk-2 edition would leave the creator deaf to first replies.
-        if let Some(client) = state::nostr_client() {
-            crate::community::v2::realtime::refresh_subscription(&client).await;
-        }
         Ok(crate::simd::hex::bytes_to_hex_32(&id.0))
     }
 
@@ -2401,9 +2397,6 @@ impl VectorCore {
                 crate::log_warn!("[v2:create] channel {} stands without its view or topic: {e}", &channel_id[..12]);
             }
         }
-        if let Some(client) = state::nostr_client() {
-            crate::community::v2::realtime::refresh_subscription(&client).await;
-        }
         Ok(channel_id)
     }
 
@@ -2421,9 +2414,6 @@ impl VectorCore {
             if session.is_live() {
                 self.register_v2_chats(&fresh, &session).await;
             }
-        }
-        if let Some(client) = state::nostr_client() {
-            crate::community::v2::realtime::refresh_subscription(&client).await;
         }
         Ok(crate::simd::hex::bytes_to_hex_32(&id.0))
     }

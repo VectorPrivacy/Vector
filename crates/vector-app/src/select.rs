@@ -230,7 +230,7 @@ fn offset_at(p: &Placed, pos: Point<Pixels>, window: &Window) -> usize {
 }
 
 /// A press at `pos`, the `clicks`th of a run. Some(changed) when the timeline should redraw:
-/// a press starts a selection at the nearest text (a word on a double, the paragraph on a
+/// a press starts a selection at the nearest text (a word on a double, the line on a
 /// triple), dropping any before it.
 pub fn press(pos: Point<Pixels>, clicks: usize, window: &Window) -> Option<bool> {
     STATE.with(|s| {
@@ -274,7 +274,10 @@ fn begin(s: &mut State, key: Key, pos: Point<Pixels>, clicks: usize, window: &Wi
             let r = word_around(&text, at);
             (r.start, r.end)
         }
-        _ => (0, crate::inline::plain(&p.atoms).len()),
+        _ => {
+            let r = line_around(&crate::inline::plain(&p.atoms), at);
+            (r.start, r.end)
+        }
     };
     let had = ordered(s).is_some();
     s.anchor = Some((key.clone(), start));
@@ -556,6 +559,14 @@ fn floor_char(text: &str, mut at: usize) -> Option<usize> {
     Some(at)
 }
 
+/// The line `offset` is on, between line breaks: a wrapped line is one line.
+fn line_around(text: &str, offset: usize) -> Range<usize> {
+    let offset = floor_char(text, offset.min(text.len())).unwrap_or(0);
+    let start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
+    let end = text[offset..].find('\n').map_or(text.len(), |i| offset + i);
+    start..end
+}
+
 /// What a double-click or a word jump keeps together: letters, spaces, punctuation. Japanese and
 /// Chinese write without spaces, so kanji, hiragana and katakana each make their own runs:
 /// 東京|で|カフェ|を rather than the whole sentence.
@@ -627,6 +638,16 @@ mod tests {
         assert_eq!(&t[word_around(t, 8)], "brave");
         assert_eq!(&t[word_around(t, 5)], " ");
         assert_eq!(&t[word_around(t, t.len())], "world");
+    }
+
+    #[test]
+    fn a_triple_click_picks_the_line() {
+        let t = "first line\nsecond one\n\nlast";
+        assert_eq!(&t[line_around(t, 3)], "first line");
+        assert_eq!(&t[line_around(t, 10)], "first line");
+        assert_eq!(&t[line_around(t, 11)], "second one");
+        assert_eq!(&t[line_around(t, 22)], "");
+        assert_eq!(&t[line_around(t, t.len())], "last");
     }
 
     #[test]

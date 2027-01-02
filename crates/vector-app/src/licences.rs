@@ -254,7 +254,7 @@ impl Licences {
 }
 
 impl Render for Licences {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let list = if self.rows.is_empty() {
             div().p(px(10.)).text_color(white_a(0.45)).child(t::licences_none()).into_any_element()
         } else {
@@ -318,6 +318,7 @@ impl Render for Licences {
                     )
                     .child(self.detail()),
             )
+            .children(crate::chrome::resize_handles(window))
     }
 }
 

@@ -19,6 +19,7 @@ mod android;
 mod applog;
 mod assets;
 mod handheld;
+mod inputs;
 #[cfg(any(target_os = "android", all(test, unix)))]
 mod tlskeys;
 use vector_media::calls;
@@ -634,6 +635,8 @@ pub fn run() {
 #[cfg(target_family = "wasm")]
 pub fn run_web(json: &'static [u8]) {
     applog::init_web();
+    // A self-hosted copy's build is read from its copied logs.
+    vector_core::log_net_info!("[Boot] Vector {} ({}) on web", env!("CARGO_PKG_VERSION"), env!("VECTOR_COMMIT")); // i18n-exempt: log line
     gpui_platform::web_init();
     lang::init(None);
     nativemenu::answer_for_selection();

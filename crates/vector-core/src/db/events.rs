@@ -388,7 +388,8 @@ fn write_batch_rows_in(
         // failed event/attachment write unwinds THIS row completely — including partial
         // attachment upserts onto a pre-existing row, which a bare DELETE would destroy
         // (a re-saved old file message must keep its download record on a transient error).
-        tx.execute_batch("SAVEPOINT batch_row").map_err(|e| format!("batch savepoint: {e}"))?;
+        // Cached statements: `execute_batch` parses its text again on every row.
+        tx.prepare_cached("SAVEPOINT batch_row").and_then(|mut s| s.execute([])).map_err(|e| format!("batch savepoint: {e}"))?;
         let row_written = insert_event_row(tx, &row.event, &row.tags_json, sealer)
             .and_then(|_| super::threads::insert_thread_row(tx, row.message, row.event.chat_id, sealer))
             .and_then(|_| super::attachments::insert_attachment_rows(tx, &row.message.id, &row.message.attachments, sealer));
@@ -419,7 +420,7 @@ fn write_batch_rows_in(
                 crate::log_warn!("[DB] batch wrapper ledger {}: {}", &row.message.id[..8.min(row.message.id.len())], e);
             }
         }
-        tx.execute_batch("RELEASE batch_row").map_err(|e| format!("batch release: {e}"))?;
+        tx.prepare_cached("RELEASE batch_row").and_then(|mut s| s.execute([])).map_err(|e| format!("batch release: {e}"))?;
     }
     Ok(saved)
 }

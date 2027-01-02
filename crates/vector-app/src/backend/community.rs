@@ -153,11 +153,34 @@ pub async fn sync_channel(channel_id: String, before_ms: Option<u64>) -> Result<
             .await
             .map(|(c, _)| c)
             .unwrap_or_default();
+    if is_older {
+        back_off_unanswered(&channel_id, count.unreachable).await;
+    }
     Ok(if is_older {
         vector_core::community::reached_history_start(&channel_id, before, &count)
     } else {
         count.new_messages < LIMIT
     })
+}
+
+struct UnansweredOlder;
+
+/// The timeline asks for an older page again as soon as one comes back unfinished, so one no relay
+/// answered is held back: 1 s, doubling to 8 s.
+async fn back_off_unanswered(channel_id: &str, unanswered: bool) {
+    let wait = {
+        let misses = db::current_session().scoped::<UnansweredOlder, std::sync::Mutex<std::collections::HashMap<String, u32>>>();
+        let mut misses = misses.lock().unwrap_or_else(|e| e.into_inner());
+        if !unanswered {
+            misses.remove(channel_id);
+            return;
+        }
+        let n = misses.entry(channel_id.to_string()).or_insert(0);
+        let wait = Duration::from_secs(1 << (*n).min(3));
+        *n += 1;
+        wait
+    };
+    vector_core::rt::time::sleep(wait).await;
 }
 
 /// The channel just opened: its newest page alone first, ahead of every background walk, so the

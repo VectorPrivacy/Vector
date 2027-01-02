@@ -1197,7 +1197,8 @@ impl VectorApp {
             let pin = |id: &str| store.pin_rank(id).unwrap_or(usize::MAX);
             pin(&a.0).cmp(&pin(&b.0)).then(b.1.cmp(&a.1))
         });
-        let forced = items.is_empty();
+        let invites = if filter == Filter::Requests { self.invite_rows(store, cx) } else { Vec::new() };
+        let forced = items.is_empty() && invites.is_empty();
         let shown = self.archive.shown(forced);
         let has_archive = !archived.is_empty();
         let mut rows: Vec<Item> = Vec::with_capacity(items.len() + archived.len() + 1);
@@ -1236,7 +1237,7 @@ impl VectorApp {
                 .child(text)
                 .into_any_element()
         };
-        let empty = items.is_empty().then(|| match filter {
+        let empty = (items.is_empty() && invites.is_empty()).then(|| match filter {
             Filter::Requests => note(t::chats_requests_empty().into()),
             Filter::Communities => note(t::slim_communities_empty().into()),
             Filter::All | Filter::Messages => super::get_started(f32::from(window.viewport_size().width) - 14., cx).into_any_element(),
@@ -1253,6 +1254,9 @@ impl VectorApp {
             .flex_col()
             .child(tabs)
             .children(empty)
+            .when(!invites.is_empty(), |d| {
+                d.child(div().id("slim-invites").pt(px(6.)).px(px(8.)).max_h(gpui::relative(0.6)).overflow_y_scroll().flex().flex_col().children(invites))
+            })
             .child(
                 div()
                     .id("cc-list-scroll")

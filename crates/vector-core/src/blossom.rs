@@ -6,7 +6,7 @@ use bitcoin_hashes::sha256::Hash as Sha256Hash;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE};
 use reqwest::{Body, StatusCode};
 use std::str::FromStr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use futures_util::Stream;
 use std::pin::Pin;
@@ -64,13 +64,18 @@ impl Stream for ProgressTrackingStream {
 /// takes it, so a blob of any size costs one slice of memory.
 #[derive(Clone)]
 pub enum UploadBody {
-    Memory(Arc<Vec<u8>>),
+    /// Bytes and their SHA-256 once something asks: each attempt and the kept copy want it.
+    Memory(Arc<Vec<u8>>, Arc<OnceLock<Sha256Hash>>),
     /// A file whose length and SHA-256 are already known: the auth event and the
     /// preflight need the hash before the first byte goes.
     File { path: std::path::PathBuf, len: u64, sha256: Sha256Hash },
 }
 
 impl UploadBody {
+    pub fn memory(data: Arc<Vec<u8>>) -> Self {
+        Self::Memory(data, Arc::default())
+    }
+
     /// A file body from its path, length and hex SHA-256.
     pub fn file(path: std::path::PathBuf, len: u64, sha256_hex: &str) -> Result<Self, String> {
         let sha256 = Sha256Hash::from_str(sha256_hex).map_err(|e| format!("bad blob hash: {e}"))?;
@@ -79,7 +84,7 @@ impl UploadBody {
 
     pub fn len(&self) -> u64 {
         match self {
-            Self::Memory(data) => data.len() as u64,
+            Self::Memory(data, _) => data.len() as u64,
             Self::File { len, .. } => *len,
         }
     }
@@ -88,9 +93,9 @@ impl UploadBody {
         self.len() == 0
     }
 
-    fn sha256(&self) -> Sha256Hash {
+    pub(crate) fn sha256(&self) -> Sha256Hash {
         match self {
-            Self::Memory(data) => Sha256Hash::hash(data),
+            Self::Memory(data, hash) => *hash.get_or_init(|| Sha256Hash::hash(data)),
             Self::File { sha256, .. } => *sha256,
         }
     }
@@ -99,7 +104,7 @@ impl UploadBody {
     #[cfg(not(target_arch = "wasm32"))]
     fn stream(&self, bytes_sent: Arc<Mutex<u64>>) -> Pin<Box<dyn Stream<Item = Result<bytes::Bytes, std::io::Error>> + Send>> {
         match self {
-            Self::Memory(data) => Box::pin(ProgressTrackingStream::new(Arc::clone(data), bytes_sent)),
+            Self::Memory(data, _) => Box::pin(ProgressTrackingStream::new(Arc::clone(data), bytes_sent)),
             Self::File { path, len, .. } => {
                 // Large: every read is a trip to the blocking pool, and each slice is handed
                 // to the body whole, so fewer, bigger ones (about a thousand per GB).
@@ -232,7 +237,7 @@ async fn send_upload(
     // fetch cannot stream a request body, so the web sends it whole.
     #[cfg(target_arch = "wasm32")]
     let request_body = match body {
-        UploadBody::Memory(data) => {
+        UploadBody::Memory(data, _) => {
             *bytes_sent.lock().unwrap() = data.len() as u64;
             Body::from(data.as_ref().clone())
         }
@@ -452,7 +457,7 @@ pub async fn upload_blob_with_progress<T>(
 where
     T: VectorSigner + Clone,
 {
-    upload_with_retries(signer, server_url, UploadBody::Memory(file_data), mime_type, progress_callback, retry_count, retry_spacing, cancel_flag, true).await
+    upload_with_retries(signer, server_url, UploadBody::memory(file_data), mime_type, progress_callback, retry_count, retry_spacing, cancel_flag, true).await
 }
 
 /// [`upload_blob_with_progress`], with the BUD-06 preflight optional: a caller that
@@ -846,7 +851,7 @@ where
         &client,
         client.put(upload_url).headers(headers),
         server_url,
-        &UploadBody::Memory(file_data),
+        &UploadBody::memory(file_data),
         stall_timeout.unwrap_or_else(crate::net::transfer_stall),
         None,
         None,
@@ -1057,7 +1062,7 @@ where
     T: VectorSigner + Clone,
 {
     upload_body_with_progress_and_failover(
-        signer, server_urls, UploadBody::Memory(file_data), mime_type, is_encrypted,
+        signer, server_urls, UploadBody::memory(file_data), mime_type, is_encrypted,
         progress_callback, retry_count, retry_spacing, cancel_flag,
     ).await
 }
@@ -2215,7 +2220,7 @@ mod connection_tests {
         upload_body_with_progress_and_failover(
             crate::signer::ActiveSigner::Keys(nostr_sdk::prelude::Keys::generate()),
             vec![base],
-            UploadBody::Memory(data),
+            UploadBody::memory(data),
             Some("image/jpeg"),
             true,
             Arc::new(|_, _| Ok(())),

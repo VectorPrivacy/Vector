@@ -56,7 +56,7 @@ proxy. Payloads over 2 KB are dropped before decrypt.
 
 Every device of an account holds the root, so all hold a seed no one is granted,
 `HKDF(root, "seed/own")`. Each device publishes a claim under it: its kind, `since`, `woke` (when
-it last came back from idle or the background), idle, background, its game (with the instance
+it was last picked up: from idle, from the background, or after two minutes without input), idle, background, its game (with the instance
 topic and app id), track, voice channel id and call. Each device follows the claims, so the app
 shows the account's whole state wherever it is open: a game on the desktop shows on the phone.
 
@@ -64,7 +64,8 @@ All devices rank the live claims the same way: in the foreground, then with an a
 awake, then most recently back in use, then slot id. The top device leads: it alone publishes the
 `main` slot, holding the account's merged state (Away only when every device is idle or in the
 background; the most recently used device's game or track; any device's voice or call; `devs[]`
-the kinds live). The rest keep only their claim fresh. When the leader idles or quits (its claim
+the kinds live, in use before Away and then most recently picked up first, and `dev` the first of
+them). Viewers keep that order and badge the first. The rest keep only their claim fresh. When the leader idles or quits (its claim
 goes `off: true`), the next device writes the same `main` slot, so viewers see one update and never
 Offline. Only the leader writes the public `d=music` status.
 
