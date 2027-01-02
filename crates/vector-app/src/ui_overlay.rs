@@ -277,7 +277,8 @@ impl VectorApp {
             return;
         }
         // Only what a call needs from over a game: the rest moves things in the main window.
-        if !matches!(act, V::Join(..) | V::Leave | V::Mic | V::Deafen | V::Camera(_) | V::Share(_) | V::Pick(_) | V::HideScreen | V::MicAccess) {
+        let beside = matches!(&act, V::Beside(a) if matches!(**a, V::Mic | V::Deafen | V::Leave));
+        if !beside && !matches!(act, V::Join(..) | V::Leave | V::Mic | V::Deafen | V::Talk | V::Camera(_) | V::Share(_) | V::Pick(_) | V::HideScreen | V::MicAccess) {
             return;
         }
         cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_voice(act, window, cx)));
@@ -475,15 +476,34 @@ impl VectorApp {
         if let Some(sheet) = self.stream_sheet.as_ref().filter(|s| s.over_game && (self.call.live() || self.voice.session.is_some())) {
             return self.overlay_stream(sheet, on);
         }
-        if self.call.id.is_some() {
-            let height = o.stage.height.as_ref().map_or(0., |h| h.get());
-            return measured(&o.stage, self.overlay_call(tier, on, height > 0. && height < SHORT_CALL)).into_any_element();
-        }
-        let store = self.store.borrow();
         let von: crate::voice::OnAct = {
             let on = on.clone();
             Rc::new(move |a, w, cx| on(Act::Voice(a), w, cx))
         };
+        // A game's party beside a call has its own controls, and the way to start talking.
+        let beside = self.voice.beside.as_ref();
+        let party = beside.or_else(|| self.voice.session.as_ref().filter(|s| s.title.is_some()));
+        let invite = party.filter(|s| s.invite_to_talk).map(|_| o.voice_invite(on));
+        let under = |body: AnyElement| {
+            if beside.is_none() && invite.is_none() {
+                return body;
+            }
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap(px(10.))
+                .children(beside.map(|s| crate::voice::party_row(s, &von)))
+                .children(invite)
+                .child(body)
+                .into_any_element()
+        };
+        if self.call.id.is_some() {
+            let height = o.stage.height.as_ref().map_or(0., |h| h.get());
+            return under(measured(&o.stage, self.overlay_call(tier, on, height > 0. && height < SHORT_CALL)).into_any_element());
+        }
+        let store = self.store.borrow();
         if let Some(s) = &self.voice.session {
             let channel_name = s.title.clone().or_else(|| store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map(|ch| ch.name.clone())).unwrap_or_default();
             let community = store.community(&s.community_id).map(|c| c.name.clone()).unwrap_or_default();
@@ -510,7 +530,10 @@ impl VectorApp {
                 &von,
                 &self.anchors,
             );
-            return div().flex_1().min_h_0().flex().flex_col().child(head.flex_shrink_0()).child(measured(&o.stage, stage)).into_any_element();
+            return under(div().flex_1().min_h_0().flex().flex_col().child(head.flex_shrink_0()).child(measured(&o.stage, stage)).into_any_element());
+        }
+        if o.party_joining() {
+            return div().flex_1().flex().items_center().justify_center().text_size(px(14.)).text_color(white_a(0.5)).child(t::overlay_joining()).into_any_element();
         }
         // Not in a call: the voice channels with people in them, one tap to join.
         let mut spots: Vec<(String, String, String, Vec<String>)> = Vec::new();

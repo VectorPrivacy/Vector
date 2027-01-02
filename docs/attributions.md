@@ -87,7 +87,7 @@ The robot icon's form is not modified, but it may be shown in colours that follo
 
 | Library | Version | License | Copyright | Where |
 |---------|---------|---------|-----------|-------|
-| [FFmpeg](https://ffmpeg.org) | 8.0.3 | [LGPL 2.1 or later](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html) | © the FFmpeg developers | macOS and Windows releases (video compression) |
+| [FFmpeg](https://ffmpeg.org) | 8.0.4 | [LGPL 2.1 or later](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html) | © the FFmpeg developers | macOS and Windows releases (video compression) |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and ggml | 1.9.5, with Vector's patches | [MIT](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) | © Georgi Gerganov and the ggml authors | on-device translation, desktop and Android; voice transcription's rules are ported from it |
 | [KleidiAI](https://github.com/ARM-software/kleidiai) | | [Apache 2.0](https://github.com/ARM-software/kleidiai/tree/main/LICENSES) | © Arm Limited | Android arm64 transcription |
 | [Opus](https://opus-codec.org) | 1.6.1 | [BSD 3-Clause](https://opus-codec.org/license/) | © Xiph.Org Foundation, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo | calls and voice channels |

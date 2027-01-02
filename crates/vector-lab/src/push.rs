@@ -99,6 +99,7 @@ async fn phone(lab: Lab) {
                 Ok(vector_push::Incoming::Push(req)) => got = Some(req),
                 Ok(vector_push::Incoming::Control(_)) => checks.note("control", "a hold/release reached the pusher"),
                 Ok(vector_push::Incoming::Bell(_)) => checks.note("bell", "a Community request reached the DM pusher"),
+                Ok(vector_push::Incoming::Lease(_)) => checks.note("lease", "a computer held the phone"),
                 Err(e) => checks.note("unreadable request", e.to_string()),
             }
         }

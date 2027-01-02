@@ -18,7 +18,7 @@ fn test_module(src: &str) -> Option<usize> {
         let mut lines = src[i + 1..].lines();
         let attr = lines.next().unwrap_or("");
         let gated = attr == "#[cfg(test)]" || attr.starts_with("#[cfg(all(test, ");
-        if gated && lines.next().is_some_and(|l| l.starts_with("mod ") && l.ends_with('{')) {
+        if gated && lines.next().is_some_and(|l| l.strip_prefix("pub(crate) ").unwrap_or(l).starts_with("mod ") && l.ends_with('{')) {
             return Some(i);
         }
         from = i + 1;

@@ -48,6 +48,8 @@ extern "C" {
     fn js_ask(label: &str, title: &str, text: &str, yes: &str, no: &str);
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = mic)]
     fn js_mic(label: &str, state: i32);
+    #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = voiceCard)]
+    fn js_voice_card(label: &str, title: &str, body: &str, button: &str);
 }
 
 /// The page glue loaded: a build without it has no Mini Apps.
@@ -75,6 +77,8 @@ pub enum Notice {
     Browse(String),
     /// The app asked to make its game Public: the player confirms first.
     AskPublic(presence::Game),
+    /// `npub` is talking in the party of window `label`, where we arrived muted.
+    VoiceNudge { label: String, npub: String },
 }
 
 static NOTICES: OnceLock<Box<dyn Fn(Notice) + Send + Sync>> = OnceLock::new();
@@ -152,6 +156,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
     );
     put(&api, "rtLeave", Closure::<dyn Fn(String)>::new(|label: String| core::rt_leave(&label)).into_js_value());
     put(&api, "voiceAnswer", Closure::<dyn Fn(String, bool)>::new(|label: String, yes: bool| voice::answer(&label, yes)).into_js_value());
+    put(&api, "voiceUnmute", Closure::<dyn Fn(String)>::new(|label: String| voice::unmute(&label)).into_js_value());
     put(
         &api,
         "call",
@@ -272,7 +277,25 @@ fn voice_push(label: &str, state: serde_json::Value) {
 }
 
 fn ask_voice(label: &str, name: &str) {
-    js_ask(label, &crate::t::miniapp_voice_title(name), &crate::t::miniapp_voice_text(), &crate::t::miniapp_voice_confirm(), &crate::t::dialog_cancel());
+    js_ask(label, &crate::t::miniapp_voice_title(name), &voice::ask_text(label), &crate::t::miniapp_voice_confirm(), &crate::t::dialog_cancel());
+}
+
+fn voice_arrived_muted(label: &str) {
+    js_voice_card(label, &crate::t::voice_nobody_hears_yet(), "", &crate::t::start_unmute());
+}
+
+fn voice_nudge(label: &str, npub: &str) {
+    notify(Notice::VoiceNudge { label: label.to_string(), npub: npub.to_string() });
+}
+
+/// Notes are the page's own here, so the overlay never asks.
+pub fn pointer_hidden() -> bool {
+    false
+}
+
+/// A card over the game's frame with an Unmute button, which the game can't press.
+pub fn voice_card(label: &str, title: &str, body: &str, button: &str) {
+    js_voice_card(label, title, body, button);
 }
 
 /// Each open frame's chat, where its `sendToChat` lands.

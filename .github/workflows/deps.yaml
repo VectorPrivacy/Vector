@@ -1,0 +1,34 @@
+name: Dependency check
+
+# scripts/check-deps.sh: published advisories against every GPUI lockfile, and FFmpeg's releases.
+on:
+  push:
+    branches: [master, gpui]
+    paths:
+      - 'crates/**/Cargo.lock'
+      - 'scripts/build-ffmpeg.sh'
+      - 'scripts/check-deps.sh'
+      - '.github/workflows/deps.yaml'
+  pull_request:
+  # Notices appear without anything changing here.
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: deps-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deps:
+    name: dependency check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: scripts/check-deps.sh

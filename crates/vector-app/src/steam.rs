@@ -87,6 +87,12 @@ pub fn local_art(app: u32, kind: steam::Art) -> Option<PathBuf> {
     root().and_then(|r| Steam::at(r).local_art(app, kind))
 }
 
+/// The picture a game's tile shows, its portrait before its wide header.
+pub fn tile_art(app: u32) -> Option<PathBuf> {
+    use steam::Art;
+    local_art(app, Art::Portrait).or_else(|| local_art(app, Art::Header))
+}
+
 /// Act on a fresh read of Steam's state.
 fn apply(running: Running, root: Option<&std::path::Path>) {
     let now = running.app.unwrap_or(0);

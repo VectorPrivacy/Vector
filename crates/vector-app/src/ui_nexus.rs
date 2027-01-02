@@ -63,11 +63,10 @@ impl VectorApp {
     fn nexus_steam(&mut self, cx: &mut Context<Self>) {
         let rx = backend::run(async {
             let games = vector_core::rt::spawn_blocking(|| {
-                use vector_core::presence::steam::Art;
                 crate::steam::installed()
                     .into_iter()
                     .map(|g| {
-                        let art = crate::steam::local_art(g.app, Art::Portrait).or_else(|| crate::steam::local_art(g.app, Art::Header));
+                        let art = crate::steam::tile_art(g.app);
                         crate::nexus::SteamApp { app: g.app, name: g.name, last_played: g.last_played, art }
                     })
                     .collect::<Vec<_>>()
@@ -580,6 +579,7 @@ impl VectorApp {
                 if let Some(app) = n.details.as_ref().and_then(|id| n.app(id)).cloned() {
                     if self.live {
                         let _ = backend::market::revoke_permissions(&app.blossom_hash);
+                        end_unpermitted_voice();
                     } else {
                         FIXTURE_GRANTS.with(|g| g.borrow_mut().insert(app.blossom_hash.clone(), String::new()));
                     }
@@ -1252,6 +1252,11 @@ thread_local! {
     static FIXTURE_GRANTS: std::cell::RefCell<std::collections::HashMap<String, String>> = Default::default();
 }
 
+/// A game in a voice party loses it with the permission.
+fn end_unpermitted_voice() {
+    let _ = backend::run(vector_core::db::scoped(crate::miniapp::voice::recheck()));
+}
+
 /// A first launch's permission prompt and the launch it holds.
 pub(super) struct PermPrompt {
     prompt: backend::market::Prompt,
@@ -1329,7 +1334,12 @@ impl VectorApp {
         let live = self.live;
         let Some(n) = self.nexus.as_mut() else { return };
         let Some(app) = n.app(id) else { return };
-        if app.requested_permissions.trim().is_empty() {
+        let requested = if live {
+            backend::market::shown_permissions(&app.requested_permissions, &app.blossom_hash)
+        } else {
+            app.requested_permissions.clone()
+        };
+        if requested.trim().is_empty() {
             n.perms = None;
             return;
         }
@@ -1337,11 +1347,11 @@ impl VectorApp {
             Err(t::store_permissions_none().to_string())
         } else if live {
             backend::market::granted(&app.blossom_hash)
-                .map(|g| backend::market::permission_rows(&app.requested_permissions, &g))
+                .map(|g| backend::market::permission_rows(&requested, &g))
                 .map_err(|_| t::store_permissions_failed().to_string())
         } else {
             let g = FIXTURE_GRANTS.with(|g| g.borrow().get(&app.blossom_hash).cloned().unwrap_or_default());
-            Ok(backend::market::permission_rows(&app.requested_permissions, &g))
+            Ok(backend::market::permission_rows(&requested, &g))
         };
         n.perms = Some((id.to_string(), rows));
     }
@@ -1367,6 +1377,9 @@ impl VectorApp {
         };
         if !saved {
             return self.nexus_perms(&app.id);
+        }
+        if live && !on {
+            end_unpermitted_voice();
         }
         if let Some((_, Ok(rows))) = n.perms.as_mut() {
             for r in rows.iter_mut().filter(|r| r.0 == perm) {

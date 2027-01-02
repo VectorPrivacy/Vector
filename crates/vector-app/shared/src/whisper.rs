@@ -2,6 +2,7 @@ use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use futures_util::StreamExt;
+use sha2::Digest as _;
 use vector_whisper::{Params, Strategy, Transcript, Whisper, heads};
 use tauri::{AppHandle, Runtime, Manager, Emitter};
 use serde::Serialize;
@@ -181,6 +182,17 @@ pub(crate) fn country(id: i32) -> &'static str {
     }
 }
 
+/// One published model file: nothing else is handed to the engine.
+#[derive(Clone, Copy)]
+pub struct Published {
+    pub bytes: u64,
+    pub sha256: &'static str,
+}
+
+const SMALL: Published = Published { bytes: 264_464_624, sha256: "15ef255465a6dc582ecf1ec651a4618c7ee2c18c05570bbe46493d248d465ac4" };
+const SMALL_STOCK: Published = Published { bytes: 264_464_607, sha256: "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f" };
+const LARGE: Published = Published { bytes: 1_081_140_203, sha256: "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1" };
+
 /// Whisper model information
 #[derive(Serialize, Clone)]
 pub struct WhisperModel {
@@ -194,6 +206,8 @@ pub struct WhisperModel {
     /// Primary download URL for this model
     #[serde(skip)]
     pub url: &'static str,
+    #[serde(skip)]
+    pub published: Published,
     /// Whether this model supports ACFT (dynamic audio_ctx for faster short-audio inference)
     #[serde(skip)]
     pub acft: bool,
@@ -209,13 +223,13 @@ pub struct WhisperModel {
 /// languages TinyASR lacks. FUTO's ACFT weights for small cost a short note only its own length.
 #[cfg(target_os = "android")]
 pub const MODELS: [WhisperModel; 1] = [
-    WhisperModel { name: "small", display_name: "Whisper Small", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", acft: true, size: 244, ram_required: 770, supports_translate: true },
+    WhisperModel { name: "small", display_name: "Whisper Small", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", published: SMALL, acft: true, size: 244, ram_required: 770, supports_translate: true },
 ];
 
 #[cfg(not(target_os = "android"))]
 pub const MODELS: [WhisperModel; 2] = [
-    WhisperModel { name: "small", display_name: "Whisper Small", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", acft: true, size: 264, ram_required: 620, supports_translate: true },
-    WhisperModel { name: "large-v3", display_name: "Whisper Large", filename: "ggml-large-v3-q5_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin", acft: false, size: 1080, ram_required: 2400, supports_translate: true },
+    WhisperModel { name: "small", display_name: "Whisper Small", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", published: SMALL, acft: true, size: 264, ram_required: 620, supports_translate: true },
+    WhisperModel { name: "large-v3", display_name: "Whisper Large", filename: "ggml-large-v3-q5_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-q5_0.bin", published: LARGE, acft: false, size: 1080, ram_required: 2400, supports_translate: true },
 ];
 
 /// The stock file desktop downloaded before its ACFT one, still used where it is all there is.
@@ -434,9 +448,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
 
     // --- Phase 1: Model path resolution (downloads if needed) ---
     let t0 = Instant::now();
-    let source_path = download_whisper_model(handle, model_name).await?;
-    let model_path = aligned::usable(std::path::Path::new(&source_path))
-        .map_or_else(|| source_path.clone(), |p| p.to_string_lossy().to_string());
+    let model_path = published_model(handle, model_name).await?;
     let t_model_load = t0.elapsed();
 
     // --- Phase 2: Context acquisition (cached or fresh) ---
@@ -725,6 +737,7 @@ pub async fn delete_whisper_model<R: Runtime>(handle: AppHandle<R>, model_name: 
     };
     let model_path = model_file(&models_dir, model);
     let aligned_path = aligned::path_for(&model_path);
+    let _ = std::fs::remove_file(pinned::marker(&model_path));
     {
         let mut cache = WHISPER_CTX_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         if cache.as_ref().is_some_and(|c| c.model_path == aligned_path.to_string_lossy()) {
@@ -787,6 +800,33 @@ pub async fn list_models(app_handle: tauri::AppHandle) -> Vec<WhisperModelStatus
             }
         })
         .collect()
+}
+
+/// The file to load, downloading it where it isn't here. One that isn't the published model is
+/// deleted unopened and fetched again.
+async fn published_model<R: Runtime>(handle: &AppHandle<R>, model_name: &str) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+    // A bad aligned copy can leave a bad original behind it, then the fresh download.
+    for _ in 0..3 {
+        let source = download_whisper_model(handle, model_name).await?;
+        let path = aligned::usable(std::path::Path::new(&source))
+            .map_or_else(|| source.clone(), |p| p.to_string_lossy().to_string());
+        let loaded = WHISPER_CTX_CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|c| c.model_path == path);
+        let model = MODELS.iter().find(|m| m.name == model_name).ok_or("Unknown model")?;
+        if loaded || pinned::check(std::path::Path::new(&path), &[model.published, stock_published(model)])? {
+            return Ok(path);
+        }
+        println!("[Whisper] not the published model, deleting: {path}");
+        pinned::remove(std::path::Path::new(&path))?;
+    }
+    Err("The speech model doesn't match its published file".into())
+}
+
+/// What else [`model_file`] may resolve to.
+fn stock_published(model: &WhisperModel) -> Published {
+    match stock_filename(model) {
+        Some("ggml-small-q8_0.bin") => SMALL_STOCK,
+        _ => model.published,
+    }
 }
 
 /// One download at a time: two would write the same part file.
@@ -902,6 +942,7 @@ async fn fetch_model<R: Runtime>(handle: &AppHandle<R>, model_def: &WhisperModel
     let mut file = std::fs::File::create(&part_path)?;
     let mut downloaded: u64 = 0;
     let mut network_waits = 0u8;
+    let mut hash = sha2::Sha256::new();
 
     // Reset cancellation flag before starting
     DOWNLOAD_CANCELLED.store(false, Ordering::SeqCst);
@@ -926,8 +967,12 @@ async fn fetch_model<R: Runtime>(handle: &AppHandle<R>, model_def: &WhisperModel
 
             match chunk_result {
                 Ok(chunk) => {
-                    std::io::Write::write_all(&mut file, &chunk)?;
                     downloaded += chunk.len() as u64;
+                    if downloaded > model_def.published.bytes {
+                        break 'resume;
+                    }
+                    hash.update(&chunk);
+                    std::io::Write::write_all(&mut file, &chunk)?;
 
                     // Emit progress on every percentage change
                     if let Some(percent) = (downloaded * 100).checked_div(total_size) {
@@ -987,7 +1032,13 @@ async fn fetch_model<R: Runtime>(handle: &AppHandle<R>, model_def: &WhisperModel
         break;
     }
     drop(file);
+    let got = pinned::hex(hash);
+    if downloaded != model_def.published.bytes || got != model_def.published.sha256 {
+        let _ = std::fs::remove_file(&part_path);
+        return Err("The download didn't match the published model file".into());
+    }
     std::fs::rename(&part_path, &model_path)?;
+    pinned::remember(&model_path, &got);
 
     println!("\nModel downloaded to: {}", model_path.display());
 
@@ -1014,6 +1065,93 @@ mod tests {
         assert_eq!(performance_cores(&[1024, 1024, 836, 836, 836, 836, 836, 836], 0.6), None);
         assert_eq!(performance_cores(&[1024; 8], 0.6), None);
         assert_eq!(performance_cores(&[], 0.6), None);
+    }
+}
+
+/// Which files on disk are the published ones. Each is hashed once, then known by its size and
+/// modification time, so loading a model again costs no read of it.
+mod pinned {
+    use super::{aligned, Published};
+    use sha2::{Digest, Sha256};
+    use std::path::{Path, PathBuf};
+
+    /// `ggml-small-q8_0.bin` -> `ggml-small-q8_0.sha256`.
+    pub fn marker(model: &Path) -> PathBuf {
+        model.with_extension("sha256")
+    }
+
+    pub fn hex(hash: Sha256) -> String {
+        hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn stamp(model: &Path, sha256: &str) -> std::io::Result<String> {
+        let meta = std::fs::metadata(model)?;
+        let mtime = meta.modified()?.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        Ok(format!("{} {mtime} {sha256}", meta.len()))
+    }
+
+    /// Best effort: without the note the file is only hashed again.
+    pub fn remember(model: &Path, sha256: &str) {
+        if let Ok(line) = stamp(model, sha256) {
+            let _ = std::fs::write(marker(model), line);
+        }
+    }
+
+    /// Whether `path` holds one of `published`. An aligned copy is judged by the digest of the
+    /// original it was written from, which its header carries.
+    pub fn check(path: &Path, published: &[Published]) -> std::io::Result<bool> {
+        if path.extension().is_some_and(|e| e == "vwal") {
+            let source = aligned::source_sha256(path)?;
+            return Ok(published.iter().any(|p| p.sha256 == source));
+        }
+        let noted = std::fs::read_to_string(marker(path)).unwrap_or_default();
+        for p in published {
+            if stamp(path, p.sha256)? == noted {
+                return Ok(true);
+            }
+        }
+        if !published.iter().any(|p| std::fs::metadata(path).is_ok_and(|m| m.len() == p.bytes)) {
+            return Ok(false);
+        }
+        let mut hash = Sha256::new();
+        std::io::copy(&mut std::fs::File::open(path)?, &mut hash)?;
+        let got = hex(hash);
+        let ok = published.iter().any(|p| p.sha256 == got);
+        if ok {
+            remember(path, &got);
+        }
+        Ok(ok)
+    }
+
+    pub fn remove(path: &Path) -> std::io::Result<()> {
+        let _ = std::fs::remove_file(marker(path));
+        std::fs::remove_file(path)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn only_the_published_bytes_pass() {
+            let dir = std::env::temp_dir().join(format!("pinned-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let model = dir.join("ggml-test.bin");
+            let mut h = Sha256::new();
+            h.update(b"weights");
+            let published = [Published { bytes: 7, sha256: Box::leak(hex(h).into_boxed_str()) }];
+            std::fs::write(&model, b"weights").unwrap();
+            assert!(check(&model, &published).unwrap());
+            assert!(marker(&model).exists());
+            assert!(check(&model, &published).unwrap());
+            // Same length, other bytes, written later: the note no longer covers it.
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::fs::write(&model, b"crafted").unwrap();
+            assert!(!check(&model, &published).unwrap());
+            remove(&model).unwrap();
+            assert!(!model.exists() && !marker(&model).exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }
 
@@ -1046,5 +1184,12 @@ pub mod aligned {
         File::open(&path).ok()?.read_exact(&mut header).ok()?;
         let u32_at = |i: usize| u32::from_le_bytes(header[i..i + 4].try_into().unwrap());
         (u32_at(0) == MAGIC && u32_at(4) == VERSION && u32_at(8) as u64 == ALIGN).then_some(path)
+    }
+
+    /// The digest of the original an aligned copy was written from.
+    pub fn source_sha256(copy: &Path) -> std::io::Result<String> {
+        let mut header = [0u8; HEADER as usize];
+        File::open(copy)?.read_exact(&mut header)?;
+        Ok(header[HEADER as usize - 32..].iter().map(|b| format!("{b:02x}")).collect())
     }
 }

@@ -31,6 +31,7 @@ pub mod community_files;
 pub mod forum;
 pub mod outbox;
 pub mod device;
+pub mod autoupdate;
 pub mod events;
 #[cfg(target_os = "linux")]
 mod flatpak_update;
@@ -319,6 +320,7 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
             serde_json::json!({ "label": g.label, "name": g.name, "chat": g.chat_id, "msg": g.message_id, "topic": g.topic, "store": g.store }),
         ),
         crate::miniapp::Notice::AskVoice { label, name } => emit("miniapp_ask_voice", serde_json::json!({ "label": label, "name": name })),
+        crate::miniapp::Notice::VoiceNudge { label, npub } => emit("miniapp_voice_nudge", serde_json::json!({ "label": label, "npub": npub })),
         crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => emit("miniapp_games", serde_json::Value::Null),
         crate::miniapp::Notice::Overlay(label, open) => emit("miniapp_overlay", serde_json::json!({ "label": label, "open": open })),
         crate::miniapp::Notice::Parked(label, played) => emit("miniapp_parked", serde_json::json!({ "label": label, "played": played })),

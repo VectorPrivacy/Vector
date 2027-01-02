@@ -200,6 +200,12 @@ impl VectorApp {
                 }
             }
             Act::Mic => self.voice_mic(cx),
+            Act::Talk => {
+                // Only ever unmutes a party that muted us on arrival.
+                if self.voice.beside.iter().chain(self.voice.session.iter()).any(|s| s.title.is_some() && s.invite_to_talk) {
+                    self.party_set(Some(false), Some(false), cx);
+                }
+            }
             Act::Route(r) => self.call_cmd(async move { crate::route::set(&r) }, cx),
             Act::Deafen => {
                 let Some(s) = self.voice.session.as_ref() else { return };
@@ -281,6 +287,28 @@ impl VectorApp {
             Act::Beside(a) => self.on_party_strip(*a, cx),
         }
         cx.notify();
+    }
+
+    /// Someone started talking in game `label`'s party while we're muted: say so over it.
+    pub(super) fn voice_nudge(&mut self, label: String, npub: String, cx: &mut Context<Self>) {
+        let name = {
+            let store = self.store.borrow();
+            if store.profiles.get(&npub).is_some_and(|p| p.is_blocked) {
+                return;
+            }
+            store.chat_name(&npub, "")
+        };
+        #[cfg(any(target_os = "android", target_family = "wasm"))]
+        {
+            let _ = cx;
+            crate::miniapp::voice_card(&label, &t::voice_someone_talking(&name), &t::voice_unmute_question(), &t::start_unmute());
+        }
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
+        cx.defer(move |cx| {
+            if let Some((_, overlay)) = crate::overlay::over(&label, cx) {
+                overlay.update(cx, |o, cx| o.voice_talking(name.into(), cx));
+            }
+        });
     }
 
     /// The strip's own mute, deafen and leave: the call beside it is left as it is.

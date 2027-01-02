@@ -74,6 +74,8 @@ pub enum ChatError {
     NoHeldEpoch,
     /// The rumor's writer epoch isn't the one whose address served it (CORD-03 §3).
     WriterEpochMismatch,
+    /// A lasting rumor in an ephemeral wrap.
+    EphemeralWrap,
 }
 
 impl std::fmt::Display for ChatError {
@@ -87,6 +89,7 @@ impl std::fmt::Display for ChatError {
             ChatError::BadTag(t) => write!(f, "malformed chat tag: {t}"),
             ChatError::NoHeldEpoch => write!(f, "wrap author matches no held epoch key"),
             ChatError::WriterEpochMismatch => write!(f, "writer epoch doesn't match the address"),
+            ChatError::EphemeralWrap => write!(f, "a lasting rumor can't ride an ephemeral wrap"),
         }
     }
 }
@@ -670,6 +673,7 @@ pub fn open_chat_event_at(
         return Err(ChatError::NotEncryptedSealed);
     }
     stream::check_channel_binding(&opened.rumor, channel_id, epoch)?;
+    check_wrap_keeps(wrap, &opened.rumor)?;
     if writer_epoch_of(&opened.rumor)?.is_some() {
         return Err(ChatError::WriterEpochMismatch);
     }
@@ -692,10 +696,21 @@ pub fn open_writer_chat_event(
         return Err(ChatError::NotEncryptedSealed);
     }
     stream::check_channel_binding(&opened.rumor, channel_id, epoch)?;
+    check_wrap_keeps(wrap, &opened.rumor)?;
     if writer_epoch_of(&opened.rumor)? != Some(wepoch) {
         return Err(ChatError::WriterEpochMismatch);
     }
     parse_chat_rumor(opened)
+}
+
+/// Relays don't store ephemeral wraps, so only live signals may ride one: anything lasting would
+/// reach whoever was online and nobody else.
+fn check_wrap_keeps(wrap: &Event, rumor: &UnsignedEvent) -> Result<(), ChatError> {
+    let live = matches!(rumor.kind.as_u16(), kind::TYPING | kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE | kind::WEBXDC);
+    if wrap.kind.as_u16() == stream::KIND_WRAP_EPHEMERAL && !live {
+        return Err(ChatError::EphemeralWrap);
+    }
+    Ok(())
 }
 
 const TAG_WEPOCH: &str = "wepoch";
@@ -1475,11 +1490,10 @@ mod tests {
         assert_eq!(opened.author, author.public_key());
         assert_eq!(opened.rumor.content, "");
 
-        // A kind-9 on a 21059 wrap still opens: the wrap kind is a transport
-        // tier (storage policy), the rumor-kind allowlist governs content.
+        // A kind-9 on a 21059 wrap is refused: no relay would keep it for anyone offline.
         let msg = build_message_rumor(author.public_key(), &chan(), Epoch(0), "live", None, &[], vec![], AT);
         let (wrap, _) = seal_chat_rumor(&msg, &group(), &author, WRAP_AT, true).unwrap();
-        assert!(matches!(open(&wrap), Ok(ChatEvent::Message { .. })));
+        assert!(matches!(open(&wrap), Err(ChatError::EphemeralWrap)));
     }
 
     #[test]

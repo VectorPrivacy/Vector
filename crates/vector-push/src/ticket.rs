@@ -58,7 +58,12 @@ impl Ticket {
         let plain = notice.message(&self.origin, &self.mk)?;
         let body = crate::webpush::encrypt(&crate::unb64url(&self.p256dh)?, &crate::unb64url(&self.auth)?, &plain)?;
         let pusher = PublicKey::from_hex(&self.pusher).map_err(|_| Error::Key("bad pusher key"))?;
-        crate::Request::new(&self.sealed, &body, ttl).event(&pusher)
+        let mut request = crate::Request::new(&self.sealed, &body, ttl);
+        match notice.kind.as_str() {
+            "dm" | "file" => (request.i, request.o) = (crate::desk::seen_tag(&notice.msg), notice.ts),
+            _ => request.n = 1,
+        }
+        request.event(&pusher)
     }
 }
 
@@ -74,7 +79,7 @@ pub struct TicketList {
 }
 
 /// What only the pusher reads: enough to deliver, nothing about who it is for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capability {
     #[serde(rename = "e")]
     pub endpoint: String,
@@ -84,6 +89,12 @@ pub struct Capability {
     /// Per contact, so the device can pause or revoke one contact at the pusher.
     #[serde(rename = "c")]
     pub cap: String,
+    /// The phone's hold id and this contact's [`who`](crate::desk::who) label. Empty from a
+    /// build that holds nothing.
+    #[serde(rename = "d", default, skip_serializing_if = "String::is_empty")]
+    pub desk: String,
+    #[serde(rename = "w", default, skip_serializing_if = "String::is_empty")]
+    pub who: String,
 }
 
 /// Every sealed capability pads to this before encryption, so endpoint lengths (which
@@ -117,7 +128,7 @@ mod tests {
     #[test]
     fn only_the_pusher_opens_a_seal_and_every_seal_is_the_same_size() {
         let pusher = Keys::generate();
-        let short = Capability { endpoint: "https://web.push.apple.com/abc".into(), vapid: "k".into(), cap: "c".into() };
+        let short = Capability { endpoint: "https://web.push.apple.com/abc".into(), vapid: "k".into(), cap: "c".into(), ..Default::default() };
         let long = Capability { endpoint: format!("https://fcm.googleapis.com/fcm/send/{}", "x".repeat(400)), ..short.clone() };
         let a = seal(&pusher.public_key(), &short).unwrap();
         let b = seal(&pusher.public_key(), &long).unwrap();
@@ -136,7 +147,7 @@ mod tests {
         let device = crate::random_key();
         let auth = crate::random::<16>();
         let vapid = crate::b64url(&crate::random::<32>());
-        let cap = Capability { endpoint: "https://web.push.apple.com/abc".into(), vapid, cap: "c1".into() };
+        let cap = Capability { endpoint: "https://web.push.apple.com/abc".into(), vapid, cap: "c1".into(), ..Default::default() };
         let t = Ticket {
             id: "dev".into(),
             pusher: pusher.public_key().to_hex(),
@@ -151,6 +162,10 @@ mod tests {
         t.validate().unwrap();
         let notice = crate::Notice { h: String::new(), kind: "dm".into(), msg: "m".into(), ts: 5, text: "hi".into() };
         let ev = t.request(&notice, 60).unwrap();
+        let control = crate::Control::new(vec![]).event(&pusher.public_key()).unwrap();
+        assert_eq!(ev.content.len(), control.content.len(), "with everything it carries, still the shared size");
+        let req = crate::Request::open(&pusher, &ev).unwrap();
+        assert_eq!((req.i, req.o, req.n), (crate::desk::seen_tag("m"), 5, 0));
         let req = crate::Request::open(&pusher, &ev).unwrap();
         assert_eq!(unseal(pusher.secret_key(), &req.s).unwrap(), cap);
         let plain = crate::webpush::decrypt(&device, &auth, &req.body().unwrap()).unwrap();

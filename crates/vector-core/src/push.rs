@@ -60,6 +60,7 @@ pub async fn adopt(dev: Device) -> Result<(), String> {
         }
     });
     crate::community::bells::busy::note_phone(former_id.as_deref());
+    crate::push_desk::phone_changed();
     // Mutes and blocks made on another device, or before this one turned push on.
     controls_changed();
     // A woken phone with no app open keeps nothing else up to date, but its address has to be.
@@ -150,7 +151,16 @@ fn load<T: DeserializeOwned + Default>(key: &str) -> T {
 }
 
 fn save<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
-    set_sql_setting(key.into(), serde_json::to_string(value).map_err(|e| e.to_string())?)
+    set_sql_setting(key.into(), serde_json::to_string(value).map_err(|e| e.to_string())?)?;
+    if key == ISSUED_KEY {
+        crate::lock_names::touched();
+    }
+    Ok(())
+}
+
+/// The contacts holding a ticket for this device: the only ones whose pushes it can name.
+pub(crate) fn ticket_holders() -> std::collections::HashSet<String> {
+    load::<HashMap<String, Issued>>(ISSUED_KEY).into_keys().collect()
 }
 
 fn random_hex<const N: usize>() -> String {
@@ -187,6 +197,7 @@ pub async fn disable() -> Result<(), String> {
     };
     let Some(old) = old else { return Ok(()) };
     crate::community::bells::busy::note_phone(Some(&old.id));
+    crate::push_desk::phone_changed();
     crate::db::spawn_bound(crate::community::bells::phone::withdraw(old.clone()));
     let holders: Vec<String> = issued.into_iter().filter(|(_, i)| i.sent.starts_with(&old.id)).map(|(npub, _)| npub).collect();
     crate::db::spawn_bound(async move {
@@ -216,7 +227,7 @@ pub async fn share_with(npub: &str) -> Result<bool, String> {
         }
         let fresh = !issued.contains_key(npub);
         let entry = issued.entry(npub.to_string()).or_insert_with(new_issued);
-        let ticket = mint(&device, entry)?;
+        let ticket = mint(&device, npub, entry)?;
         save(ISSUED_KEY, &issued)?;
         if fresh {
             crate::emit_event("push_contacts_changed", &serde_json::json!({}));
@@ -255,7 +266,7 @@ pub async fn prepare(npubs: &[String]) -> Result<(), String> {
 /// these relays. Any change re-issues tickets with the next message to each contact.
 fn ticket_version(device: &Device) -> String {
     let (key, relays) = pusher();
-    format!("{}|{}|{}", device.id, &key[..16], relays.join(","))
+    format!("{}|{}|{}|{}", device.id, &key[..16], relays.join(","), crate::push_desk::ticket_mark())
 }
 
 /// The pusher tickets name. A build can point at its own (`VECTOR_PUSHER`, a hex pubkey,
@@ -269,10 +280,11 @@ pub(crate) fn pusher() -> (&'static str, Vec<String>) {
     (key, relays)
 }
 
-fn mint(device: &Device, issued: &Issued) -> Result<Ticket, String> {
+fn mint(device: &Device, npub: &str, issued: &Issued) -> Result<Ticket, String> {
     let (key, relays) = pusher();
     let pusher = PublicKey::from_hex(key).map_err(|e| e.to_string())?;
-    let cap = vector_push::Capability { endpoint: device.endpoint.clone(), vapid: device.vapid.clone(), cap: issued.cap.clone() };
+    let (desk, who) = crate::push_desk::labels(npub);
+    let cap = vector_push::Capability { endpoint: device.endpoint.clone(), vapid: device.vapid.clone(), cap: issued.cap.clone(), desk, who };
     Ok(Ticket {
         id: device.id.clone(),
         pusher: key.to_string(),
@@ -302,19 +314,22 @@ async fn send_list(npub: &str, list: &TicketList) -> Result<(), String> {
 }
 
 /// Every contact holding a ticket, keyed by the handle a notice names them by: what the
-/// device's service worker needs to name and verify a sender.
+/// device's service worker needs to name and verify a sender. `avatar` is the cached picture's
+/// path, left out wherever a notification may not say who wrote.
 pub async fn worker_contacts() -> serde_json::Value {
     let issued: HashMap<String, Issued> = {
         let _g = lock().lock_owned().await;
         load(ISSUED_KEY)
     };
     let gate = crate::notify::StreamGate::load();
+    let named = !matches!(crate::notify::ContentPrivacy::load(), crate::notify::ContentPrivacy::HideSender | crate::notify::ContentPrivacy::HideAll);
     let state = STATE.lock().await;
     let mut out = serde_json::Map::new();
     for (npub, i) in issued {
         let fallback = format!("{}…", &npub[..npub.len().min(12)]);
-        let name = crate::notify::sender(&state, &gate, &npub, &fallback).name;
-        out.insert(i.h, serde_json::json!({ "npub": npub, "name": name, "mk": i.mk }));
+        let sender = crate::notify::sender(&state, &gate, &npub, &fallback);
+        let avatar = sender.avatar.filter(|_| named);
+        out.insert(i.h, serde_json::json!({ "npub": npub, "name": sender.name, "avatar": avatar, "mk": i.mk }));
     }
     serde_json::Value::Object(out)
 }
@@ -501,7 +516,7 @@ fn notice_for(rumor: &UnsignedEvent) -> Option<Notice> {
         h: String::new(),
         kind: kind.into(),
         msg: rumor.id?.to_hex(),
-        ts: rumor.created_at.as_secs() * 1000,
+        ts: rumor.created_at.as_secs() * 1000 + rumor.tags.find_kind("ms").and_then(|t| t.content()).and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms < 1000).unwrap_or(0),
         text,
     })
 }
@@ -570,7 +585,7 @@ async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
 
 /// Publish to the pusher's relays we're already connected to; join them just for this only
 /// when we hold none, so a request travels the connections this client already keeps.
-async fn publish(client: &Client, relays: &[String], event: &Event) -> Result<(), String> {
+pub(crate) async fn publish(client: &Client, relays: &[String], event: &Event) -> Result<(), String> {
     use crate::inbox_relays::normalize_relay_url;
     crate::event_size::check(event)?;
     let pool = client.relays().all().await;
@@ -642,6 +657,22 @@ mod tests {
         assert!(receive(forged.as_bytes()).is_none(), "an altered field fails the MAC");
         let stranger = Notice { h: "00".repeat(8), ..notice }.message("https://vectorapp.io", &i.mk).unwrap();
         assert!(receive(&stranger).is_none(), "a handle no contact here holds");
+    }
+
+    #[tokio::test]
+    async fn the_worker_gets_a_picture_only_where_it_may_name_the_sender() {
+        let (_tmp, _guard) = init_test_db();
+        let bob = Keys::generate().public_key().to_bech32().unwrap();
+        prepare(std::slice::from_ref(&bob)).await.unwrap();
+        let slim = crate::SlimProfile { id: bob.as_str().into(), name: "Bob".into(), avatar_cached: "/a/bob.png".into(), ..Default::default() };
+        STATE.lock().await.insert_or_replace_profile(&bob, slim.to_profile());
+        let only = |v: serde_json::Value| v.as_object().unwrap().values().next().unwrap().clone();
+
+        let shown = only(worker_contacts().await);
+        assert_eq!((shown["name"].as_str(), shown["avatar"].as_str()), (Some("Bob"), Some("/a/bob.png")));
+        crate::db::settings::set_sql_setting("notif_content_privacy".into(), "hide_sender".into()).unwrap();
+        assert!(only(worker_contacts().await)["avatar"].is_null());
+        crate::db::settings::remove_setting("notif_content_privacy").unwrap();
     }
 
     #[test]

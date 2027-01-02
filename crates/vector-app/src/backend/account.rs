@@ -168,26 +168,33 @@ pub async fn open_headless() -> bool {
     {
         let _one = ONE_OPEN.lock().unwrap_or_else(|e| e.into_inner());
         if db::get_current_account().is_ok() {
-            return true;
-        }
-        let Some(npub) = db::read_active_account_file().ok().flatten().filter(|n| is_committed(n)) else {
-            return false;
-        };
-        // A database a newer build wrote stays shut until that build opens it.
-        super::keystore::register();
-        if !matches!(db::inspect_downgrade(&npub), Ok(None)) || !opened(&npub, &mut None) {
-            return false;
-        }
-        state::init_encryption_enabled();
-        // A device account's store opens with the keystore's key, no prompt needed.
-        if vector_core::device_key::is_protected()
-            && let Ok(key) = vector_core::device_key::account_key()
-            && let Err(e) = vector_core::crypto::Kdf::of_account().and_then(|kdf| vector_core::crypto::install_unlocked_key(&key, &kdf))
-        {
-            vector_core::log_warn!("[Device protection] headless open without the key: {e}");
+            if vector_core::my_public_key().is_some() {
+                return true;
+            }
+            // Auto-locked, or still at the unlock screen: nothing is loaded to name a sender from,
+            // and a lock leaves the flag that says the store is sealed cleared.
+            state::init_encryption_enabled();
+        } else {
+            let Some(npub) = db::read_active_account_file().ok().flatten().filter(|n| is_committed(n)) else {
+                return false;
+            };
+            // A database a newer build wrote stays shut until that build opens it.
+            super::keystore::register();
+            if !matches!(db::inspect_downgrade(&npub), Ok(None)) || !opened(&npub, &mut None) {
+                return false;
+            }
+            state::init_encryption_enabled();
+            // A device account's store opens with the keystore's key, no prompt needed.
+            if vector_core::device_key::is_protected()
+                && let Ok(key) = vector_core::device_key::account_key()
+                && let Err(e) = vector_core::crypto::Kdf::of_account().and_then(|kdf| vector_core::crypto::install_unlocked_key(&key, &kdf))
+            {
+                vector_core::log_warn!("[Device protection] headless open without the key: {e}");
+            }
         }
     }
-    if let Ok(profiles) = db::profiles::get_all_profiles() {
+    if let Ok(mut profiles) = db::profiles::get_all_profiles() {
+        vector_core::lock_names::fill(&mut profiles);
         let mut state = vector_core::STATE.lock().await;
         for slim in profiles {
             let npub = slim.id.clone();

@@ -138,6 +138,22 @@
         } catch (e) { console.warn('[Push] state not written:', e); }
     }
 
+    // The picture a notification shows, cut square and small enough to ride in the state.
+    async function thumb(bytes) {
+        const image = await createImageBitmap(new Blob([bytes]));
+        const side = Math.min(image.width, image.height);
+        const canvas = new OffscreenCanvas(96, 96);
+        canvas.getContext('2d').drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 96, 96);
+        image.close();
+        const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.85 });
+        return await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+        });
+    }
+
     async function put(url, body) {
         try { await (await caches.open(CACHE)).put(url, new Response(body, { headers: { 'Content-Type': 'application/json' } })); }
         catch (e) { console.warn('[Push] cache write failed:', e); }
@@ -170,7 +186,7 @@
         supported, status, enable, disable, forget, sync, badge, hooks,
         prepare: () => prepared(),
         phone: ios || /Android/.test(navigator.userAgent),
-        writeState,
+        writeState, thumb,
         closeChat: (chat) => closeWhere((d) => d?.chat === chat),
         closeCall: (id) => closeWhere((d) => d?.call === id),
         closeAll: () => closeWhere(() => true),

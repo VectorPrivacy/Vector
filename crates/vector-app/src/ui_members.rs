@@ -60,6 +60,12 @@ impl VectorApp {
         if here {
             rows.extend(self.bot_menu_row(super::BotTarget::User(npub.to_string())));
         }
+        if !mine {
+            if !rows.is_empty() {
+                rows.push((kit::MenuItem::divider(), MenuAct::Nothing));
+            }
+            rows.extend(self.personal_rows(npub));
+        }
         let mut moderation: Vec<(kit::MenuItem, MenuAct)> = Vec::new();
         let act = |seconds| MenuAct::MemberTimeout(community.to_string(), npub.to_string(), seconds);
         if above && caps.contains("moderate_members") {
@@ -99,6 +105,22 @@ impl VectorApp {
             rows.splice(0..0, lead);
         }
         rows
+    }
+
+    /// Mute and Block, which anyone has over anyone else.
+    fn personal_rows(&self, npub: &str) -> [(kit::MenuItem, MenuAct); 2] {
+        let store = self.store.borrow();
+        let mute = if store.chat(npub).is_some_and(|c| c.muted) {
+            kit::MenuItem::new(t::profile_unmute(), "volume-max")
+        } else {
+            kit::MenuItem::new(t::profile_mute(), "volume-mute")
+        };
+        let block = if store.profiles.get(npub).is_some_and(|p| p.is_blocked) {
+            (kit::MenuItem::new(t::profile_unblock(), "x-user"), MenuAct::MemberUnblock(npub.to_string()))
+        } else {
+            (kit::MenuItem::new(t::profile_block(), "x-user").danger(), MenuAct::ChatBlock(npub.to_string()))
+        };
+        [(mute, MenuAct::MemberMute(npub.to_string())), block]
     }
 
     /// The member list's row menu.
@@ -191,6 +213,16 @@ impl VectorApp {
     pub(super) fn member_menu_act(&mut self, act: MenuAct, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             MenuAct::MemberNickname(community, npub) => self.ask_community_nickname(community, npub, window, cx),
+            MenuAct::MemberMute(npub) => {
+                if !self.blocked_by_sync(cx) {
+                    self.toggle_person_mute(npub, cx);
+                }
+            }
+            MenuAct::MemberUnblock(npub) => {
+                if !self.blocked_by_sync(cx) {
+                    self.set_blocked(npub, false, cx);
+                }
+            }
             MenuAct::MemberMini(npub, community, key) => {
                 let at = self.anchors.borrow().get(&key).copied();
                 self.show_mini(npub, Some(community), at, cx);

@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3468 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3474 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 52
 blossom_capabilities.rs 17
@@ -31,9 +31,9 @@ community/policy/types.rs 1
 community/raid.rs 1
 community/rank.rs 1
 community/roles.rs 1
-community/transport.rs 24
+community/transport.rs 17
 community/v2/bench.rs 62
-community/v2/chat.rs 8
+community/v2/chat.rs 9
 community/v2/community.rs 3
 community/v2/control.rs 7
 community/v2/dissolution.rs 2
@@ -82,7 +82,7 @@ crypto/mod.rs 28
 crypto/nip44.rs 5
 crypto/signer.rs 8
 crypto/stream.rs 25
-db/at_rest.rs 110
+db/at_rest.rs 116
 db/attachments.rs 60
 db/bots.rs 4
 db/chats.rs 17
@@ -91,7 +91,7 @@ db/compact.rs 13
 db/events.rs 109
 db/id_cache.rs 7
 db/media_store.rs 22
-db/miniapps.rs 44
+db/miniapps.rs 45
 db/mod.rs 36
 db/nip17_keys.rs 26
 db/notify.rs 14
@@ -138,7 +138,7 @@ net.rs 5
 nip07.rs 4
 nip46.rs 17
 nip46/tests.rs 13
-nip55.rs 12
+nip55.rs 11
 notify.rs 2
 pinned_chats.rs 8
 polls.rs 1
@@ -149,6 +149,7 @@ presence/wire.rs 1
 profile/mod.rs 1
 profile/sync.rs 10
 push.rs 12
+push_desk.rs 6
 read_sync.rs 1
 relay_info.rs 1
 resume.rs 14

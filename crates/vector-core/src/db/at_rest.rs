@@ -573,7 +573,8 @@ mod xform_tests {
     /// not touch omitted).
     fn migrate_test_schema(conn: &rusqlite::Connection) {
         conn.execute_batch(
-            "CREATE TABLE communities (community_id TEXT, server_root_key BLOB, name TEXT, relays TEXT, description TEXT, icon TEXT, banner TEXT, banlist TEXT, banlist_marks TEXT, roles TEXT, invite_registry TEXT, owner_pubkey TEXT, owner_salt TEXT, meta_extra TEXT, control_pk TEXT, control_root BLOB);
+            "CREATE TABLE profiles (npub TEXT UNIQUE NOT NULL, name TEXT NOT NULL DEFAULT '', display_name TEXT NOT NULL DEFAULT '', nickname TEXT NOT NULL DEFAULT '', lud06 TEXT NOT NULL DEFAULT '', lud16 TEXT NOT NULL DEFAULT '', banner TEXT NOT NULL DEFAULT '', avatar TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', website TEXT NOT NULL DEFAULT '', nip05 TEXT NOT NULL DEFAULT '', status_content TEXT NOT NULL DEFAULT '', status_url TEXT NOT NULL DEFAULT '', status_emoji_tags TEXT NOT NULL DEFAULT '', avatar_cached TEXT NOT NULL DEFAULT '', banner_cached TEXT NOT NULL DEFAULT '');
+             CREATE TABLE communities (community_id TEXT, server_root_key BLOB, name TEXT, relays TEXT, description TEXT, icon TEXT, banner TEXT, banlist TEXT, banlist_marks TEXT, roles TEXT, invite_registry TEXT, owner_pubkey TEXT, owner_salt TEXT, meta_extra TEXT, control_pk TEXT, control_root BLOB);
              CREATE TABLE community_channels (channel_id TEXT, channel_key BLOB, name TEXT, meta_extra TEXT);
              CREATE TABLE community_epoch_keys (key BLOB);
              CREATE TABLE community_message_keys (outer_event_id TEXT, ephemeral_secret BLOB, relays TEXT);
@@ -742,7 +743,9 @@ mod xform_tests {
         migrate_test_schema(&conn);
         let mut n = 0u8;
         for (table, cols) in SWEEP {
-            for with_nulls in [false, true] {
+            // Profiles are keyed by an npub that is not swept, and no column of theirs takes NULL.
+            let keyed = (*table == "profiles").then_some("npub");
+            for with_nulls in [false, true].into_iter().take(if keyed.is_some() { 1 } else { 2 }) {
                 let vals: Vec<rusqlite::types::Value> = cols.iter().map(|c| {
                     n += 1;
                     let blob = conn
@@ -756,8 +759,14 @@ mod xform_tests {
                         rusqlite::types::Value::Text(format!("{c}-{n}"))
                     }
                 }).collect();
-                let marks = vec!["?"; cols.len()].join(", ");
-                let sql = format!("INSERT OR REPLACE INTO {table} ({}) VALUES ({marks})", cols.join(", "));
+                let mut names = cols.to_vec();
+                let mut vals = vals;
+                if let Some(k) = keyed {
+                    names.push(k);
+                    vals.push(rusqlite::types::Value::Text("npub1someone".into()));
+                }
+                let marks = vec!["?"; names.len()].join(", ");
+                let sql = format!("INSERT OR REPLACE INTO {table} ({}) VALUES ({marks})", names.join(", "));
                 conn.execute(&sql, rusqlite::params_from_iter(vals.iter())).unwrap();
             }
         }
@@ -939,6 +948,7 @@ const SWEEP: &[(&str, &[&str])] = &[
     ("dm_held_wallpapers", &["payload"]),
     ("xdc_updates", &["body"]),
     ("xdc_instances", &["summary", "document"]),
+    ("profiles", super::profiles::SEALED),
 ];
 
 fn sweep_columns_in_tx(
@@ -948,6 +958,34 @@ fn sweep_columns_in_tx(
 ) -> Result<(), String> {
     for (table, cols) in SWEEP {
         xform_columns_in_tx(tx, table, cols, enc, dec)?;
+    }
+    sweep_settings_in_tx(tx, crate::synced_prefs::SEALED_KEYS, enc, dec)
+}
+
+fn sweep_settings_in_tx(
+    tx: &rusqlite::Transaction,
+    names: &[&str],
+    enc: Option<&[u8; 32]>,
+    dec: Option<&[u8; 32]>,
+) -> Result<(), String> {
+    use rusqlite::OptionalExtension;
+    let has_table: bool = tx
+        .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'settings')", [], |r| r.get(0))
+        .map_err(|e| format!("settings table: {e}"))?;
+    if !has_table {
+        return Ok(());
+    }
+    for name in names {
+        let held: Option<String> = tx
+            .query_row("SELECT value FROM settings WHERE key = ?1", [name], |r| r.get(0))
+            .optional()
+            .map_err(|e| format!("read {name}: {e}"))?;
+        let Some(held) = held else { continue };
+        let moved = xform_text(&held, enc, dec)?;
+        if moved != held {
+            tx.execute("UPDATE settings SET value = ?1 WHERE key = ?2", rusqlite::params![moved, name])
+                .map_err(|e| format!("write {name}: {e}"))?;
+        }
     }
     Ok(())
 }
@@ -975,11 +1013,21 @@ fn xform_columns_in_tx(
         crate::log_warn!("[Encryption] {table} is missing from this database; nothing to sweep there");
         return Ok(());
     }
+    // Our own profile stays readable: the account switcher shows it before unlock.
+    let only = if table == "profiles" {
+        let own = crate::db::current_account_dir()
+            .ok()
+            .and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .filter(|n| n.bytes().all(|b| b.is_ascii_alphanumeric()));
+        own.map_or_else(String::new, |npub| format!(" WHERE npub <> '{npub}'"))
+    } else {
+        String::new()
+    };
     // Packed text is swept as the text it stands for, and packed again as it is written.
     let packed: Vec<bool> = cols.iter().map(|c| super::pack::is_packed(table, c)).collect();
     let rows: Vec<(i64, Vec<Value>)> = {
         let mut stmt = tx
-            .prepare(&format!("SELECT rowid, {} FROM {table}", cols.join(", ")))
+            .prepare(&format!("SELECT rowid, {} FROM {table}{only}", cols.join(", ")))
             .map_err(|e| format!("prepare {table}: {e}"))?;
         let mapped = stmt
             .query_map([], |r| {
@@ -1226,7 +1274,7 @@ pub(crate) fn rekey_columns_in_tx(tx: &rusqlite::Transaction, old_key: &[u8; 32]
 /// encryption on before then may still hold that data in plaintext, and the backfill runs once
 /// more to wrap it.
 /// The flag row keeps its first name, `community_at_rest_encrypted`.
-const BACKFILL_VERSION: &str = "8";
+const BACKFILL_VERSION: &str = "10";
 
 /// One-time backfill for an account whose Local Encryption predates some of what it now covers:
 /// any swept column, message text, seed or bunker URL still in plaintext is sealed once, gated by a
@@ -1249,6 +1297,9 @@ pub fn backfill_at_rest() -> Result<(), String> {
     let _change = crate::crypto::gate::key_change()?;
     let sealed = crate::state::ENCRYPTION_KEY.with_key(|key| -> Result<(), String> {
         let conn = crate::db::get_write_connection_guard_static()?;
+        // Zero what the sweep frees: the plaintext would otherwise sit in free pages.
+        let secure_delete: i64 = conn.query_row("PRAGMA secure_delete", [], |r| r.get(0)).map_err(|e| format!("secure_delete: {e}"))?;
+        conn.execute_batch("PRAGMA secure_delete = ON;").map_err(|e| format!("secure_delete: {e}"))?;
         let tx = conn.unchecked_transaction().map_err(|e| format!("backfill tx: {e}"))?;
         // Setup used to seal the seed through the vault before encryption counted as on, which
         // stored it in plaintext; any plaintext seed or bunker URL is wrapped here too.
@@ -1264,7 +1315,12 @@ pub fn backfill_at_rest() -> Result<(), String> {
             [BACKFILL_VERSION],
         )
         .map_err(|e| format!("backfill flag: {e}"))?;
-        tx.commit().map_err(|e| format!("backfill commit: {e}"))
+        // The post-sync maintenance pass vacuums once this mark is gone.
+        tx.execute("DELETE FROM settings WHERE key = 'last_vacuum'", []).map_err(|e| format!("backfill vacuum mark: {e}"))?;
+        let committed = tx.commit().map_err(|e| format!("backfill commit: {e}"));
+        let _ = conn.execute_batch(&format!("PRAGMA secure_delete = {secure_delete};"));
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        committed
     });
     // An empty vault is locked or not yet derived: retry on a later login.
     let Some(sealed) = sealed else { return Ok(()) };

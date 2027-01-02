@@ -214,19 +214,22 @@ async function describe(data) {
     const call = CALLS[data.k];
     if (call) {
         const named = state.privacy === 'hide_sender' || state.privacy === 'hide_all' ? 'Vector' : (contact.name || 'Vector');
-        return { title: named, body: call, chat: contact.npub, call: String(data.m || ''), kind: data.k };
+        const icon = named === 'Vector' ? null : contact.icon;
+        return { title: named, body: call, icon, chat: contact.npub, call: String(data.m || ''), kind: data.k };
     }
     let text = String(data.x || '').slice(0, 1000);
     // Streaming: nobody here can be checked for consent, so every mention is hidden.
     if (state.streamer) text = text.replace(/(?:@|nostr:)?(?:npub1|nprofile1)[02-9ac-hj-np-z]+/gi, '@•••••');
     const name = contact.name || 'New message';
+    // A picture names the sender too, so it goes only where the name does.
+    const icon = state.privacy === 'hide_sender' || state.privacy === 'hide_all' ? null : contact.icon;
     const shown = {
         full: { title: name, body: text },
         hide_content: { title: name, body: data.k === 'file' ? 'Sent you a file' : 'Sent you a message' },
         hide_sender: { title: 'New message', body: text },
         hide_all: { title: 'Vector', body: 'You received a message' },
     }[state.privacy] || { title: name, body: text };
-    return { ...shown, chat: contact.npub };
+    return { ...shown, icon, chat: contact.npub };
 }
 
 async function bumpBadge() {
@@ -268,7 +271,7 @@ async function onPush(event) {
         body: shown?.body || 'New message',
         // A call's notices share a tag, so where tags replace, the missed call takes the ring's place.
         tag: shown?.call ? `call:${shown.call}` : shown?.chat ? `chat:${shown.chat}` : 'vector',
-        icon: '/icon-192.png',
+        icon: shown?.icon || '/icon-192.png',
         data: { chat: shown?.chat || null, community: shown?.community || null, call: ringing ? shown.call : null },
         navigate: `${origin}${placeOf(shown)}`,
     };

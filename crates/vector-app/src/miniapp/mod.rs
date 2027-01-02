@@ -137,6 +137,8 @@ pub enum Notice {
     /// Game `name` in window `label` asked to start a voice party.
     #[cfg_attr(target_os = "android", allow(dead_code))]
     AskVoice { label: String, name: String },
+    /// `npub` is talking in the party of window `label`, where we arrived muted.
+    VoiceNudge { label: String, npub: String },
     /// The SoundCloud widget's news: a Widget API event and its value.
     Sc(String, serde_json::Value),
     /// The SoundCloud widget's webview is gone, or never came.
@@ -880,9 +882,48 @@ fn voice_push(label: &str, state: serde_json::Value) {
 /// [`voice::answer`].
 fn ask_voice(label: &str, name: &str) {
     #[cfg(target_os = "android")]
-    host::ask(label, &crate::t::miniapp_voice_title(name), &crate::t::miniapp_voice_text(), &crate::t::miniapp_voice_confirm(), &crate::t::dialog_cancel());
+    host::ask(label, &crate::t::miniapp_voice_title(name), &voice::ask_text(label), &crate::t::miniapp_voice_confirm(), &crate::t::dialog_cancel());
     #[cfg(not(target_os = "android"))]
     notify(Notice::AskVoice { label: label.to_string(), name: name.to_string() });
+}
+
+/// Just allowed, and muted among strangers. On desktop the overlay's Voice tab says so.
+#[cfg_attr(not(target_os = "android"), allow(unused_variables))]
+fn voice_arrived_muted(label: &str) {
+    #[cfg(target_os = "android")]
+    host::voice_card(label, &crate::t::voice_nobody_hears_yet(), "", &crate::t::start_unmute());
+}
+
+fn voice_nudge(label: &str, npub: &str) {
+    notify(Notice::VoiceNudge { label: label.to_string(), npub: npub.to_string() });
+}
+
+/// Whether the mouse is held out of sight, as a game that looks around with it does.
+pub fn pointer_hidden() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGCursorIsVisible() -> std::ffi::c_int;
+        }
+        // SAFETY: a read of window-server state, taking nothing.
+        unsafe { CGCursorIsVisible() == 0 }
+    }
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{CURSOR_SHOWING, CURSORINFO, GetCursorInfo};
+        let mut info = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
+        // SAFETY: a read into a local of the size it states.
+        unsafe { GetCursorInfo(&mut info) }.is_ok() && info.flags.0 & CURSOR_SHOWING.0 == 0
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    false
+}
+
+/// A card over the game's page with an Unmute button, which the page can't press.
+#[cfg(target_os = "android")]
+pub fn voice_card(label: &str, title: &str, body: &str, button: &str) {
+    host::voice_card(label, title, body, button);
 }
 
 /// `miniapp_join_realtime_channel`: the window's session delivers to its JS channel from now.

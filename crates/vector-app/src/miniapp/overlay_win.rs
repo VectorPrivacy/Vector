@@ -17,13 +17,13 @@ use gpui::{
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetFocus, RegisterHotKey, SetFocus, UnregisterHotKey, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GA_ROOT, GWLP_HWNDPARENT, GetAncestor, GetClientRect, GetForegroundWindow, GetWindowRect, HC_ACTION, HHOOK, HWND_NOTOPMOST, IsIconic, SWP_NOACTIVATE, SWP_NOMOVE,
+    CallNextHookEx, GA_ROOT, GWLP_HWNDPARENT, GetAncestor, GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowRect, HC_ACTION, HHOOK, HWND_NOTOPMOST, IsIconic, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, WH_KEYBOARD, WINDOWPOS,
     WA_INACTIVE, WM_ACTIVATE, WM_HOTKEY, WM_NCDESTROY, WM_WINDOWPOSCHANGED,
 };
@@ -58,6 +58,8 @@ thread_local! {
     /// The shortcut key whose press was kept from the page: its release is kept too.
     static HELD: Cell<u32> = const { Cell::new(0) };
     static REPLAYS: RefCell<HashMap<String, Held>> = RefCell::new(HashMap::new());
+    /// Buttons showing over a closed overlay, in its window's pixels.
+    static PRESS: RefCell<HashMap<String, [f32; 4]>> = RefCell::new(HashMap::new());
     /// The page window holding the shortcuts as hotkeys while it is in front.
     static HOTKEYS: Cell<isize> = const { Cell::new(0) };
 }
@@ -456,7 +458,36 @@ impl Host for WinHost {
         super::host::eval(&self.label, crate::overlay::backdrop_js(px, instant));
     }
 
+    fn press_area(&self, area: Option<Bounds<gpui::Pixels>>, window: &mut Window, cx: &mut App) {
+        let Some(a) = area else {
+            if PRESS.with(|p| p.borrow_mut().remove(&self.label)).is_some() {
+                window.set_hit_through(true);
+            }
+            return;
+        };
+        let k = window.scale_factor();
+        let area = [f32::from(a.origin.x) * k, f32::from(a.origin.y) * k, f32::from(a.size.width) * k, f32::from(a.size.height) * k];
+        let watched = PRESS.with(|p| p.borrow_mut().insert(self.label.clone(), area)).is_some();
+        let Some(hwnd) = hwnd_of(window).filter(|_| !watched) else { return };
+        // A window that lets presses through hears nothing of the pointer, so it is looked for.
+        let (label, handle) = (self.label.clone(), window.window_handle());
+        cx.spawn(async move |cx| {
+            while let Some([left, top, w, h]) = PRESS.with(|p| p.borrow().get(&label).copied()) {
+                let mut at = POINT::default();
+                // SAFETY: reads of the pointer against our own window.
+                let found = unsafe { GetCursorPos(&mut at).is_ok() && ScreenToClient(HWND(hwnd as *mut _), &mut at).as_bool() };
+                let over = found && (at.x as f32) >= left && (at.y as f32) >= top && (at.x as f32) < left + w && (at.y as f32) < top + h;
+                if handle.update(cx, |_, window, _| window.set_hit_through(!over)).is_err() {
+                    break;
+                }
+                cx.background_executor().timer(std::time::Duration::from_millis(40)).await;
+            }
+        })
+        .detach();
+    }
+
     fn opened(&self, open: bool, window: &mut Window, cx: &mut App) {
+        PRESS.with(|p| p.borrow_mut().remove(&self.label));
         window.set_hit_through(!open);
         let Some((page_hwnd, overlay_hwnd, controller, webview)) =
             PAGES.with(|p| p.borrow().get(&self.label).map(|p| (p.page_hwnd, p.overlay_hwnd, p.controller.clone(), p.webview.clone())))

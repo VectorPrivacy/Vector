@@ -77,16 +77,51 @@ async fn adopt(device: JsValue) -> Result<(), String> {
     push::adopt(device).await
 }
 
+/// Notification pictures already made, by cached file: the name there changes with the picture.
+#[derive(Default)]
+struct Icons(std::sync::Mutex<std::collections::HashMap<String, String>>);
+
+/// A small copy of a cached avatar, carried inside the sealed state: the worker can't open the
+/// cache, and fetches nothing.
+async fn icon(path: &str) -> Option<String> {
+    let icons = vector_core::db::current_session().scoped::<Icons, Icons>();
+    if let Some(made) = icons.0.lock().unwrap_or_else(|e| e.into_inner()).get(path) {
+        return Some(made.clone());
+    }
+    let sealed = vector_core::webfiles::read(std::path::Path::new(path)).await.ok()?;
+    let plain = vector_core::vcache::unseal(sealed).ok()?;
+    let made = settle(call("thumb", &[js_sys::Uint8Array::from(plain.as_slice()).into()])).await.ok()?.as_string()?;
+    icons.0.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_string(), made.clone());
+    Some(made)
+}
+
 /// Who each handle is and how much a notification may show, Streamer Mode included.
 async fn write_state() {
+    // Locked or switched away, names read as empty: what the worker has stays.
+    if vector_core::my_public_key().is_none() || !vector_core::db::writes_to_live_account() {
+        return;
+    }
+    let mut contacts = push::worker_contacts().await;
+    for contact in contacts.as_object_mut().into_iter().flat_map(|c| c.values_mut()) {
+        let path = contact.as_object_mut().and_then(|c| c.remove("avatar"));
+        if let Some(path) = path.as_ref().and_then(|p| p.as_str())
+            && let Some(icon) = icon(path).await
+        {
+            contact["icon"] = icon.into();
+        }
+    }
     let state = json!({
         "v": 1,
         "enabled": push::device().is_some(),
         "privacy": vector_core::notify::ContentPrivacy::load().as_str(),
         "streamer": vector_core::synced_prefs::load_settings().streamer.on,
-        "contacts": push::worker_contacts().await,
+        "contacts": contacts,
         "bells": phone::worker_state().await,
     });
+    // A lock during the awaits above empties what they read.
+    if vector_core::my_public_key().is_none() || !vector_core::db::writes_to_live_account() {
+        return;
+    }
     let _ = settle(call("writeState", &[state.to_string().into()])).await;
 }
 

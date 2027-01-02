@@ -43,7 +43,7 @@ pub fn cache_dir() -> Option<&'static PathBuf> {
 pub fn send_strings() {
     use crate::t;
     use jni::objects::{JClass, JValue};
-    let table: [(&str, gpui::SharedString); 48] = [
+    let table: [(&str, gpui::SharedString); 57] = [
         ("android-call-incoming", t::android_call_incoming()),
         ("android-call-incoming-video", t::android_call_incoming_video()),
         ("android-call-missed", t::android_call_missed()),
@@ -57,6 +57,15 @@ pub fn send_strings() {
         ("android-call-ongoing", t::android_call_ongoing()),
         ("android-call-return", t::android_call_return()),
         ("android-call-leave", t::android_call_leave()),
+        ("android-call-connecting", t::call_connecting()),
+        ("android-call-ended", t::call_ended()),
+        ("android-call-hang-up", t::call_hang_up()),
+        ("android-call-unlock", t::android_call_unlock()),
+        ("android-call-camera", t::call_stream_camera()),
+        ("android-call-speaker", t::call_sound_speaker()),
+        ("android-call-bluetooth", t::call_sound_bluetooth()),
+        ("android-call-headset", t::call_sound_headset()),
+        ("android-call-earpiece", t::call_sound_earpiece()),
         ("android-notify-someone", t::android_notify_someone()),
         ("android-notify-me", t::android_notify_me()),
         ("android-notify-reply", t::android_notify_reply()),

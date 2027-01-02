@@ -85,6 +85,7 @@ async fn hydrate() {
     );
     super::send(UiEvent::Booted(boot));
     db::spawn_bound(super::images::cache_all_profile_images());
+    vector_core::lock_names::touched();
     #[cfg(not(target_family = "wasm"))]
     db::spawn_bound(vector_core::boot_probe::run());
 }

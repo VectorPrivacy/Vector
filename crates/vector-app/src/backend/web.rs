@@ -81,6 +81,7 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
                 "miniapp_ask_public",
                 serde_json::json!({ "label": g.label, "name": g.name, "chat": g.chat_id, "msg": g.message_id, "topic": g.topic, "store": g.store }),
             ),
+            crate::miniapp::Notice::VoiceNudge { label, npub } => super::emit("miniapp_voice_nudge", serde_json::json!({ "label": label, "npub": npub })),
             crate::miniapp::Notice::Overlay(label, open) => super::emit("miniapp_overlay", serde_json::json!({ "label": label, "open": open })),
             crate::miniapp::Notice::Parked(label, played) => super::emit("miniapp_parked", serde_json::json!({ "label": label, "played": played })),
             crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => super::emit("miniapp_games", serde_json::Value::Null),

@@ -63,6 +63,47 @@ pub fn install_update(path: &str) -> Result<String, String> {
     })
 }
 
+/// `VectorSelfUpdate`'s static method `name`, on the context and `path` when it takes one.
+#[cfg(not(feature = "fdroid"))]
+fn self_update(name: &str, path: Option<&str>, returns: &str) -> Result<bool, String> {
+    with_android_context(|env, activity| {
+        let cls = load_class(env, activity, "io/vectorapp/VectorSelfUpdate")?;
+        let failed = |e: jni::errors::Error| format!("{name}: {e:?}");
+        let value = match path {
+            Some(path) => {
+                let path = env.new_string(path).map_err(failed)?;
+                let signature = format!("(Landroid/content/Context;Ljava/lang/String;){returns}");
+                env.call_static_method(&cls, name, signature, &[JValue::Object(activity), JValue::Object(&path)])
+            }
+            None => env.call_static_method(&cls, name, format!("(Landroid/content/Context;){returns}"), &[JValue::Object(activity)]),
+        };
+        let value = value.map_err(failed)?;
+        Ok(returns == "Z" && value.z().map_err(failed)?)
+    })
+}
+
+/// Install the APK at `path` while the phone is idle; `false` when only a tap can.
+#[cfg(not(feature = "fdroid"))]
+pub fn schedule_quiet_install(path: &str) -> bool {
+    self_update("schedule", Some(path), "Z").unwrap_or(false)
+}
+
+#[cfg(not(feature = "fdroid"))]
+pub fn cancel_quiet_install() {
+    let _ = self_update("cancel", None, "V");
+}
+
+/// Whether the system refused to install the waiting update by itself.
+#[cfg(not(feature = "fdroid"))]
+pub fn needs_tap() -> bool {
+    self_update("needsTap", None, "Z").unwrap_or(false)
+}
+
+#[cfg(not(feature = "fdroid"))]
+pub fn ask_install_permission() {
+    let _ = self_update("askPermission", None, "V");
+}
+
 /// Package name of whatever installed us (e.g. `dev.zapstore.app`), or
 /// `None` for sideloads (browser download, file manager, adb).
 pub fn get_installer_package() -> Result<Option<String>, String> {

@@ -13,8 +13,10 @@
 //! - [`payload`]: the notification itself, authenticated per contact.
 //! - [`bell`]: Communities, where one request rings everyone it should.
 //! - [`rules`]: what rings, shared with the app.
+//! - [`desk`]: a phone's DM pushes held while its owner reads at a computer.
 
 pub mod bell;
+pub mod desk;
 pub mod payload;
 pub mod request;
 pub mod rules;

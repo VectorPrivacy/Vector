@@ -191,6 +191,19 @@ pub fn ask(label: &str, title: &str, text: &str, yes: &str, no: &str) {
     }
 }
 
+/// A card over game `label`'s page with an Unmute button, answered through [`voice::unmute`].
+///
+/// [`voice::unmute`]: super::voice::unmute
+pub fn voice_card(label: &str, title: &str, body: &str, button: &str) {
+    let _ = call("voiceCard", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", &[Some(label), Some(title), Some(body), Some(button)]);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_ui_MiniAppHost_nativeVoiceUnmute(mut env: JNIEnv, _class: JClass, label: JString) {
+    let label = string(&mut env, &label);
+    jni_fence("MiniAppHost.nativeVoiceUnmute", || (), move || super::voice::unmute(&label))
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_vectorapp_ui_MiniAppHost_nativeAnswer(mut env: JNIEnv, _class: JClass, label: JString, yes: jboolean) {
     let label = string(&mut env, &label);

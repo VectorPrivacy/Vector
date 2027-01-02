@@ -336,10 +336,15 @@ pub fn prompt_of(app: &MarketplaceApp, prompted: impl Fn(&str) -> bool) -> Optio
     if app.requested_permissions.trim().is_empty() || app.blossom_hash.is_empty() || prompted(&app.blossom_hash) {
         return None;
     }
+    // Voice Chat is asked over the game, when it first wants it.
     let items: Vec<_> = permission_rows(&app.requested_permissions, "")
         .into_iter()
+        .filter(|r| r.0 != "voice-chat")
         .map(|(id, label, sub, _)| (id, label, sub))
         .collect();
+    if items.is_empty() {
+        return None;
+    }
     Some(Prompt { hash: app.blossom_hash.clone(), name: app.name.clone(), items })
 }
 
@@ -361,6 +366,17 @@ pub fn permission_rows(requested: &str, granted: &str) -> Vec<(String, String, S
 
 pub fn granted(hash: &str) -> Result<String, String> {
     vector_core::db::miniapps::get_miniapp_granted_permissions(hash)
+}
+
+/// The listing's permissions, plus Voice Chat once a game has asked for it itself.
+pub fn shown_permissions(requested: &str, hash: &str) -> String {
+    const VOICE: &str = "voice-chat";
+    let asked = vector_core::db::miniapps::get_miniapp_permission(hash, VOICE).ok().flatten().is_some();
+    match requested.trim() {
+        r if !asked || r.split(',').any(|p| p.trim() == VOICE) => r.to_string(),
+        "" => VOICE.to_string(),
+        r => format!("{r},{VOICE}"),
+    }
 }
 
 pub fn set_permissions(hash: &str, perms: &[(String, bool)]) -> Result<(), String> {
