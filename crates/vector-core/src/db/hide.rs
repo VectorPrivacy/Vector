@@ -619,3 +619,42 @@ mod disk_scan {
         crate::state::set_encryption_enabled(false);
     }
 }
+#[cfg(test)]
+mod wallpaper_names {
+    use nostr_sdk::prelude::{Keys, ToBech32};
+
+    /// A wallpaper saved before the PIN is renamed with its row, so no file name is the contact.
+    #[tokio::test]
+    async fn sealing_renames_wallpaper_files_and_their_paths() {
+        let _guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        let account = Keys::generate().public_key().to_bech32().unwrap();
+        std::fs::create_dir_all(crate::db::shared_test_data_dir().join(&account)).unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        crate::db::set_current_account(account.clone()).unwrap();
+        crate::db::init_database(&account).unwrap();
+        let friend = Keys::generate().public_key().to_bech32().unwrap();
+        let dir = crate::db::account_dir(&account).unwrap().join("wallpapers");
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join(format!("{friend}.jpg"));
+        std::fs::write(&old, b"picture").unwrap();
+        crate::db::id_cache::get_or_create_chat_id(&friend).unwrap();
+        crate::db::get_write_connection_guard_static()
+            .unwrap()
+            .execute("UPDATE chats SET wallpaper_path = ?1", [old.to_str().unwrap()])
+            .unwrap();
+
+        crate::db::at_rest::enable(&[0x51; 32], &crate::crypto::Kdf::fresh(), "pin", None, None, &|_| {}).unwrap();
+        crate::wallpaper::seal_file_names().await.unwrap();
+        crate::wallpaper::seal_file_names().await.unwrap();
+
+        let path: String = crate::db::get_db_connection_guard_static().unwrap().query_row("SELECT wallpaper_path FROM chats", [], |r| r.get(0)).unwrap();
+        assert!(!path.contains(&friend), "{path}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"picture");
+        assert!(!old.exists());
+
+        crate::state::ENCRYPTION_KEY.clear(&[]);
+        crate::state::set_encryption_enabled(false);
+    }
+}

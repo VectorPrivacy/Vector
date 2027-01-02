@@ -107,7 +107,15 @@ pub async fn enable(
         forget_device();
         return Ok(());
     }
-    sweep(|| at_rest::enable(&key, &kdf, &kind, None, None, &progress))
+    sweep(|| at_rest::enable(&key, &kdf, &kind, None, None, &progress))?;
+    rename_wallpapers().await;
+    Ok(())
+}
+
+async fn rename_wallpapers() {
+    if let Err(e) = vector_core::wallpaper::seal_file_names().await {
+        vector_core::log_warn!("[Security] wallpaper files keep their names until the next unlock: {e}");
+    }
 }
 
 /// The keystore's key of a device account; None for any other.
@@ -197,8 +205,9 @@ pub async fn enable_biometric(progress: impl Fn(MigrationProgress)) -> Result<()
         }
         sweep(|| at_rest::enable(&key, &kdf, "biometric", Some(&wrapped), None, &progress))
     })();
-    if out.is_err() {
-        super::biometric::forget_keystore(&npub);
+    match &out {
+        Ok(()) => rename_wallpapers().await,
+        Err(_) => super::biometric::forget_keystore(&npub),
     }
     out
 }
