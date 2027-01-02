@@ -12435,38 +12435,7 @@ fn chat_list(
     } else {
         bar.left(px(to)).into_any_element()
     };
-    let invites: Vec<AnyElement> = if requests {
-        store
-            .invites
-            .iter()
-            .filter(|i| {
-                !store
-                    .profiles
-                    .get(i.inviter.as_str())
-                    .is_some_and(|p| p.is_blocked)
-            })
-            .map(|inv| {
-                let id = inv.community_id.clone();
-                let (a, b, d) = (id.clone(), id.clone(), id);
-                crate::community::invite_row(
-                    &store,
-                    inv,
-                    Box::new(cx.listener(move |app, _, window, cx| {
-                        app.open_invite_details(d.clone(), window, cx)
-                    })),
-                    Box::new(cx.listener(move |app, _, window, cx| {
-                        app.answer_invite(a.clone(), true, window, cx)
-                    })),
-                    Box::new(cx.listener(move |app, _, window, cx| {
-                        app.answer_invite(b.clone(), false, window, cx)
-                    })),
-                )
-                .into_any_element()
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let invites = if requests { app.invite_rows(store, cx) } else { Vec::new() };
     let (rows, forced) = chatlist_ops::rows(store, &ids, &app.archive, !invites.is_empty());
     app.sync_chatlist(&rows, store);
     let archive_row = rows
@@ -22537,6 +22506,27 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+
+    /// The Community invites waiting, as the Requests tab lists them.
+    fn invite_rows(&self, store: &Store, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        store
+            .invites
+            .iter()
+            .filter(|i| !store.profiles.get(i.inviter.as_str()).is_some_and(|p| p.is_blocked))
+            .map(|inv| {
+                let id = inv.community_id.clone();
+                let (a, b, d) = (id.clone(), id.clone(), id);
+                crate::community::invite_row(
+                    store,
+                    inv,
+                    Box::new(cx.listener(move |app, _, window, cx| app.open_invite_details(d.clone(), window, cx))),
+                    Box::new(cx.listener(move |app, _, window, cx| app.answer_invite(a.clone(), true, window, cx))),
+                    Box::new(cx.listener(move |app, _, window, cx| app.answer_invite(b.clone(), false, window, cx))),
+                )
+                .into_any_element()
+            })
+            .collect()
     }
 
     fn open_invite_details(

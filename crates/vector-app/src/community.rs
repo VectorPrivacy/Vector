@@ -1820,8 +1820,8 @@ pub fn invite_row(
         .child(invite_logo(store, inv, 40., 7.56))
         .child(
             div()
-                .w(px(99.))
-                .flex_shrink_0()
+                .flex_1()
+                .min_w_0()
                 .pl(px(10.))
                 .flex()
                 .flex_col()
