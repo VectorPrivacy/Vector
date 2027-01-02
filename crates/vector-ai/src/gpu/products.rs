@@ -5,8 +5,12 @@ use wgpu::ComputePipeline;
 use super::{Card, Format, shaders};
 
 const METAL: &str = include_str!("products.metal");
-const METAL_PRODUCTS: [&str; 4] = ["product_f16", "product_q8", "product_q5", "product_q4"];
-const METAL_MATVECS: [&str; 4] = ["matvec_f16", "matvec_q8", "matvec_q5", "matvec_q4"];
+const METAL_PRODUCTS: [&str; Format::COUNT] = [
+    "product_f16", "product_q8", "product_q5", "product_q4", "product_q6", "product_q4k", "product_q5k", "product_iq2s", "product_iq3s", "product_iq3xxs",
+];
+const METAL_MATVECS: [&str; Format::COUNT] = [
+    "matvec_f16", "matvec_q8", "matvec_q5", "matvec_q4", "matvec_q6", "matvec_q4k", "matvec_q5k", "matvec_iq2s", "matvec_iq3s", "matvec_iq3xxs",
+];
 
 struct Portable {
     mul: ComputePipeline,
@@ -48,9 +52,8 @@ impl Products {
             // SAFETY: the source is ours, and its bindings are the layout's.
             let module = unsafe { card.metal_module(METAL.into(), entries) };
             for &format in formats {
-                if let Some(at) = format.metal() {
-                    metal[format as usize] = Some((card.pipeline(&module, METAL_PRODUCTS[at]), card.pipeline(&module, METAL_MATVECS[at])));
-                }
+                let at = format as usize;
+                metal[at] = Some((card.pipeline(&module, METAL_PRODUCTS[at]), card.pipeline(&module, METAL_MATVECS[at])));
             }
         }
         // SAFETY: as above.

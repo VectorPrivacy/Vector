@@ -139,6 +139,11 @@ impl Matrix {
             return unsafe { self.mul_avx2(x, rows, out) };
         }
         #[cfg(target_arch = "aarch64")]
+        if std::arch::is_aarch64_feature_detected!("dotprod") {
+            // SAFETY: the processor has it; the caller answers for `out`.
+            return unsafe { self.mul_dot(x, rows, out) };
+        }
+        #[cfg(target_arch = "aarch64")]
         // SAFETY: NEON is part of every aarch64; the caller answers for `out`.
         unsafe {
             self.mul_neon(x, rows, out)
@@ -227,6 +232,62 @@ impl Matrix {
                         let two = _mm_add_ps(four, _mm_movehl_ps(four, four));
                         let one = _mm_add_ss(two, _mm_shuffle_ps::<1>(two, two));
                         _mm_store_ss(out.add((first + k) * self.rows + r), one);
+                    }
+                }
+                first += n;
+            }
+        }
+    }
+
+    /// # Safety
+    /// As [`Matrix::mul`], on a processor with `dotprod`.
+    #[cfg(target_arch = "aarch64")]
+    #[target_feature(enable = "neon,dotprod")]
+    unsafe fn mul_dot(&self, x: &Input, rows: std::ops::Range<usize>, out: *mut f32) {
+        use std::arch::aarch64::*;
+        // SAFETY: every load stays inside a block of 210 bytes or a vector's values.
+        unsafe {
+            let (four, two) = (vdupq_n_u8(15), vdupq_n_u8(0x30));
+            let offset = vdupq_n_u8(32);
+            let mut first = 0;
+            while first < x.len() {
+                let n = (x.len() - first).min(TOGETHER);
+                for r in rows.clone() {
+                    let mut total = [0f32; TOGETHER];
+                    for (b, block) in self.row_bytes(r).chunks_exact(BYTES).enumerate() {
+                        let p = block.as_ptr();
+                        let d = half(u16::from_le_bytes([block[SCALE], block[SCALE + 1]]));
+                        // Four lanes of each vector's sum, reduced once a block.
+                        let mut sums = [vdupq_n_s32(0); TOGETHER];
+                        for h in 0..2 {
+                            for s in 0..2 {
+                                let low = vld1q_u8(p.add(h * 64 + s * 16));
+                                let next = vld1q_u8(p.add(h * 64 + 32 + s * 16));
+                                let high = vld1q_u8(p.add(HIGH + h * 32 + s * 16));
+                                // The four groups these bytes hold, less the 32 each carries.
+                                let w = [
+                                    vorrq_u8(vandq_u8(low, four), vandq_u8(vshlq_n_u8::<4>(high), two)),
+                                    vorrq_u8(vandq_u8(next, four), vandq_u8(vshlq_n_u8::<2>(high), two)),
+                                    vorrq_u8(vshrq_n_u8::<4>(low), vandq_u8(high, two)),
+                                    vorrq_u8(vshrq_n_u8::<4>(next), vandq_u8(vshrq_n_u8::<2>(high), two)),
+                                ]
+                                .map(|w| vreinterpretq_s8_u8(vsubq_u8(w, offset)));
+                                for (part, w) in w.into_iter().enumerate() {
+                                    let scale = i32::from(block[SCALES + h * 8 + 2 * part + s] as i8);
+                                    for (k, sum) in sums.iter_mut().enumerate().take(n) {
+                                        let i = ((first + k) * x.blocks + b) * BLOCK + (h * 4 + part) * GROUP + s * 16;
+                                        let q = vld1q_s8(x.values.as_ptr().add(i));
+                                        *sum = vmlaq_n_s32(*sum, vdotq_s32(vdupq_n_s32(0), w, q), scale);
+                                    }
+                                }
+                            }
+                        }
+                        for k in 0..n {
+                            total[k] += vaddvq_s32(sums[k]) as f32 * d * x.scale[(first + k) * x.blocks + b];
+                        }
+                    }
+                    for (k, &t) in total.iter().take(n).enumerate() {
+                        *out.add((first + k) * self.rows + r) = t;
                     }
                 }
                 first += n;

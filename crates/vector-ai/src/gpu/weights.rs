@@ -57,17 +57,6 @@ impl Format {
         }
     }
 
-    /// Its place among the Metal kernels, where they read it.
-    pub(super) fn metal(self) -> Option<usize> {
-        Some(match self {
-            Format::F16 => 0,
-            Format::Q8 => 1,
-            Format::Q5 => 2,
-            Format::Q4 => 3,
-            _ => return None,
-        })
-    }
-
     /// Values in a block, its bytes in the file, and the words it becomes.
     fn block(self) -> (usize, usize, usize) {
         match self {
