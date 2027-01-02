@@ -1,0 +1,42 @@
+### th: machine-drafted, awaiting review by native speakers.
+file-not-sent = ยังไม่ได้ส่ง
+file-sending = กำลังส่ง…
+file-spoiler = สปอยเลอร์
+file-accept-to-view = ยอมรับเพื่อดู
+file-unavailable = ไม่พบไฟล์
+file-download-failed = ดาวน์โหลดล้มเหลว
+file-resume-download = ดาวน์โหลดต่อ
+file-download = ดาวน์โหลด
+file-download-type = ดาวน์โหลด { $type }
+file-gone = ถูกลบ หรือหายไปจากเซิร์ฟเวอร์
+file-tap-retry = แตะเพื่อลองอีกครั้ง
+file-resume-note = ดาวน์โหลดต่อ · { $progress }
+file-resume-done = เสร็จแล้ว { $progress }
+file-unknown-size = ไม่ทราบขนาด
+file-failed-retry = ล้มเหลว: { $reason } · แตะเพื่อลองอีกครั้ง
+file-failed = ล้มเหลว: { $reason }
+file-why-missing = ไม่อยู่บนเซิร์ฟเวอร์ ({ $code })
+file-why-refused = เซิร์ฟเวอร์ปฏิเสธ ({ $code })
+file-why-busy = เซิร์ฟเวอร์ไม่ว่าง ลองใหม่ภายหลัง
+file-why-down = เซิร์ฟเวอร์ล่ม ({ $code })
+file-why-timeout = เซิร์ฟเวอร์ใช้เวลานานเกินไป
+file-why-unreachable = เชื่อมต่อเซิร์ฟเวอร์ไม่ได้
+file-tap-to-load = แตะเพื่อโหลด · { $host }
+file-unavailable-gone = ไม่พบ · ถูกลบ หรือหายไปจากเซิร์ฟเวอร์
+file-download-failed-retry = ดาวน์โหลดล้มเหลว · แตะเพื่อลองอีกครั้ง
+file-kind-size = { $kind } — { $size }
+file-app-playing = กำลังเล่น
+file-app-join = คลิกเพื่อเข้าร่วม
+file-app-play = คลิกเพื่อเล่น
+file-app-online = { $count ->
+   *[other] ออนไลน์ { $count } คน
+}
+file-too-large-to-hold = ใหญ่เกินกว่าจะเก็บไว้โดยไม่บันทึก
+file-already-downloading = กำลังดาวน์โหลดไฟล์นี้อยู่แล้ว
+file-memory-full = เปิดสื่ออยู่มากเกินไปจนแสดงอันนี้ไม่ได้
+file-not-on-device = ไฟล์นี้ไม่อยู่ในอุปกรณ์นี้แล้ว
+file-save-failed = บันทึกไฟล์ไม่ได้: { $error }
+file-save-mismatch = บันทึกไฟล์ไม่ได้: อ่านกลับมาแล้วไม่ตรงกับที่ส่ง
+file-empty = ไฟล์ว่างเปล่า (0 ไบต์)
+file-metadata-failed = อ่านเมทาดาทาของไฟล์ไม่สำเร็จ: { $error }
+file-read-failed = อ่านไฟล์ไม่ได้: { $error }

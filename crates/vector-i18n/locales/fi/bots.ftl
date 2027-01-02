@@ -1,0 +1,20 @@
+### fi: machine-drafted, awaiting review by native speakers.
+bot-failed = Toiminto ei onnistunut
+bot-rate-limited = Rauhassa nyt: tuli aika monta painallusta
+bot-gone = Tuota painiketta ei enää ole
+bot-only-you = Vain sinä näet tämän
+bot-dismiss = Piilota viesti
+bot-load-picture = Lataa kuva palvelimelta { $host }
+bot-link = Avaa osoitteen { $url }
+bot-form-submit = Lähetä
+bot-form-sending = Lähetetään…
+bot-menu-done = Valmis
+bot-you-used = Käytit komentoa <b>{ $command }</b>
+bot-thinking = { $bot } miettii…
+bot-command-private = Vain sinä näet tämän komennon ja sen vastauksen
+bot-menu-apps = Sovellukset
+bot-form-choose-file = Valitse tiedosto
+bot-form-choose-files = Valitse tiedostoja
+bot-form-file-too-big = { $name } on liian suuri (yli { $max })
+bot-form-file-type = Lomakkeeseen ei voi liittää tiedostoa { $name }
+bot-form-uploading = Lähetetään…

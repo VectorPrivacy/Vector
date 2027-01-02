@@ -1,0 +1,101 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 85bd6b54..7ad2a42e 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -612,6 +612,7 @@ static void ggml_vk_create_pipeline_func(vk_device& device, vk_pipeline& pipelin
+     VK_LOG_DEBUG("ggml_vk_create_pipeline(" << device->name << ", " << pipeline->name << ", " << entrypoint << ", " << parameter_count <<
+                  ", (" << wg_denoms[0] << "," << wg_denoms[1] << "," << wg_denoms[2] << "), specialization_constants, " <<
+                  disable_robustness << ", " << require_full_subgroups << ", " << required_subgroup_size << ")");
++    GGML_ASSERT(spv_size > 0 && "a weight type this build has no shader for");
+     GGML_ASSERT(parameter_count > 0);
+     GGML_ASSERT(parameter_count <= MAX_PARAMETER_COUNT);
+     GGML_ASSERT(wg_denoms[0] > 0 && wg_denoms[1] > 0 && wg_denoms[2] > 0); // NOLINT
+@@ -15356,7 +15357,32 @@ static ggml_backend_t ggml_backend_vk_device_init(ggml_backend_dev_t dev, const
+     return ggml_backend_vk_init(ctx->device);
+ }
+ 
++// The weight types vulkan-shaders-gen builds no shaders for (its unbuilt_type).
++static bool ggml_vk_unbuilt_type(ggml_type type) {
++    switch (type) {
++        case GGML_TYPE_Q1_0: case GGML_TYPE_Q2_0: case GGML_TYPE_Q4_1: case GGML_TYPE_Q5_1:
++        case GGML_TYPE_Q2_K: case GGML_TYPE_Q3_K:
++        case GGML_TYPE_IQ1_S: case GGML_TYPE_IQ1_M: case GGML_TYPE_IQ2_XXS: case GGML_TYPE_IQ2_XS:
++        case GGML_TYPE_IQ4_XS:
++        case GGML_TYPE_IQ4_NL: case GGML_TYPE_MXFP4: case GGML_TYPE_NVFP4: case GGML_TYPE_TQ1_0:
++        case GGML_TYPE_TQ2_0:
++            return true;
++        default:
++            return false;
++    }
++}
++
+ static bool ggml_backend_vk_device_supports_op(ggml_backend_dev_t dev, const ggml_tensor * op) {
++    const bool moves_data = op->op != GGML_OP_NONE && op->op != GGML_OP_RESHAPE && op->op != GGML_OP_VIEW &&
++                            op->op != GGML_OP_PERMUTE && op->op != GGML_OP_TRANSPOSE;
++    if (moves_data && ggml_vk_unbuilt_type(op->type)) {
++        return false;
++    }
++    for (int i = 0; moves_data && i < GGML_MAX_SRC; i++) {
++        if (op->src[i] && ggml_vk_unbuilt_type(op->src[i]->type)) {
++            return false;
++        }
++    }
+     ggml_backend_vk_device_context * ctx = (ggml_backend_vk_device_context *)dev->context;
+     const vk_device& device = ggml_vk_get_device(ctx->device);
+ 
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index 7597b3d3..e811d23a 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -77,6 +77,25 @@ const std::vector<std::string> type_names = {
+     "bf16",
+ };
+ 
++// Vector's models carry only f32, f16, q4_0, q5_0, q6_k and q8_0 weights: the other quantisations
++// get an empty shader, and ggml-vulkan leaves them to the CPU.
++static bool unbuilt_type(const std::string & name) {
++    static const char * const unbuilt[] = {
++        "q1_0", "q2_0", "q4_1", "q5_1", "q2_k", "q3_k", "iq1_s", "iq1_m", "iq2_xxs", "iq2_xs",
++        "iq4_xs", "iq4_nl", "mxfp4", "nvfp4", "tq1_0", "tq2_0",
++    };
++    for (const char * t : unbuilt) {
++        const std::string tag = std::string("_") + t;
++        for (size_t at = name.find(tag); at != std::string::npos; at = name.find(tag, at + 1)) {
++            const size_t end = at + tag.size();
++            if (end == name.size() || name[end] == '_') {
++                return true;
++            }
++        }
++    }
++    return false;
++}
++
+ enum MatMulIdType {
+     NONE,
+     DEFAULT,
+@@ -441,6 +460,12 @@ void string_to_spv(std::string name, const std::string& source, const std::map<s
+         // No input source to compile, only generate header for all shaders
+         shader_fnames.push_back(std::pair(name, out_path));
+         return;
++    } else if (unbuilt_type(name)) {
++        if (basename(input_filepath) == source) {
++            std::lock_guard<std::mutex> guard(lock);
++            shader_fnames.push_back(std::pair(name, out_path));
++        }
++        return;
+     } else if (basename(input_filepath) != source) {
+         // Only compile shader variants matching the input filename
+         return;
+@@ -1259,6 +1284,12 @@ void write_output_files() {
+         hdr << "extern const uint64_t " << name << "_len;\n";
+         hdr << "extern const unsigned char " << name << "_data[];\n\n";
+ 
++        if (input_filepath != "" && unbuilt_type(name)) {
++            src << "const uint64_t " << name << "_len = 0;\n";
++            src << "const unsigned char " << name << "_data[1] = {0};\n\n";
++            continue;
++        }
++
+         if (input_filepath != "") {
+             std::string data = read_binary_file(path);
+             if (data.empty()) {

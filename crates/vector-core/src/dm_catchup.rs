@@ -9,7 +9,7 @@
 //! a total: a slow relay that keeps sending keeps its turn. A relay's cursor advances
 //! only once its whole window is held.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -35,6 +35,9 @@ const PAGE: usize = 100;
 const MAX_PAGES: usize = 200;
 /// Messages held before a batched persist.
 const PERSIST_BATCH: usize = 100;
+/// Batches asked for ahead of the one being stored, so a catch-up doesn't wait out a round
+/// trip for each. A whole batch fits a stream's buffer, so one not read yet holds nothing up.
+const FETCHES_AHEAD: usize = 2;
 /// After an incomplete catch-up, the waits before each retry: soon, then less often.
 pub const RETRY_BACKOFF_SECS: [u64; 6] = [15, 45, 120, 300, 900, 1800];
 /// A catch-up this often while the app runs: a live subscription can die without a
@@ -470,22 +473,30 @@ where
     // The wait for the next event, not for the whole batch.
     let idle = crate::relay_request_timeout(Duration::from_secs(20));
     let mut got = Got::default();
-    for batch in ids.chunks(FETCH_BATCH) {
+    let mut todo: VecDeque<&[EventId]> = ids.chunks(FETCH_BATCH).collect();
+    let mut asked = VecDeque::new();
+    let (mut ahead, mut refused) = (FETCHES_AHEAD, false);
+    loop {
         if crate::db::session_stopped() {
             break;
         }
-        // The #p is not redundant: Ditto refuses gift-wrap REQs carrying neither authors nor #p.
-        let filter = Filter::new().ids(batch.iter().copied()).kind(Kind::GiftWrap).pubkey(ctx.me);
-        let Ok(stream) = ctx
-            .client
-            .stream_events(ReqTarget::single(url.as_str(), [filter]))
-            .timeout(Duration::from_secs(600))
-            .await
-        else {
-            got.stalled = true;
-            break;
-        };
-        let mut stream = std::pin::pin!(stream);
+        while asked.len() <= ahead {
+            let Some(batch) = todo.pop_front() else { break };
+            // The #p is not redundant: Ditto refuses gift-wrap REQs carrying neither authors nor #p.
+            let filter = Filter::new().ids(batch.iter().copied()).kind(Kind::GiftWrap).pubkey(ctx.me);
+            // Whether it joins others still open, which a relay may not allow.
+            let crowded = !asked.is_empty();
+            match ctx.client.stream_events(ReqTarget::single(url.as_str(), [filter])).timeout(Duration::from_secs(600)).await {
+                Ok(stream) => asked.push_back((batch, Box::pin(stream), crowded)),
+                // What was already asked for is still read.
+                Err(_) => {
+                    refused = true;
+                    todo.clear();
+                }
+            }
+        }
+        let Some((batch, mut stream, crowded)) = asked.pop_front() else { break };
+        let (mut closed, before) = (false, got.received.len());
         let mut pending: Vec<Event> = Vec::new();
         loop {
             match crate::rt::time::timeout(idle, stream.next()).await {
@@ -497,7 +508,7 @@ where
                         }
                     }
                 }
-                Ok(Some((_, Err(_)))) => got.closed = true,
+                Ok(Some((_, Err(_)))) => closed = true,
                 Ok(None) => break,
                 Err(_) => {
                     got.stalled = true;
@@ -506,10 +517,19 @@ where
             }
         }
         absorb(ctx, pending, &mut got).await;
+        // A relay that allows fewer open requests than this closes the extra ones: ask for
+        // those again, one at a time.
+        if closed && crowded && got.received.len() == before {
+            ahead = 0;
+            todo.push_front(batch);
+        } else {
+            got.closed |= closed;
+        }
         if got.stalled {
             break;
         }
     }
+    got.stalled |= refused;
     got
 }
 
@@ -582,6 +602,46 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nostr_sdk::local_relay::{LocalRelay, RateLimit};
+
+    /// Every batch comes down whether or not the relay takes them several at a time.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn fetching_ahead_gets_every_batch_from_any_relay() {
+        let _serial = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::transport::set_preference(Some(crate::transport::Kind::Clearnet));
+        let me = Keys::generate();
+        let wraps: Vec<Event> = (0..FETCH_BATCH * 4 + 7)
+            .map(|i| {
+                EventBuilder::new(Kind::GiftWrap, format!("sealed {i}"))
+                    .tag(Tag::public_key(me.public_key()))
+                    .finalize(&Keys::generate())
+                    .unwrap()
+            })
+            .collect();
+        // One id a batch the relay doesn't have keeps that REQ open until we close it: a relay
+        // drops a fully answered id REQ by itself, and would never reach its limit.
+        let mut ids: Vec<EventId> = wraps.iter().map(|w| w.id).collect();
+        for at in 0..5 {
+            ids.insert(at * FETCH_BATCH, EventId::from_byte_array([at as u8; 32]));
+        }
+        for max_reqs in [500, 1] {
+            let relay = LocalRelay::builder().rate_limit(RateLimit { max_reqs, notes_per_minute: 60 }).build();
+            relay.run().await.unwrap();
+            for w in &wraps {
+                relay.add_event(w.clone()).await.unwrap();
+            }
+            let url = relay.url().await;
+            let client = Client::default();
+            client.add_relay(url.as_str()).await.unwrap();
+            client.connect().and_wait(Duration::from_secs(5)).await;
+            let handler = crate::event_handler::NoOpEventHandler;
+            let batcher = BatchingPersist::new(&handler);
+            let commit = |_: PreparedEvent, _: bool| async { false };
+            let ctx = Ctx { client, me: me.public_key(), now: 0, plans: Vec::new(), items: Vec::new(), batcher: &batcher, commit: &commit, is_new: false, flush_ok: AtomicBool::new(true) };
+            let got = fetch_ids(&ctx, &url, &ids).await;
+            assert_eq!((got.received.len(), got.stalled, got.closed), (wraps.len(), false, false), "max_reqs {max_reqs}");
+        }
+    }
 
     #[test]
     fn incomplete_relays_drop_their_reasons() {

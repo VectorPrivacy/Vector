@@ -3,6 +3,7 @@
 //! Fetches, caches, and publishes kind 10050 events so that DM gift wraps
 //! are delivered to the recipient's preferred inbox relays.
 
+use crate::signer::{SignerError, SignerFault};
 use std::collections::{HashMap, HashSet};
 use crate::event_ext::FinalizeOnClock;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -347,7 +348,7 @@ fn load_stored(pubkey: &PublicKey) -> Option<CachedRelays> {
     let conn = crate::db::get_db_connection_guard_static().ok()?;
     let (relays, fetched_at, event_at): (String, i64, i64) = conn
         .query_row(
-            "SELECT relays, fetched_at, event_at FROM inbox_relays WHERE pubkey = ?1",
+            "SELECT relays, fetched_at, event_at FROM inbox_relays WHERE pubkey = hide_all(?1)",
             [pubkey.to_hex()],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
@@ -365,7 +366,7 @@ fn store(pubkey: &PublicKey, entry: &CachedRelays) {
     let Ok(conn) = crate::db::get_write_connection_guard_static() else { return };
     let Ok(json) = serde_json::to_string(&entry.relays) else { return };
     if let Err(e) = conn.execute(
-        "INSERT INTO inbox_relays (pubkey, relays, fetched_at, event_at) VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO inbox_relays (pubkey, relays, fetched_at, event_at) VALUES (hide_all(?1), ?2, ?3, ?4)
          ON CONFLICT(pubkey) DO UPDATE SET relays = excluded.relays, fetched_at = excluded.fetched_at, event_at = excluded.event_at",
         rusqlite::params![pubkey.to_hex(), json, entry.fetched_at as i64, entry.event_at as i64],
     ) {
@@ -862,12 +863,15 @@ pub struct BuiltGiftWrap {
 pub async fn build_gift_wrap_retained(
     _client: &Client,
     recipient: &PublicKey,
-    rumor: UnsignedEvent,
+    mut rumor: UnsignedEvent,
     extra_tags: impl IntoIterator<Item = Tag>,
-) -> Result<BuiltGiftWrap, String> {
-    crate::event_size::check_rumor(&rumor)?;
-    let seal = crate::signer::seal_rumor(rumor, recipient).await?;
-    let (event, secret) = wrap_with_retained_key(recipient, &seal, extra_tags)?;
+) -> Result<BuiltGiftWrap, SignerError> {
+    let invalid = |why: String| SignerError::of(SignerFault::Invalid, why);
+    crate::event_size::check_rumor(&rumor).map_err(invalid)?;
+    rumor.ensure_id();
+    let seal = crate::signer::seal_rumor(rumor.clone(), recipient).await?;
+    let (event, secret) = wrap_with_retained_key(recipient, &seal, extra_tags).map_err(invalid)?;
+    crate::signer::remember_own_copy(event.id, recipient, || rumor);
     Ok(BuiltGiftWrap { event, secret })
 }
 
@@ -1142,9 +1146,14 @@ pub async fn publish_gift_wrap_to_targets(
     if targets.resolved.is_empty() {
         // No matching relays in the pool — last-ditch broadcast via
         // client.send_event(). No tracker (no per-relay machinery).
-        return crate::transport_aware(client.send_event(event))
+        let output = crate::transport_aware(client.send_event(event))
             .await
-            .map_err(|e| e.to_string());
+            .map_err(|e| e.to_string())?;
+        if !output.success.is_empty() {
+            let done: Vec<String> = output.success.keys().map(|u| u.to_string()).collect();
+            crate::wrap_outbox::owe(event, &targets.targeted_relays, &done, Vec::new());
+        }
+        return Ok(output);
     }
 
     let handles = spawn_tracked_publish(targets.resolved.clone(), event.clone());
@@ -1161,8 +1170,9 @@ pub async fn publish_gift_wrap_to_targets(
         if let Ok((url, relay_result)) = result {
             match relay_result {
                 Ok(_) => {
+                    let done = [url.to_string()];
                     output.success.insert(url, nostr_sdk::prelude::EventSendStatus::Sent);
-                    drop(remaining);
+                    crate::wrap_outbox::owe(event, &targets.targeted_relays, &done, std::mem::take(&mut remaining));
                     break;
                 }
                 Err(e) => {
@@ -2498,4 +2508,9 @@ mod tests {
         // initialised in tests, but the coalescing behaviour is proven.)
         assert_eq!(pass_after - pass_before, 1);
     }
+}
+
+/// The inbox relays `pubkey` advertises (kind 10050), cached; empty when unknown or refused.
+pub async fn inbox_of(client: &Client, pubkey: &PublicKey) -> Vec<String> {
+    get_or_fetch_inbox_relays(client, pubkey).await.relays.into_iter().filter(|r| crate::transport::refusal(r).is_none()).collect()
 }

@@ -150,6 +150,10 @@ pub fn pin_position(id: &str) -> Option<usize> {
     load_local().chats.iter().position(|c| c == id)
 }
 
+/// Set from a local edit until a publish of it lands; persisted, so a quit is recovered at login.
+const PINNED_UNSENT_KEY: &str = "pinned_chats_dirty";
+
+/// The newest `created_at` this device holds a copy for: adopted, published, or edited here.
 fn our_last_publish() -> u64 {
     crate::db::settings::get_sql_setting(PINNED_PUBLISHED_AT_KEY.to_string())
         .ok()
@@ -158,29 +162,65 @@ fn our_last_publish() -> u64 {
         .unwrap_or(0)
 }
 
-fn mark_published() {
-    let now = crate::clock::now_secs();
-    let _ = crate::db::settings::set_sql_setting(PINNED_PUBLISHED_AT_KEY.to_string(), now.to_string());
+fn raise_seen(at: u64) {
+    if at > our_last_publish() {
+        let _ = crate::db::settings::set_sql_setting(PINNED_PUBLISHED_AT_KEY.to_string(), at.to_string());
+    }
 }
 
-async fn decrypt_event(my_pk: &PublicKey, event: &Event) -> PinnedChats {
+fn is_unsent() -> bool {
+    crate::db::settings::get_sql_setting(PINNED_UNSENT_KEY.to_string()).ok().flatten().as_deref() == Some("1")
+}
+
+fn set_unsent(unsent: bool) {
+    let _ = crate::db::settings::set_sql_setting(PINNED_UNSENT_KEY.to_string(), if unsent { "1" } else { "0" }.to_string());
+}
+
+/// Serialises edits, adoptions and publish claims; the counter tells a landed publish whether
+/// the list was edited again while it was out.
+#[derive(Default)]
+struct PinsSync {
+    lock: std::sync::Mutex<()>,
+    edits: std::sync::atomic::AtomicU64,
+}
+
+fn pins_sync() -> std::sync::Arc<PinsSync> {
+    crate::db::current_session().scoped::<PinsSync, PinsSync>()
+}
+
+/// Commit an edit locally, dated after every copy this device holds and held unsent until a
+/// publish of it lands, so neither a quit nor a relay replaying the copy before it undoes it.
+fn commit_edit(list: &PinnedChats) -> Result<(), String> {
+    let sync = pins_sync();
+    let _g = sync.lock.lock().unwrap_or_else(|e| e.into_inner());
+    save_local(list)?;
+    raise_seen(crate::clock::now_secs().max(our_last_publish() + 1));
+    set_unsent(true);
+    sync.edits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
+/// Publish the list if an edit of it never reached the relays: run once the session is up.
+pub async fn republish_if_unsent(client: &Client) {
+    if !is_unsent() {
+        return;
+    }
+    if let Err(e) = crate::signer::unprompted(publish_only(client)).await {
+        crate::log_warn!("[PinnedChats] republish failed: {e}");
+    }
+}
+
+/// `Err` when the copy can't be opened: that says nothing about what is pinned, and taking it
+/// for an empty list would unpin everything here and then on every device.
+async fn decrypt_event(my_pk: &PublicKey, event: &Event) -> Result<PinnedChats, String> {
     if event.content.is_empty() {
-        return PinnedChats::default();
+        return Ok(PinnedChats::default());
     }
-    let signer = match crate::signer::active_signer() {
-        Ok(s) => s,
-        Err(e) => {
-            crate::log_warn!("[PinnedChats] signer unavailable for decrypt: {}", e);
-            return PinnedChats::default();
-        }
-    };
-    match signer.nip44_decrypt_async(my_pk, &event.content).await {
-        Ok(plaintext) => PinnedChats::from_json(&plaintext),
-        Err(e) => {
-            crate::log_warn!("[PinnedChats] decrypt failed: {}", e);
-            PinnedChats::default()
-        }
-    }
+    let plaintext = crate::signer::active_signer()?
+        .nip44_decrypt_async(my_pk, &event.content)
+        .await
+        .map_err(|e| format!("couldn't open pinned chats: {e}"))?;
+    serde_json::from_str(&plaintext).map_err(|e| format!("pinned chats unreadable: {e}"))
 }
 
 /// Fetch the relay copy. A copy older than our last publish loses to the local
@@ -200,8 +240,8 @@ pub async fn fetch_pinned(client: &Client, my_pk: PublicKey) -> Result<PinnedCha
             .map_err(|e| format!("fetch pinned chats (kind 30078): {}", e))?;
 
         Ok(match events.into_iter().next() {
-            Some(ev) if ev.created_at.as_secs() < our_last_publish() => load_local(),
-            Some(ev) => decrypt_event(&my_pk, &ev).await,
+            Some(ev) if ev.created_at.as_secs() <= our_last_publish() => load_local(),
+            Some(ev) => decrypt_event(&my_pk, &ev).await?,
             None => load_local(),
         })
     })
@@ -210,13 +250,22 @@ pub async fn fetch_pinned(client: &Client, my_pk: PublicKey) -> Result<PinnedCha
 
 /// Persist `list` locally and publish it self-encrypted.
 pub async fn publish(client: &Client, list: &PinnedChats) -> Result<(), String> {
-    save_local(list)?;
-    publish_only(client, list).await
+    commit_edit(list)?;
+    publish_only(client).await
 }
 
 /// The network half of [`publish`], for callers that already committed locally.
-async fn publish_only(client: &Client, list: &PinnedChats) -> Result<(), String> {
+async fn publish_only(client: &Client) -> Result<(), String> {
     let my_pk = crate::state::my_public_key().ok_or_else(|| "Not logged in".to_string())?;
+    // Signed after every copy held, since relays keep the lower id when two tie on a second.
+    let (list, at, edits) = {
+        let sync = pins_sync();
+        let _g = sync.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let at = crate::clock::now_secs().max(our_last_publish() + 1);
+        raise_seen(at);
+        set_unsent(true);
+        (load_local(), at, sync.edits.load(std::sync::atomic::Ordering::SeqCst))
+    };
 
     let signer = crate::signer::active_signer().map_err(|e| format!("Signer unavailable: {}", e))?;
     let content = signer
@@ -225,12 +274,17 @@ async fn publish_only(client: &Client, list: &PinnedChats) -> Result<(), String>
         .map_err(|e| format!("nip44 encrypt pinned chats: {}", e))?;
 
     let builder = EventBuilder::new(Kind::Custom(event_kind::APPLICATION_SPECIFIC), content)
-        .tag(Tag::identifier(PINNED_D_TAG));
+        .tag(Tag::identifier(PINNED_D_TAG))
+        .custom_created_at(Timestamp::from_secs(at));
     crate::sign_and_send(client, builder)
         .await
         .map_err(|e| format!("Failed to publish pinned chats (kind 30078): {}", e))?;
 
-    mark_published();
+    let sync = pins_sync();
+    let _g = sync.lock.lock().unwrap_or_else(|e| e.into_inner());
+    if sync.edits.load(std::sync::atomic::Ordering::SeqCst) == edits {
+        set_unsent(false);
+    }
     crate::log_info!("[PinnedChats] published {} pin(s)", list.chats.len());
     Ok(())
 }
@@ -246,8 +300,8 @@ async fn publish_only(client: &Client, list: &PinnedChats) -> Result<(), String>
 pub async fn pin_chat(client: &Client, id: &str) -> Result<PinnedChats, String> {
     let mut list = load_local();
     list.pin(id, effective_max_pinned())?;
-    save_local(&list)?;
-    publish_in_background(client, &list);
+    commit_edit(&list)?;
+    publish_in_background(client);
     Ok(list)
 }
 
@@ -255,8 +309,8 @@ pub async fn pin_chat(client: &Client, id: &str) -> Result<PinnedChats, String> 
 pub async fn unpin_chat(client: &Client, id: &str) -> Result<PinnedChats, String> {
     let mut list = load_local();
     list.unpin(id);
-    save_local(&list)?;
-    publish_in_background(client, &list);
+    commit_edit(&list)?;
+    publish_in_background(client);
     Ok(list)
 }
 
@@ -267,18 +321,17 @@ pub async fn move_pinned_chat(client: &Client, id: &str, before: Option<&str>) -
     if !list.move_before(id, before) {
         return Err("that chat is not pinned".to_string());
     }
-    save_local(&list)?;
-    publish_in_background(client, &list);
+    commit_edit(&list)?;
+    publish_in_background(client);
     Ok(list)
 }
 
 /// Publish off the caller's path. Bound to the account it started under, so a
 /// swap mid-publish cannot write this list into the next account's storage.
-fn publish_in_background(client: &Client, list: &PinnedChats) {
+fn publish_in_background(client: &Client) {
     let client = client.clone();
-    let list = list.clone();
     crate::db::spawn_bound(async move {
-        if let Err(e) = publish_only(&client, &list).await {
+        if let Err(e) = publish_only(&client).await {
             crate::log_warn!("[PinnedChats] background publish failed: {e}");
         }
     });
@@ -289,13 +342,19 @@ fn publish_in_background(client: &Client, list: &PinnedChats) {
 /// subscription, and answering an echo with a publish loops forever.
 pub async fn ingest_remote_event(my_pk: &PublicKey, event: &Event) -> Result<PinnedChats, String> {
     crate::db::scoped(async move {
-        // Our own newer edit is still in flight to this relay; its older stored
-        // copy must not roll the user's pin back.
-        if event.created_at.as_secs() < our_last_publish() {
+        // No newer than a copy held here (our echo, a stale relay, or one an unsent edit outdates).
+        if event.created_at.as_secs() <= our_last_publish() {
             return Ok(load_local());
         }
-        let incoming = decrypt_event(my_pk, event).await;
+        let incoming = decrypt_event(my_pk, event).await?;
+        let sync = pins_sync();
+        let _g = sync.lock.lock().unwrap_or_else(|e| e.into_inner());
+        if event.created_at.as_secs() <= our_last_publish() {
+            return Ok(load_local());
+        }
         save_local(&incoming)?;
+        raise_seen(event.created_at.as_secs());
+        set_unsent(false);
         Ok(incoming)
     })
     .await

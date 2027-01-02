@@ -1,0 +1,14 @@
+{
+  "decimal": ",",
+  "group": " ",
+  "list_last": " dhe ",
+  "list_pair": " dhe ",
+  "dates": {
+    "months": ["janar", "shkurt", "mars", "prill", "maj", "qershor", "korrik", "gusht", "shtator", "tetor", "nëntor", "dhjetor"],
+    "months_short": ["jan", "shk", "mar", "pri", "maj", "qer", "korr", "gush", "sht", "tet", "nën", "dhj"],
+    "weekdays": ["e diel", "e hënë", "e martë", "e mërkurë", "e enjte", "e premte", "e shtunë"],
+    "weekdays_short": ["die", "hën", "mar", "mër", "enj", "pre", "sht"],
+    "am_pm": ["p.d.", "m.d."],
+    "patterns": ["d.M.y", "dd.MM.y", "d MMM y", "d MMMM y", "EEEE, d MMMM y", "d MMM", "E, d MMM", "E, d MMM y", "ccc"]
+  }
+}

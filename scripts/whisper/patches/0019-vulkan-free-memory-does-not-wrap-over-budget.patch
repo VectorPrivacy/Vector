@@ -1,0 +1,16 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index f1bf0ac..a11cde7 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -15272,7 +15272,10 @@ void ggml_backend_vk_get_device_memory(int device, size_t * free, size_t * total
+             *total += heap.size;
+ 
+             if (membudget_supported && i < budgetprops.heapUsage.size()) {
+-                *free += budgetprops.heapBudget[i] - budgetprops.heapUsage[i];
++                // Usage passes the budget once another program pages this one out.
++                if (budgetprops.heapBudget[i] > budgetprops.heapUsage[i]) {
++                    *free += budgetprops.heapBudget[i] - budgetprops.heapUsage[i];
++                }
+             } else {
+                 *free += heap.size;
+             }

@@ -1,15 +1,16 @@
 //! Deep links: the places a link opens in Vector, in the one grammar every client parses.
 //!
 //! A place is a path: `profile/<npub>`, `emojis/pack/<naddr>`, `dm/<npub>`,
-//! `settings[/<category>[/<section>[/<group>]]]`, `nexus[/<app>]` or `requests`. It rides `vector://<path>`,
+//! `settings[/<category>[/<section>[/<group>]]]`, `nexus[/<app>]`, `hub[/c/<id>-<slug>]` or `requests`. It rides `vector://<path>`,
 //! Vector Web's own address `https://web.vectorapp.io/#<path>`, and a Vector link's fragment
 //! (`https://vectorapp.io/go#<path>`). The website's own paths carry only the places it has a
-//! page for (profiles, emoji packs, DMs), so the rest of its namespace stays the website's.
+//! page for (profiles, emoji packs, DMs, Vector Hub), so the rest of its namespace stays the website's.
 //! Vector links (golink.rs) and community invites keep their own shapes. A link only opens a
 //! place: joining, launching or changing anything there still takes the user's tap.
 
 use serde::Serialize;
 
+use crate::community::v2::invite::{split_invite_link, INVITE_URL_BASE};
 use crate::golink::GoLink;
 
 /// Vector Web's own address: a place rides its fragment, which never reaches the server.
@@ -18,9 +19,9 @@ pub const WEB_BASE: &str = "https://web.vectorapp.io/#";
 /// What a link opens, as the frontend's `executeDeepLinkAction` takes it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct DeepLinkAction {
-    /// profile | emoji_pack | chat | settings | nexus | requests | go | community_invite
+    /// profile | emoji_pack | chat | settings | nexus | hub | requests | go | community_invite
     pub action_type: String,
-    /// An npub, an naddr, a chat id, `category[/section]`, an app id, a Vector link's payload,
+    /// An npub, an naddr, a chat id, `category[/section]`, an app id, a Hub listing's id, a Vector link's payload,
     /// or an invite's whole URL; empty for a place with nothing to name.
     pub target: String,
     /// For "chat": the message to land on.
@@ -51,10 +52,8 @@ pub fn parse_deep_link(url: &str) -> Option<DeepLinkAction> {
 
     // Invites carry their secret in the fragment, which the path parser strips: the join flow
     // re-parses the whole URL.
-    if let Some((before, frag)) = url.split_once('#') {
-        if !frag.is_empty() && is_invite_locator(before) {
-            return Some(action("community_invite", url));
-        }
+    if let Some(invite) = invite_link(url) {
+        return Some(action("community_invite", invite));
     }
 
     if let Some(path) = url.strip_prefix(WEB_BASE).or_else(|| url.strip_prefix("vector://")) {
@@ -84,6 +83,11 @@ fn parse_path(path: &str) -> Option<DeepLinkAction> {
         ["nexus"] => Some(action("nexus", "")),
         ["nexus", app] => crate::webxdc::is_safe_app_id(app).then(|| action("nexus", *app)),
         ["requests"] => Some(action("requests", "")),
+        ["hub"] => Some(action("hub", "")),
+        ["hub", "c", page] => {
+            let id = page.split('-').next().unwrap_or_default();
+            (!id.is_empty() && id.len() <= 18 && id.bytes().all(|b| b.is_ascii_digit())).then(|| action("hub", id))
+        }
         _ => None,
     }
 }
@@ -103,16 +107,17 @@ fn settings_id(s: &str) -> bool {
     s.len() <= 32 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// The locator half of an invite link (everything before the `#`).
+/// An invite link in its clean shareable form.
 ///
 /// The bundle coordinate rides as an naddr path segment (`/invite/<naddr>`) and is honoured
 /// from ANY host: the naddr+fragment self-authenticates and the domain is never contacted, so
-/// an Armada-minted link joins natively. Mirrors the frontend's `isCommunityInviteUrl`.
-fn is_invite_locator(before: &str) -> bool {
-    match before.rsplit_once("/invite/") {
-        Some((_, naddr)) => valid_naddr(strip_html_suffix(naddr.trim_end_matches('/'))),
-        None => false,
+/// an Armada-minted link joins natively.
+fn invite_link(url: &str) -> Option<String> {
+    if !url.split_once('#')?.0.contains("/invite/") {
+        return None;
     }
+    let (naddr, fragment) = split_invite_link(url)?;
+    valid_naddr(naddr).then(|| format!("{INVITE_URL_BASE}/{naddr}#{fragment}"))
 }
 
 /// Some link expanders and mobile launchers append `.html` to a URL that looks like a file path.
@@ -146,6 +151,8 @@ mod tests {
             ("settings/network/relays".to_string(), "settings", "network/relays".to_string()),
             ("settings/appearance/display/composer".to_string(), "settings", "appearance/display/composer".to_string()),
             ("nexus".to_string(), "nexus", String::new()),
+            ("hub".to_string(), "hub", String::new()),
+            ("hub/c/42-monero-community".to_string(), "hub", "42".to_string()),
             ("nexus/chess.v2_beta".to_string(), "nexus", "chess.v2_beta".to_string()),
             ("requests".to_string(), "requests", String::new()),
         ];
@@ -180,6 +187,8 @@ mod tests {
             "vector://nexus/../../etc".to_string(),
             "vector://nexus/a/b".to_string(),
             "vector://requests/x".to_string(),
+            "vector://hub/c/abc-name".to_string(),
+            "vector://hub/x".to_string(),
             "vector://unknown".to_string(),
             format!("https://evil.example/profile/{}", npub()),
             format!("https://web.vectorapp.io/profile/{}", npub()),
@@ -214,8 +223,22 @@ mod tests {
         ] {
             let action = parse_deep_link(&url).unwrap_or_else(|| panic!("{url}"));
             assert_eq!(action.action_type, "community_invite");
-            assert_eq!(action.target, url, "join flow re-parses the full URL");
+            assert_eq!(action.target, format!("https://vectorapp.io/invite/{NADDR}#BAHs3q1MZz0aBcDeF"), "{url}");
         }
+    }
+
+    #[test]
+    fn a_tracked_invite_opens_in_its_clean_form() {
+        let clean = format!("https://vectorapp.io/invite/{NADDR}#BAHs3q1MZz0aBcDeF");
+        for url in [
+            format!("vector://invite/{NADDR}?fbclid=IwAR0a-b_c#BAHs3q1MZz0aBcDeF"),
+            format!("https://vectorapp.io/invite/{NADDR}/?utm_source=x&utm_medium=y#BAHs3q1MZz0aBcDeF"),
+            format!("https://vectorapp.io/invite/{NADDR}#BAHs3q1MZz0aBcDeF&fbclid=IwAR0a-b_c"),
+        ] {
+            assert_eq!(opens(&url), Some(("community_invite".into(), clean.clone())), "{url}");
+        }
+        assert_eq!(parse_deep_link(&format!("https://vectorapp.io/invite/{NADDR}#?fbclid=x")), None);
+        assert_eq!(parse_deep_link("https://vectorapp.io/invite/?fbclid=x#BAHs3q1MZz0aBcDeF"), None);
     }
 
     #[test]

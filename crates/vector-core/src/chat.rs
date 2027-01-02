@@ -164,7 +164,10 @@ impl Chat {
 
     #[inline]
     pub fn add_compact_message(&mut self, message: CompactMessage) -> bool {
-        self.replied |= message.flags.is_mine();
+        if !self.replied && message.flags.is_mine() {
+            self.replied = true;
+            crate::presence::audience_changed();
+        }
         self.messages.insert(message)
     }
 

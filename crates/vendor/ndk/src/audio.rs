@@ -21,7 +21,7 @@ use num_enum::{FromPrimitive, IntoPrimitive};
 
 use crate::utils::abort_on_panic;
 
-// Vector's change to ndk 0.9.0 (src-tauri/Cargo.toml's [patch.crates-io] says why).
+// Vector's change to ndk 0.9.0 (the [patch.crates-io] in crates/vector-app/Cargo.toml says why).
 static VOICE_COMMUNICATION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// While on, every stream a builder opens is a call's: voice-communication usage and speech

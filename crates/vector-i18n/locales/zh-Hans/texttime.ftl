@@ -1,0 +1,26 @@
+### zh-Hans: machine-drafted, awaiting review by native speakers.
+time-relative-now = 现在
+time-in-seconds = { $count } 秒后
+time-in-minutes = { $count } 分钟后
+time-in-hours = { $count } 小时后
+time-in-days = { $count } 天后
+time-in-months = { $count } 个月后
+time-in-years = { $count } 年后
+time-ago-seconds = { $count } 秒前
+time-ago-minutes = { $count } 分钟前
+time-ago-hours = { $count } 小时前
+time-ago-days = { $count } 天前
+time-ago-weeks = { $count } 周前
+time-ago-months = { $count } 个月前
+time-ago-years = { $count } 年前
+time-date-at = { $date } { $time }
+time-date-at-zone = { $date } { $time } { $zone }
+time-picker-title = 时间
+time-picker-hint = 试试英文写法，如“tomorrow 5pm”、“next monday”、“dec 25”或“in 2 hours”
+time-style-countdown = 倒计时
+time-style-since = 已经过去多久
+time-style-time = 时间
+time-style-date = 日期
+time-style-date-time = 日期和时间
+time-suggest-countdown = 改为倒计时：{ $when }
+time-suggest-local = 按每个人的当地时间显示：{ $when }

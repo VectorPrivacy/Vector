@@ -85,6 +85,9 @@ pub trait SendCallback: Send + Sync {
     /// Persist message to database. Default is no-op.
     /// Tauri implements this to call save_message + save_slim_chat.
     fn on_persist(&self, _chat_id: &str, _msg: &Message) {}
+
+    /// Whether a DM is saved while still pending, so a quit mid-send leaves it to retry.
+    fn keeps_pending(&self) -> bool { false }
 }
 
 /// No-op callback for headless/CLI/test use.
@@ -117,6 +120,8 @@ pub struct SendConfig {
     /// stamps `now + lifespan` once its upload is done, so a slow upload does not
     /// eat into the message's life. Takes precedence over `expiration` there.
     pub self_destruct_secs: Option<u64>,
+    /// A bot's embeds and components, carried in the text message's `vc` tag.
+    pub components: Option<crate::components::Wire>,
 }
 
 impl Default for SendConfig {
@@ -130,6 +135,7 @@ impl Default for SendConfig {
             upload_retry_delay: std::time::Duration::from_secs(2),
             expiration: None,
             self_destruct_secs: None,
+            components: None,
         }
     }
 }
@@ -263,6 +269,20 @@ pub fn note_relay_ok(event_id: &EventId, accepted: bool) {
     });
 }
 
+/// Our own rumor `rumor_id` has come back from a relay while its send is still in flight, as a
+/// note to ourselves does before the relay's OK. That counts as the OK, and the send's own
+/// pending message is the one that becomes it: the echo knows nothing of what the send holds.
+pub(crate) fn settle_own_echo(rumor_id: &str) -> bool {
+    let wrap_id = {
+        let owner = wrap_confirms();
+        let map = owner.lock().unwrap();
+        map.values().find(|e| e.rumor_event_id == rumor_id).map(|e| e.wrap_id)
+    };
+    let Some(wrap_id) = wrap_id else { return false };
+    note_relay_ok(&wrap_id, true);
+    true
+}
+
 /// Flip an already-failed message back to Sent — a late relay OK proved
 /// the wrap was delivered.
 async fn rescue_failed_as_sent(entry: &WrapConfirm) {
@@ -274,6 +294,7 @@ async fn rescue_failed_as_sent(entry: &WrapConfirm) {
         state.finalize_pending_message(&entry.chat_id, &entry.pending_id, &entry.rumor_event_id)
     };
     let Some((_old_id, ref msg)) = finalized else { return };
+    settle_pending(entry.callback.as_ref(), &entry.chat_id, &entry.pending_id, Some(msg)).await;
     crate::log_info!(
         "[Send] late relay OK confirmed wrap {} — message {} rescued to sent",
         entry.wrap_id,
@@ -281,6 +302,9 @@ async fn rescue_failed_as_sent(entry: &WrapConfirm) {
     );
     entry.callback.on_sent(&entry.chat_id, &entry.pending_id, msg);
     entry.callback.on_persist(&entry.chat_id, msg);
+    if let Ok(Some(kept)) = crate::db::nip17_keys::get_resend_payload_by_pending(&entry.pending_id) {
+        crate::wrap_outbox::owe(&kept.wrap_event, &kept.relay_urls, &[], Vec::new());
+    }
     // A late OK proved delivery — drop the retained resend body.
     if let Some(rid) = entry.rumor.id {
         let _ = crate::db::nip17_keys::clear_resend_payload(&rid);
@@ -406,7 +430,12 @@ async fn retry_send_gift_wrap(
                         "[Send] attempt {}/{} — building gift-wrap failed: {}",
                         attempt + 1, max_attempts, e,
                     );
-                    last_error = Some(e);
+                    if !e.worth_repeating() {
+                        let why = e.to_string();
+                        fail_pending(&callback, receiver_npub, pending_id, &why).await;
+                        return Err(why);
+                    }
+                    last_error = Some(e.to_string());
                     if attempt + 1 < max_attempts {
                         crate::rt::time::sleep(config.retry_delay).await;
                     }
@@ -545,6 +574,7 @@ async fn retry_send_gift_wrap(
         // A late OK for an earlier attempt may have arrived while this one
         // was publishing.
         if confirm_ref.confirmed.load(Ordering::SeqCst) {
+            crate::wrap_outbox::owe(&wrap.event, &targets_ref.targeted_relays, &[], Vec::new());
             return Ok(finalize_gift_wrap_sent(
                 client, my_pk, receiver_npub, pending_id, event_id,
                 &rumor, config, &callback, confirm_ref, targets_ref,
@@ -573,6 +603,7 @@ async fn retry_send_gift_wrap(
                 confirm_ref.notify.notified(),
             ).await;
             if confirm_ref.confirmed.load(Ordering::SeqCst) {
+                crate::wrap_outbox::owe(&wrap.event, &targets_ref.targeted_relays, &[], Vec::new());
                 return Ok(finalize_gift_wrap_sent(
                     client, my_pk, receiver_npub, pending_id, event_id,
                     &rumor, config, &callback, confirm_ref, targets_ref,
@@ -584,6 +615,7 @@ async fn retry_send_gift_wrap(
     // No OK is no proof it didn't land: a relay seen holding the wrap is proof it did.
     if let (Some(wrap), Some(t), Some(entry)) = (built.as_ref(), targets.as_ref(), confirm.as_ref()) {
         if wrap_on_relays(client, &wrap.event, receiver, t).await {
+            crate::wrap_outbox::owe(&wrap.event, &t.targeted_relays, &[], Vec::new());
             return Ok(finalize_gift_wrap_sent(
                 client, my_pk, receiver_npub, pending_id, event_id,
                 &rumor, config, &callback, entry, t,
@@ -651,6 +683,151 @@ async fn wrap_on_relays(
     false
 }
 
+/// Pending rows this process saved: their sends are still running, whoever is logged in now.
+static SENDING: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+
+/// Marks a row saved while pending; its value is the time the message is signed with.
+fn unsent_key(pending_id: &str) -> String {
+    format!("unsent:{pending_id}")
+}
+
+/// The rumor a Channel send was signed as, which its row may not be filed under yet.
+fn unsent_rumor_key(channel: &str, at_ms: u64) -> String {
+    format!("unsent_rumor:{channel}:{at_ms}")
+}
+
+/// Records a Channel send's rumor for [`recover_unsent`], when a pending row waits on it.
+pub(crate) fn link_rumor(channel: &str, at_ms: u64, rumor_id: &str) {
+    let key = unsent_rumor_key(channel, at_ms);
+    if SENDING.lock().unwrap_or_else(|e| e.into_inner()).contains(&key) {
+        let _ = crate::db::set_sql_setting(key, rumor_id.to_string());
+    }
+}
+
+fn expect_rumor(chat_id: &str, at_ms: u64) {
+    if !chat_id.starts_with("npub1") {
+        SENDING.lock().unwrap_or_else(|e| e.into_inner()).insert(unsent_rumor_key(chat_id, at_ms));
+    }
+}
+
+/// Saves a pending message before anything is published.
+pub async fn keep_pending(callback: &dyn SendCallback, chat_id: &str, msg: &Message) {
+    if !callback.keeps_pending() {
+        return;
+    }
+    SENDING.lock().unwrap_or_else(|e| e.into_inner()).insert(msg.id.clone());
+    expect_rumor(chat_id, msg.at);
+    let saved = match crate::db::events::save_message(chat_id, msg).await {
+        Ok(()) => crate::db::set_sql_setting(unsent_key(&msg.id), msg.at.to_string()),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = saved {
+        crate::log_warn!("[Send] failed to keep the pending message: {}", e);
+    }
+}
+
+/// For a Channel message signed later than its row is dated (its files upload first).
+pub fn publishing_at(callback: &dyn SendCallback, chat_id: &str, pending_id: &str, at_ms: u64) {
+    if callback.keeps_pending() {
+        expect_rumor(chat_id, at_ms);
+        let _ = crate::db::set_sql_setting(unsent_key(pending_id), at_ms.to_string());
+    }
+}
+
+/// Saves what a pending row became, then drops the row if that has another id: a quit between
+/// leaves both, which [`recover_unsent`] tells apart, never neither.
+pub async fn settle_pending(callback: &dyn SendCallback, chat_id: &str, pending_id: &str, settled: Option<&Message>) {
+    if !callback.keeps_pending() {
+        return;
+    }
+    if let Some(msg) = settled {
+        if let Err(e) = crate::db::events::save_message(chat_id, msg).await {
+            crate::log_warn!("[Send] failed to save the sent message: {}", e);
+            return;
+        }
+    }
+    if pending_id.starts_with("pending-") && settled.is_none_or(|m| m.id != pending_id) {
+        let _ = crate::db::events::delete_event(pending_id).await;
+    }
+    forget_pending(chat_id, pending_id);
+}
+
+/// The row is settled or gone: nothing to recover.
+pub fn forget_pending(chat_id: &str, pending_id: &str) {
+    let key = unsent_key(pending_id);
+    if let Ok(Some(at_ms)) = crate::db::get_sql_setting(key.clone()) {
+        if let Ok(at_ms) = at_ms.parse() {
+            let _ = crate::db::remove_setting(&unsent_rumor_key(chat_id, at_ms));
+        }
+        let _ = crate::db::remove_setting(&key);
+    }
+}
+
+/// Turns sends an earlier run never finished into failed messages, to be retried: call before
+/// the chats load. One that did go out before the quit is only dropped.
+pub async fn recover_unsent() -> Result<(), String> {
+    let ids: Vec<String> = {
+        let conn = crate::db::get_db_connection_guard_static()?;
+        let mut stmt = conn
+            .prepare("SELECT substr(key, 8) FROM settings WHERE key >= 'unsent:' AND key < 'unsent;'")
+            .map_err(|e| format!("Failed to look for unsent messages: {}", e))?; // i18n-exempt: developer error
+        let rows = stmt.query_map([], |row| row.get(0)).map_err(|e| format!("Failed to look for unsent messages: {}", e))?; // i18n-exempt: developer error
+        rows.filter_map(Result::ok).collect()
+    };
+    for id in ids {
+        if SENDING.lock().unwrap_or_else(|e| e.into_inner()).contains(&id) {
+            continue;
+        }
+        match crate::db::events::get_message_by_id(&id).await? {
+            Some((chat_id, msg)) if msg.pending && msg.mine => {
+                recover_one(&chat_id, msg).await?;
+                forget_pending(&chat_id, &id);
+            }
+            Some((chat_id, _)) => forget_pending(&chat_id, &id),
+            None => {
+                let _ = crate::db::remove_setting(&unsent_key(&id));
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn recover_one(chat_id: &str, mut msg: Message) -> Result<(), String> {
+    let id = msg.id.clone();
+    (msg.pending, msg.failed) = (false, true);
+    if chat_id.starts_with("npub1") {
+        let sent = crate::db::nip17_keys::get_resend_payload_by_pending(&id)?
+            .and_then(|kept| kept.rumor.id)
+            .is_some_and(|rumor| crate::db::events::event_exists(&rumor.to_hex()).unwrap_or(false));
+        if sent {
+            #[cfg(not(target_arch = "wasm32"))]
+            msg.attachments.iter().for_each(discard_retry_copy);
+            return crate::db::events::delete_event(&id).await;
+        }
+    } else {
+        let at_ms = crate::db::get_sql_setting(unsent_key(&id))?.and_then(|v| v.parse().ok()).unwrap_or(msg.at);
+        if let Some(rumor) = crate::db::get_sql_setting(unsent_rumor_key(chat_id, at_ms))? {
+            if !crate::community::v2::service::is_unconfirmed(&rumor) {
+                // A relay took it: it shows as sent, or comes back from there.
+                #[cfg(not(target_arch = "wasm32"))]
+                msg.attachments.iter().for_each(discard_retry_copy);
+                if id != rumor {
+                    return crate::db::events::delete_event(&id).await;
+                }
+                msg.failed = false;
+            } else if id != rumor {
+                // It goes on as the message it was signed as, so nothing posts twice.
+                if !crate::db::events::event_exists(&rumor)? {
+                    msg.id = rumor;
+                    crate::db::events::save_message(chat_id, &msg).await?;
+                }
+                return crate::db::events::delete_event(&id).await;
+            }
+        }
+    }
+    crate::db::events::save_message(chat_id, &msg).await
+}
+
 /// Success epilogue shared by every confirmed path in the retry loop:
 /// finalize the pending message, notify, persist, fire the self-send.
 #[allow(clippy::too_many_arguments)]
@@ -666,13 +843,15 @@ async fn finalize_gift_wrap_sent(
     confirm: &Arc<WrapConfirm>,
     targets: &crate::inbox_relays::GiftWrapTargets,
 ) -> SendResult {
-    remove_wrap_confirm(&confirm.wrap_id);
     crate::inbox_relays::teardown_gift_wrap_targets(client, targets).await;
 
     let finalized = {
         let mut state = STATE.lock().await;
         state.finalize_pending_message(receiver_npub, pending_id, event_id)
     };
+    // Only now: until the message holds its real id, an echo of it must still find the send.
+    remove_wrap_confirm(&confirm.wrap_id);
+    settle_pending(callback.as_ref(), receiver_npub, pending_id, finalized.as_ref().map(|(_, m)| m)).await;
     if let Some((_old_id, ref finalized_msg)) = finalized {
         callback.on_sent(receiver_npub, pending_id, finalized_msg);
         callback.on_persist(receiver_npub, finalized_msg);
@@ -706,7 +885,7 @@ async fn finalize_gift_wrap_sent(
 /// gift-wrap with retry → finalize → callback.on_sent → optional self-send.
 /// Our pending message into its chat. A send answers a DM request, so the pictures and
 /// wallpaper held while it waited come down now.
-async fn add_pending(receiver_npub: &str, msg: &Message) {
+pub async fn add_pending(receiver_npub: &str, msg: &Message) {
     let answered = {
         let mut state = STATE.lock().await;
         let unanswered = crate::requests::shielded() && state.dm_unanswered(receiver_npub);
@@ -715,7 +894,10 @@ async fn add_pending(receiver_npub: &str, msg: &Message) {
     };
     if answered {
         let npub = receiver_npub.to_string();
-        crate::db::spawn_bound(async move { crate::wallpaper::release_held(&npub).await });
+        crate::db::spawn_bound(async move {
+            crate::wallpaper::release_held(&npub).await;
+            crate::dm_shared::release_held(&npub).await;
+        });
         crate::profile::sync::queue_profile_sync(receiver_npub.to_string(), crate::profile::sync::SyncPriority::Critical, true);
     }
 }
@@ -747,6 +929,9 @@ pub async fn send_dm(
     // our own-view echo populates `emoji_tags` for the renderer.
     let emoji_tags = crate::emoji_packs::resolve_outbound_emoji_tags(content);
 
+    // The chat's timer holds for every client, whether or not its caller resolved it.
+    let expiration = config.expiration.or_else(|| crate::self_destruct::resolve_send_expiry(receiver_npub));
+
     // Build pending message and add to state
     let mut msg = Message {
         id: pending_id.clone(),
@@ -758,7 +943,8 @@ pub async fn send_dm(
         npub: my_pk.to_bech32().ok(),
         emoji_tags: emoji_tags.clone(),
         text_spans: text_spans.clone(),
-        expiration: config.expiration,
+        expiration,
+        components: config.components.clone(),
         ..Default::default()
     };
     // The quote rides the message itself: the parent may be nowhere in the UI's memory.
@@ -767,6 +953,7 @@ pub async fn send_dm(
     add_pending(receiver_npub, &msg).await;
 
     callback.on_pending(receiver_npub, &msg);
+    keep_pending(callback.as_ref(), receiver_npub, &msg).await;
 
     // Build the rumor
     let milliseconds = now.as_millis() % 1000;
@@ -792,9 +979,12 @@ pub async fn send_dm(
         ));
     }
     rumor = rumor.tags(crate::text_spans::to_nostr_tags(&text_spans));
+    if let Some(wire) = &config.components {
+        rumor = rumor.tag(wire.nostr_tag());
+    }
     // NIP-40 self-destruct: stamp the rumor so compliant receivers honor the
     // expiry; retry_send_gift_wrap mirrors it onto the outer wrap for relays.
-    if let Some(exp) = config.expiration {
+    if let Some(exp) = expiration {
         rumor = rumor.tag(Tag::expiration(Timestamp::from_secs(exp)));
     }
     let built_rumor = rumor.finalize_unsigned_with_id(my_pk);
@@ -863,6 +1053,13 @@ pub async fn resend_failed_dm(
     let client = nostr_client().ok_or("Not logged in")?;
     let receiver = PublicKey::from_bech32(receiver_npub)
         .map_err(|e| format!("Invalid npub: {}", e))?;
+
+    // A message from an earlier run may only be on disk, and finalizing needs it in memory.
+    if STATE.lock().await.find_message(failed_msg_id).is_none() {
+        if let Ok(Some((_, msg))) = crate::db::events::get_message_by_id(failed_msg_id).await {
+            STATE.lock().await.add_message_to_participant(receiver_npub, &msg);
+        }
+    }
 
     // Flip the red row back to "sending"; the retry loop's own fail/finalize
     // path returns it to red or promotes it to sent.
@@ -947,7 +1144,7 @@ pub enum FileSource {
     Saved(std::path::PathBuf),
     /// Our own ciphertext of an upload that failed, kept to go again as it is: the same blob,
     /// under the key and nonce it was sealed with.
-    Sealed { path: std::path::PathBuf, hash: String, key: String, nonce: String, blob_sha256: String },
+    Sealed { path: std::path::PathBuf, hash: String, key: String, nonce: String, blob_sha256: String, stream: Option<String> },
 }
 
 /// Removes a file when dropped: the ciphertext of an upload that ended either way.
@@ -974,23 +1171,56 @@ fn outgoing_dir() -> std::path::PathBuf {
     crate::db::current_account_dir().map(|d| d.join("outgoing")).unwrap_or_else(|_| std::env::temp_dir())
 }
 
-/// A failed upload's ciphertext, kept for its retry: written out when it was sealed in memory.
+tokio::task_local! {
+    static OFF_DISK: ();
+}
+
+struct OffDisk;
+
+/// Files sent off disk this session, by plaintext hash: a retry of one stays off disk too.
+fn off_disk_files() -> Arc<std::sync::Mutex<std::collections::HashSet<String>>> {
+    crate::db::current_session().scoped::<OffDisk, _>()
+}
+
+/// Run a send whose files must leave no copy behind, as a private paste does. One cut off by the
+/// app closing has nothing to retry from.
+pub async fn off_disk<F: std::future::Future>(send: F) -> F::Output {
+    OFF_DISK.scope((), send).await
+}
+
 #[cfg(not(target_arch = "wasm32"))]
-pub fn keep_for_retry(body: &crate::blossom::UploadBody, guard: Option<TempFile>, hash: &str, key: &str, nonce: &str, pending_id: &str, mime: &str) {
-    let path = match (body, guard) {
-        (crate::blossom::UploadBody::File { .. }, Some(guard)) => guard.keep(),
-        (crate::blossom::UploadBody::Memory(data), _) => {
-            let dir = outgoing_dir();
-            let _ = std::fs::create_dir_all(&dir);
-            let path = dir.join(format!("{hash}-{pending_id}.enc"));
-            if std::fs::write(&path, &***data).is_err() {
-                return;
-            }
-            path
-        }
-        _ => return,
-    };
-    crate::media::pending::sealed(crate::simd::hex::hex_to_bytes_32(hash), path, key, nonce, mime);
+fn may_keep(hash: &str) -> bool {
+    let files = off_disk_files();
+    let mut files = files.lock().unwrap_or_else(|e| e.into_inner());
+    if OFF_DISK.try_with(|_| ()).is_ok() {
+        files.insert(hash.to_string());
+    }
+    !files.contains(hash)
+}
+
+/// The ciphertext goes to disk before its first byte goes up, so an app closed mid-send can still
+/// retry. Named whole or not at all.
+#[cfg(not(target_arch = "wasm32"))]
+async fn hold_while_sending(path: std::path::PathBuf, sealed: Arc<Vec<u8>>) -> Option<TempFile> {
+    crate::rt::spawn_blocking(move || {
+        std::fs::create_dir_all(path.parent()?).ok()?;
+        let part = path.with_extension("part");
+        let _part = TempFile(part.clone());
+        std::fs::write(&part, &**sealed).and_then(|()| std::fs::rename(&part, &path))
+            .inspect_err(|e| crate::log_warn!("[Send] nothing to retry from if interrupted: {e}"))
+            .ok()?;
+        Some(TempFile(path))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Keep a failed upload's ciphertext for its retry.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn keep_for_retry(held: Option<TempFile>, hash: &str, key: &str, nonce: &str, mime: &str) {
+    let Some(held) = held else { return };
+    crate::media::pending::sealed(crate::simd::hex::hex_to_bytes_32(hash), held.keep(), key, nonce, mime);
 }
 
 /// What a failed send of `att` can go again from, best first: the sender's own file, the
@@ -1006,13 +1236,16 @@ pub fn retry_source(att: &Attachment) -> Option<FileSource> {
         return crate::media::read_all(&*src).ok().map(|bytes| FileSource::Bytes(Arc::new(bytes)));
     }
     let prefix = format!("{}-", att.id);
-    let kept = std::fs::read_dir(outgoing_dir())
+    // The same file sent twice leaves copies under different keys, alike in name and size.
+    std::fs::read_dir(outgoing_dir())
         .ok()?
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.file_name().to_string_lossy().ends_with(".enc"))
-        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
-    let (blob_sha256, _) = crypto::stream::hash_file(&kept.path()).ok()?;
-    Some(FileSource::Sealed { path: kept.path(), hash: att.id.clone(), key: att.key.clone(), nonce: att.nonce.clone(), blob_sha256 })
+        .filter(|e| e.metadata().is_ok_and(|m| m.len() == att.size))
+        .find_map(|kept| {
+            let seen = crypto::stream::verify_file(&kept.path(), &att.key, &att.nonce).ok()?;
+            (seen.output_sha256 == att.id).then(|| FileSource::Sealed { path: kept.path(), hash: att.id.clone(), key: att.key.clone(), nonce: att.nonce.clone(), blob_sha256: seen.source_sha256, stream: att.stream.clone() })
+        })
 }
 
 /// Give up on a failed send for good. Its uploads leave the media servers only once nothing
@@ -1081,6 +1314,91 @@ fn sweep_older_than(dir: &std::path::Path, max_age: std::time::Duration) {
     }
 }
 
+/// An outgoing file laid out to stream, when it is long or large enough to be worth it.
+pub struct LaidOut {
+    pub source: FileSource,
+    /// `Attachment::stream` for the message.
+    pub stream: Option<String>,
+    /// The laid-out working copy, gone when this drops.
+    pub work: Option<TempFile>,
+    /// The sender's own file, which the bubble plays meanwhile: the same picture and sound.
+    pub shown: Option<std::path::PathBuf>,
+}
+
+/// Lays `source` out with a streaming index (`crate::streamable`): headers first, picture and
+/// sound copied untouched. Anything it can't lay out goes as it is.
+pub async fn lay_out(source: FileSource) -> LaidOut {
+    let as_is = |source| LaidOut { source, stream: None, work: None, shown: None };
+    match source {
+        FileSource::Bytes(bytes) => {
+            if (bytes.len() as u64) <= 1 << crate::streamable::MIN_CHUNK_LOG2 {
+                return as_is(FileSource::Bytes(bytes));
+            }
+            let input = Arc::clone(&bytes);
+            let done = crate::rt::spawn_blocking(move || {
+                // Below the size threshold only long audio is laid out: most such bytes are pictures.
+                let cap = if input.len() as u64 >= crate::streamable::THRESHOLD_BYTES { input.len() + (64 << 10) } else { 0 };
+                let mut out = std::io::Cursor::new(Vec::with_capacity(cap));
+                let r = crate::streamable::prepare(&mut std::io::Cursor::new(&input[..]), &mut out, &[]);
+                r.map(|p| p.map(|p| (out.into_inner(), p)))
+            })
+            .await;
+            match done {
+                Ok(Ok(Some((laid, p)))) => LaidOut {
+                    source: FileSource::Bytes(Arc::new(laid)),
+                    stream: Some(crate::streamable::attachment_value(&p.stream, p.duration_ms)),
+                    work: None,
+                    shown: None,
+                },
+                Ok(Err(e)) => {
+                    crate::log_warn!("[Stream] sent as it is: {e}");
+                    as_is(FileSource::Bytes(bytes))
+                }
+                _ => as_is(FileSource::Bytes(bytes)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        FileSource::Path(path) => lay_out_file(path, FileSource::Path).await,
+        #[cfg(not(target_arch = "wasm32"))]
+        FileSource::Saved(path) => lay_out_file(path, FileSource::Saved).await,
+        FileSource::Sealed { path, hash, key, nonce, blob_sha256, stream } => {
+            LaidOut { source: FileSource::Sealed { path, hash, key, nonce, blob_sha256, stream: None }, stream, work: None, shown: None }
+        }
+        #[allow(unreachable_patterns)]
+        other => as_is(other),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn lay_out_file(path: std::path::PathBuf, was: fn(std::path::PathBuf) -> FileSource) -> LaidOut {
+    let as_is = |path| LaidOut { source: was(path), stream: None, work: None, shown: None };
+    let Ok(meta) = std::fs::metadata(&path) else { return as_is(path) };
+    if meta.len() <= 1 << crate::streamable::MIN_CHUNK_LOG2 {
+        return as_is(path);
+    }
+    let work = outgoing_dir().join("work");
+    if std::fs::create_dir_all(&work).is_err() || crate::diskspace::ensure_room(&work, meta.len() + (1 << 20)).is_err() {
+        return as_is(path);
+    }
+    // device-clock: a file name, never compared with a time.
+    let nanos = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let dst = work.join(format!("stream-{nanos}"));
+    let (src, target) = (path.clone(), dst.clone());
+    match crate::rt::spawn_blocking(move || crate::streamable::prepare_file(&src, &target, &[])).await {
+        Ok(Ok(Some(p))) => LaidOut {
+            source: FileSource::Path(dst.clone()),
+            stream: Some(crate::streamable::attachment_value(&p.stream, p.duration_ms)),
+            work: Some(TempFile(dst)),
+            shown: Some(path),
+        },
+        Ok(Err(e)) => {
+            crate::log_warn!("[Stream] sent as it is: {e}");
+            as_is(path)
+        }
+        _ => as_is(path),
+    }
+}
+
 /// An outgoing attachment, ready for the upload.
 pub enum Sealed {
     /// A live blob of these bytes already exists: the message just names it.
@@ -1103,8 +1421,14 @@ pub async fn seal_or_reuse(
     // Every verified send or download of these bytes left url+key+nonce behind. Liveness
     // is proven, never assumed: a dead or unreachable blob falls through to a fresh upload.
     if let Ok(Some(r)) = crate::db::attachments::find_reusable_by_hash(hash) {
-        if crate::blossom::blob_is_served(&r.url, std::time::Duration::from_secs(5)).await {
+        let served = crate::blossom::or_cancelled(cancel.as_ref(), crate::blossom::blob_is_served(&r.url, std::time::Duration::from_secs(5)))
+            .await
+            .ok_or_else(|| "Upload cancelled".to_string())?;
+        if served {
             crate::log_info!("[SmartForward] {} reused ({}, {} KB) — no upload", &hash[..8.min(hash.len())], if r.mine { "own blob" } else { "foreign blob, mirroring in background" }, r.size / 1024);
+            if let FileSource::Sealed { path, .. } = &plain {
+                let _ = std::fs::remove_file(path);
+            }
             return Ok(Sealed::Reused(r));
         }
     }
@@ -1125,7 +1449,16 @@ pub async fn seal_or_reuse(
             })
             .await
             .map_err(|e| format!("Encryption failed: {}", e))??;
-            Sealed::Body(crate::blossom::UploadBody::Memory(Arc::new(sealed)), None)
+            let sealed = Arc::new(sealed);
+            #[cfg(not(target_arch = "wasm32"))]
+            // Only a send that is saved while pending can be retried after a restart.
+            let held = match may_keep(hash) && callback.keeps_pending() {
+                true => hold_while_sending(outgoing.join(format!("{hash}-{pending_id}.enc")), sealed.clone()).await,
+                false => None,
+            };
+            #[cfg(target_arch = "wasm32")]
+            let held = None;
+            Sealed::Body(crate::blossom::UploadBody::memory(sealed), held)
         }
         FileSource::Sealed { path, blob_sha256, .. } => {
             let len = std::fs::metadata(&path).map_err(|e| format!("Couldn't read the file: {e}"))?.len();
@@ -1133,9 +1466,15 @@ pub async fn seal_or_reuse(
         }
         FileSource::Path(path) | FileSource::Saved(path) => {
             let _ = std::fs::create_dir_all(&outgoing);
+            // The sealed copy sits beside the original until the upload ends.
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Ok(meta) = std::fs::metadata(&path) {
+                crate::diskspace::ensure_room(&outgoing, meta.len() + 16)?;
+            }
             let out = outgoing.join(format!("{}-{}.enc", hash, pending_id));
-            let guard = TempFile(out.clone());
-            let target = out.clone();
+            // Named only once whole: a half-sealed file must never pass for one to retry from.
+            let target = out.with_extension("part");
+            let part = TempFile(target.clone());
             let (stage_cb, pid, plain_hash) = (callback.clone(), pending_id.to_string(), hash.to_string());
             // Sealed from the sender's own file, so it must still be the bytes that were hashed.
             let (sealed_hash, len) = crate::rt::spawn_blocking(move || {
@@ -1147,6 +1486,8 @@ pub async fn seal_or_reuse(
             })
             .await
             .map_err(|e| format!("Encryption failed: {}", e))??;
+            std::fs::rename(&part.0, &out).map_err(|e| format!("Encryption failed: {}", e))?;
+            let guard = TempFile(out.clone());
             Sealed::Body(crate::blossom::UploadBody::file(out, len, &sealed_hash)?, Some(guard))
         }
     };
@@ -1190,10 +1531,21 @@ pub fn keep_sent(body: &crate::blossom::UploadBody, hash: &str, key: &str, nonce
         blob_sha256, pt_len, mime: mime.to_string(), origin: crate::db::media_store::Origin::Sent,
     };
     let kept = match body {
-        crate::blossom::UploadBody::Memory(data) => keep_bytes(data, keep(crypto::sha256_hex(data))),
+        crate::blossom::UploadBody::Memory(data, _) => keep_bytes(data, keep(body.sha256().to_string())),
         crate::blossom::UploadBody::File { path, sha256, .. } => keep_file(path, keep(sha256.to_string())),
     };
     kept.inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}")).is_ok()
+}
+
+/// Keep a sent blob in the web's store; it is in memory, as every web upload is.
+#[cfg(target_arch = "wasm32")]
+pub async fn keep_sent(body: &crate::blossom::UploadBody, hash: &str, key: &str, nonce: &str, pt_len: u64, mime: &str) -> bool {
+    let crate::blossom::UploadBody::Memory(data, _) = body else { return false };
+    let keep = crate::media::store::Keep {
+        hash: crate::simd::hex::hex_to_bytes_32(hash), key: key.to_string(), nonce: nonce.to_string(),
+        blob_sha256: body.sha256().to_string(), pt_len, mime: mime.to_string(), origin: crate::db::media_store::Origin::Sent,
+    };
+    crate::media::store::keep_bytes(data, keep).await.inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}")).is_ok()
 }
 
 async fn mark_send_failed(callback: &Arc<dyn SendCallback>, receiver_npub: &str, pending_id: &str, err: String) -> String {
@@ -1217,6 +1569,7 @@ pub async fn send_file_dm_from(
     let client = nostr_client().ok_or("Not logged in")?;
     let my_pk = my_public_key().ok_or("Public key not set")?;
     let reply_to = reply_to.filter(|r| !r.is_empty());
+    let LaidOut { source, stream, work: _laid_out, shown } = lay_out(source).await;
     // Sign the Blossom auth event via the active client signer so bunker
     // accounts route through NostrConnect (the user's identity key lives on
     // the remote signer; MY_SECRET_KEY only holds the NIP-46 client key).
@@ -1276,7 +1629,9 @@ pub async fn send_file_dm_from(
             FileSource::Bytes(bytes) => {
                 let _ = crate::media::ram::insert(hash, bytes.to_vec(), mime_type);
             }
-            FileSource::Path(path) | FileSource::Saved(path) => crate::media::pending::plain(hash, path.clone(), mime_type),
+            FileSource::Path(path) | FileSource::Saved(path) => {
+                crate::media::pending::plain(hash, shown.clone().unwrap_or_else(|| path.clone()), mime_type)
+            }
             FileSource::Sealed { path, key, nonce, .. } => crate::media::pending::sealed(hash, path.clone(), key, nonce, mime_type),
         }
         (file_hash, String::new(), img_meta, plain_len)
@@ -1304,23 +1659,34 @@ pub async fn send_file_dm_from(
         img_meta: img_meta.clone(), downloading: false, downloaded: false, verified: true,
         resident: crate::media::resident(&crate::simd::hex::hex_to_bytes_32(&file_hash)),
         webxdc_topic: webxdc_topic.clone(),
+        stream: stream.clone(),
         ..Default::default()
     };
+    let lifespan = config.self_destruct_secs.or_else(|| {
+        config.expiration.is_none().then(|| crate::self_destruct::chat_duration_secs(receiver_npub)).flatten()
+    });
     let mut msg = Message {
         id: pending_id.clone(), content: content.unwrap_or("").to_string(),
         replied_to: reply_to.unwrap_or("").to_string(),
         at: now.as_millis() as u64, pending: true, mine: true,
         npub: my_pk.to_bech32().ok(), attachments: vec![attachment.clone()],
         // A lifespan is stamped after the upload; the bubble shows no clock until then.
-        expiration: if config.self_destruct_secs.is_some() { None } else { config.expiration },
+        expiration: if lifespan.is_some() { None } else { config.expiration },
         ..Default::default()
     };
     let _ = crate::db::events::populate_reply_context(&mut msg).await;
     add_pending(receiver_npub, &msg).await;
     callback.on_pending(receiver_npub, &msg);
+    keep_pending(callback.as_ref(), receiver_npub, &msg).await;
     let cancel = config.cancel_token.clone().or_else(|| callback.cancel_token(&pending_id));
 
     // Encrypt and upload, or reference a live blob of the same bytes and skip both.
+    // A reused blob uploads nothing, so the web seals its own copy from these.
+    #[cfg(target_arch = "wasm32")]
+    let held = match &source {
+        FileSource::Bytes(b) => Some(Arc::clone(b)),
+        _ => None,
+    };
     let plain = source;
     let sealed = match seal_or_reuse(plain, &file_hash, &params.key, &params.nonce, &pending_id, callback.clone(), cancel.clone()).await {
         Ok(sealed) => sealed,
@@ -1370,6 +1736,22 @@ pub async fn send_file_dm_from(
         // Reuse: the attachment already points at a live blob. No upload, no
         // fan-out — the send is just the message.
         None => {
+            #[cfg(target_arch = "wasm32")]
+            if let Some(plain) = held.as_deref() {
+                let hash = crate::simd::hex::hex_to_bytes_32(&file_hash);
+                let kept = crate::media::store::holds(&hash)
+                    || crate::media::store::keep_sealed(plain, hash, mime_type, crate::db::media_store::Origin::Sent)
+                        .await
+                        .inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}"))
+                        .is_ok();
+                if kept {
+                    STATE.lock().await.update_message(&pending_id, |msg| {
+                        if let Some(att) = msg.attachments.last_mut() {
+                            att.set_downloaded(true);
+                        }
+                    });
+                }
+            }
             callback.on_upload_complete(receiver_npub, &pending_id, &file_hash, &att_url);
             // A FOREIGN blob's lifetime belongs to its uploader; mirror it to
             // our servers in the background as availability insurance. Never
@@ -1387,7 +1769,6 @@ pub async fn send_file_dm_from(
             (att_url.clone(), Vec::new())
         }
         Some(encrypted) => {
-            #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
             let body = encrypted.clone();
             let accepted = match crate::blossom::upload_body_with_progress_and_failover(
                 signer.clone(), servers, encrypted, Some(mime_type),
@@ -1399,14 +1780,18 @@ pub async fn send_file_dm_from(
                 Err(e) => {
                     #[cfg(not(target_arch = "wasm32"))]
                     if !cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
-                        keep_for_retry(&body, ciphertext_file, &file_hash, &att_key, &att_nonce, &pending_id, mime_type);
+                        keep_for_retry(ciphertext_file, &file_hash, &att_key, &att_nonce, mime_type);
                     }
                     return Err(mark_send_failed(&callback, receiver_npub, &pending_id, format!("Upload failed: {}", e)).await);
                 }
             };
             // The account keeps media: the blob just uploaded is the copy it keeps.
             #[cfg(not(target_arch = "wasm32"))]
-            if crate::media::keep_media() && keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type) {
+            let kept = crate::media::keep_media() && keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type);
+            // The web always keeps it: the sender has no file of their own to show it from.
+            #[cfg(target_arch = "wasm32")]
+            let kept = keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type).await;
+            if kept {
                 let mut state = STATE.lock().await;
                 state.update_message(&pending_id, |msg| {
                     if let Some(att) = msg.attachments.last_mut() {
@@ -1426,17 +1811,19 @@ pub async fn send_file_dm_from(
             }
             callback.on_upload_complete(receiver_npub, &pending_id, &file_hash, &upload_url);
 
-            // BUD-04 mirror fan-out: bounded, best-effort. Verified mirrors ride the
-            // rumor as NIP-17 `fallback` tags so the message survives its primary
-            // host dying later; zero mirrors never delays or fails the send.
-            let mirror_urls = crate::blossom::mirror_blob_to_servers(
-                signer.clone(),
-                &upload_url,
-                crate::state::get_blossom_servers(),
-                2,
-                std::time::Duration::from_secs(5),
-                std::slice::from_ref(&accepted.server),
-            ).await;
+            // BUD-04 copies go up behind the send. The rumor names where they will be as NIP-17
+            // `fallback` tags, so the message survives its primary host dying later.
+            let mirror_urls = if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+                Vec::new()
+            } else {
+                crate::blossom_mirrors::mirror_behind(
+                    signer.clone(),
+                    &upload_url,
+                    &crate::state::get_blossom_servers(),
+                    2,
+                    std::slice::from_ref(&accepted.server),
+                )
+            };
             if !mirror_urls.is_empty() {
                 let mut state = STATE.lock().await;
                 state.update_message(&pending_id, |msg| {
@@ -1449,10 +1836,9 @@ pub async fn send_file_dm_from(
         }
     };
 
-    // A cancel during the mirror fan-out or the publish must not deliver: the
-    // bubble is already gone on the sender's side.
+    // A cancel after the upload must not deliver; failing the bubble is what removes it.
     if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Err("Upload cancelled".to_string());
+        return Err(mark_send_failed(&callback, receiver_npub, &pending_id, "Upload cancelled".to_string()).await);
     }
 
     // Build Kind 15
@@ -1489,11 +1875,16 @@ pub async fn send_file_dm_from(
         }
         file_rumor = file_rumor.tag(Tag::custom("dim", [format!("{}x{}", meta.width, meta.height)]));
     }
+    if let Some((values, duration)) = stream.as_deref().and_then(crate::streamable::attachment_value_to_wire) {
+        file_rumor = file_rumor.tag(Tag::custom(crate::streamable::TAG, values));
+        if let Some(d) = duration {
+            file_rumor = file_rumor.tag(Tag::custom("duration", [d]));
+        }
+    }
     file_rumor = file_rumor.tag(Tag::custom("ms", [milliseconds.to_string()]));
     // The self-destruct clock starts at publish: resolve the lifespan now that the
     // upload is done, and put the same stamp on the sender's own bubble.
-    let expiration = config
-        .self_destruct_secs
+    let expiration = lifespan
         .and_then(crate::self_destruct::expiry_after)
         .or(config.expiration);
     if let Some(exp) = expiration {
@@ -1859,9 +2250,29 @@ mod seal_tests {
     #[derive(Default)]
     struct Stages(Mutex<Vec<(String, Option<u8>)>>);
     impl SendCallback for Stages {
+        // As the app's: a send saved while pending, so it can be retried after a restart.
+        fn keeps_pending(&self) -> bool {
+            true
+        }
         fn on_upload_stage(&self, _: &str, stage: &str, pct: Option<u8>) {
             self.0.lock().unwrap().push((stage.to_string(), pct));
         }
+    }
+
+    #[tokio::test]
+    async fn long_quiet_audio_is_laid_out_however_small() {
+        // Six minutes of 32 kb/s MPEG-2 Layer III at 22.05 kHz: about 1.4 MB.
+        let frame = 72 * 32_000 / 22_050;
+        let mut mp3 = Vec::new();
+        for _ in 0..(360 * 22_050 / 576) {
+            let mut f = vec![0u8; frame];
+            f[..4].copy_from_slice(&[0xFF, 0xF3, 0x48, 0xC0]);
+            mp3.extend_from_slice(&f);
+        }
+        let laid = lay_out(FileSource::Bytes(Arc::new(mp3.clone()))).await;
+        assert!(laid.stream.is_some(), "six minutes streams");
+        let short = lay_out(FileSource::Bytes(Arc::new(mp3[..mp3.len() / 3].to_vec()))).await;
+        assert!(short.stream.is_none(), "two minutes downloads whole");
     }
 
     #[tokio::test]
@@ -1878,7 +2289,7 @@ mod seal_tests {
             let sealed = seal_or_reuse(source, &hash, &params.key, &params.nonce, "pending-1", stages.clone(), None).await.unwrap();
             let Sealed::Body(body, guard) = sealed else { panic!("nothing to reuse without a database") };
             let ciphertext = match &body {
-                crate::blossom::UploadBody::Memory(b) => b.to_vec(),
+                crate::blossom::UploadBody::Memory(b, _) => b.to_vec(),
                 crate::blossom::UploadBody::File { path, .. } => std::fs::read(path).unwrap(),
             };
             assert_eq!(body.len(), plain.len() as u64 + 16);
@@ -1886,13 +2297,99 @@ mod seal_tests {
             let stages = stages.0.lock().unwrap().clone();
             assert_eq!(stages.first().unwrap().0, "encrypting");
             assert_eq!(stages.last().unwrap(), &("starting".to_string(), None));
-            assert_eq!(guard.is_some(), from_file);
-            if let crate::blossom::UploadBody::File { path, .. } = &body {
-                drop(guard);
-                assert!(!path.exists(), "the ciphertext goes with its guard");
-            }
+            let guard = guard.expect("on disk before it uploads, however it came");
+            let path = guard.0.clone();
+            assert_eq!(from_file, matches!(body, crate::blossom::UploadBody::File { .. }));
+            assert_eq!(std::fs::read(&path).unwrap(), ciphertext);
+            assert!(!path.with_extension("part").exists());
+            drop(guard);
+            assert!(!path.exists(), "the ciphertext goes with its guard");
         }
         let _ = std::fs::remove_file(&src);
+    }
+
+    #[tokio::test]
+    async fn a_retry_takes_only_the_copy_sealed_under_its_own_key() {
+        let plain = vec![4u8; 5000];
+        let hash = crypto::sha256_hex(&plain);
+        let (mine, other) = (crypto::generate_encryption_params(), crypto::generate_encryption_params());
+        let attachment = Attachment {
+            id: hash.clone(), key: mine.key.clone(), nonce: mine.nonce.clone(), size: 5016, ..Default::default()
+        };
+        crate::db::with_session(crate::db::Session::empty(), async {
+            let mut kept = Vec::new();
+            for (pending, params) in [("pending-first", &mine), ("pending-second", &other)] {
+                let source = FileSource::Bytes(Arc::new(plain.clone()));
+                let sealed = seal_or_reuse(source, &hash, &params.key, &params.nonce, pending, Arc::new(Stages::default()), None).await.unwrap();
+                let Sealed::Body(_, Some(guard)) = sealed else { panic!("kept while sending") };
+                kept.push(guard.keep());
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let Some(FileSource::Sealed { path, .. }) = retry_source(&attachment) else { panic!("nothing to retry from") };
+            assert_eq!(path, kept[0]);
+
+            std::fs::remove_file(&kept[0]).unwrap();
+            assert!(retry_source(&attachment).is_none(), "another key's copy is never sent under this one");
+            std::fs::remove_file(&kept[1]).unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_send_cut_off_mid_upload_has_something_to_retry_from() {
+        let plain = vec![9u8; 5000];
+        let params = crypto::generate_encryption_params();
+        let hash = crypto::sha256_hex(&plain);
+        let attachment = Attachment {
+            id: hash.clone(), key: params.key.clone(), nonce: params.nonce.clone(), size: 5016, ..Default::default()
+        };
+        crate::db::with_session(crate::db::Session::empty(), async {
+            let source = FileSource::Bytes(Arc::new(plain.clone()));
+            let sealed = seal_or_reuse(source, &hash, &params.key, &params.nonce, "pending-cut", Arc::new(Stages::default()), None).await.unwrap();
+            let Sealed::Body(_, Some(guard)) = sealed else { panic!("kept while sending") };
+            // A killed process runs no destructors.
+            let path = guard.keep();
+            let Some(FileSource::Sealed { path: found, .. }) = retry_source(&attachment) else { panic!("nothing to retry from") };
+            assert_eq!(found, path);
+
+            std::fs::write(&path, [0u8; 40]).unwrap();
+            assert!(retry_source(&attachment).is_none(), "a cut-short copy is never sent");
+            std::fs::remove_file(&path).unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_private_paste_never_reaches_disk() {
+        let plain = vec![3u8; 4000];
+        let params = crypto::generate_encryption_params();
+        let hash = crypto::sha256_hex(&plain);
+        crate::db::with_session(crate::db::Session::empty(), async {
+            let seal = || {
+                let source = FileSource::Bytes(Arc::new(plain.clone()));
+                seal_or_reuse(source, &hash, &params.key, &params.nonce, "pending-private", Arc::new(Stages::default()), None)
+            };
+            let Sealed::Body(_, held) = off_disk(seal()).await.unwrap() else { panic!("sealed") };
+            assert!(held.is_none());
+            // Its retry runs outside the scope and still leaves nothing.
+            let Sealed::Body(_, held) = seal().await.unwrap() else { panic!("sealed") };
+            assert!(held.is_none());
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_send_nothing_could_retry_writes_no_copy() {
+        let plain = vec![5u8; 4000];
+        let params = crypto::generate_encryption_params();
+        let hash = crypto::sha256_hex(&plain);
+        crate::db::with_session(crate::db::Session::empty(), async {
+            let source = FileSource::Bytes(Arc::new(plain.clone()));
+            let sealed = seal_or_reuse(source, &hash, &params.key, &params.nonce, "pending-bot", Arc::new(NoOpSendCallback), None).await;
+            let Sealed::Body(_, held) = sealed.unwrap() else { panic!("sealed") };
+            assert!(held.is_none());
+        })
+        .await;
     }
 
     #[tokio::test]
@@ -1927,6 +2424,58 @@ mod seal_tests {
         assert!(att.resident, "the bubble draws the bytes it's sending, rather than offering to download them");
     }
 
+    /// A note to self comes back from the relay before its OK: it must not become a second
+    /// row, and the sent row must keep what only the send knows (the file it kept).
+    #[tokio::test]
+    async fn our_own_echo_waits_for_the_send_it_belongs_to() {
+        let session = crate::db::Session::empty();
+        crate::db::with_session(session, async {
+            let me = Keys::generate().public_key().to_bech32().unwrap();
+            let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "note").finalize_unsigned_with_id(Keys::generate().public_key());
+            let real = rumor.id.unwrap().to_hex();
+            let pending_id = "pending-1".to_string();
+            let held = Attachment { id: "ab".repeat(32), downloaded: true, ..Default::default() };
+            let pending = Message { id: pending_id.clone(), pending: true, mine: true, attachments: vec![held], ..Default::default() };
+            assert!(STATE.lock().await.add_message_to_participant(&me, &pending));
+            assert!(!settle_own_echo(&real), "nothing in flight yet");
+
+            let wrap_id = EventId::from_byte_array([7; 32]);
+            let entry = Arc::new(WrapConfirm {
+                wrap_id,
+                chat_id: me.clone(),
+                pending_id: pending_id.clone(),
+                rumor_event_id: real.clone(),
+                rumor,
+                callback: Arc::new(NoOpSendCallback),
+                self_send: false,
+                confirmed: AtomicBool::new(false),
+                rescued: AtomicBool::new(false),
+                loop_exited: AtomicBool::new(false),
+                notify: tokio::sync::Notify::new(),
+                session: Arc::downgrade(&crate::db::current_session()),
+                registered_at: web_time::Instant::now(),
+            });
+            register_wrap_confirm(entry.clone());
+
+            let echo = Message {
+                id: real.clone(), mine: true,
+                attachments: vec![Attachment { id: "ab".repeat(32), downloaded: false, ..Default::default() }],
+                ..Default::default()
+            };
+            let added = crate::event_handler::commit_dm_message(
+                echo, &me, true, true, &"07".repeat(32), [7; 32], 1_700_000_000, &crate::event_handler::NoOpEventHandler, false,
+            ).await;
+            assert!(!added, "the echo adds no row");
+            assert!(entry.confirmed.load(Ordering::SeqCst), "the echo stands for the relay's OK");
+
+            let (_, sent) = STATE.lock().await.finalize_pending_message(&me, &pending_id, &real).unwrap();
+            assert!(sent.attachments[0].downloaded, "the sent row keeps the file");
+            assert_eq!(STATE.lock().await.get_chat(&me).unwrap().messages.len(), 1);
+            remove_wrap_confirm(&wrap_id);
+        })
+        .await;
+    }
+
     #[tokio::test]
     async fn a_pending_wrap_confirm_does_not_keep_its_account_alive() {
         let session = crate::db::Session::empty();
@@ -1956,5 +2505,226 @@ mod seal_tests {
         let weak = Arc::downgrade(&session);
         drop(session);
         assert!(weak.upgrade().is_none(), "the account is freed once nothing else holds it");
+    }
+}
+
+#[cfg(test)]
+mod unsent_tests {
+    use super::*;
+
+    struct Kept;
+    impl SendCallback for Kept {
+        fn keeps_pending(&self) -> bool {
+            true
+        }
+    }
+
+    const PEER: &str = "npub1sn0wdenkukak0d9dfczzeacvhkrgz92ak56egt7vdgzn8pv2wfqqhrjdv9";
+
+    fn account() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
+        let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        let tmp = tempfile::tempdir().unwrap();
+        let npub = Keys::generate().public_key().to_bech32().unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        crate::db::set_current_account(npub.clone()).unwrap();
+        crate::db::init_database(&npub).unwrap();
+        (tmp, guard)
+    }
+
+    fn pending(id: &str) -> Message {
+        Message { id: id.into(), content: "quit me".into(), at: 1_800_000_000_123, pending: true, mine: true, ..Default::default() }
+    }
+
+    fn rumor() -> (Keys, UnsignedEvent) {
+        let me = Keys::generate();
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "quit me")
+            .tag(Tag::public_key(PublicKey::from_bech32(PEER).unwrap()))
+            .finalize_unsigned_with_id(me.public_key());
+        (me, rumor)
+    }
+
+    /// What a new process knows: nothing is being sent.
+    async fn restart() {
+        SENDING.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        recover_unsent().await.unwrap();
+    }
+
+    fn stash(pending_id: &str, rumor: &UnsignedEvent) -> EventId {
+        let wrap = EventBuilder::new(Kind::GiftWrap, "wrap").finalize(&Keys::generate()).unwrap();
+        let to = PublicKey::from_bech32(PEER).unwrap();
+        let secret = Keys::generate();
+        let role = crate::db::nip17_keys::WrapRole::Recipient;
+        crate::db::nip17_keys::store_wrap_key(&wrap.id, &rumor.id.unwrap(), &to, role, secret.secret_key(), &[]).unwrap();
+        crate::db::nip17_keys::stash_resend_payload(&wrap.id, pending_id, &wrap, rumor).unwrap();
+        wrap.id
+    }
+
+    async fn stored(id: &str) -> Option<Message> {
+        crate::db::events::get_message_by_id(id).await.unwrap().map(|(_, m)| m)
+    }
+
+    #[tokio::test]
+    async fn a_quit_mid_send_leaves_a_failed_message() {
+        let (_tmp, _guard) = account();
+        keep_pending(&Kept, PEER, &pending("pending-1")).await;
+        restart().await;
+        let back = stored("pending-1").await.expect("kept");
+        assert!(back.failed && !back.pending);
+        assert_eq!((back.content.as_str(), back.at), ("quit me", 1_800_000_000_123));
+    }
+
+    #[tokio::test]
+    async fn a_send_still_running_is_left_alone() {
+        let (_tmp, _guard) = account();
+        keep_pending(&Kept, PEER, &pending("pending-2")).await;
+        recover_unsent().await.unwrap();
+        let back = stored("pending-2").await.unwrap();
+        assert!(back.pending && !back.failed);
+    }
+
+    #[tokio::test]
+    async fn a_quit_before_the_relay_answered_keeps_the_same_wrap_to_retry() {
+        let (_tmp, _guard) = account();
+        let (_me, rumor) = rumor();
+        keep_pending(&Kept, PEER, &pending("pending-3")).await;
+        let wrap_id = stash("pending-3", &rumor);
+        restart().await;
+        assert!(stored("pending-3").await.unwrap().failed);
+        // Relays drop a duplicate of the same event, so a retry can't post twice.
+        let kept = crate::db::nip17_keys::get_resend_payload_by_pending("pending-3").unwrap().unwrap();
+        assert_eq!(kept.wrap_event.id, wrap_id);
+    }
+
+    #[tokio::test]
+    async fn a_quit_between_saving_the_sent_copy_and_dropping_the_pending_one_leaves_one() {
+        let (_tmp, _guard) = account();
+        let (_me, rumor) = rumor();
+        let sent_id = rumor.id.unwrap().to_hex();
+        keep_pending(&Kept, PEER, &pending("pending-4")).await;
+        stash("pending-4", &rumor);
+        let sent = Message { id: sent_id.clone(), pending: false, ..pending("pending-4") };
+        crate::db::events::save_message(PEER, &sent).await.unwrap();
+        restart().await;
+        assert!(stored("pending-4").await.is_none());
+        let back = stored(&sent_id).await.unwrap();
+        assert!(!back.failed && !back.pending);
+    }
+
+    #[tokio::test]
+    async fn a_sent_message_replaces_its_pending_row() {
+        let (_tmp, _guard) = account();
+        let (_me, rumor) = rumor();
+        let sent_id = rumor.id.unwrap().to_hex();
+        keep_pending(&Kept, PEER, &pending("pending-5")).await;
+        let sent = Message { id: sent_id.clone(), pending: false, ..pending("pending-5") };
+        settle_pending(&Kept, PEER, "pending-5", Some(&sent)).await;
+        restart().await;
+        assert!(stored("pending-5").await.is_none());
+        assert!(!stored(&sent_id).await.unwrap().failed);
+    }
+
+    #[tokio::test]
+    async fn a_pending_message_is_sealed_on_disk() {
+        let (_tmp, _guard) = account();
+        struct Clear;
+        impl Drop for Clear {
+            fn drop(&mut self) {
+                crate::state::set_encryption_enabled(false);
+                crate::state::ENCRYPTION_KEY.clear(&[]);
+            }
+        }
+        let _clear = Clear;
+        crate::state::ENCRYPTION_KEY.set([0x33; 32], &[]);
+        crate::state::set_encryption_enabled(true);
+        keep_pending(&Kept, PEER, &pending("pending-6")).await;
+        let raw: String = crate::db::get_db_connection_guard_static()
+            .unwrap()
+            .query_row("SELECT unpack(content) FROM events WHERE id = 'pending-6'", [], |r| r.get(0))
+            .unwrap();
+        assert!(!raw.is_empty() && !raw.contains("quit me"));
+    }
+
+    #[tokio::test]
+    async fn a_caller_that_does_not_ask_saves_nothing() {
+        let (_tmp, _guard) = account();
+        keep_pending(&NoOpSendCallback, PEER, &pending("pending-7")).await;
+        assert!(stored("pending-7").await.is_none());
+    }
+
+    const CHANNEL: &str = "4c2b0f6d9a1e3b7c5d8f2a4e6c9b1d3f5a7e9c2b4d6f8a1c3e5b7d9f2a4c6e8b";
+
+    fn signed_as(at_ms: u64) -> String {
+        let rumor = "ab".repeat(32);
+        link_rumor(CHANNEL, at_ms, &rumor);
+        rumor
+    }
+
+    #[tokio::test]
+    async fn a_quit_mid_channel_send_leaves_a_failed_message() {
+        let (_tmp, _guard) = account();
+        let id = "cd".repeat(32);
+        keep_pending(&Kept, CHANNEL, &pending(&id)).await;
+        keep_pending(&Kept, CHANNEL, &pending("pending-8")).await;
+        restart().await;
+        for id in [id.as_str(), "pending-8"] {
+            let back = stored(id).await.expect("kept");
+            assert!(back.failed && !back.pending);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_signed_channel_send_comes_back_as_the_message_it_was_signed_as() {
+        let (_tmp, _guard) = account();
+        keep_pending(&Kept, CHANNEL, &pending("pending-9")).await;
+        publishing_at(&Kept, CHANNEL, "pending-9", 42);
+        let rumor = signed_as(42);
+        let wrap = EventBuilder::new(Kind::GiftWrap, "wrap").finalize(&Keys::generate()).unwrap();
+        crate::db::set_sql_setting(format!("unconfirmed_wrap:{rumor}"), wrap.as_json()).unwrap();
+        restart().await;
+        assert!(stored("pending-9").await.is_none());
+        let back = stored(&rumor).await.expect("renamed");
+        assert!(back.failed && !back.pending);
+    }
+
+    #[tokio::test]
+    async fn a_channel_send_a_relay_took_leaves_no_second_copy() {
+        let (_tmp, _guard) = account();
+        let msg = pending("pending-10");
+        keep_pending(&Kept, CHANNEL, &msg).await;
+        let rumor = signed_as(msg.at);
+        restart().await;
+        assert!(stored("pending-10").await.is_none() && stored(&rumor).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_channel_message_a_relay_took_comes_back_as_sent() {
+        let (_tmp, _guard) = account();
+        let id = "12".repeat(32);
+        let msg = pending(&id);
+        keep_pending(&Kept, CHANNEL, &msg).await;
+        link_rumor(CHANNEL, msg.at, &id);
+        restart().await;
+        let back = stored(&id).await.unwrap();
+        assert!(!back.failed && !back.pending);
+    }
+
+    #[tokio::test]
+    async fn only_a_waiting_row_records_its_rumor() {
+        let (_tmp, _guard) = account();
+        link_rumor(CHANNEL, 7, &"34".repeat(32));
+        assert!(crate::db::get_sql_setting(unsent_rumor_key(CHANNEL, 7)).unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_settled_row_keeps_its_own_id() {
+        let (_tmp, _guard) = account();
+        let id = "ef".repeat(32);
+        keep_pending(&Kept, CHANNEL, &pending(&id)).await;
+        let sent = Message { pending: false, ..pending(&id) };
+        settle_pending(&Kept, CHANNEL, &id, Some(&sent)).await;
+        restart().await;
+        assert!(!stored(&id).await.unwrap().failed);
     }
 }

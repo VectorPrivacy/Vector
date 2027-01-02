@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dice Race</title>
+    <script src="webxdc.js"></script>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #1e1e1e; color: #e8e8e8; margin: 0; padding: 24px; }
+        h1 { margin: 0 0 4px; font-size: 1.6rem; }
+        #status { color: #9a9a9a; margin-bottom: 20px; }
+        button { font: inherit; padding: 10px 18px; border: 0; border-radius: 10px; background: #3a3a3a; color: inherit; cursor: pointer; }
+        button:disabled { opacity: 0.4; cursor: default; }
+        ul { list-style: none; padding: 0; }
+        li { padding: 8px 12px; margin: 6px 0; background: #2a2a2a; border-radius: 8px; display: flex; justify-content: space-between; }
+        #log { color: #9a9a9a; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+    <h1>Dice Race</h1>
+    <div id="status"></div>
+    <button id="sit">Take a seat</button>
+    <button id="start">Start</button>
+    <button id="roll">Roll</button>
+    <ul id="seats"></ul>
+    <div id="log"></div>
+    <script>
+        const SEATS = 4, GOAL = 30;
+        const enc = new TextEncoder(), dec = new TextDecoder();
+        const me = webxdc.selfAddr;
+        const channel = webxdc.joinRealtimeChannel();
+        const presence = vector.presence;
+
+        // Whole game state, sent in full after every change so a lost message heals.
+        let game = { v: 0, players: [], names: {}, scores: {}, round: 0, turn: 0, started: 0, winner: null };
+
+        const send = (msg) => channel.send(enc.encode(JSON.stringify(msg)));
+        const share = () => { game.v++; send({ t: 'state', game }); render(); };
+        const log = (text) => { document.getElementById('log').textContent = text; };
+
+        channel.setListener((bytes) => {
+            const msg = JSON.parse(dec.decode(bytes));
+            if (msg.t === 'hello') send({ t: 'state', game });
+            if (msg.t === 'state' && msg.game.v > game.v) { game = msg.game; render(); }
+        });
+
+        // Someone arrived, from a profile's Join button or from the chat.
+        presence.onJoin(({ addr }) => {
+            log(game.players.includes(addr) ? 'A player came back.' : 'Someone joined: there\'s a seat for them.');
+            send({ t: 'state', game });
+        });
+
+        document.getElementById('sit').onclick = () => {
+            if (game.players.includes(me) || game.players.length >= SEATS) return;
+            game.players.push(me);
+            game.names[me] = webxdc.selfName;
+            game.scores[me] = 0;
+            share();
+        };
+
+        document.getElementById('start').onclick = () => {
+            game.players.forEach((p) => { game.scores[p] = 0; });
+            Object.assign(game, { round: 1, turn: 0, started: Date.now(), winner: null });
+            share();
+        };
+
+        document.getElementById('roll').onclick = () => {
+            if (game.players[game.turn] !== me || game.winner) return;
+            game.scores[me] += 1 + Math.floor(Math.random() * 6);
+            if (game.scores[me] >= GOAL) game.winner = me;
+            game.turn = (game.turn + 1) % game.players.length;
+            if (game.turn === 0) game.round++;
+            share();
+        };
+
+        // What everyone who can see my status reads on my profile.
+        function showPresence() {
+            const seated = game.players.length;
+            if (!game.players.includes(me)) return presence.clear();
+            if (game.winner) {
+                return presence.set({ details: 'Finished a race', state: `${game.names[game.winner]} won` });
+            }
+            if (!game.round) {
+                return presence.set({
+                    details: 'In the lobby',
+                    state: 'Waiting for players',
+                    party: { size: seated, max: SEATS },
+                    joinable: seated < SEATS,
+                });
+            }
+            presence.set({
+                details: `Racing to ${GOAL}`,
+                state: `Round ${game.round}, ${game.scores[me]} points`,
+                party: { size: seated, max: SEATS },
+                start: game.started,
+                joinable: seated < SEATS,
+            });
+        }
+
+        function render() {
+            const mine = game.players.includes(me);
+            const status = game.winner ? `${game.names[game.winner]} wins!`
+                : game.round ? `Round ${game.round}: ${game.names[game.players[game.turn]]} to roll`
+                : `${game.players.length} of ${SEATS} seated`;
+            document.getElementById('status').textContent = status;
+            document.getElementById('sit').disabled = mine || game.players.length >= SEATS;
+            document.getElementById('start').disabled = !mine || game.players.length < 2 || (game.round && !game.winner);
+            document.getElementById('roll').disabled = !game.round || !!game.winner || game.players[game.turn] !== me;
+            document.getElementById('seats').replaceChildren(...game.players.map((p) => {
+                const li = document.createElement('li');
+                li.textContent = game.names[p];
+                const score = document.createElement('span');
+                score.textContent = game.scores[p];
+                li.append(score);
+                return li;
+            }));
+            showPresence();
+        }
+
+        render();
+        send({ t: 'hello' });
+    </script>
+</body>
+</html>

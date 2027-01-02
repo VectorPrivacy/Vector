@@ -1,0 +1,14 @@
+crop-square-title = Изрязване до квадрат
+crop-square-hint = Плъзни, за да преместиш. Плъзни ъгъл, за да оразмериш.
+crop-avatar-title = Изрязване на профилната снимка
+crop-avatar-hint = Плъзни, за да преместиш, или плъзни ъгъл, за да оразмериш.
+crop-preview = Преглед
+crop-unreadable = Изображението не можа да се прочете
+crop-banner-title = Изрязване на банера
+crop-icon-title = Изрязване на иконата
+crop-community-icon-title = Изрязване на иконата на общността
+crop-confirm = Изрежи
+crop-file-title = Изрязване на снимката
+crop-file-hint = Плъзни, за да преместиш, или плъзни ъгъл или ръб, за да оразмериш.
+crop-shape-free = Свободна
+crop-shape-original = Оригинална

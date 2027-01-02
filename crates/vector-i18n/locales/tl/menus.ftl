@@ -1,0 +1,37 @@
+### tl: machine-drafted, awaiting review by native speakers.
+
+menus-file = File
+menus-edit = I-edit
+menus-view = View
+menus-go = Pumunta
+menus-call = Tawag
+menus-window = Window
+menus-help = Tulong
+menus-about = Tungkol sa Vector
+menus-settings = Settings…
+menus-services = Mga serbisyo
+menus-hide = Itago ang Vector
+menus-hide-others = Itago ang iba
+menus-show-all = Ipakita lahat
+menus-quit = Isara ang Vector
+menus-close = Isara ang window
+menus-undo = I-undo
+menus-redo = I-redo
+menus-cut = I-cut
+menus-copy = I-copy
+menus-paste = I-paste
+menus-select-all = Piliin lahat
+menus-full-screen = I-toggle ang full screen
+menus-minimise = I-minimize
+menus-zoom = I-zoom
+menus-all-to-front = Dalhin lahat sa harap
+menus-docs = Dokumentasyon ng Vector
+menus-website = Website ng Vector
+menus-licences = Mga lisensya ng open source
+licences-intro = Gawa ang Vector sa open source software. Salamat sa lahat ng gumagawa nito.
+licences-search = Maghanap ng component
+licences-main = Mga pangunahing component
+licences-others = Lahat ng iba pa
+licences-none = Walang tumugmang component.
+licences-website = Website
+licences-about = Bersyon { $version } · { $licence }

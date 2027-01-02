@@ -1,0 +1,222 @@
+diff --git a/ggml/src/ggml-metal/ggml-metal-context.m b/ggml/src/ggml-metal/ggml-metal-context.m
+index e906466..996cc29 100644
+--- a/ggml/src/ggml-metal/ggml-metal-context.m
++++ b/ggml/src/ggml-metal/ggml-metal-context.m
+@@ -130,6 +130,8 @@ ggml_metal_t ggml_metal_init(ggml_metal_device_t dev) {
+             }
+         }
+ 
++        ggml_metal_library_add_user(res->lib);
++
+         res->ev_cpy  = ggml_metal_device_event_init(dev);
+         res->ev_sync = ggml_metal_device_event_init(dev);
+ 
+@@ -244,6 +246,8 @@ void ggml_metal_free(ggml_metal_t ctx) {
+     ggml_metal_device_event_free(ctx->dev, ctx->ev_cpy);
+     ggml_metal_device_event_free(ctx->dev, ctx->ev_sync);
+ 
++    ggml_metal_library_remove_user(ctx->lib);
++
+     free(ctx);
+ }
+ 
+diff --git a/ggml/src/ggml-metal/ggml-metal-device.h b/ggml/src/ggml-metal/ggml-metal-device.h
+index 4012b9d..5c7d263 100644
+--- a/ggml/src/ggml-metal/ggml-metal-device.h
++++ b/ggml/src/ggml-metal/ggml-metal-device.h
+@@ -102,6 +102,10 @@ ggml_metal_library_t ggml_metal_library_init_from_source(ggml_metal_device_t dev
+ 
+ void ggml_metal_library_free(ggml_metal_library_t lib);
+ 
++// a context using the library: what it can build again goes when the last one leaves
++void ggml_metal_library_add_user   (ggml_metal_library_t lib);
++void ggml_metal_library_remove_user(ggml_metal_library_t lib);
++
+ ggml_metal_device_t ggml_metal_library_get_device(ggml_metal_library_t lib);
+ 
+ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline    (ggml_metal_library_t lib, const char * name);
+diff --git a/ggml/src/ggml-metal/ggml-metal-device.m b/ggml/src/ggml-metal/ggml-metal-device.m
+index 827d926..76c0d09 100644
+--- a/ggml/src/ggml-metal/ggml-metal-device.m
++++ b/ggml/src/ggml-metal/ggml-metal-device.m
+@@ -180,8 +180,36 @@ int ggml_metal_pipeline_max_theads_per_threadgroup(struct ggml_metal_pipeline_wi
+     ggml_metal_pipelines_t pipelines; // cache of compiled pipelines
+ 
+     NSLock * lock;
++
++    // Embedded sources: each library is built when a pipeline first needs it, and all go with
++    // the last user. Pipelines already made outlive them.
++    NSDictionary * prep; // the sources' macros; nil when the libraries stay loaded
++    int n_users;
+ };
+ 
++static void ggml_metal_library_unload(ggml_metal_library_t lib) {
++    for (int kind = 0; kind < GGML_METAL_LIB_COUNT; ++kind) {
++        [lib->objs[kind] release];
++        lib->objs[kind] = nil;
++    }
++}
++
++void ggml_metal_library_add_user(ggml_metal_library_t lib) {
++    [lib->lock lock];
++    lib->n_users++;
++    [lib->lock unlock];
++}
++
++void ggml_metal_library_remove_user(ggml_metal_library_t lib) {
++    [lib->lock lock];
++    if (--lib->n_users == 0 && lib->prep) {
++        @autoreleasepool {
++            ggml_metal_library_unload(lib);
++        }
++    }
++    [lib->lock unlock];
++}
++
+ // Build the fn_to_lib routing table by querying each compiled library's public
+ // function names. Call once after all per-kind libraries have been compiled.
+ static void ggml_metal_library_build_index(ggml_metal_library_t lib) {
+@@ -313,6 +341,22 @@ static bool ggml_metal_library_flatten_file(NSMutableString * dst, NSString * pa
+ // *err set on failure. On success the objs[] slots are populated and the routing
+ // index is built; on any failure every error is logged and false is returned
+ // (the caller is responsible for freeing `res`).
++static id<MTLLibrary> ggml_metal_library_compile_source(
++        ggml_metal_device_t dev,
++        NSString * src,
++        NSDictionary * prep,
++        NSError ** error) {
++    MTLCompileOptions * options = [MTLCompileOptions new];
++    options.preprocessorMacros = prep;
++    ggml_metal_compile_options_set_lang(options, ggml_metal_device_get_props(dev)->has_tensor);
++
++    id<MTLLibrary> lib = [ggml_metal_device_get_obj(dev) newLibraryWithSource:src options:options error:error];
++
++    [options release];
++
++    return lib;
++}
++
+ static bool ggml_metal_library_compile_all(
+         ggml_metal_library_t res,
+         id<MTLDevice> device,
+@@ -345,13 +389,7 @@ static bool ggml_metal_library_compile_all(
+             id<MTLLibrary> lib = nil;
+ 
+             @autoreleasepool {
+-                MTLCompileOptions * options = [MTLCompileOptions new];
+-                options.preprocessorMacros = prep;
+-                ggml_metal_compile_options_set_lang(options, ggml_metal_device_get_props(res->dev)->has_tensor);
+-
+-                lib = [device newLibraryWithSource:src options:options error:&error];
+-
+-                [options release];
++                lib = ggml_metal_library_compile_source(res->dev, src, prep, &error);
+ 
+                 // retain the error before the autorelease pool drains it
+                 if (!lib) {
+@@ -444,6 +482,44 @@ static bool ggml_metal_library_compile_all(
+     return path_lib;
+ }
+ 
++#if GGML_METAL_EMBED_LIBRARY
++static NSString * ggml_metal_library_embedded_source(int kind) {
++    // start/end symbols emitted by CMake (see CMakeLists.txt), one pair per kind
++#define X(e, s) extern const char ggml_metallib_##s##_start[]; extern const char ggml_metallib_##s##_end[];
++    GGML_METAL_LIBS
++#undef X
++
++    static const char * const lib_start[GGML_METAL_LIB_COUNT] = {
++#define X(e, s) [GGML_METAL_LIB_##e] = ggml_metallib_##s##_start,
++    GGML_METAL_LIBS
++#undef X
++    };
++    static const char * const lib_end[GGML_METAL_LIB_COUNT] = {
++#define X(e, s) [GGML_METAL_LIB_##e] = ggml_metallib_##s##_end,
++    GGML_METAL_LIBS
++#undef X
++    };
++
++    return [[NSString alloc] initWithBytes:lib_start[kind]
++                                    length:(lib_end[kind] - lib_start[kind])
++                                  encoding:NSUTF8StringEncoding];
++}
++#endif
++
++// the library of a kind, built again if it was let go; call with the lock held
++static id<MTLLibrary> ggml_metal_library_get_obj(ggml_metal_library_t lib, int kind, NSError ** error) {
++#if GGML_METAL_EMBED_LIBRARY
++    if (!lib->objs[kind] && lib->prep) {
++        NSString * src = ggml_metal_library_embedded_source(kind);
++        lib->objs[kind] = ggml_metal_library_compile_source(lib->dev, src, lib->prep, error);
++        [src release];
++    }
++#else
++    (void) error;
++#endif
++    return lib->objs[kind];
++}
++
+ ggml_metal_library_t ggml_metal_library_init(ggml_metal_device_t dev) {
+     id<MTLDevice> device = ggml_metal_device_get_obj(dev);
+ 
+@@ -467,28 +543,10 @@ ggml_metal_library_t ggml_metal_library_init(ggml_metal_device_t dev) {
+ #if GGML_METAL_EMBED_LIBRARY
+     GGML_LOG_INFO("%s: using embedded metal library\n", __func__);
+ 
+-    // start/end symbols emitted by CMake (see CMakeLists.txt), one pair per kind
+-#define X(e, s) extern const char ggml_metallib_##s##_start[]; extern const char ggml_metallib_##s##_end[];
+-    GGML_METAL_LIBS
+-#undef X
+-
+-    static const char * const lib_start[GGML_METAL_LIB_COUNT] = {
+-#define X(e, s) [GGML_METAL_LIB_##e] = ggml_metallib_##s##_start,
+-    GGML_METAL_LIBS
+-#undef X
+-    };
+-    static const char * const lib_end[GGML_METAL_LIB_COUNT] = {
+-#define X(e, s) [GGML_METAL_LIB_##e] = ggml_metallib_##s##_end,
+-    GGML_METAL_LIBS
+-#undef X
+-    };
+-
+     const bool ok = ggml_metal_library_compile_all(res, device, prep,
+         ^NSString * (int kind, NSError ** err) {
+             (void) err;
+-            return [[NSString alloc] initWithBytes:lib_start[kind]
+-                                            length:(lib_end[kind] - lib_start[kind])
+-                                          encoding:NSUTF8StringEncoding];
++            return ggml_metal_library_embedded_source(kind);
+         }, "embedded data");
+ 
+     if (!ok) {
+@@ -496,6 +554,12 @@ ggml_metal_library_t ggml_metal_library_init(ggml_metal_device_t dev) {
+         return NULL;
+     }
+ 
++    // The index names every kernel's library; Metal's own cache makes building one again quick.
++    res->prep = [prep copy];
++    @autoreleasepool {
++        ggml_metal_library_unload(res);
++    }
++
+     return res;
+ #else
+ #ifdef SWIFT_PACKAGE
+@@ -688,6 +752,8 @@ void ggml_metal_library_free(ggml_metal_library_t lib) {
+         [lib->override_fns release];
+     }
+ 
++    [lib->prep release];
++
+     ggml_metal_pipelines_free(lib->pipelines);
+ 
+     [lib->lock release];
+@@ -763,7 +829,7 @@ struct ggml_metal_pipeline_with_params ggml_metal_library_compile_pipeline(ggml_
+             lib_idx = [idx intValue];
+         }
+ 
+-        id<MTLLibrary> mtl_lib = lib->objs[lib_idx];
++        id<MTLLibrary> mtl_lib = ggml_metal_library_get_obj(lib, lib_idx, &error);
+ 
+         id<MTLFunction> mtl_function;
+         if (!cv) {

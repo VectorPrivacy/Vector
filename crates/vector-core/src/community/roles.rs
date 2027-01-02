@@ -71,7 +71,10 @@ impl Permissions {
     pub const MANAGE_NICKNAMES: u64 = 1 << 28;
     /// Name themselves (CORD-04 §10).
     pub const CHANGE_NICKNAME: u64 = 1 << 29;
-    // 1 << 27, 1 << 30 and 1 << 31 reserved: BYPASS_SLOWMODE, CREATE_PRIVATE_THREADS, MANAGE_THREADS.
+    /// Lock, retitle and retag a Forum's posts (the name CORD-04 reserves at bit 31). A Vector
+    /// channel permission: overwrites carry it, and readers without it mask it off.
+    pub const MANAGE_THREADS: u64 = 1 << 31;
+    // 1 << 27 and 1 << 30 reserved: BYPASS_SLOWMODE, CREATE_PRIVATE_THREADS.
     // Reserved / retired (claim the bit so it's never reassigned):
     // `1 << 7` was MANAGE_INVITES — RETIRED (per-creator ownership: no one can manage another's
     // links, so there is nothing to grant; `CREATE_INVITE` mints your own, `BAN` owns the revoking rekey).
@@ -94,7 +97,7 @@ impl Permissions {
     /// Every management bit currently defined — what a newly minted "Admin"
     /// role holds. MAY widen as bits land; anything that *identifies* an
     /// existing admin role must test [`Self::ADMIN_FOUNDING_MASK`] instead.
-    pub const ADMIN_ALL: u64 = Self::ADMIN_FOUNDING_MASK | Self::PIN_MESSAGES;
+    pub const ADMIN_ALL: u64 = Self::ADMIN_FOUNDING_MASK | Self::PIN_MESSAGES | Self::MANAGE_THREADS;
 
     /// Control-plane bits: exercising any of these signs a control/metadata edition (keyless model —
     /// the actor's own npub signature IS the authority, re-verified against the roster). Every
@@ -108,7 +111,8 @@ impl Permissions {
         | Self::MANAGE_MESSAGES
         | Self::CREATE_INVITE
         | Self::VIEW_AUDIT_LOG
-        | Self::PIN_MESSAGES;
+        | Self::PIN_MESSAGES
+        | Self::MANAGE_THREADS;
 
     /// The STAFF bits (CORD-04 §3): the permissions whose authorized actions
     /// land as Control Plane editions. A member holding ANY of them — plus
@@ -255,7 +259,8 @@ pub const OVERWRITABLE: u64 = Permissions::MANAGE_MESSAGES
     | Permissions::MUTE_MEMBERS
     | Permissions::DEAFEN_MEMBERS
     | Permissions::MOVE_MEMBERS
-    | Permissions::MODERATE_MEMBERS;
+    | Permissions::MODERATE_MEMBERS
+    | Permissions::MANAGE_THREADS;
 
 /// Who an overwrite applies to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -275,6 +280,41 @@ pub struct Overwrite {
     pub target: OverwriteTarget,
     pub allow: Permissions,
     pub deny: Permissions,
+}
+
+/// CORD-04 §8 for one member in one Channel, given the Roles they hold and the rows of the
+/// scope it resolves against: the `@everyone` row, the rows naming a held Role, and their own.
+fn resolve_channel<'r>(
+    everyone: Option<Permissions>,
+    roles: &[&Role],
+    private: bool,
+    creator: bool,
+    everyone_row: Option<&Overwrite>,
+    role_rows: impl Iterator<Item = &'r Overwrite>,
+    member_row: Option<&Overwrite>,
+) -> Permissions {
+    let mut p = roles.iter().fold(everyone.unwrap_or_default(), |acc, r| acc.union(r.permissions)).0;
+    // A Private Channel's creator is let in while they manage channels: nobody's own overwrite
+    // can admit them, since none outranks itself (CORD-04 §8).
+    let created = creator && p & Permissions::MANAGE_CHANNELS != 0;
+    if let Some(o) = everyone_row {
+        p = (p & !o.deny.0) | o.allow.0;
+    }
+    if private {
+        p &= !Permissions::VIEW_CHANNEL;
+    }
+    let (deny, allow) = role_rows.fold((0u64, 0u64), |(deny, allow), o| (deny | o.deny.0, allow | o.allow.0));
+    p = (p & !deny) | allow;
+    if created {
+        p |= Permissions::VIEW_CHANNEL;
+    }
+    if let Some(o) = member_row {
+        p = (p & !o.deny.0) | o.allow.0;
+    }
+    if p & Permissions::VIEW_CHANNEL == 0 {
+        return Permissions::empty();
+    }
+    Permissions(p)
 }
 
 impl CommunityRoles {
@@ -303,40 +343,20 @@ impl CommunityRoles {
             return Permissions(u64::MAX);
         }
         let roles: Vec<&Role> = role_ids.iter().filter_map(|id| self.role(id)).collect();
-        let mut p = roles.iter().fold(self.everyone.unwrap_or_default(), |acc, r| acc.union(r.permissions)).0;
         let channel = channel_hex.to_ascii_lowercase();
-        // A Private Channel's creator is let in while they manage channels: nobody's own overwrite
-        // can admit them, since none outranks itself (CORD-04 §8).
-        let created = p & Permissions::MANAGE_CHANNELS != 0 && self.creators.get(&channel).is_some_and(|c| c == member_hex);
+        let creator = self.creators.get(&channel).is_some_and(|c| c == member_hex);
         // A synced Channel resolves against its Category's overwrites, ignoring its own.
-        let scope = self.syncs.get(&channel).cloned().unwrap_or(channel);
-        let here = || self.overwrites.iter().filter(|o| o.scope == scope);
-        if let Some(o) = here().find(|o| o.target == OverwriteTarget::Everyone) {
-            p = (p & !o.deny.0) | o.allow.0;
-        }
-        if private {
-            p &= !Permissions::VIEW_CHANNEL;
-        }
-        let (mut deny, mut allow) = (0u64, 0u64);
-        for o in here() {
-            if let OverwriteTarget::Role(id) = &o.target {
-                if roles.iter().any(|r| r.role_id == *id) {
-                    deny |= o.deny.0;
-                    allow |= o.allow.0;
-                }
-            }
-        }
-        p = (p & !deny) | allow;
-        if created {
-            p |= Permissions::VIEW_CHANNEL;
-        }
-        if let Some(o) = here().find(|o| matches!(&o.target, OverwriteTarget::Member(m) if m == member_hex)) {
-            p = (p & !o.deny.0) | o.allow.0;
-        }
-        if p & Permissions::VIEW_CHANNEL == 0 {
-            return Permissions::empty();
-        }
-        Permissions(p)
+        let scope = self.syncs.get(&channel).unwrap_or(&channel);
+        let here = || self.overwrites.iter().filter(|o| o.scope == *scope);
+        resolve_channel(
+            self.everyone,
+            &roles,
+            private,
+            creator,
+            here().find(|o| o.target == OverwriteTarget::Everyone),
+            here().filter(|o| matches!(&o.target, OverwriteTarget::Role(id) if roles.iter().any(|r| r.role_id == *id))),
+            here().find(|o| matches!(&o.target, OverwriteTarget::Member(m) if m == member_hex)),
+        )
     }
 
     /// Whether `@everyone`, resolved up to the View Channel step, may post in a Channel: one
@@ -356,6 +376,12 @@ impl CommunityRoles {
     /// then every member's (CORD-03 §2). A legacy Roster holds no such bit, and reads it.
     pub fn everyone_reads_history(&self, channel_hex: &str) -> bool {
         self.everyone_in(channel_hex).is_none_or(|p| p & Permissions::READ_MESSAGE_HISTORY != 0)
+    }
+
+    /// Whether `@everyone`, resolved the same way, may not view a Channel: one that has to be
+    /// Private, since a Public Channel's key is every member's. A legacy Roster hides nothing.
+    pub fn everyone_hidden(&self, channel_hex: &str) -> bool {
+        self.everyone_in(channel_hex).is_some_and(|p| p & Permissions::VIEW_CHANNEL == 0)
     }
 
     /// `@everyone`'s bits in a Channel with only its own overwrite applied (its Category's when
@@ -648,13 +674,47 @@ impl CommunityRoles {
     }
 }
 
-/// One roster's per-member questions answered from each member's Roles gathered once: what
-/// [`CommunityRoles`] answers by scanning every grant per question. A fold asks for each
-/// candidate it judges, so over a large roster the scans dominate.
+/// The questions a permission rule asks of a Roster, so one rule serves a single question and
+/// a sweep over every member alike.
+pub trait RosterRead {
+    fn channel_permissions(&self, owner_hex: Option<&str>, member_hex: &str, channel_hex: &str, private: bool) -> Permissions;
+    fn is_authorized(&self, actor_hex: &str, owner_hex: Option<&str>, permission: u64) -> bool;
+}
+
+impl RosterRead for CommunityRoles {
+    fn channel_permissions(&self, owner_hex: Option<&str>, member_hex: &str, channel_hex: &str, private: bool) -> Permissions {
+        CommunityRoles::channel_permissions(self, owner_hex, member_hex, channel_hex, private)
+    }
+    fn is_authorized(&self, actor_hex: &str, owner_hex: Option<&str>, permission: u64) -> bool {
+        CommunityRoles::is_authorized(self, actor_hex, owner_hex, permission)
+    }
+}
+
+impl RosterRead for RoleIndex<'_> {
+    fn channel_permissions(&self, owner_hex: Option<&str>, member_hex: &str, channel_hex: &str, private: bool) -> Permissions {
+        RoleIndex::channel_permissions(self, owner_hex, member_hex, channel_hex, private)
+    }
+    fn is_authorized(&self, actor_hex: &str, owner_hex: Option<&str>, permission: u64) -> bool {
+        RoleIndex::is_authorized(self, actor_hex, owner_hex, permission)
+    }
+}
+
+/// One roster's per-member questions answered from tables built once: what [`CommunityRoles`]
+/// answers by scanning every grant and overwrite per question. Over a large roster those
+/// scans dominate anything that asks about each member.
 pub struct RoleIndex<'a> {
-    everyone: Permissions,
+    roster: &'a CommunityRoles,
     by_id: crate::fasthash::FastMap<&'a str, &'a Role>,
     held: crate::fasthash::FastMap<&'a str, Vec<&'a Role>>,
+    scopes: crate::fasthash::FastMap<&'a str, ScopeRows<'a>>,
+}
+
+/// One Channel's or Category's overwrites, by who each names.
+#[derive(Default)]
+struct ScopeRows<'a> {
+    everyone: Option<&'a Overwrite>,
+    roles: crate::fasthash::FastMap<&'a str, Vec<&'a Overwrite>>,
+    members: crate::fasthash::FastMap<&'a str, &'a Overwrite>,
 }
 
 impl<'a> RoleIndex<'a> {
@@ -669,7 +729,20 @@ impl<'a> RoleIndex<'a> {
             let roles = held.entry(g.member.as_str()).or_default();
             roles.extend(g.role_ids.iter().filter_map(|rid| by_id.get(rid.as_str()).copied()));
         }
-        RoleIndex { everyone: roster.everyone.unwrap_or_default(), by_id, held }
+        let mut scopes: crate::fasthash::FastMap<&str, ScopeRows> = Default::default();
+        for o in &roster.overwrites {
+            let rows = scopes.entry(o.scope.as_str()).or_default();
+            match &o.target {
+                OverwriteTarget::Everyone => {
+                    rows.everyone.get_or_insert(o);
+                }
+                OverwriteTarget::Role(id) => rows.roles.entry(id.as_str()).or_default().push(o),
+                OverwriteTarget::Member(m) => {
+                    rows.members.entry(m.as_str()).or_insert(o);
+                }
+            }
+        }
+        RoleIndex { roster, by_id, held, scopes }
     }
 
     /// [`CommunityRoles::role`].
@@ -677,8 +750,79 @@ impl<'a> RoleIndex<'a> {
         self.by_id.get(role_id).copied()
     }
 
-    fn roles_of(&self, member_hex: &str) -> &[&'a Role] {
+    /// [`CommunityRoles::roles_of`].
+    pub fn roles_of(&self, member_hex: &str) -> &[&'a Role] {
         self.held.get(member_hex).map_or(&[], Vec::as_slice)
+    }
+
+    fn resolve(&self, owner_hex: Option<&str>, member_hex: &str, channel_hex: &str, roles: &[&Role], private: bool) -> Permissions {
+        if owner_hex == Some(member_hex) {
+            return Permissions(u64::MAX);
+        }
+        let channel: std::borrow::Cow<str> = match channel_hex.bytes().any(|b| b.is_ascii_uppercase()) {
+            true => channel_hex.to_ascii_lowercase().into(),
+            false => channel_hex.into(),
+        };
+        let creator = self.roster.creators.get(channel.as_ref()).is_some_and(|c| c == member_hex);
+        let scope = self.roster.syncs.get(channel.as_ref()).map_or(channel.as_ref(), String::as_str);
+        let rows = self.scopes.get(scope);
+        // A Role held twice contributes its rows twice, which the OR over them ignores.
+        let role_rows = rows.into_iter().filter(|rows| !rows.roles.is_empty()).flat_map(|rows| roles.iter().filter_map(|r| rows.roles.get(r.role_id.as_str())).flatten().copied());
+        resolve_channel(
+            self.roster.everyone,
+            roles,
+            private,
+            creator,
+            rows.and_then(|r| r.everyone),
+            role_rows,
+            rows.and_then(|r| r.members.get(member_hex).copied()),
+        )
+    }
+
+    /// [`CommunityRoles::channel_permissions`].
+    pub fn channel_permissions(&self, owner_hex: Option<&str>, member_hex: &str, channel_hex: &str, private: bool) -> Permissions {
+        self.resolve(owner_hex, member_hex, channel_hex, self.roles_of(member_hex), private)
+    }
+
+    /// The member's Roles under the overlay of [`CommunityRoles::is_entitled`].
+    fn held_with(&self, member_hex: &str, with: &[String], without: &[String]) -> std::borrow::Cow<'_, [&'a Role]> {
+        let held = self.roles_of(member_hex);
+        if with.is_empty() && without.is_empty() {
+            return held.into();
+        }
+        let mut out: Vec<&'a Role> = held.iter().copied().filter(|r| !without.contains(&r.role_id)).collect();
+        for id in with.iter().filter(|id| !without.contains(id)) {
+            if let Some(r) = self.role(id).filter(|_| !out.iter().any(|r| r.role_id == *id)) {
+                out.push(r);
+            }
+        }
+        out.into()
+    }
+
+    /// [`CommunityRoles::is_entitled`].
+    pub fn is_entitled(&self, owner_hex: Option<&str>, member_hex: &str, channel_hex: &str, with: &[String], without: &[String]) -> bool {
+        if owner_hex == Some(member_hex) {
+            return true;
+        }
+        if self.roster.everyone.is_some() {
+            return self.resolve(owner_hex, member_hex, channel_hex, &self.held_with(member_hex, with, without), true).contains(Permissions::VIEW_CHANNEL);
+        }
+        let held = self.roster.held_with(member_hex, with, without);
+        self.roster.channel_role_ids(channel_hex).iter().any(|id| held.contains(id))
+    }
+
+    /// [`CommunityRoles::reads_history`].
+    pub fn reads_history(&self, owner_hex: Option<&str>, member_hex: &str, channel_hex: &str, with: &[String], without: &[String]) -> bool {
+        self.roster.everyone.is_none() || self.resolve(owner_hex, member_hex, channel_hex, &self.held_with(member_hex, with, without), true).contains(Permissions::READ_MESSAGE_HISTORY)
+    }
+
+    /// [`CommunityRoles::can_act_on_member`].
+    pub fn can_act_on_member(&self, actor_hex: &str, owner_hex: Option<&str>, target_hex: &str, permission: u64) -> bool {
+        if owner_hex == Some(target_hex) {
+            return false;
+        }
+        owner_hex == Some(actor_hex)
+            || self.is_authorized(actor_hex, owner_hex, permission) && self.highest_position(actor_hex).is_some_and(|p| p < self.highest_position(target_hex).unwrap_or(u32::MAX))
     }
 
     /// [`CommunityRoles::permissions_above`].
@@ -688,7 +832,7 @@ impl<'a> RoleIndex<'a> {
 
     /// [`CommunityRoles::is_authorized`].
     pub fn is_authorized(&self, actor_hex: &str, owner_hex: Option<&str>, permission: u64) -> bool {
-        owner_hex == Some(actor_hex) || self.roles_of(actor_hex).iter().fold(self.everyone, |acc, r| acc.union(r.permissions)).contains(permission)
+        owner_hex == Some(actor_hex) || self.roles_of(actor_hex).iter().fold(self.roster.everyone.unwrap_or_default(), |acc, r| acc.union(r.permissions)).contains(permission)
     }
 
     /// [`CommunityRoles::highest_position`].
@@ -1142,5 +1286,79 @@ mod tests {
         // But a legacy role does NOT contain the widened ADMIN_ALL — the exact
         // reason nothing may identify admins with it.
         assert!(!Permissions(ORIGINAL_NINE).contains(Permissions::ADMIN_ALL));
+    }
+
+    /// Every indexed answer must be the scanning one, whatever the overwrites layer.
+    #[test]
+    fn the_index_answers_as_the_scans_do() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        let members: Vec<String> = (0..6).map(|i| format!("m{i}")).collect();
+        let channels = ["c0", "c1", "c2"];
+        let scopes = ["c0", "c1", "c2", "k0"];
+        let bits = |n: &mut dyn FnMut(u64) -> u64| {
+            let pool = [Permissions::VIEW_CHANNEL, Permissions::SEND_MESSAGES, Permissions::READ_MESSAGE_HISTORY, Permissions::MANAGE_CHANNELS, Permissions::MANAGE_ROLES, Permissions::BAN];
+            Permissions(pool.iter().filter(|_| n(3) == 0).fold(0, |a, b| a | b))
+        };
+        for round in 0..400u64 {
+            let roles: Vec<Role> = (0..4)
+                .map(|i| {
+                    let mut r = Role::admin(format!("r{i}"));
+                    r.position = 1 + next(3) as u32;
+                    r.permissions = bits(&mut next);
+                    if next(5) == 0 {
+                        r.scope = RoleScope::Channel(channels[next(3) as usize].to_string());
+                    }
+                    r
+                })
+                .collect();
+            let mut roster = CommunityRoles { roles, ..Default::default() };
+            roster.everyone = (round % 7 != 0).then(|| bits(&mut next));
+            for _ in 0..next(9) {
+                let member = members[next(6) as usize].clone();
+                let role_ids = (0..next(3)).map(|_| format!("r{}", next(5))).collect();
+                roster.grants.push(MemberGrant { member, role_ids });
+            }
+            for _ in 0..next(12) {
+                let target = match next(3) {
+                    0 => OverwriteTarget::Everyone,
+                    1 => OverwriteTarget::Role(format!("r{}", next(4))),
+                    _ => OverwriteTarget::Member(members[next(6) as usize].clone()),
+                };
+                let (allow, deny) = (bits(&mut next), bits(&mut next));
+                roster.overwrites.push(Overwrite { scope: scopes[next(4) as usize].to_string(), target, allow, deny });
+            }
+            if next(3) == 0 {
+                roster.syncs.insert("c1".to_string(), "k0".to_string());
+            }
+            if next(3) == 0 {
+                roster.creators.insert("c2".to_string(), members[next(6) as usize].clone());
+            }
+            let index = RoleIndex::of(&roster);
+            let owner = Some("m0");
+            let with = vec![format!("r{}", next(4))];
+            let without = vec![format!("r{}", next(4))];
+            for m in &members {
+                for chan in channels {
+                    for private in [false, true] {
+                        assert_eq!(index.channel_permissions(owner, m, chan, private), roster.channel_permissions(owner, m, chan, private), "round {round} {m} {chan} {private}: {roster:?}");
+                    }
+                    for (with, without) in [(&[][..], &[][..]), (&with[..], &without[..])] {
+                        assert_eq!(index.is_entitled(owner, m, chan, with, without), roster.is_entitled(owner, m, chan, with, without), "round {round} {m} {chan}: {roster:?}");
+                        assert_eq!(index.reads_history(owner, m, chan, with, without), roster.reads_history(owner, m, chan, with, without), "round {round} {m} {chan}: {roster:?}");
+                    }
+                }
+                for target in &members {
+                    assert_eq!(index.can_act_on_member(m, owner, target, Permissions::BAN), roster.can_act_on_member(m, owner, target, Permissions::BAN), "round {round} {m} {target}");
+                }
+                assert_eq!(index.is_authorized(m, owner, Permissions::MANAGE_CHANNELS), roster.is_authorized(m, owner, Permissions::MANAGE_CHANNELS));
+                assert_eq!(index.highest_position(m), roster.highest_position(m));
+            }
+        }
     }
 }

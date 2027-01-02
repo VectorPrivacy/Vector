@@ -24,7 +24,7 @@ fn rng(seed: u64) -> impl FnMut() -> u64 {
 fn engines() -> Vec<&'static str> {
     let mut v = vec!["generic"];
     if bench::stitched_present() {
-        v.push("stitched");
+        v.extend(["stitched", "narrow"]);
     }
     v
 }
@@ -98,7 +98,7 @@ fn stitched_counter_wraps_like_ctr32be() {
     for start in [u32::MAX - 20, u32::MAX - 7, u32::MAX, 0] {
         let mut block = [0x5au8; 16];
         block[12..].copy_from_slice(&start.to_be_bytes());
-        for len in [16usize, 128, 200, 1024 + 5] {
+        for len in [16usize, 128, 200, 256, 768 + 40, 1024 + 5] {
             let pt: Vec<u8> = (0..len).map(|i| i as u8).collect();
             let mut want = pt.clone();
             ctr::Ctr32BE::<Aes256>::new(&key.into(), &block.into()).apply_keystream(&mut want);
@@ -109,6 +109,13 @@ fn stitched_counter_wraps_like_ctr32be() {
             let mut got = pt.clone();
             s.encrypt(&mut got);
             assert!(got == want, "start {start:#x} len {len}");
+            let mut s = bench::stream("narrow", &key, &[0u8; 16]).unwrap();
+            let Engine::Stitched(gcm) = &mut s.engine else { unreachable!() };
+            // SAFETY: as above.
+            unsafe { gcm.seek(block) };
+            let mut got = pt.clone();
+            s.encrypt(&mut got);
+            assert!(got == want, "narrow start {start:#x} len {len}");
         }
     }
 }
@@ -136,6 +143,25 @@ fn a_bad_tag_is_refused_and_leaves_no_plaintext() {
         other[15] ^= 1;
         let mut buf = ct.clone();
         assert!(open(&key, &other, &mut buf, &tag).is_err(), "len {len}: wrong nonce");
+    }
+}
+
+#[test]
+fn a_restoring_open_hands_back_the_ciphertext_on_a_bad_tag() {
+    let mut r = rng(0x1234_5678_9abc_def0);
+    let key: [u8; 32] = core::array::from_fn(|_| r() as u8);
+    let nonce: [u8; 16] = core::array::from_fn(|_| r() as u8);
+    for len in [0usize, 1, 16, 17, 4096, (1 << 20) + 13] {
+        let pt: Vec<u8> = (0..len).map(|_| r() as u8).collect();
+        let (ct, tag) = reference(&key, &nonce, &pt);
+        let mut data = ct.clone();
+        assert!(open_or_restore(&key, &nonce, &mut data, &tag).is_ok());
+        assert_eq!(data, pt);
+        let mut bad = tag;
+        bad[0] ^= 1;
+        let mut data = ct.clone();
+        assert_eq!(open_or_restore(&key, &nonce, &mut data, &bad), Err(TagMismatch));
+        assert_eq!(data, ct, "len {len}");
     }
 }
 

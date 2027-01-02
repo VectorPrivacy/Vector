@@ -48,8 +48,8 @@
 //!
 //!   **Source code + a clean, complete dump**: recoverable, as any in-process secret is.
 //!   A dump carries the image base, so the layout is one derivation away. The defence
-//!   here is the anti-debug layer (PT_DENY_ATTACH, PR_SET_DUMPABLE, DACL), which stops
-//!   the dump being taken.
+//!   here is the process hardening the client applies (vector-app's `harden.rs`), which
+//!   stops the dump being taken where the platform allows.
 
 use std::sync::atomic::{fence, AtomicUsize, Ordering};
 use rand::RngCore;
@@ -129,7 +129,8 @@ impl Draws {
         use chacha20::cipher::KeyIvInit;
         let mut seed = [0u8; 44];
         rand::rngs::OsRng.fill_bytes(&mut seed);
-        let cipher = chacha20::ChaCha20::new((&seed[..32]).into(), (&seed[32..]).into());
+        let (key, nonce) = seed.split_first_chunk::<32>().expect("44 bytes");
+        let cipher = chacha20::ChaCha20::new(key.into(), nonce.first_chunk::<12>().expect("12 bytes").into());
         seed.zeroize();
         Self { cipher, buf: [0; 64], at: 64 }
     }
@@ -429,10 +430,11 @@ pub struct GuardedKey {
 /// The process's standing vaults, always kept clear of whatever a caller passes, then the
 /// caller's own, each once. A standing vault a call site forgets can't then share its lane.
 fn partners<'a>(others: &'a [&'a GuardedKey]) -> impl Iterator<Item = &'a GuardedKey> {
-    let standing: [&'static GuardedKey; 3] = [
+    let standing: [&'static GuardedKey; 4] = [
         &crate::state::ENCRYPTION_KEY,
         &crate::state::MY_SECRET_KEY,
         &crate::state::PREVIOUS_AT_REST_KEY,
+        &crate::state::PENDING_SEED,
     ];
     let mut seen: Vec<usize> = Vec::with_capacity(standing.len() + others.len());
     standing.into_iter().chain(others.iter().copied()).filter(move |k| {

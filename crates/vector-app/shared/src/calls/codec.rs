@@ -1,0 +1,101 @@
+//! Opus for calls: one 20 ms frame per packet at the engine rate, sent mono, played stereo.
+
+use super::rate::START_KBPS;
+use super::{ENGINE_RATE, FRAME};
+use crate::opus::{self, Application, Channels, Input};
+
+pub struct Encoder(opus::Encoder);
+
+impl Encoder {
+    pub fn new() -> Result<Self, String> {
+        let mut enc = opus::encoder(ENGINE_RATE, Channels::Mono, Application::Voip)
+            .map_err(|e| format!("opus encoder: {e}"))?;
+        // In-band FEC lets the decoder rebuild a lost frame from its successor.
+        enc.set_inband_fec(opus::InbandFec::Enabled);
+        let mut enc = Self(enc);
+        enc.set_rate(START_KBPS, 10)?;
+        Ok(enc)
+    }
+
+    /// The bitrate and the loss the encoder should expect: more expected loss and
+    /// Opus spends more of the bitrate on FEC, less on the frame itself.
+    pub fn set_rate(&mut self, kbps: u32, loss_pct: u32) -> Result<(), String> {
+        self.0.set_bitrate(opus::bitrate(kbps * 1000)?);
+        self.0.set_packet_loss(opus::loss(loss_pct)?);
+        Ok(())
+    }
+
+    /// Encodes one frame into `out`, returning the packet length.
+    pub fn encode(&mut self, frame: &[i16], out: &mut [u8]) -> Result<usize, String> {
+        debug_assert_eq!(frame.len(), FRAME);
+        self.0.encode(frame, out).map_err(|e| format!("opus encode: {e}"))
+    }
+}
+
+/// Stereo Opus for a screen's sound: music, not a voice, at a fixed rate.
+pub const SHARE_KBPS: u32 = 96;
+
+pub struct ShareEncoder(opus::Encoder);
+
+impl ShareEncoder {
+    pub fn new() -> Result<Self, String> {
+        let mut enc = opus::encoder(ENGINE_RATE, Channels::Stereo, Application::Audio)
+            .map_err(|e| format!("opus share encoder: {e}"))?;
+        enc.set_inband_fec(opus::InbandFec::Enabled);
+        enc.set_bitrate(opus::bitrate(SHARE_KBPS * 1000)?);
+        enc.set_packet_loss(opus::loss(10)?);
+        Ok(Self(enc))
+    }
+
+    /// Encodes one interleaved stereo frame (FRAME * 2 samples) into `out`.
+    pub fn encode(&mut self, frame: &[i16], out: &mut [u8]) -> Result<usize, String> {
+        debug_assert_eq!(frame.len(), FRAME * 2);
+        self.0.encode(frame, out).map_err(|e| format!("opus share encode: {e}"))
+    }
+}
+
+/// Stereo for whatever it is sent: a mono packet decodes to the same sound on both sides.
+pub struct Decoder(opus::Decoder);
+
+impl Decoder {
+    pub fn new() -> Result<Self, String> {
+        opus::decoder(ENGINE_RATE, Channels::Stereo)
+            .map(Self)
+            .map_err(|e| format!("opus decoder: {e}"))
+    }
+
+    /// Decodes one packet into one interleaved stereo frame (FRAME * 2 samples); returns frames per channel.
+    pub fn decode(&mut self, packet: &[u8], out: &mut [i16]) -> Result<usize, String> {
+        self.0.decode(opus::received(packet), out).map_err(|e| format!("opus decode: {e}"))
+    }
+
+    /// Rebuilds the frame BEFORE `next` from the FEC data `next` carries.
+    pub fn decode_fec(&mut self, next: &[u8], out: &mut [i16]) -> Result<usize, String> {
+        self.0.decode(opus::recovering(next), out).map_err(|e| format!("opus fec: {e}"))
+    }
+
+    /// Packet loss concealment: extrapolates one frame from the decoder's state.
+    pub fn conceal(&mut self, out: &mut [i16]) -> Result<usize, String> {
+        self.0.decode(Input::Lost, out).map_err(|e| format!("opus plc: {e}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_survives_a_round_trip() {
+        let mut enc = Encoder::new().unwrap();
+        let mut dec = Decoder::new().unwrap();
+        let frame: Vec<i16> = (0..FRAME).map(|i| ((i as f32 * 0.2).sin() * 8000.0) as i16).collect();
+        let mut pkt = vec![0u8; 400];
+        let n = enc.encode(&frame, &mut pkt).unwrap();
+        assert!(n > 0 && n < 200, "packet {n} bytes");
+        let mut out = vec![0i16; FRAME * 2];
+        assert_eq!(dec.decode(&pkt[..n], &mut out).unwrap(), FRAME);
+        assert!(out.chunks(2).all(|lr| lr[0] == lr[1]), "a mono packet plays the same on both sides");
+        let mut plc = vec![0i16; FRAME * 2];
+        assert_eq!(dec.conceal(&mut plc).unwrap(), FRAME);
+    }
+}

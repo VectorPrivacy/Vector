@@ -1,8 +1,8 @@
 # Vector Agent
 
 `vector-agent` runs a [Vector](https://vectorapp.io) account as an MCP server over stdio. Any MCP
-client (Claude Code, Claude Desktop, other LLM agents) can then message people, run communities
-and join Mini App sessions as that account.
+client (Claude Code, Claude Desktop, other LLM agents) can then message people, run communities,
+sit in voice channels and join Mini App sessions as that account.
 
 ## Setup
 
@@ -111,6 +111,7 @@ sessions and empties the `get_new_messages` queue.
 | `get_messages` | A chat's most recent messages, in chronological order. | `chat_id` (an npub for a DM, a `channel_id` for a community channel), `limit` (default 50), `offset` (how many of the newest to skip, to page back; default 0) |
 | `send_dm` | Send an encrypted DM. | `to_npub`, `content` |
 | `send_file` | Send a file as an encrypted DM attachment. | `to_npub`, `file_path` (absolute, on the agent's machine) |
+| `delete_dm` | Delete a DM. One this account sent is withdrawn from relays and a request asks the recipient's Vector to delete theirs; one received is deleted only here and on relays by this account's key. | `message_id` |
 | `sync_dms` | Fetch DMs from relays that this account hasn't seen yet. | `since_days` (optional, omit for the full history) |
 
 ### Profiles
@@ -135,6 +136,7 @@ sessions and empties the `get_new_messages` queue.
 | `accept_pending_invite` | Accept a pending invite and join. | `community_id` |
 | `sync_community_channel` | Fetch a channel's latest messages from relays. Read them with `get_messages`. | `channel_id`, `limit` (default 20) |
 | `send_community_message` | Post in a channel. Returns the message id. | `channel_id`, `content`, `replied_to` (optional message id) |
+| `delete_community_message` | Delete a message this account sent to a channel. | `channel_id`, `message_id` |
 | `leave_community` | Leave, and remove its channels from this account. Rejoining needs a new invite. | `community_id` |
 
 ### Communities: creating and settings
@@ -177,6 +179,8 @@ sessions and empties the `get_new_messages` queue.
 | `kick_community_member` | Remove a member. They can come back with a new invite. | `community_id`, `npub` |
 | `ban_community_member` | Remove a member for good. In a private community this also changes its keys. | `community_id`, `npub` |
 | `unban_community_member` | Lift a ban so they can rejoin. | `community_id`, `npub` |
+| `get_community_nicknames` | Who has a nickname in this community. | `community_id` |
+| `set_community_nickname` | Set this account's nickname, or that of a member ranked below it. Empty clears it. | `community_id`, `npub`, `nickname` |
 
 Moderation needs the matching permission and a higher rank than the target.
 
@@ -187,6 +191,16 @@ Moderation needs the matching permission and a higher rank than the target.
 | `sync_communities` | Refresh every community from relays and pick up key changes this account missed. | |
 | `explain_epoch_state` | Explain whether this account is behind on a community's keys, and why. Read-only. | `community_id` |
 | `repair_community_roster` | Let a stuck member and role list be replaced by the community's current one. Publishes nothing. | `community_id` |
+
+### Voice channels
+
+| Tool | What it does | Arguments |
+| --- | --- | --- |
+| `voice_join` | Join a voice channel's call. The agent has no audio: it is present, heard by nobody and hearing nothing. | `community_id`, `channel_id` |
+| `voice_state` | The call this account is in: who is there, who is connected and how. | |
+| `voice_leave` | Leave the call. | |
+
+Connecting to a call shows this machine's IP address to the others unless it is relayed.
 
 ### Mini Apps
 

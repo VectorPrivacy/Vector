@@ -1,0 +1,50 @@
+create-community-step-name = שם
+create-community-step-access = גישה
+create-community-step-invite = הזמנה
+create-community-name-title = מתן שם לקהילה
+    .lead = בוחרים שם ואם רוצים גם סמל. אפשר לשנות את שניהם אחר כך.
+create-community-access-title = מי יכול להצטרף?
+    .lead = אפשר לשנות את זה אחר כך דרך ״הזמנת אנשים״.
+create-community-share-title = שיתוף קישור ההזמנה
+    .lead = הקהילה שלך באוויר. אפשר לשלוח את הקישור הזה לכל מקום שבו האנשים שלך נמצאים.
+create-community-invite-title = הזמנת חברים
+    .lead = רק מי שהוזמנו יכולים להצטרף. אפשר לבחור כמה כבר עכשיו, או להזמין אחר כך.
+create-community-icon = בחירת סמל לקהילה
+create-community-private = פרטית
+    .desc = רק חברים יכולים להזמין אנשים נוספים.
+create-community-public = ציבורית
+    .desc = כל מי שיש לו קישור הזמנה יכול להצטרף. מקבלים קישור לשיתוף מיד.
+create-community-link = קישור הזמנה
+create-community-link-enlarge = הגדלת קוד ה-QR
+create-community-link-failed = לא ניתן היה ליצור את הקישור. { $error }
+create-community-link-preparing = מתכוננים
+create-community-link-retry = ניסיון חוזר
+create-community-link-copy = העתקת קישור
+create-community-link-copied = הועתק
+create-community-link-qr = הצגת QR
+create-community-link-note = אפשר ליצור עוד קישורים, או לכבות את הקישור הזה, בכל זמן דרך ״הזמנת אנשים״.
+create-community-next = הבא
+create-community-back = חזרה
+create-community-create = יצירת קהילה
+create-community-open = פתיחת הקהילה
+create-community-invite = הזמנת { $count }
+create-community-invite-none = הזמנה
+create-community-skip = דילוג לעכשיו
+create-community-name-placeholder = שם הקהילה
+create-community-friends-search = חיפוש חברים, או הדבקת npub
+create-community-link-making = יוצרים את הקישור
+create-community-link-ready = קישור ההזמנה מוכן ב״הזמנת אנשים״
+create-community-stage-creating = יוצרים את הקהילה
+create-community-stage-online = מעלים אותה לאוויר
+create-community-stage-owner = מגדירים אותך כבעלים
+create-community-stage-done = כמעט סיימנו
+create-community-failed = יצירת הקהילה נכשלה
+create-community-avatar-failed = הקהילה נוצרה, אבל העלאת התמונה נכשלה
+create-community-inviting = מזמינים { $done } מתוך { $total }
+create-community-invites-failed = ההזמנות נכשלו
+create-community-invites-sent = ההזמנות נשלחו
+create-community-invites-some-failed = { $count ->
+    [one] שליחת הזמנה אחת נכשלה
+    [two] שליחת שתי הזמנות נכשלה
+   *[other] שליחת { $count } הזמנות נכשלה
+}

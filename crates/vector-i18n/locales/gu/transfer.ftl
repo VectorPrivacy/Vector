@@ -1,0 +1,56 @@
+### gu: machine-drafted, awaiting review by native speakers.
+transfer-approve-title = ટ્રાન્સફરને મંજૂરી આપો
+transfer-approve-pin = આ એકાઉન્ટ નવા ડિવાઇસ પર મોકલવા તમારો PIN નાખો.
+transfer-approve-password = આ એકાઉન્ટ નવા ડિવાઇસ પર મોકલવા તમારો પાસવર્ડ નાખો.
+transfer-title-match = નંબર ચકાસો
+transfer-title-approve = નવા ડિવાઇસ પર સાઇન ઇન થવા દેવું છે?
+transfer-title-finishing = સાઇન ઇન થાય છે
+transfer-title-sent = મોકલ્યું
+transfer-title-done = બધું તૈયાર છે
+transfer-title-stopped = ટ્રાન્સફર અટકી ગયું
+transfer-title-send = બીજા ડિવાઇસ પર સાઇન ઇન કરો
+transfer-title-receive = બીજા ડિવાઇસથી સાઇન ઇન કરો
+transfer-pick-lead = જે ડિવાઇસ પર તમે સાઇન ઇન છો ત્યાં સેટિંગ્સ ખોલીને “બીજા ડિવાઇસ પર સાઇન ઇન કરો” પસંદ કરો. પછી ત્યાં દેખાતો QR કોડ સ્કૅન કરો.
+transfer-scan = QR કોડ સ્કૅન કરો
+transfer-text-instead = તેને બદલે કોડ ટાઇપ કરો
+transfer-scan-other-instead = તેને બદલે બીજું ડિવાઇસ સ્કૅન કરો
+transfer-scan-instead = તેને બદલે સ્કૅન કરો
+transfer-unnamed = નામ વગરનું એકાઉન્ટ
+transfer-code-lead-send = નવા ડિવાઇસ પર “લૉગ ઇન કરો” પર ટૅપ કરો, પછી “બીજા ડિવાઇસથી સાઇન ઇન કરો” પર, અને આ સ્કૅન કરો કે કોડ ટાઇપ કરો.
+transfer-code-lead-receive = જે ડિવાઇસ પર તમે સાઇન ઇન છો ત્યાં સેટિંગ્સ ખોલીને “બીજા ડિવાઇસ પર સાઇન ઇન કરો” પસંદ કરો, પછી આ સ્કૅન કરો કે કોડ ટાઇપ કરો.
+transfer-copy = કૉપિ કરો
+transfer-code-copied = કોડ કૉપિ થયો
+transfer-expires = બાકી સમય: { $clock }
+transfer-expired = સમય પૂરો થયો
+transfer-new-code = નવો કોડ મેળવો
+transfer-type-instead = તેને બદલે બીજા ડિવાઇસનો કોડ ટાઇપ કરો
+transfer-enter-lead = તમારા બીજા ડિવાઇસ પર દેખાતો કોડ ટાઇપ કરો. તેમાં એક નંબર અને ત્રણ શબ્દો છે.
+transfer-connect = કનેક્ટ કરો
+transfer-connecting = કનેક્ટ થાય છે…
+transfer-show-instead = તેને બદલે આ ડિવાઇસ પર કોડ બતાવો
+transfer-match-lead = મંજૂરી આપવા માટે આ નંબર તમારા બીજા ડિવાઇસ પર ટાઇપ કરો.
+transfer-signing-in-as = આ એકાઉન્ટથી સાઇન ઇન થાય છે
+transfer-approve-warning = તમે આ એકાઉન્ટ પૂરેપૂરું અને કાયમ માટે બીજા ડિવાઇસના હાથમાં આપી રહ્યા છો. <b>અત્યારે તમે પોતાનું જ ડિવાઇસ ગોઠવતા હો તો જ આગળ વધો.</b> કંઈ ચકાસવા, અનલૉક કરવા કે ક્યાંય જોડાવા માટે Vector ક્યારેય આ માગતું નથી.
+transfer-number-label = નવા ડિવાઇસ પર દેખાતો નંબર
+transfer-approve = મંજૂરી આપો
+transfer-deny = ના પાડો
+transfer-wrong-number = { $count ->
+    [one] નવા ડિવાઇસ પર આ નંબર નથી. હજી { $count } વાર પ્રયાસ કરી શકો.
+   *[other] નવા ડિવાઇસ પર આ નંબર નથી. હજી { $count } વાર પ્રયાસ કરી શકો.
+}
+transfer-sending = તમારું એકાઉન્ટ મોકલાય છે…
+transfer-sent-unconfirmed = તમારું એકાઉન્ટ મોકલાઈ ગયું છે. સાઇન ઇન પૂરું કરવા નવા ડિવાઇસ પર જુઓ.
+transfer-sent = તમારું નવું ડિવાઇસ સાઇન ઇન થાય છે. તમારી ચૅટ અને કમ્યુનિટી ત્યાં આપમેળે સિંક થશે.
+transfer-done = થઈ ગયું
+transfer-signing-in = સાઇન ઇન થાય છે…
+transfer-try-again = ફરી પ્રયાસ કરો
+transfer-stopped-early = ટ્રાન્સફર શરૂ થાય તે પહેલાં જ અટકી ગયું
+transfer-ended = ટ્રાન્સફર પૂરું થઈ ગયું છે
+transfer-stopped = ટ્રાન્સફર અટકી ગયું.
+transfer-arrival-expired = આવેલા એકાઉન્ટનો સમય પૂરો થઈ ગયો. ફરીથી શરૂ કરો.
+transfer-finish-failed = સાઇન ઇન પૂરું ન થઈ શક્યું: { $error }
+transfer-not-waiting = આ ટ્રાન્સફરને હવે મંજૂરી આપી શકાય તેમ નથી
+transfer-signer-account = આ એકાઉન્ટની કી તમારી સાઇનર ઍપમાં રહે છે, એટલે અહીંથી મોકલવા જેવું કંઈ નથી. બીજા ડિવાઇસ પર તમારા સાઇનરથી જ સાઇન ઇન કરો.
+transfer-sign-in-first = પહેલાં સાઇન ઇન કરો
+transfer-account-changed = એકાઉન્ટ બદલાઈ ગયું, એટલે કંઈ મોકલાયું નથી
+transfer-key-mismatch = આ ડિવાઇસમાં સચવાયેલી કી આ એકાઉન્ટની નથી, એટલે કંઈ મોકલાયું નથી

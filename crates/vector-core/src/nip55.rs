@@ -25,43 +25,58 @@
 //! identity is rejected here, not silently published.
 
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{LazyLock, OnceLock};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::time::Duration;
 
 use nostr_sdk::prelude::*;
 
-use crate::signer::{BoxedFuture, SignerError};
+use crate::signer::{BoxedFuture, SignerError, SignerFault};
 
 // ============================================================================
 // Nip55Error — hook failure taxonomy
 // ============================================================================
 
-/// Failure modes of a NIP-55 signing operation. The three variants map to
-/// distinct observable states so the UI can tell "reopen and re-grant" apart
-/// from "Amber is gone" apart from "transient hiccup".
+/// Failure modes of a NIP-55 signing operation, kept apart because each needs something else of
+/// the person: say yes, open Vector, reinstall the signer, or nothing.
 #[derive(Debug, Clone)]
 pub enum Nip55Error {
-    /// Not pre-authorized: the background ContentResolver query returned a
-    /// `rejected`/null result and no foreground Activity was available to
-    /// prompt. Surfaces as [`Nip55State::NeedsAuth`]. MUST NEVER be read as a
-    /// valid empty decrypt — a null cursor is an authorization signal, not data.
-    NotAuthorized,
-    /// No external signer resolvable — Amber uninstalled, or no backend
-    /// registered on this platform. Surfaces as [`Nip55State::Missing`].
+    /// The person, or a remembered choice of theirs, said no.
+    Declined,
+    /// The signer's prompt went away unanswered: closed, or refused by the signer itself.
+    Dismissed,
+    /// Not remembered, and Vector isn't in front to prompt. MUST NEVER be read as a valid empty
+    /// decrypt: a null cursor is an authorization signal, not data.
+    NeedsForeground,
+    /// No external signer resolvable: uninstalled, disabled, or no backend on this platform.
     Missing,
-    /// Any other IPC / parse / transport failure. Transient — does not flip the
-    /// observable state (the signer is presumed still paired).
+    /// Any other IPC / parse / transport failure. Transient.
     Ipc(String),
+    /// The signer answered, with something that isn't what was asked for.
+    BadReply(String),
 }
 
 impl std::fmt::Display for Nip55Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Nip55Error::NotAuthorized => {
-                write!(f, "external signer is not authorized for this operation")
-            }
+            Nip55Error::Declined => write!(f, "external signer declined this operation"),
+            Nip55Error::Dismissed => write!(f, "external signer was closed without an answer"),
+            Nip55Error::NeedsForeground => write!(f, "external signer needs approval while the app is open"),
             Nip55Error::Missing => write!(f, "no external signer available"),
             Nip55Error::Ipc(msg) => write!(f, "external signer IPC error: {msg}"),
+            Nip55Error::BadReply(msg) => write!(f, "external signer reply: {msg}"),
         }
+    }
+}
+
+impl From<Nip55Error> for SignerError {
+    fn from(e: Nip55Error) -> Self {
+        let fault = match e {
+            Nip55Error::Declined | Nip55Error::Dismissed => SignerFault::Refused,
+            Nip55Error::NeedsForeground | Nip55Error::Missing | Nip55Error::Ipc(_) => SignerFault::Unavailable,
+            Nip55Error::BadReply(_) => SignerFault::Failed,
+        };
+        SignerError::of(fault, e)
     }
 }
 
@@ -119,8 +134,8 @@ pub trait Nip55Backend: Send + Sync + 'static {
         current_user: &str,
     ) -> Result<(Option<String>, Option<String>), Nip55Error>;
 
-    /// Whether a foreground Activity exists to prompt the user. False in the
-    /// Activity-less background service, where an un-remembered op fails soft.
+    /// Whether the user can be prompted: Vector is in front, or behind a signer prompt it opened.
+    /// False in the Activity-less background service, where an un-remembered op fails soft.
     fn is_foreground(&self) -> bool;
 }
 
@@ -139,9 +154,14 @@ pub enum Nip55ResolverOutcome {
     Rejected,
     /// IPC / parse failure. Transient — does not flip observable state.
     Error(String),
+    /// The paired signer app is gone or disabled.
+    Missing,
 }
 
 static NIP55_BACKEND: OnceLock<Box<dyn Nip55Backend>> = OnceLock::new();
+
+#[cfg(test)]
+static TEST_BACKEND: Mutex<Option<&'static dyn Nip55Backend>> = Mutex::new(None);
 
 /// Register the platform NIP-55 backend. Call once during app startup on
 /// Android. No-op on desktop/CLI (nothing registers), so every op below returns
@@ -154,6 +174,10 @@ pub fn set_nip55_backend(backend: Box<dyn Nip55Backend>) {
 /// signer.
 #[inline]
 pub fn nip55_backend() -> Option<&'static dyn Nip55Backend> {
+    #[cfg(test)]
+    if let Some(b) = *TEST_BACKEND.lock().unwrap_or_else(|e| e.into_inner()) {
+        return Some(b);
+    }
     NIP55_BACKEND.get().map(|b| b.as_ref())
 }
 
@@ -170,16 +194,66 @@ pub fn nip55_backend() -> Option<&'static dyn Nip55Backend> {
 
 const NIP55_MAX_CONCURRENT_OPS: usize = 4;
 
-static NIP55_SEMAPHORE: LazyLock<tokio::sync::Semaphore> =
-    LazyLock::new(|| tokio::sync::Semaphore::new(NIP55_MAX_CONCURRENT_OPS));
+static NIP55_SEMAPHORE: LazyLock<Arc<tokio::sync::Semaphore>> =
+    LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(NIP55_MAX_CONCURRENT_OPS)));
 
 /// Serializes the foreground-Intent fallback to ONE at a time. Amber shows a
 /// single approval dialog anyway, so without this a burst of un-remembered ops
 /// (e.g. a foreground backfill whose kinds weren't pre-granted) would each park
 /// up to the sign timeout AND stack `startActivityForResult` launches — a
 /// thundering herd. Size 1 turns that into an orderly queue.
-static NIP55_INTENT_SEMAPHORE: LazyLock<tokio::sync::Semaphore> =
-    LazyLock::new(|| tokio::sync::Semaphore::new(1));
+static NIP55_INTENT_SEMAPHORE: LazyLock<Arc<tokio::sync::Semaphore>> =
+    LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(1)));
+
+/// What a signer remembers a choice for: the operation, and the event kind when it signs.
+type OpKey = (&'static str, Option<u16>);
+
+/// Amber closes a prompt unseen past 5 of a kind in 30 seconds, which reads as a refusal.
+const PROMPTS_PER_WINDOW: usize = 4;
+const PROMPT_WINDOW: Duration = Duration::from_secs(32);
+
+/// A retry this soon after a no is the app's own, not the person's.
+pub(crate) const NO_STANDS_FOR: Duration = Duration::from_millis(if cfg!(test) { 150 } else { 2_000 });
+
+/// When each kind of prompt last opened. The signer app counts per calling app, so this outlives
+/// the account.
+static PROMPTS: LazyLock<Mutex<HashMap<OpKey, VecDeque<web_time::Instant>>>> = LazyLock::new(Default::default);
+
+/// How long until another prompt of this kind may open, taking the turn when it may now.
+fn prompt_turn(key: OpKey) -> Option<Duration> {
+    let mut all = locked(&PROMPTS);
+    let opened = all.entry(key).or_default();
+    let now = web_time::Instant::now();
+    while opened.front().is_some_and(|at| now.duration_since(*at) >= PROMPT_WINDOW) {
+        opened.pop_front();
+    }
+    if opened.len() >= PROMPTS_PER_WINDOW {
+        return opened.front().map(|at| PROMPT_WINDOW - now.duration_since(*at));
+    }
+    opened.push_back(now);
+    None
+}
+
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[derive(Default, Clone, Copy)]
+struct Refusals {
+    count: u64,
+    last: Option<web_time::Instant>,
+}
+
+/// What the paired signer has let this account do so far.
+#[derive(Default)]
+struct Consent {
+    /// Operations it has done without a prompt.
+    silent: Mutex<HashSet<OpKey>>,
+    /// Operations waiting on the person: refused, or needing a prompt nobody could see.
+    blocked: Mutex<HashMap<OpKey, bool>>,
+    /// Prompts refused per operation, so one no answers everything queued behind it.
+    refusals: Mutex<HashMap<OpKey, Refusals>>,
+}
 
 // ============================================================================
 // Permissions requested at pairing
@@ -196,38 +270,8 @@ pub const VECTOR_NIP55_ENCRYPT_TYPES: &[&str] = &[
     "nip04_decrypt",
 ];
 
-/// Event kinds Vector signs, requested per-kind at pairing.
-///
-/// CRITICAL: Amber drops a bare `{"type":"sign_event"}` (kind-less) permission
-/// during pairing, so a blanket sign grant silently pre-authorizes NOTHING and
-/// every outbound op would need a foreground tap. We must enumerate every kind
-/// we sign. A kind missed here isn't a hard failure — the first sign of it
-/// prompts once and the user can "remember" — but a background sign of an
-/// un-remembered kind fails soft (no Activity to prompt). Keep this in sync
-/// with the kinds Vector actually signs.
-pub const VECTOR_NIP55_SIGN_KINDS: &[u16] = &[
-    0,     // profile metadata
-    3,     // contacts
-    5,     // deletion
-    7,     // reaction
-    13,    // NIP-17 seal (DM hot path)
-    14,    // NIP-17 chat rumor
-    1059,  // NIP-17 gift wrap
-    8,     // NIP-58 badge award
-    30008, // NIP-58 profile badges
-    30009, // NIP-58 badge definition
-    10030, // emoji pack list
-    10050, // NIP-17 DM relay list
-    10063, // blossom server list
-    22242, // NIP-42 relay auth
-    24242, // blossom auth
-    30078, // app-specific data (invite acceptance)
-    // Concord (`community::v2::kind`).
-    3302, 3303, 3306, 3308, 3309, 3310, 3312, 3313,
-];
-
 /// Render the pairing `permissions` JSON: blanket encrypt/decrypt plus one
-/// `{"type":"sign_event","kind":K}` per signed kind. Never includes
+/// `{"type":"sign_event","kind":K}` per signed kind: Amber drops one that names no kind. Never includes
 /// `get_private_key` — same policy as [`crate::signer::VECTOR_NIP46_PERMS`];
 /// the whole point of an external signer is that the identity nsec never leaves
 /// it.
@@ -236,7 +280,7 @@ pub fn nip55_perms_json() -> String {
         .iter()
         .map(|t| serde_json::json!({ "type": t }))
         .collect();
-    for &kind in VECTOR_NIP55_SIGN_KINDS {
+    for &kind in crate::signer::SIGNED_KINDS {
         arr.push(serde_json::json!({ "type": "sign_event", "kind": kind }));
     }
     serde_json::Value::Array(arr).to_string()
@@ -313,6 +357,17 @@ pub fn drain_nip55_state() {
 // Nip55Signer — VectorSigner over the platform hook
 // ============================================================================
 
+/// `(result, event)`: the signature, ciphertext or plaintext, and the signed event.
+type Answer = (Option<String>, Option<String>);
+
+struct Op {
+    method: &'static str,
+    key: OpKey,
+    data: String,
+    counterparty: String,
+    current_user: String,
+}
+
 /// A `VectorSigner` that routes every identity op to an external NIP-55 signer
 /// over the platform hook. Cheap to clone (just a pubkey + a session
 /// generation snapshot).
@@ -353,92 +408,167 @@ impl Nip55Signer {
         }
     }
 
-    /// Resolver-first op with a foreground-Intent fallback. The semaphore bounds
-    /// ONLY the fast ContentResolver query; the permit is released before the
-    /// (rare, up-to-2-minute) Intent runs so a parked prompt can't head-of-line-block
-    /// interactive signing (review W1). Returns `(result, event)`.
+    fn consent(&self) -> Arc<Consent> {
+        self.session.scoped::<Consent, _>()
+    }
+
+    /// `key` was done: it no longer waits on anyone.
+    fn allowed(&self, key: OpKey) {
+        let consent = self.consent();
+        let (unblocked, state) = {
+            let mut blocked = locked(&consent.blocked);
+            let unblocked = blocked.remove(&key).is_some();
+            (unblocked, if !blocked.values().any(|unasked| *unasked) { Nip55State::Ready } else { Nip55State::NeedsAuth })
+        };
+        self.flip(state);
+        if unblocked && key.0 == "nip44_decrypt" && self.session.is_live() {
+            crate::signer::signer_back(false);
+        }
+    }
+
+    /// `key` waits on the person. `unasked`: they never saw it, so the signer has to allow more;
+    /// after a no they know.
+    fn blocked(&self, key: OpKey, unasked: bool) {
+        locked(&self.consent().blocked).insert(key, unasked);
+        if unasked {
+            self.flip(Nip55State::NeedsAuth);
+        }
+    }
+
+    async fn resolve(&self, backend: &'static dyn Nip55Backend, op: &Arc<Op>) -> Result<Nip55ResolverOutcome, SignerError> {
+        let permit = NIP55_SEMAPHORE.clone().acquire_owned().await.map_err(SignerError::unavailable)?;
+        let op = op.clone();
+        crate::rt::spawn_blocking(move || {
+            let _permit = permit;
+            backend.resolver_op(op.method, &op.data, &op.counterparty, &op.current_user)
+        })
+        .await
+        .map_err(|e| Nip55Error::Ipc(format!("nip55 worker join error: {e}")).into())
+    }
+
+    /// The silent answer, when there is one: `None` needs a prompt.
+    async fn ask_silently(&self, backend: &'static dyn Nip55Backend, op: &Arc<Op>) -> Result<Option<Answer>, SignerError> {
+        match self.resolve(backend, op).await? {
+            Nip55ResolverOutcome::Value { result, event } => {
+                locked(&self.consent().silent).insert(op.key);
+                self.allowed(op.key);
+                Ok(Some((result, event)))
+            }
+            Nip55ResolverOutcome::RequiresApproval => Ok(None),
+            Nip55ResolverOutcome::Rejected => {
+                self.blocked(op.key, true);
+                Err(Nip55Error::Declined.into())
+            }
+            Nip55ResolverOutcome::Missing => {
+                self.flip(Nip55State::Missing);
+                Err(Nip55Error::Missing.into())
+            }
+            Nip55ResolverOutcome::Error(e) => Err(Nip55Error::Ipc(e).into()),
+        }
+    }
+
+    /// Ask silently first, then with a prompt. The silent path is bounded on its own, so a
+    /// parked prompt never holds up signing that needs none. Returns `(result, event)`.
     async fn run(
         &self,
         method: &'static str,
-        intent_type: &'static str,
+        key: OpKey,
         data: String,
         counterparty: String,
-        current_user: String,
-    ) -> Result<(Option<String>, Option<String>), SignerError> {
-        let backend = match nip55_backend() {
-            Some(b) => b,
-            None => {
-                self.flip(Nip55State::Missing);
-                return Err(SignerError::backend(Nip55Error::Missing));
-            }
+    ) -> Result<Answer, SignerError> {
+        let Some(backend) = nip55_backend() else {
+            self.flip(Nip55State::Missing);
+            return Err(Nip55Error::Missing.into());
         };
-
-        // Fast ContentResolver path, permit-bounded. Permit drops with this block.
-        let outcome = {
-            let _permit = NIP55_SEMAPHORE.acquire().await.map_err(|_| {
-                SignerError::backend(Nip55Error::Ipc("nip55 semaphore closed".to_string()))
-            })?;
-            let (d, cp, cu) = (data.clone(), counterparty.clone(), current_user.clone());
-            match crate::rt::spawn_blocking(move || backend.resolver_op(method, &d, &cp, &cu)).await {
-                Ok(o) => o,
-                Err(e) => {
-                    return Err(SignerError::backend(Nip55Error::Ipc(format!(
-                        "nip55 worker join error: {e}"
-                    ))))
-                }
+        let op = Arc::new(Op { method, key, data, counterparty, current_user: self.user_pubkey.to_hex() });
+        let refused_before = self.refusals(key).count;
+        if let Some(answer) = self.ask_silently(backend, &op).await? {
+            return Ok(answer);
+        }
+        // A signer killed mid-query answers like one that was never allowed.
+        if locked(&self.consent().silent).contains(&key) {
+            crate::rt::time::sleep(Duration::from_millis(400)).await;
+            if let Some(answer) = self.ask_silently(backend, &op).await? {
+                return Ok(answer);
             }
+        }
+        if !crate::signer::may_prompt() {
+            return Err(Nip55Error::NeedsForeground.into());
+        }
+        self.prompt(backend, op, refused_before).await
+    }
+
+    fn refusals(&self, key: OpKey) -> Refusals {
+        locked(&self.consent().refusals).get(&key).copied().unwrap_or_default()
+    }
+
+    /// `refused_before`: refusals of this operation when it was asked for. One since then was an
+    /// answer to this one too.
+    async fn prompt(&self, backend: &'static dyn Nip55Backend, op: Arc<Op>, refused_before: u64) -> Result<Answer, SignerError> {
+        let key = op.key;
+        if !backend.is_foreground() {
+            self.blocked(key, true);
+            return Err(Nip55Error::NeedsForeground.into());
+        }
+        // One prompt at a time: the signer shows one, and Android one at a time for us.
+        let (permit, waited) = match NIP55_INTENT_SEMAPHORE.clone().try_acquire_owned() {
+            Ok(permit) => (permit, false),
+            Err(_) => (NIP55_INTENT_SEMAPHORE.clone().acquire_owned().await.map_err(SignerError::unavailable)?, true),
         };
+        let refused = self.refusals(key);
+        if refused.count != refused_before || refused.last.is_some_and(|at| at.elapsed() < NO_STANDS_FOR) {
+            return Err(Nip55Error::Declined.into());
+        }
+        if waited {
+            // The prompt ahead of this one may have been remembered for both.
+            if let Some(answer) = self.ask_silently(backend, &op).await? {
+                return Ok(answer);
+            }
+        }
+        while let Some(wait) = prompt_turn(key) {
+            crate::rt::time::sleep(wait).await;
+        }
+        if !self.session.is_live() {
+            return Err(SignerError::unavailable("account changed"));
+        }
+        if !backend.is_foreground() {
+            self.blocked(key, true);
+            return Err(Nip55Error::NeedsForeground.into());
+        }
+        let consent = self.consent();
+        let answer = crate::rt::spawn_blocking(move || {
+            // Held until the prompt is really gone, even once the caller stops waiting, and its
+            // answer is on record for the next in line.
+            let _permit = permit;
+            let answer = backend.intent_op(op.key.0, &op.data, &op.counterparty, &op.current_user);
+            if matches!(answer, Err(Nip55Error::Declined | Nip55Error::Dismissed)) {
+                let mut refusals = locked(&consent.refusals);
+                let refused = refusals.entry(key).or_default();
+                refused.count += 1;
+                refused.last = Some(web_time::Instant::now());
+            }
+            answer
+        })
+        .await
+        .map_err(|e| Nip55Error::Ipc(format!("nip55 worker join error: {e}")))?;
+        match &answer {
+            Ok(_) => self.allowed(key),
+            Err(Nip55Error::Declined | Nip55Error::Dismissed) => self.blocked(key, false),
+            Err(Nip55Error::NeedsForeground) => self.blocked(key, true),
+            Err(Nip55Error::Missing) => self.flip(Nip55State::Missing),
+            Err(_) => {}
+        }
+        Ok(answer?)
+    }
 
-        match outcome {
-            Nip55ResolverOutcome::Value { result, event } => {
-                self.flip(Nip55State::Ready);
-                Ok((result, event))
-            }
-            Nip55ResolverOutcome::Rejected => {
-                self.flip(Nip55State::NeedsAuth);
-                Err(SignerError::backend(Nip55Error::NotAuthorized))
-            }
-            Nip55ResolverOutcome::Error(e) => Err(SignerError::backend(Nip55Error::Ipc(e))),
-            Nip55ResolverOutcome::RequiresApproval => {
-                // Not remembered — prompt only if the user is actually in the app.
-                if !backend.is_foreground() {
-                    self.flip(Nip55State::NeedsAuth);
-                    return Err(SignerError::backend(Nip55Error::NotAuthorized));
-                }
-                // Serialize to one live prompt (Amber shows one dialog anyway).
-                // Held across the intent, but NOT the fast-path permit, so it
-                // can't head-of-line-block silent signing.
-                let _intent_permit = NIP55_INTENT_SEMAPHORE.acquire().await.map_err(|_| {
-                    SignerError::backend(Nip55Error::Ipc("nip55 intent semaphore closed".to_string()))
-                })?;
-                let res = match crate::rt::spawn_blocking(move || {
-                    backend.intent_op(intent_type, &data, &counterparty, &current_user)
-                })
-                .await
-                {
-                    Ok(r) => r,
-                    Err(e) => {
-                        return Err(SignerError::backend(Nip55Error::Ipc(format!(
-                            "nip55 worker join error: {e}"
-                        ))))
-                    }
-                };
-                match res {
-                    Ok((result, event)) => {
-                        self.flip(Nip55State::Ready);
-                        Ok((result, event))
-                    }
-                    Err(e @ Nip55Error::NotAuthorized) => {
-                        self.flip(Nip55State::NeedsAuth);
-                        Err(SignerError::backend(e))
-                    }
-                    Err(e @ Nip55Error::Missing) => {
-                        self.flip(Nip55State::Missing);
-                        Err(SignerError::backend(e))
-                    }
-                    Err(e) => Err(SignerError::backend(e)),
-                }
-            }
+    /// An encrypt or decrypt with `other`.
+    async fn cipher(&self, method: &'static str, intent_type: &'static str, other: &PublicKey, content: &str) -> Result<String, SignerError> {
+        let (result, _) = self.run(method, (intent_type, None), content.to_string(), other.to_hex()).await?;
+        match result {
+            // Amber's answer when it can't, in place of an error.
+            Some(r) if r == "Could not decrypt the message" => Err(Nip55Error::BadReply(r).into()),
+            Some(r) => Ok(r),
+            None => Err(Nip55Error::BadReply("no result".to_string()).into()),
         }
     }
 
@@ -467,30 +597,21 @@ impl AsyncSignEvent for Nip55Signer {
 
     fn sign_event_async(&self, unsigned: UnsignedEvent) -> BoxedFuture<'_, Result<Event, Self::Error>> {
         Box::pin(async move {
-            let event_json = unsigned.as_json();
-            let user_hex = self.user_pubkey.to_hex();
-            let (_result, signed) = self
-                .run("SIGN_EVENT", "sign_event", event_json, String::new(), user_hex)
-                .await?;
-            let signed_json = signed.ok_or_else(|| {
-                SignerError::backend(Nip55Error::Ipc("signer returned no signed event".to_string()))
-            })?;
-            let event = crate::event_json::event(&signed_json).map_err(SignerError::backend)?;
-            // Fail closed: the signer must return an event authored by OUR
-            // identity. A mismatch (wrong Amber account, corrupted IPC) would
-            // otherwise fork the wire under a foreign key.
-            if event.pubkey != self.user_pubkey {
-                return Err(SignerError::backend(Nip55Error::Ipc(format!(
-                    "signer returned event authored by {} (expected {})",
-                    event.pubkey.to_hex(),
-                    self.user_pubkey.to_hex()
-                ))));
-            }
-            event.verify().map_err(SignerError::backend)?;
-            Ok(event)
+            let key = ("sign_event", Some(unsigned.kind.as_u16()));
+            let (signature, signed) = self.run("SIGN_EVENT", key, unsigned.as_json(), String::new()).await?;
+            let bad = |e: &dyn std::fmt::Display| SignerError::from(Nip55Error::BadReply(e.to_string()));
+            let signed = match (signed, signature) {
+                (Some(json), _) => crate::event_json::event(&json).map_err(|e| bad(&e))?,
+                // Some signers answer with the signature alone.
+                (None, Some(sig)) => {
+                    let sig = Signature::from_hex(&sig).map_err(|e| bad(&e))?;
+                    unsigned.clone().add_signature(sig).map_err(|e| bad(&e))?
+                }
+                (None, None) => return Err(bad(&"no signed event")),
+            };
+            crate::signer::accept_signed(&unsigned, self.user_pubkey, signed)
         })
     }
-
 }
 
 impl AsyncNip04 for Nip55Signer {
@@ -501,12 +622,7 @@ impl AsyncNip04 for Nip55Signer {
         public_key: &'a PublicKey,
         content: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
-        Box::pin(async move {
-            let (result, _event) = self
-                .run("NIP04_ENCRYPT", "nip04_encrypt", content.to_string(), public_key.to_hex(), self.user_pubkey.to_hex())
-                .await?;
-            result.ok_or_else(|| SignerError::backend(Nip55Error::Ipc("signer returned no result".to_string())))
-        })
+        Box::pin(self.cipher("NIP04_ENCRYPT", "nip04_encrypt", public_key, content))
     }
 
     fn nip04_decrypt_async<'a>(
@@ -514,12 +630,7 @@ impl AsyncNip04 for Nip55Signer {
         public_key: &'a PublicKey,
         content: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
-        Box::pin(async move {
-            let (result, _event) = self
-                .run("NIP04_DECRYPT", "nip04_decrypt", content.to_string(), public_key.to_hex(), self.user_pubkey.to_hex())
-                .await?;
-            result.ok_or_else(|| SignerError::backend(Nip55Error::Ipc("signer returned no result".to_string())))
-        })
+        Box::pin(self.cipher("NIP04_DECRYPT", "nip04_decrypt", public_key, content))
     }
 
 }
@@ -532,12 +643,7 @@ impl AsyncNip44 for Nip55Signer {
         public_key: &'a PublicKey,
         content: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
-        Box::pin(async move {
-            let (result, _event) = self
-                .run("NIP44_ENCRYPT", "nip44_encrypt", content.to_string(), public_key.to_hex(), self.user_pubkey.to_hex())
-                .await?;
-            result.ok_or_else(|| SignerError::backend(Nip55Error::Ipc("signer returned no result".to_string())))
-        })
+        Box::pin(self.cipher("NIP44_ENCRYPT", "nip44_encrypt", public_key, content))
     }
 
     fn nip44_decrypt_async<'a>(
@@ -545,12 +651,7 @@ impl AsyncNip44 for Nip55Signer {
         public_key: &'a PublicKey,
         content: &'a str,
     ) -> BoxedFuture<'a, Result<String, Self::Error>> {
-        Box::pin(async move {
-            let (result, _event) = self
-                .run("NIP44_DECRYPT", "nip44_decrypt", content.to_string(), public_key.to_hex(), self.user_pubkey.to_hex())
-                .await?;
-            result.ok_or_else(|| SignerError::backend(Nip55Error::Ipc("signer returned no result".to_string())))
-        })
+        Box::pin(self.cipher("NIP44_DECRYPT", "nip44_decrypt", public_key, content))
     }
 }
 
@@ -587,8 +688,225 @@ pub async fn nip55_pair() -> Result<(PublicKey, String), String> {
     Ok((pk, package))
 }
 
+/// A signer app for the tests: holds `keys`, remembers choices, and answers prompts from a list.
+#[cfg(test)]
+pub(crate) mod fake {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub(crate) enum Tap {
+        Allow,
+        AllowAlways,
+        Decline,
+        Dismiss,
+    }
+
+    pub(crate) struct Fake {
+        pub keys: Keys,
+        pub foreground: AtomicBool,
+        pub always: Mutex<HashSet<OpKey>>,
+        /// How the next prompts are answered, the last answer standing for the rest.
+        pub taps: Mutex<VecDeque<Tap>>,
+        pub prompts: Mutex<Vec<OpKey>>,
+        pub asked: AtomicUsize,
+        /// Silent queries that come back empty although the operation is allowed.
+        pub drops: AtomicUsize,
+        pub uninstalled: AtomicBool,
+    }
+
+    impl Fake {
+        /// Sign in with a fresh fake as this process's signer app.
+        pub(crate) fn sign_in(taps: &[Tap]) -> &'static Self {
+            let fake: &'static Self = Box::leak(Box::new(Self {
+                keys: Keys::generate(),
+                foreground: AtomicBool::new(true),
+                always: Mutex::default(),
+                taps: Mutex::new(taps.iter().copied().collect()),
+                prompts: Mutex::default(),
+                asked: AtomicUsize::new(0),
+                drops: AtomicUsize::new(0),
+                uninstalled: AtomicBool::new(false),
+            }));
+            *locked(&TEST_BACKEND) = Some(fake);
+            locked(&PROMPTS).clear();
+            crate::signer::set_signer_kind(crate::signer::SignerKind::Nip55);
+            crate::state::set_my_public_key(fake.keys.public_key());
+            fake
+        }
+
+        pub(crate) fn allow_all(&self) {
+            let mut always = locked(&self.always);
+            always.extend(VECTOR_NIP55_ENCRYPT_TYPES.iter().map(|t| (*t, None)));
+            always.extend(crate::signer::SIGNED_KINDS.iter().map(|k| ("sign_event", Some(*k))));
+        }
+
+        pub(crate) fn prompted(&self) -> usize {
+            locked(&self.prompts).len()
+        }
+
+        fn key(op: &str, data: &str) -> OpKey {
+            let op = ["sign_event", "nip44_encrypt", "nip44_decrypt", "nip04_encrypt", "nip04_decrypt"].into_iter().find(|t| *t == op).unwrap();
+            let kind = (op == "sign_event").then(|| UnsignedEvent::from_json(data).unwrap().kind.as_u16());
+            (op, kind)
+        }
+
+        fn act(&self, op: &str, data: &str, other: &str) -> (Option<String>, Option<String>) {
+            let secret = self.keys.secret_key();
+            match op {
+                "sign_event" => {
+                    let event = UnsignedEvent::from_json(data).unwrap().finalize(&self.keys).unwrap();
+                    (Some(event.sig.to_string()), Some(event.as_json()))
+                }
+                "nip44_encrypt" => (Some(nip44::encrypt(secret, &PublicKey::from_hex(other).unwrap(), data, nip44::Version::V2).unwrap()), None),
+                "nip44_decrypt" => {
+                    let plain = nip44::decrypt(secret, &PublicKey::from_hex(other).unwrap(), data);
+                    (Some(plain.unwrap_or_else(|_| "Could not decrypt the message".into())), None)
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+
+    impl Nip55Backend for Fake {
+        fn is_installed(&self) -> Result<bool, Nip55Error> {
+            Ok(true)
+        }
+
+        fn get_public_key_pairing(&self, _perms_json: &str) -> Result<(String, String), Nip55Error> {
+            Ok((self.keys.public_key().to_hex(), "fake".into()))
+        }
+
+        fn resolver_op(&self, method: &str, data: &str, counterparty: &str, _current_user: &str) -> Nip55ResolverOutcome {
+            self.asked.fetch_add(1, Ordering::SeqCst);
+            if self.uninstalled.load(Ordering::SeqCst) {
+                return Nip55ResolverOutcome::Missing;
+            }
+            let op = method.to_ascii_lowercase();
+            let dropped = self.drops.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok();
+            if dropped || !locked(&self.always).contains(&Self::key(&op, data)) {
+                return Nip55ResolverOutcome::RequiresApproval;
+            }
+            let (result, event) = self.act(&op, data, counterparty);
+            Nip55ResolverOutcome::Value { result, event }
+        }
+
+        fn intent_op(&self, op: &str, data: &str, counterparty: &str, _current_user: &str) -> Result<Answer, Nip55Error> {
+            assert!(self.is_foreground(), "a prompt nobody could see");
+            let key = Self::key(op, data);
+            locked(&self.prompts).push(key);
+            std::thread::sleep(Duration::from_millis(30));
+            let tap = {
+                let mut taps = locked(&self.taps);
+                if taps.len() > 1 { taps.pop_front() } else { taps.front().copied() }
+            };
+            match tap.expect("no prompt was expected") {
+                Tap::Decline => return Err(Nip55Error::Declined),
+                Tap::Dismiss => return Err(Nip55Error::Dismissed),
+                Tap::Allow => {}
+                Tap::AllowAlways => drop(locked(&self.always).insert(key)),
+            }
+            Ok(self.act(op, data, counterparty))
+        }
+
+        fn is_foreground(&self) -> bool {
+            self.foreground.load(Ordering::SeqCst)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::fake::{Fake, Tap};
+
+    fn seal(fake: &Fake, text: &str) -> UnsignedEvent {
+        EventBuilder::new(Kind::Seal, text).finalize_unsigned(fake.keys.public_key())
+    }
+
+    async fn sign_many(fake: &'static Fake, n: usize) -> Vec<Result<Event, SignerError>> {
+        let signer = Nip55Signer::new(fake.keys.public_key());
+        futures_util::future::join_all((0..n).map(|i| signer.sign_event_async(seal(fake, &i.to_string())))).await
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn what_was_allowed_at_pairing_never_prompts() {
+        let fake = Fake::sign_in(&[]);
+        fake.allow_all();
+        for (i, signed) in sign_many(fake, 30).await.into_iter().enumerate() {
+            assert_eq!(signed.unwrap().content, i.to_string());
+        }
+        assert_eq!(fake.prompted(), 0);
+        assert_eq!(nip55_state(), Nip55State::Ready);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn one_remembered_yes_answers_everything_queued_behind_it() {
+        let fake = Fake::sign_in(&[Tap::AllowAlways]);
+        assert!(sign_many(fake, 20).await.iter().all(Result::is_ok));
+        assert_eq!(fake.prompted(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn one_no_answers_everything_queued_behind_it() {
+        for no in [Tap::Decline, Tap::Dismiss] {
+            let fake = Fake::sign_in(&[no]);
+            let got = sign_many(fake, 20).await;
+            assert!(got.iter().all(|r| r.as_ref().is_err_and(|e| e.undecided())));
+            assert_eq!(fake.prompted(), 1);
+            assert_ne!(nip55_state(), Nip55State::NeedsAuth, "they know, and aren't told to allow more");
+            // Retried by the app at once, it stays refused; asked for again later, it may prompt.
+            assert!(sign_many(fake, 1).await[0].is_err());
+            assert_eq!(fake.prompted(), 1);
+            tokio::time::sleep(NO_STANDS_FOR).await;
+            *locked(&fake.taps) = [Tap::Allow].into();
+            assert!(sign_many(fake, 1).await[0].is_ok());
+            assert_eq!(nip55_state(), Nip55State::Ready);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn what_nobody_asked_for_never_prompts() {
+        let fake = Fake::sign_in(&[Tap::Allow]);
+        let got = crate::signer::unprompted(sign_many(fake, 5)).await;
+        assert!(got.iter().all(|r| r.as_ref().is_err_and(|e| e.undecided())));
+        assert_eq!(fake.prompted(), 0);
+        assert_ne!(nip55_state(), Nip55State::NeedsAuth);
+        fake.allow_all();
+        assert!(crate::signer::unprompted(sign_many(fake, 5)).await.iter().all(Result::is_ok));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn nothing_prompts_from_the_background() {
+        let fake = Fake::sign_in(&[Tap::AllowAlways]);
+        fake.foreground.store(false, Ordering::SeqCst);
+        assert_eq!(sign_many(fake, 3).await[0].as_ref().unwrap_err().fault(), SignerFault::Unavailable);
+        assert_eq!((fake.prompted(), nip55_state()), (0, Nip55State::NeedsAuth));
+        fake.foreground.store(true, Ordering::SeqCst);
+        assert!(sign_many(fake, 1).await[0].is_ok());
+        assert_eq!(nip55_state(), Nip55State::Ready);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_signer_killed_mid_query_is_asked_again_before_it_prompts() {
+        let fake = Fake::sign_in(&[]);
+        fake.allow_all();
+        assert!(sign_many(fake, 1).await[0].is_ok());
+        fake.drops.store(1, Ordering::SeqCst);
+        assert!(sign_many(fake, 1).await[0].is_ok());
+        assert_eq!(fake.prompted(), 0);
+    }
+
+    #[test]
+    fn prompts_of_a_kind_are_paced_under_the_signers_limit() {
+        let _fake = Fake::sign_in(&[]);
+        let (a, b) = (("sign_event", Some(13)), ("sign_event", Some(5)));
+        for _ in 0..PROMPTS_PER_WINDOW {
+            assert_eq!(prompt_turn(a), None);
+        }
+        assert!(prompt_turn(a).is_some_and(|wait| wait <= PROMPT_WINDOW));
+        assert_eq!(prompt_turn(b), None, "each kind has its own count");
+    }
+
     use crate::event_ext::FinalizeUnsignedWithId;
     use super::*;
 

@@ -162,7 +162,8 @@ mod clock_audit {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut offenders = Vec::new();
         let mut scanned = 0usize;
-        let mut stack = vec![root.join("src"), root.join("../vector-web/src")];
+        let web = root.join("../vector-app/media/src");
+        let mut stack = vec![root.join("src"), web.join("web_calls.rs"), web.join("web_miniapps.rs"), web.join("web_miniapps")];
         while let Some(path) = stack.pop() {
             if path.is_dir() {
                 stack.extend(std::fs::read_dir(&path).into_iter().flatten().flatten().map(|e| e.path()));

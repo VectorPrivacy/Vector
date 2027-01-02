@@ -68,23 +68,50 @@ pub(crate) async fn reconcile(relay: &Relay, filter: Filter, held: &[(EventId, u
     let (mut negentropy, opening) = open(held).map_err(failed)?;
 
     // Listening before the open, so its answer can't slip past.
-    let mut notifications = relay.notifications();
     let sub_id = SubscriptionId::generate();
-    // The relay holds the exchange open until told: close it on every way out.
-    struct CloseGuard(Relay, SubscriptionId);
+    let mut notifications = super::relay_router::subscribe(relay, &sub_id);
+    let _reader = crate::boot_probe::Reader::new();
+    // The relay holds the exchange open until told. An exchange that ends is closed before this
+    // returns, so the caller's session slot frees only once the relay has its NEG-CLOSE queued
+    // ahead of the next NEG-OPEN; one dropped midway is closed from a task.
+    struct CloseGuard(Option<(Relay, SubscriptionId)>);
+    impl CloseGuard {
+        async fn close(mut self) {
+            if let Some((relay, id)) = self.0.take() {
+                let _ = relay.send_msg(ClientMessage::NegClose { subscription_id: Cow::Owned(id) }).await;
+            }
+        }
+    }
     impl Drop for CloseGuard {
         fn drop(&mut self) {
-            let (relay, id) = (self.0.clone(), self.1.clone());
+            let Some((relay, id)) = self.0.take() else { return };
             // spawn-detached: sends a relay NEG-CLOSE, touches no account state.
             crate::rt::spawn(async move {
                 let _ = relay.send_msg(ClientMessage::NegClose { subscription_id: Cow::Owned(id) }).await;
             });
         }
     }
-    let _close = CloseGuard(relay.clone(), sub_id.clone());
+    let close = CloseGuard(Some((relay.clone(), sub_id.clone())));
+    let ended = exchange(relay, filter, &sub_id, &mut notifications, &mut negentropy, opening, budget, first, idle).await;
+    close.close().await;
+    ended
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn exchange(
+    relay: &Relay,
+    filter: Filter,
+    sub_id: &SubscriptionId,
+    notifications: &mut super::relay_router::Route,
+    negentropy: &mut Negentropy<'_, NegentropyStorageVector>,
+    opening: Vec<u8>,
+    budget: usize,
+    first: Duration,
+    idle: Duration,
+) -> Result<Diff, Ended> {
     relay
         .send_msg(ClientMessage::NegOpen {
-            subscription_id: Cow::Borrowed(&sub_id),
+            subscription_id: Cow::Borrowed(sub_id),
             filter: Cow::Owned(filter),
             initial_message: Cow::Owned(crate::simd::hex::bytes_to_hex_string(&opening)),
         })
@@ -109,7 +136,7 @@ pub(crate) async fn reconcile(relay: &Relay, filter: Filter, held: &[(EventId, u
             _ => continue,
         };
         match message {
-            RelayMessage::NegMsg { subscription_id, message } if *subscription_id == sub_id => {
+            RelayMessage::NegMsg { subscription_id, message } if *subscription_id == *sub_id => {
                 answered = true;
                 let Some(bytes) = crate::simd::hex::hex_string_to_bytes_checked(&message) else {
                     return Err(failed("a reconciliation message that is not hex"));
@@ -131,13 +158,13 @@ pub(crate) async fn reconcile(relay: &Relay, filter: Filter, held: &[(EventId, u
                     }
                     Some(next) => {
                         relay
-                            .send_msg(ClientMessage::NegMsg { subscription_id: Cow::Borrowed(&sub_id), message: Cow::Owned(crate::simd::hex::bytes_to_hex_string(&next)) })
+                            .send_msg(ClientMessage::NegMsg { subscription_id: Cow::Borrowed(sub_id), message: Cow::Owned(crate::simd::hex::bytes_to_hex_string(&next)) })
                             .await
                             .map_err(|_| Ended::Fail(ReconcileFail::Unreached))?;
                     }
                 }
             }
-            RelayMessage::NegErr { subscription_id, message } if *subscription_id == sub_id => {
+            RelayMessage::NegErr { subscription_id, message } if *subscription_id == *sub_id => {
                 return Err(Ended::Fail(match MachineReadablePrefix::parse(&message) {
                     Some(MachineReadablePrefix::AuthRequired | MachineReadablePrefix::Restricted) => ReconcileFail::Gated,
                     // "blocked:" refuses this exchange, not NIP-77: too many sessions open at once
@@ -147,7 +174,7 @@ pub(crate) async fn reconcile(relay: &Relay, filter: Filter, held: &[(EventId, u
                     _ => ReconcileFail::Failed(message.into_owned()),
                 }));
             }
-            RelayMessage::Closed { subscription_id, message } if *subscription_id == sub_id => {
+            RelayMessage::Closed { subscription_id, message } if *subscription_id == *sub_id => {
                 return Err(Ended::Fail(match MachineReadablePrefix::parse(&message) {
                     Some(MachineReadablePrefix::AuthRequired | MachineReadablePrefix::Restricted) => ReconcileFail::Gated,
                     _ => ReconcileFail::Failed(message.into_owned()),

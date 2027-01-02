@@ -33,13 +33,13 @@ impl GuardedSigner {
         crate::state::MY_SECRET_KEY
             .with_keys(|keys| {
                 if keys.public_key() != self.public_key {
-                    return Err(SignerError::from(
+                    return Err(SignerError::unavailable(
                         "local key does not match the active identity (remote-signer account with no live signer)",
                     ));
                 }
                 f(keys)
             })
-            .unwrap_or_else(|| Err(SignerError::from("no signer available (no local key)")))
+            .unwrap_or_else(|| Err(SignerError::unavailable("no signer available (no local key)")))
     }
 
     /// The bare secret key, for operations that never need the public half: a `Keys` derives
@@ -49,7 +49,7 @@ impl GuardedSigner {
         crate::state::MY_SECRET_KEY.read(|key| match key.map(|k| SecretKey::from_slice(k)) {
             Some(Ok(key)) => f(Ok(&key)),
             Some(Err(e)) => f(Err(SignerError::backend(e))),
-            None => f(Err(SignerError::from("Secret key not available"))),
+            None => f(Err(SignerError::unavailable("Secret key not available"))),
         })
     }
 
@@ -111,11 +111,7 @@ impl GuardedSigner {
             })
             .collect();
 
-        let mut checked = checked.into_iter();
-        let mut opened: Vec<Result<(Event, String), SignerError>> = Vec::with_capacity(wraps.len());
-        for part in wraps.chunks(WRAPS_PER_VAULT_READ) {
-            opened.extend(Self::open_under_one_read(part, checked.by_ref().take(part.len()).collect()));
-        }
+        let opened = Self::open_parts(wraps, checked);
 
         // Every seal whose id matches has its signature checked in one batch. A seal that
         // fails either goes through `seal.verify()`, which names the failure as before.
@@ -141,6 +137,44 @@ impl GuardedSigner {
                 Ok(UnwrappedGift { sender: seal.pubkey, rumor })
             })
             .collect()
+    }
+
+    /// Opens a batch in parts of [`WRAPS_PER_VAULT_READ`], several at once on threads: two
+    /// ECDHs a wrap make the opens most of a catch-up's CPU. Each part reads the vault itself,
+    /// so each thread scrubs the stack its own copy of the key used.
+    fn open_parts(wraps: &[&Event], checked: Vec<Result<(), SignerError>>) -> Vec<Result<(Event, String), SignerError>> {
+        type Part<'a> = (&'a [&'a Event], Vec<Result<(), SignerError>>);
+        let mut checked = checked.into_iter();
+        let mut parts: Vec<Part> = wraps
+            .chunks(WRAPS_PER_VAULT_READ)
+            .map(|part| (part, checked.by_ref().take(part.len()).collect()))
+            .collect();
+        let open = |parts: Vec<Part>| -> Vec<Result<(Event, String), SignerError>> {
+            parts.into_iter().flat_map(|(part, checked)| Self::open_under_one_read(part, checked)).collect()
+        };
+        let threads = unwrap_threads().min(parts.len());
+        if threads < 2 {
+            return open(parts);
+        }
+        let per_thread = parts.len().div_ceil(threads);
+        let mut groups = Vec::with_capacity(threads);
+        while !parts.is_empty() {
+            let rest = parts.split_off(per_thread.min(parts.len()));
+            groups.push(std::mem::replace(&mut parts, rest));
+        }
+        std::thread::scope(|scope| {
+            let mut groups = groups.into_iter();
+            let mine = groups.next().unwrap_or_default();
+            let others: Vec<_> = groups
+                // spawn-detached: crypto on bytes in hand, joined before this returns.
+                .map(|group| scope.spawn(|| open(group)))
+                .collect();
+            let mut opened = open(mine);
+            for other in others {
+                opened.extend(other.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+            }
+            opened
+        })
     }
 
     /// Opens `wraps`' two layers under one vault read, each sender's conversation key derived
@@ -173,6 +207,18 @@ impl GuardedSigner {
 /// Wraps opened per vault read, however many a batch holds. It bounds how long the key stays
 /// materialised: two ECDHs per wrap, about 1.5 ms per read on a desktop core.
 pub const WRAPS_PER_VAULT_READ: usize = 16;
+
+/// Threads a batch's opens spread over: past four, a phone's small cores add little.
+fn unwrap_threads() -> usize {
+    static THREADS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *THREADS.get_or_init(|| {
+        if cfg!(target_arch = "wasm32") {
+            1
+        } else {
+            std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
+        }
+    })
+}
 
 /// Opens a wrap's two layers: the seal event, and the rumor's JSON (seal unverified).
 fn open_layers(

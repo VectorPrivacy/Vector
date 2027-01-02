@@ -1,0 +1,33 @@
+upload-cancelled = Качването е отказано
+upload-open-routing = Отвори маршрутизирането
+upload-compression-failed = Компресирането не успя
+upload-no-server-title = Никой медиен сървър няма да приеме този файл
+upload-no-server-text = Този файл е <b>{ $size }</b>.{ $reasons }<br><br>Смали файла или добави сървър в Настройки → Мрежа.
+
+upload-no-server-accepted = Никой медиен сървър не прие файла
+upload-servers-hint = Медийните ти сървъри са в Настройки → Мрежа.
+upload-net-i2p-only = „Само I2P“ е включено
+upload-net-other = Изисква друга мрежа
+upload-net-changed = Мрежата се промени
+upload-net-missing = Мрежата не е в тази версия
+upload-net-connecting = Още няма връзка
+upload-allowance = Лимитът за качване е изчерпан
+upload-storage-full = Хранилището е пълно
+upload-too-large = Файлът е твърде голям
+upload-bad-type = Видът файл не се поддържа
+upload-unknown-account = Медийният сървър не разпознава акаунта ти
+upload-clock = Провери часовника на това устройство
+upload-slow-down = Забави малко
+upload-rejected = Медийният сървър отхвърли акаунта ти
+upload-unreachable = Медийният сървър е недостъпен
+upload-no-server = Няма настроен медиен сървър
+upload-failed = Изпращането на файла не успя
+upload-failed-text = Vector не можа да изпрати този файл. Провери връзката си и опитай пак или избери друг файл.
+
+file-stage-encrypting = Криптиране
+file-stage-starting = Започване на качването
+file-stage-decrypting = Декриптиране
+file-stage-verifying = Проверка
+file-stage-saving = Запазване
+file-stage-sending = Изпращане
+file-stage-stage-percent = { $stage } { $percent }%

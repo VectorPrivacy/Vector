@@ -182,14 +182,19 @@ async fn read_messages<T: Transport + ?Sized>(transport: &T, community: &Communi
             if ch.private && ch.key.is_none() {
                 return Err(format!("#{} is private and these keys don't read it", ch.name));
             }
-            picked.push(ch);
+            if !picked.iter().any(|p: &&ChannelV2| p.id == ch.id) {
+                picked.push(ch);
+            }
         }
         picked
     };
     let mut out = Vec::new();
+    if read.count == 0 {
+        return Ok(out);
+    }
     for ch in picked {
-        let mut posts = 0usize;
-        let fetched = fetch_channel_history(
+        let mut dated: Vec<u64> = Vec::new();
+        let fetched = fetch_channel_history_paged(
             transport,
             community,
             &ch.id,
@@ -198,19 +203,24 @@ async fn read_messages<T: Transport + ?Sized>(transport: &T, community: &Communi
             None,
             None,
             crate::community::transport::Evidence::Quorum,
-            |page, _| {
-                posts += page.iter().filter(|f| matches!(f.event, chat::ChatEvent::Message { .. })).count();
-                posts < read.count
+            |page, _, next| {
+                dated.extend(page.iter().filter(|f| matches!(f.event, chat::ChatEvent::Message { .. })).map(|f| f.event.opened().at_ms));
+                if dated.len() < read.count {
+                    return true;
+                }
+                // Relays page by the wrap's second, not the post's ms: the cutoff second may hold newer posts not yet read.
+                let cutoff = *dated.select_nth_unstable_by(read.count - 1, |a, b| b.cmp(a)).1;
+                next.is_some_and(|n| n >= cutoff / 1000)
             },
             |_| Default::default(),
         )
         .await;
         match fetched {
-            Ok(events) => out.extend(as_left(&ch.name, &events)),
+            Ok((events, ..)) => out.extend(as_left(&ch.name, &events)),
             Err(e) => gaps.push(format!("#{}'s posts couldn't be read: {e}", ch.name)),
         }
     }
-    out.sort_by_key(|m| m.at_ms);
+    out.sort_by(|a, b| a.at_ms.cmp(&b.at_ms).then_with(|| a.id.cmp(&b.id)));
     let skip = out.len().saturating_sub(read.count);
     Ok(out.split_off(skip))
 }
@@ -286,7 +296,7 @@ fn planes(community: &CommunityV2, channels: &[ChannelV2], ledgers: &[(ChannelId
         if !(ch.private && ch.key.is_none()) {
             let (secret, ch_epoch) = community.channel_secret(ch);
             push(channel_group_key(&secret, &ch.id, ch_epoch).pk(), format!("#{name} posts"), &[stream::KIND_WRAP, stream::KIND_WRAP_EPHEMERAL]);
-            if ch.voice == Some(true) {
+            if ch.view() == crate::community::v2::community::ChannelView::Voice {
                 push(derive::voice_group_key(&secret, &ch.id, ch_epoch).pk(), format!("#{name} voice"), &[stream::KIND_WRAP_EPHEMERAL]);
             }
         }

@@ -1,0 +1,51 @@
+### ta: machine-drafted, awaiting review by native speakers.
+search-placeholder = மெசேஜ்களைத் தேடு
+search-placeholder-in = { $chat }-இல் தேடு
+search-placeholder-everything = சாட்களையும் மெசேஜ்களையும் தேடு
+search-indexing = உங்கள் மெசேஜ்களைப் படிக்கிறது…
+search-none = எதுவும் கிடைக்கவில்லை
+search-none-hint = குறைவான வார்த்தைகளில் தேடுங்கள், அல்லது ஒரு ஃபில்டரை நீக்குங்கள்.
+search-results = { $count ->
+    [one] { $count } முடிவு
+   *[other] { $count } முடிவுகள்
+}
+search-results-capped = { $count } முடிவுகளில் புதிய { $shown } மட்டும் காட்டப்படுகின்றன
+search-results-capped-oldest = { $count } முடிவுகளில் பழைய { $shown } மட்டும் காட்டப்படுகின்றன
+search-newest = புதியவை
+search-oldest = பழையவை
+search-sort = வரிசை முறை
+search-close = தேடலை மூடு
+search-opt-from = ஒருவர் அனுப்பியது
+search-opt-mentions = ஒருவரைக் குறிப்பிட்டது
+search-opt-has = லிங்க், படம், வீடியோ, ஆடியோ அல்லது கோப்பு உள்ளது
+search-opt-in = ஒரு சாட்டில் அல்லது சேனலில்
+search-opt-before = ஒரு தேதிக்கு முன்
+search-opt-after = ஒரு தேதிக்குப் பிறகு
+search-opt-during = ஒரு தேதியில்
+search-has-link = லிங்க்
+search-has-image = படம்
+search-has-video = வீடியோ
+search-has-audio = ஆடியோ
+search-has-file = கோப்பு
+search-me = நான்
+search-today = இன்று
+search-yesterday = நேற்று
+search-date-hint = ஒரு தேதி, எ.கா. 2026-11-18, 2026-11 அல்லது 2026
+search-remove-filter = ஃபில்டரை நீக்கு
+search-you = நீங்கள்
+search-in-chat = சாட்டில் தேடு
+search-mini-messages = மெசேஜ்கள்
+search-mini = தேடு
+search-button-tip = தேடு ({ $keys })
+search-filter-from = அனுப்பியவர்
+search-filter-in = எங்கே
+search-filter-has = என்ன உள்ளது
+search-filter-mentions = யாரைக் குறிப்பிட்டது
+search-filter-date = தேதி
+search-recent-chats = சமீபத்திய சாட்கள்
+search-recent-people = ஆட்கள்
+search-all-channels = எல்லா சேனல்களும்
+search-pick-dates = காலண்டரில் தேதிகளைத் தேர்ந்தெடுங்கள்
+search-places = சாட்கள்
+search-messages = மெசேஜ்கள்
+search-see-all = எல்லா { $count } முடிவுகளையும் பார்

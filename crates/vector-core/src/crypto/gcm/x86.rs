@@ -6,29 +6,40 @@
 //! using the R/F multiplication of "Efficient GHASH Implementation Using CLMUL"
 //! (eprint 2025/2171): four carry-less multiplies per block and one per reduction,
 //! so eight aggregated blocks cost 33.
+//!
+//! With VAES and VPCLMULQDQ each 256-bit register carries two blocks, so long runs go
+//! sixteen blocks a pass with the same interleaving.
 
 use core::arch::x86_64::*;
 
 /// x^63 + x^62 + x^57: the low half of POLYVAL's reduction constant.
 const P1: u64 = 0xC200_0000_0000_0000;
 
-/// The stitched path's instructions are present, and the CPU is one it was measured
-/// on: with VAES the `aes` crate has a wider path that has not been compared yet.
+/// The stitched path's instructions are present. It beats the generic engine with VAES too,
+/// whose wider AES still waits on a GHASH pass of its own.
 pub(super) fn available() -> bool {
     std::arch::is_x86_feature_detected!("aes")
         && std::arch::is_x86_feature_detected!("pclmulqdq")
         && std::arch::is_x86_feature_detected!("ssse3")
         && std::arch::is_x86_feature_detected!("sse4.1")
-        && !std::arch::is_x86_feature_detected!("vaes")
 }
 
-/// The instructions alone, for tests and the bench.
-pub(super) fn instructions_present() -> bool {
-    std::arch::is_x86_feature_detected!("aes")
-        && std::arch::is_x86_feature_detected!("pclmulqdq")
-        && std::arch::is_x86_feature_detected!("ssse3")
-        && std::arch::is_x86_feature_detected!("sse4.1")
+/// The 256-bit path's instructions, on top of `available()`.
+pub(super) fn wide_available() -> bool {
+    std::arch::is_x86_feature_detected!("avx2")
+        && std::arch::is_x86_feature_detected!("vaes")
+        && std::arch::is_x86_feature_detected!("vpclmulqdq")
 }
+
+/// What one wide pass takes: H^16..H^1 two to a register, highest first, with companions.
+#[derive(Clone, Copy)]
+struct Wide {
+    h: [__m256i; 8],
+    d: [__m256i; 8],
+}
+
+/// Bytes a wide pass covers.
+const PASS: usize = 256;
 
 /// Expanded AES-256 key and GHASH powers H^1..H^8 (with their R/F companions).
 pub(super) struct Keys {
@@ -190,6 +201,64 @@ fn mulx(v: u128) -> u128 {
 // GCM
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// The 256-bit path
+// ---------------------------------------------------------------------------
+
+#[inline(always)]
+unsafe fn load2(p: *const u8) -> __m256i {
+    _mm256_loadu_si256(p as *const __m256i)
+}
+
+#[inline(always)]
+unsafe fn store2(p: *mut u8, v: __m256i) {
+    _mm256_storeu_si256(p as *mut __m256i, v)
+}
+
+/// [`bswap`] on each block of the register.
+#[inline(always)]
+unsafe fn bswap2(x: __m256i) -> __m256i {
+    _mm256_shuffle_epi8(x, _mm256_broadcastsi128_si256(_mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)))
+}
+
+/// [`rf`] on each block of the registers.
+#[inline(always)]
+unsafe fn rf2(m: __m256i, h: __m256i, d: __m256i) -> (__m256i, __m256i) {
+    let r = _mm256_xor_si256(_mm256_clmulepi64_epi128::<0x10>(m, d), _mm256_clmulepi64_epi128::<0x11>(m, h));
+    let f = _mm256_xor_si256(_mm256_clmulepi64_epi128::<0x00>(m, d), _mm256_clmulepi64_epi128::<0x01>(m, h));
+    (r, f)
+}
+
+/// The two blocks' unreduced products, summed.
+#[inline(always)]
+unsafe fn fold(x: __m256i) -> __m128i {
+    xor(_mm256_castsi256_si128(x), _mm256_extracti128_si256::<1>(x))
+}
+
+impl Wide {
+    #[inline(always)]
+    unsafe fn new(k: &Keys) -> Self {
+        // H^9..H^16 are H^1..H^8, each times H^8.
+        let mut h = [k.h[0]; 16];
+        h[..8].copy_from_slice(&k.h);
+        for i in 0..8 {
+            h[8 + i] = mul(k.h[i], k.h[7], k.d[7]);
+        }
+        // Register j meets blocks 2j and 2j+1, which want H^(16-2j) and H^(15-2j).
+        let pair = |j: usize| (h[15 - 2 * j], h[14 - 2 * j]);
+        let mut w = Wide { h: [_mm256_setzero_si256(); 8], d: [_mm256_setzero_si256(); 8] };
+        for j in 0..8 {
+            let (first, second) = pair(j);
+            w.h[j] = _mm256_set_m128i(second, first);
+            w.d[j] = _mm256_set_m128i(companion(second), companion(first));
+        }
+        for v in h.iter_mut() {
+            core::ptr::write_volatile(v, _mm_setzero_si128());
+        }
+        w
+    }
+}
+
 /// Stream state: counter base, next counter, GHASH accumulator, and E(J0).
 pub(super) struct Gcm {
     keys: Keys,
@@ -197,6 +266,10 @@ pub(super) struct Gcm {
     counter: u32,
     acc: __m128i,
     tag_mask: __m128i,
+    /// Whether long runs take the 256-bit path.
+    wide: bool,
+    /// Its key powers, made at the first run long enough to want them.
+    powers: Option<Wide>,
 }
 
 impl Drop for Gcm {
@@ -205,6 +278,9 @@ impl Drop for Gcm {
         unsafe {
             for v in [&mut self.acc, &mut self.tag_mask, &mut self.j0] {
                 core::ptr::write_volatile(v, _mm_setzero_si128());
+            }
+            if let Some(w) = &mut self.powers {
+                core::ptr::write_volatile(w, core::mem::zeroed());
             }
         }
     }
@@ -239,7 +315,12 @@ impl Gcm {
         let j0 = bswap(j);
         let counter = (_mm_extract_epi32::<3>(j0) as u32).swap_bytes();
         let tag_mask = encrypt1(&keys.rk, j0);
-        Gcm { keys, j0, counter: counter.wrapping_add(1), acc: _mm_setzero_si128(), tag_mask }
+        Gcm { keys, j0, counter: counter.wrapping_add(1), acc: _mm_setzero_si128(), tag_mask, wide: wide_available(), powers: None }
+    }
+
+    /// Keep to 128-bit registers, as a CPU without VAES does.
+    pub(super) fn narrow(&mut self) {
+        self.wide = false;
     }
 
     /// Restart the keystream at `block` (a whole counter block), for testing the wrap.
@@ -303,10 +384,93 @@ impl Gcm {
         b
     }
 
+    /// Sixteen keystream blocks from counter `c`, with the GHASH of the sixteen ciphertext
+    /// blocks at `hashed`, if any, folded in between the rounds as [`Self::stitched8`] does.
+    #[inline(always)]
+    unsafe fn stitched16(&mut self, w: &Wide, rk: &[__m256i; 15], c: u32, hashed: Option<*const u8>) -> [__m256i; 8] {
+        // Reversed, the counter is the lowest word, so a 32-bit add steps it as CTR32 does.
+        let base = _mm256_broadcastsi128_si256(_mm_insert_epi32::<0>(bswap(self.j0), c as i32));
+        let mut b: [__m256i; 8] = core::array::from_fn(|i| {
+            let i = 2 * i as i32;
+            let counters = _mm256_add_epi32(base, _mm256_set_epi32(0, 0, 0, i + 1, 0, 0, 0, i));
+            _mm256_xor_si256(bswap2(counters), rk[0])
+        });
+        let (mut r, mut f) = (_mm256_setzero_si256(), _mm256_setzero_si256());
+        for (round, k) in rk.iter().enumerate().take(14).skip(1) {
+            for x in b.iter_mut() {
+                *x = _mm256_aesenc_epi128(*x, *k);
+            }
+            if let Some(hashed) = hashed {
+                if round <= 8 {
+                    let i = round - 1;
+                    let mut m = bswap2(load2(hashed.add(32 * i)));
+                    if i == 0 {
+                        m = _mm256_xor_si256(m, _mm256_zextsi128_si256(self.acc));
+                    }
+                    let (ri, fi) = rf2(m, w.h[i], w.d[i]);
+                    r = _mm256_xor_si256(r, ri);
+                    f = _mm256_xor_si256(f, fi);
+                } else if round == 9 {
+                    self.acc = reduce(fold(r), fold(f));
+                }
+            }
+        }
+        for x in b.iter_mut() {
+            *x = _mm256_aesenclast_epi128(*x, rk[14]);
+        }
+        b
+    }
+
+    /// The whole wide passes at the front of `data`; returns the bytes they took.
+    #[target_feature(enable = "aes,pclmulqdq,sse2,ssse3,sse4.1,avx2,vaes,vpclmulqdq")]
+    unsafe fn run_wide(&mut self, data: &mut [u8], encrypting: bool) -> usize {
+        let passes = data.len() / PASS;
+        let w = match self.powers {
+            Some(w) => w,
+            None => *self.powers.insert(Wide::new(&self.keys)),
+        };
+        let rk: [__m256i; 15] = core::array::from_fn(|i| _mm256_broadcastsi128_si256(self.keys.rk[i]));
+        let p = data.as_mut_ptr();
+        for pass in 0..passes {
+            let base = p.add(PASS * pass);
+            // Decrypting, the ciphertext is known up front; encrypting, GHASH trails a pass
+            // behind and reads back what was just stored.
+            let hashed = if !encrypting {
+                Some(base as *const u8)
+            } else if pass > 0 {
+                Some(p.add(PASS * (pass - 1)) as *const u8)
+            } else {
+                None
+            };
+            let ks = self.stitched16(&w, &rk, self.counter, hashed);
+            self.counter = self.counter.wrapping_add(16);
+            for (i, k) in ks.iter().enumerate() {
+                store2(base.add(32 * i), _mm256_xor_si256(load2(base.add(32 * i)), *k));
+            }
+        }
+        if encrypting && passes > 0 {
+            let last = p.add(PASS * (passes - 1));
+            let (mut r, mut f) = (_mm256_setzero_si256(), _mm256_setzero_si256());
+            for i in 0..8 {
+                let mut m = bswap2(load2(last.add(32 * i)));
+                if i == 0 {
+                    m = _mm256_xor_si256(m, _mm256_zextsi128_si256(self.acc));
+                }
+                let (ri, fi) = rf2(m, w.h[i], w.d[i]);
+                r = _mm256_xor_si256(r, ri);
+                f = _mm256_xor_si256(f, fi);
+            }
+            self.acc = reduce(fold(r), fold(f));
+        }
+        PASS * passes
+    }
+
     /// Encrypt `data` in place; its length must be a multiple of 16 unless this is the
     /// last call before `finish`.
     #[target_feature(enable = "aes,pclmulqdq,sse2,ssse3,sse4.1")]
     pub(super) unsafe fn encrypt(&mut self, data: &mut [u8]) {
+        let done = if self.wide && data.len() >= PASS { self.run_wide(data, true) } else { 0 };
+        let data = &mut data[done..];
         let groups = data.len() / 128;
         let p = data.as_mut_ptr();
         // GHASH trails one group behind the AES, reading back the ciphertext it just
@@ -334,6 +498,8 @@ impl Gcm {
     /// Decrypt `data` in place; same length rule as `encrypt`.
     #[target_feature(enable = "aes,pclmulqdq,sse2,ssse3,sse4.1")]
     pub(super) unsafe fn decrypt(&mut self, data: &mut [u8]) {
+        let done = if self.wide && data.len() >= PASS { self.run_wide(data, false) } else { 0 };
+        let data = &mut data[done..];
         let groups = data.len() / 128;
         let p = data.as_mut_ptr();
         for g in 0..groups {

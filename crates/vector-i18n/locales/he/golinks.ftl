@@ -1,0 +1,15 @@
+golink-broken = קישור שבור
+golink-broken-tip = הקישור הזה שבור או לא שלם
+golink-unknown-community = קהילה לא ידועה
+golink-unknown-community-tip = קהילה שאינך חלק ממנה
+golink-unknown-channel = ערוץ לא ידוע
+golink-unknown-channel-tip = ערוץ שאינו זמין לך
+golink-channel = ערוץ
+golink-private-channel-tip = ערוץ פרטי ב-{ $name }
+golink-deleted = נמחקה
+golink-deleted-message = הודעה שנמחקה
+golink-not-here-yet = עדיין לא במכשיר הזה
+golink-message = הודעה
+golink-message-in-tip = הודעה ב-{ $room }, { $name }
+golink-room-in-tip = { $room } ב-{ $name }
+golink-message-with-tip = הודעה עם { $name }

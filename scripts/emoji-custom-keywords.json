@@ -4770,5 +4770,58 @@
   "🛒": [
     "store",
     "supermarket"
+  ],
+  "🛙": [
+    "beacon",
+    "coast",
+    "sea",
+    "harbour",
+    "harbor",
+    "light",
+    "ship",
+    "guide"
+  ],
+  "🫫": [
+    "broken",
+    "stress",
+    "shatter",
+    "crack"
+  ],
+  "🫹": [
+    "left",
+    "thumb",
+    "point"
+  ],
+  "🫺": [
+    "right",
+    "thumb",
+    "point"
+  ],
+  "🫌": [
+    "butterfly",
+    "insect",
+    "orange",
+    "wings"
+  ],
+  "🫝": [
+    "cucumber",
+    "gherkin",
+    "dill"
+  ],
+  "🪋": [
+    "comet",
+    "shooting",
+    "space",
+    "asteroid"
+  ],
+  "🪌": [
+    "rubber",
+    "delete",
+    "undo"
+  ],
+  "🪍": [
+    "butterfly net",
+    "catch",
+    "bug"
   ]
 }

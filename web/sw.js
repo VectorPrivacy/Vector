@@ -2,6 +2,8 @@
 // `convertFileSrc(path)` yields `/vfs<path>`; the file lives in OPFS under `files<path>`.
 // These bytes are other people's: every response is sandboxed, and only passive
 // types render; anything else downloads.
+importScripts('/bells.js');
+
 const PREFIX = '/vfs/';
 
 const TYPES = {
@@ -93,9 +95,57 @@ async function serve(request, path) {
     return new Response(file, { headers: { ...headers, 'Content-Length': String(file.size) } });
 }
 
+// A video or sound played while it downloads: the page that opened the stream holds its
+// bytes (backend/stream_web.rs) and hands them over a block at a time.
+const STREAM = '/__vector/stream/';
+const OPEN_ENDED = 4 * 1024 * 1024;
+
+function askPage(client, message) {
+    return new Promise((resolve) => {
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => resolve(null), 45000);
+        channel.port1.onmessage = (e) => { clearTimeout(timer); resolve(e.data); };
+        client.postMessage(message, [channel.port2]);
+    });
+}
+
+async function serveStream(e, id) {
+    const client = await self.clients.get(e.clientId);
+    if (!client) return new Response('Not found', { status: 404, headers: SANDBOX });
+    const ask = (at) => askPage(client, { type: 'vector-stream', id, at });
+    const range = /bytes=(\d+)-(\d*)/.exec(e.request.headers.get('Range') || '');
+    const start = range ? Number(range[1]) : 0;
+    let chunk = await ask(start);
+    if (!chunk?.bytes) return new Response('Not found', { status: 404, headers: SANDBOX });
+    const { total, mime } = chunk;
+    if (start >= total) return new Response(null, { status: 416, headers: { ...SANDBOX, 'Content-Range': `bytes */${total}` } });
+    // An open-ended read is answered in part, so no one response outlives this worker.
+    const end = !range ? total - 1 : Math.min(total - 1, range[2] ? Number(range[2]) : start + OPEN_ENDED - 1);
+    let at = start;
+    const body = new ReadableStream({
+        async pull(out) {
+            chunk ??= await ask(at);
+            if (!chunk?.bytes) return out.error(new Error('stream ended'));
+            const part = chunk.bytes.subarray(0, end + 1 - at);
+            chunk = null;
+            at += part.length;
+            out.enqueue(part);
+            if (at > end) out.close();
+        },
+    }, { highWaterMark: 0 });
+    const headers = { ...SANDBOX, 'Cache-Control': 'no-store', 'Content-Type': /^(video|audio)\//.test(mime) ? mime : 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1) };
+    if (range) headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
+    return new Response(body, { status: range ? 206 : 200, headers });
+}
+
+self.addEventListener('message', (e) => {
+    if (e.data?.type === 'vector-stream-ping') e.ports[0]?.postMessage(true);
+});
+
 self.addEventListener('fetch', (e) => {
     const url = new URL(e.request.url);
     if (url.origin !== location.origin) return;
+    if (url.pathname.startsWith(STREAM)) return e.respondWith(serveStream(e, url.pathname.slice(STREAM.length)));
     if (e.request.method === 'GET' && ASSET_DIRS.some((d) => url.pathname.startsWith(d))) return e.respondWith(cachedAsset(e.request));
     if (!url.pathname.startsWith(PREFIX)) return;
     let path;
@@ -113,11 +163,32 @@ self.addEventListener('fetch', (e) => {
 const PUSH_CACHE = 'vector-push';
 const PUSH_STATE = '/__vector/push/state';
 const PUSH_BADGE = '/__vector/push/badge';
+const WEBKIT = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(self.navigator.userAgent);
+
+/** The key web/push.js seals the state under. */
+function stateKey() {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open('vector-push', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('keys');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result;
+            const req = db.transaction('keys').objectStore('keys').get('state');
+            req.onsuccess = () => { db.close(); resolve(req.result); };
+            req.onerror = () => { db.close(); reject(req.error); };
+        };
+    });
+}
 
 async function pushState() {
     try {
         const res = await (await caches.open(PUSH_CACHE)).match(PUSH_STATE);
-        return res ? await res.json() : null;
+        if (!res) return null;
+        // An app from before it was sealed wrote JSON.
+        if (res.headers.get('Content-Type')?.includes('json')) return await res.json();
+        const kept = new Uint8Array(await res.arrayBuffer());
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: kept.slice(0, 12) }, await stateKey(), kept.slice(12));
+        return JSON.parse(new TextDecoder().decode(plain));
     } catch { return null; }
 }
 
@@ -137,24 +208,28 @@ const CALLS = { call: 'Incoming call', video_call: 'Incoming video call', missed
 
 async function describe(data) {
     const state = await pushState();
+    if (data?.vp === 2) return self.__vectorBells.describe(data, state);
     const contact = state?.contacts?.[data?.h];
     if (!contact || !(await verified(data, contact))) return null;
     const call = CALLS[data.k];
     if (call) {
         const named = state.privacy === 'hide_sender' || state.privacy === 'hide_all' ? 'Vector' : (contact.name || 'Vector');
-        return { title: named, body: call, chat: contact.npub, call: String(data.m || ''), kind: data.k };
+        const icon = named === 'Vector' ? null : contact.icon;
+        return { title: named, body: call, icon, chat: contact.npub, call: String(data.m || ''), kind: data.k };
     }
     let text = String(data.x || '').slice(0, 1000);
     // Streaming: nobody here can be checked for consent, so every mention is hidden.
     if (state.streamer) text = text.replace(/(?:@|nostr:)?(?:npub1|nprofile1)[02-9ac-hj-np-z]+/gi, '@•••••');
     const name = contact.name || 'New message';
+    // A picture names the sender too, so it goes only where the name does.
+    const icon = state.privacy === 'hide_sender' || state.privacy === 'hide_all' ? null : contact.icon;
     const shown = {
         full: { title: name, body: text },
         hide_content: { title: name, body: data.k === 'file' ? 'Sent you a file' : 'Sent you a message' },
         hide_sender: { title: 'New message', body: text },
         hide_all: { title: 'Vector', body: 'You received a message' },
     }[state.privacy] || { title: name, body: text };
-    return { ...shown, chat: contact.npub };
+    return { ...shown, icon, chat: contact.npub };
 }
 
 async function bumpBadge() {
@@ -170,6 +245,9 @@ async function bumpBadge() {
     } catch {}
 }
 
+/** Where in the app a chat opens, in the app's own link grammar. */
+const placeOf = (at) => (!at?.chat ? '/' : at.community ? `/#go/c/${at.community}/${at.chat}` : `/#dm/${at.chat}`);
+
 async function onPush(event) {
     // iOS 18.4+ parses the declarative message itself and hands over its proposal; other
     // browsers deliver the same JSON as data.
@@ -180,8 +258,9 @@ async function onPush(event) {
     const data = event.notification?.data ?? message?.notification?.data;
     let shown = null;
     try { shown = await describe(data); } catch {}
-    // A window of ours in front already shows the message; only iOS insists on a notice.
-    if (!event.notification) {
+    // A window of ours in front already shows the message; only WebKit insists on a notice
+    // (three pushes without one and it revokes the subscription), declarative or not.
+    if (!event.notification && !WEBKIT) {
         const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         if (wins.some((w) => w.visibilityState === 'visible' && w.focused)) return;
     }
@@ -192,9 +271,9 @@ async function onPush(event) {
         body: shown?.body || 'New message',
         // A call's notices share a tag, so where tags replace, the missed call takes the ring's place.
         tag: shown?.call ? `call:${shown.call}` : shown?.chat ? `chat:${shown.chat}` : 'vector',
-        icon: '/icon-192.png',
-        data: { chat: shown?.chat || null, call: ringing ? shown.call : null },
-        navigate: shown?.chat ? `${origin}/#dm/${shown.chat}` : `${origin}/`,
+        icon: shown?.icon || '/icon-192.png',
+        data: { chat: shown?.chat || null, community: shown?.community || null, call: ringing ? shown.call : null },
+        navigate: `${origin}${placeOf(shown)}`,
     };
     if (ringing) {
         // A ring stays until it is answered, and buzzes like one where the system allows.
@@ -224,6 +303,6 @@ self.addEventListener('notificationclick', (event) => {
             if (chat) win.postMessage({ type: 'vector-open-chat', chat });
             return;
         }
-        await self.clients.openWindow(chat ? `/#dm/${chat}` : '/');
+        await self.clients.openWindow(placeOf(event.notification.data));
     })());
 });

@@ -1,0 +1,20 @@
+# Times transcription as the app runs it, for before and after numbers. Its own workspace, so no
+# app build sees it. Build with WHISPER_PATCHES set to scripts/whisper/patches.
+[package]
+name = "transcribe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+vector-ai = { path = "../.." }
+whisper-rs = "0.15.1"
+
+[patch.crates-io]
+whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "09ad0823b90aba8c43c70369e33caff8816ca64e" }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

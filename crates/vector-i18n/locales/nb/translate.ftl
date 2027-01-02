@@ -1,0 +1,52 @@
+### nb: machine-drafted, awaiting review by native speakers.
+msg-translate = Oversett
+msg-translate-hide = Skjul oversettelse
+
+bio-translate = Oversett
+bio-translate-tip = Oversett denne bioen på enheten
+status-translate-tip = Oversett denne statusen på enheten
+
+translate-working = Oversetter …
+translate-from-tip = Oversatt fra { $language }. Klikk for å se originalen.
+translate-back-tip = Vis oversettelsen ({ $language })
+translate-get = Hent { $language } · { $size }
+translate-get-detect = Hent språkdetektoren · { $size }
+translate-get-tip = Lastes ned én gang og lagres på denne enheten. Meldinger du oversetter, forlater den aldri.
+translate-downloading = Laster ned { $language } ({ $size }) … { $percent } %
+translate-downloading-detect = Laster ned språkdetektoren … { $percent } %
+translate-same = Allerede på { $language }
+translate-unknown = Kjente ikke igjen språket
+translate-unsupported = Kan ikke oversette fra { $language } ennå
+translate-no-translation = Fant ingen oversettelse
+translate-no-translation-tip = Tolket som { $language }, men modellene fikk ikke mening i det. Det kan være et ordspill eller en skrivefeil.
+translate-failed-short = Kunne ikke oversette
+translate-failed = Kunne ikke oversette: { $error }
+translate-download-failed = Kunne ikke laste ned: { $error }
+translate-retry = Prøv igjen
+translate-unsaved = Oversettelse er ikke tilgjengelig på denne enheten
+translate-low-memory = Ikke nok ledig minne til Høyeste kvalitet akkurat nå
+translate-mismatch = Filen som ble lastet ned, var ikke den riktige
+
+settings-translate-intro = Meldinger oversettes på denne enheten, så ingenting du oversetter, sendes noe sted. Hvert språk lastes ned én gang.
+settings-translate-into = Oversett meldinger til
+settings-translate-engine = Oversettelsesmotor
+settings-translate-engine-fast = Rask
+settings-translate-engine-fast-detail = Lett og rask, omtrent { $size } per språk. God når oversettelsen skal gå fort og bruke lite strøm.
+settings-translate-recommended = Anbefales
+settings-translate-languages = Nedlastede språk
+settings-translate-none = Ingen ennå. Oversett en melding, eller legg til et språk her.
+settings-translate-ready = Klar · { $size }
+settings-translate-remove = Fjern
+settings-translate-add = Legg til et språk
+settings-translate-add-detail = { $language } · { $size }
+settings-translate-choose = Velg et språk
+settings-translate-engine-high-quality = Høy kvalitet
+settings-translate-engine-high-quality-detail = Bedre oversettelser på 102 språk, men tregere. Én nedlasting på { $size }.
+settings-translate-hy-web = Bedre oversettelser på 102 språk. Skaff deg Vector for Windows, macOS, Linux eller Android for å bruke den.
+settings-translate-hy-slower = Fungerer på denne enheten, men sakte.
+settings-translate-hy-too-slow = Denne enheten er for treg til den.
+settings-translate-hy-get = Hent · { $size }
+settings-translate-hy-downloading = Laster ned … { $percent } %
+settings-translate-hy-measuring = Sjekker hvor rask denne enheten er …
+settings-translate-hy-best = Høyeste kvalitet
+settings-translate-hy-best-detail = De beste oversettelsene vi har, på 102 språk, så du kan snakke med hvem som helst. Én nedlasting på { $size }.

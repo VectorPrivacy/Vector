@@ -1,0 +1,15 @@
+{
+  "decimal": ",",
+  "group": ".",
+  "list_last": " və ",
+  "list_pair": " və ",
+  "dates": {
+    "months": ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avqust", "sentyabr", "oktyabr", "noyabr", "dekabr"],
+    "months_short": ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avq", "sen", "okt", "noy", "dek"],
+    "weekdays": ["bazar", "bazar ertəsi", "çərşənbə axşamı", "çərşənbə", "cümə axşamı", "cümə", "şənbə"],
+    "weekdays_short": ["B.", "B.e.", "Ç.a.", "Ç.", "C.a.", "C.", "Ş."],
+    "am_pm": ["AM", "PM"],
+    "patterns": ["dd.MM.y", "dd.MM.y", "d MMM y", "d MMMM y", "d MMMM y, EEEE", "d MMM", "d MMM, E", "d MMM y, E", "ccc"],
+    "date_time": "{0} {1}"
+  }
+}

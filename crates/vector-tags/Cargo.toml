@@ -1,0 +1,14 @@
+[package]
+name = "vector-tags"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "What a player shows of an audio file: ID3, APE, Vorbis comments, MP4 and RIFF tags."
+publish = false
+
+[dependencies]
+base64 = "0.22"
+flate2 = "1"
+
+[dev-dependencies]
+lofty = "0.24"

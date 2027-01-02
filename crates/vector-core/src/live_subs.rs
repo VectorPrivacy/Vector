@@ -280,6 +280,7 @@ pub async fn revive(client: &Client, away_ms: u64, suspended: bool) {
     let budget = crate::relay_request_timeout(Duration::from_secs(4)) + crate::relay_connect_timeout(Duration::from_secs(8));
     let redialled = crate::rt::time::timeout(budget, probe_or_redial(client)).await.unwrap_or(0);
     if !crate::db::session_stopped() {
+        crate::wrap_outbox::nudge();
         let healed = heal(client).await;
         let full = suspended || away_ms >= FULL_CATCH_UP_AFTER_MS || redialled + healed > 0;
         println!(
@@ -450,6 +451,21 @@ mod tests {
         assert!(asked(&reqs, &out.value, 2).await, "the closed subscription is asked for again");
         let relay = client.relay(&url).await.unwrap().unwrap();
         assert!(relay.subscription(&out.value).await.is_some(), "and the pool holds it, so a reconnect re-sends it");
+    }
+
+    #[tokio::test]
+    async fn a_dropped_community_relay_is_redialled() {
+        let (url, _) = closing_relay("error: shutting down").await;
+        let client = Client::builder().build();
+        client.add_managed_relay(&url).capabilities(crate::community_relay_capabilities()).await.unwrap();
+        client.connect().and_wait(Duration::from_secs(5)).await;
+        let relay = client.relay(&url).await.unwrap().unwrap();
+        assert_eq!(relay.status(), RelayStatus::Connected);
+        relay.disconnect();
+        assert_eq!(relay.status(), RelayStatus::Terminated);
+
+        crate::transport::cycle::redial(&client, &mut Default::default()).await;
+        assert_eq!(relay.status(), RelayStatus::Connected);
     }
 
     #[tokio::test]

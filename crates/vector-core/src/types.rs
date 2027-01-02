@@ -30,7 +30,7 @@ pub struct Message {
     /// corrects it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replied_to_emoji_tags: Option<Vec<EmojiTag>>,
-    pub preview_metadata: Option<SiteMetadata>,
+    pub preview_metadata: Option<Box<SiteMetadata>>,
     pub attachments: Vec<Attachment>,
     pub reactions: Vec<Reaction>,
     pub at: u64,
@@ -66,6 +66,18 @@ pub struct Message {
     /// Roles a community message mentions, as hex ids (`["role", …]` tags, CORD-03 §3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub role_mentions: Vec<String>,
+    /// It says `@here` and reached this device as it was sent, so here that pings like `@everyone`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub here: bool,
+    /// Forum post title (NIP-14 `["subject", …]`, CORD-03 §3), at most 256 bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// A threaded reply's root post (NIP-22 `E`, rumor id hex); `None` on everything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+    /// A Forum post's tags (`["t", id]`, the Channel's `forum_tags` ids), at most five.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forum_tags: Vec<String>,
     /// A restricted Channel's writer address carried it: the writer key decided, so it never
     /// collapses for a Send its author has since lost (CORD-03 §1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -74,9 +86,28 @@ pub struct Message {
     /// manage the Channel, marked (CORD-03 §1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unauthorized: bool,
+    /// A NIP-88 poll: the content is its question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poll: Option<Box<crate::polls::Poll>>,
+    /// A Mini App's info line (CORD-XDC §7): the content is its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xdc_info: Option<Box<crate::xdc_state::InfoLine>>,
+    /// A game invite (Vector-only): the attachment is the app, this its session's keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xdc_invite: Option<Box<crate::xdc_state::invite::Invite>>,
+    /// A bot's embeds and components (`["vc", …]`), as checked wire bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub components: Option<crate::components::Wire>,
+    /// When the newest component update landed (unix ms); 0 = never updated.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub updated_at: u64,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct EmojiTag {
     pub shortcode: String,
     pub url: String,
@@ -161,17 +192,24 @@ impl Message {
         }
 
         if let Some(ref mut history) = self.edit_history {
-            // One edit per timestamp — but the BASE revision is not an edit. History
-            // is seeded with the original at the message's own `at`, and deduping
-            // against that entry silently dropped any edit made inside that same
-            // millisecond: the message just refused to change. Skip the base slot,
-            // keep repeat-edit suppression exactly as it was.
+            // The BASE revision is not an edit: history is seeded with the original at the
+            // message's own `at`, and an edit in that same millisecond must still apply.
             let base_slot = usize::from(history.first().is_some_and(|e| e.edited_at == self.at));
-            if history.iter().skip(base_slot).any(|e| e.edited_at == edited_at) {
-                return;
+            match history.iter().skip(base_slot).position(|e| e.edited_at == edited_at) {
+                Some(i) => {
+                    let i = i + base_slot;
+                    let latest = i + 1 == history.len();
+                    let shown = latest.then(|| (self.emoji_tags.as_slice(), self.text_spans.as_slice()));
+                    if !revision_outranks((&new_content, &emoji_tags, &text_spans), &history[i].content, shown) {
+                        return;
+                    }
+                    history[i].content = new_content;
+                }
+                None => {
+                    history.push(EditEntry { content: new_content, edited_at });
+                    history.sort_by_key(|e| e.edited_at);
+                }
             }
-            history.push(EditEntry { content: new_content, edited_at });
-            history.sort_by_key(|e| e.edited_at);
             if let Some(latest) = history.last() {
                 self.content = latest.content.clone();
                 if latest.edited_at == edited_at {
@@ -182,6 +220,24 @@ impl Message {
         }
 
         self.edited = true;
+    }
+
+    /// Apply a bot's component update: text and components change in place, with no edit mark
+    /// and no history. An update older than the last one applied is ignored.
+    pub fn apply_update(&mut self, new_content: String, at: u64, emoji_tags: Vec<EmojiTag>, text_spans: Vec<crate::text_spans::TextSpan>, components: Option<crate::components::Wire>) -> bool {
+        let wins_tie = || {
+            let held = (self.content.as_str(), self.components.as_ref().map(crate::components::Wire::to_tag));
+            (new_content.as_str(), components.as_ref().map(crate::components::Wire::to_tag)) < held
+        };
+        if at < self.updated_at || (at == self.updated_at && (at == 0 || !wins_tie())) {
+            return false;
+        }
+        self.updated_at = at;
+        self.content = new_content;
+        self.emoji_tags = emoji_tags;
+        self.text_spans = text_spans;
+        self.components = components;
+        true
     }
 
     /// Add a reaction. Returns true if the reaction was new.
@@ -214,7 +270,13 @@ impl Message {
 
     /// Check if this message contains an `@everyone` ping.
     pub fn mentions_everyone(&self) -> bool {
-        outside_code(&self.content).contains("@everyone")
+        says_tag(&self.content, "@everyone")
+    }
+
+    /// Whether this calls on the whole room as far as this device is concerned: `@everyone`,
+    /// or an `@here` that found it online. An edit that drops the tag drops the call.
+    pub fn calls_everyone(&self) -> bool {
+        self.mentions_everyone() || (self.here && says_tag(&self.content, "@here"))
     }
 
     /// Extract all mentioned npubs from the message content.
@@ -232,6 +294,16 @@ impl Message {
 // ============================================================================
 
 const BECH32_CHARS: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+
+/// Whether `text` says `tag` outside code, as a word of its own: not `@heretic`, not `me@here.com`.
+pub fn says_tag(text: &str, tag: &str) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let text = outside_code(text);
+    text.match_indices(tag).any(|(i, _)| {
+        !text[..i].chars().next_back().is_some_and(word)
+            && !text[i + tag.len()..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_')
+    })
+}
 
 /// The byte ranges of `text`'s code, fenced blocks and inline spans alike: a run of backticks up
 /// to the next run as long. A run nothing closes is just backticks.
@@ -368,6 +440,10 @@ pub struct Attachment {
     /// tried in order when the primary `url` fails.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fallback_urls: Vec<String>,
+    /// A streamable file's index and length: `streamable::StreamRef`'s compact form, then the
+    /// duration in milliseconds when the sender gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<String>,
 }
 
 impl Default for Attachment {
@@ -390,6 +466,7 @@ impl Default for Attachment {
             group_id: None,
             original_hash: None,
             fallback_urls: Vec::new(),
+            stream: None,
         }
     }
 }
@@ -482,6 +559,25 @@ impl Reaction {
     }
 }
 
+/// Whether a revision replaces another of the same instant. Decided by what they say, never by
+/// which arrived first, so every device settles on the same one. `shown` is the held revision's
+/// emoji and colours, when it is the one on screen.
+pub(crate) fn revision_outranks(
+    new: (&str, &[EmojiTag], &[crate::text_spans::TextSpan]),
+    held: &str,
+    shown: Option<(&[EmojiTag], &[crate::text_spans::TextSpan])>,
+) -> bool {
+    match new.0.cmp(held) {
+        std::cmp::Ordering::Equal => shown.is_some_and(|(emoji, spans)| revision_marks(new.1, new.2) < revision_marks(emoji, spans)),
+        order => order.is_lt(),
+    }
+}
+
+/// The emoji and colour tags of a revision, in a comparable form.
+pub(crate) fn revision_marks<'a>(emoji: &'a [EmojiTag], spans: &[crate::text_spans::TextSpan]) -> (Vec<(&'a str, &'a str)>, Vec<Vec<String>>) {
+    (emoji.iter().map(|e| (e.shortcode.as_str(), e.url.as_str())).collect(), spans.iter().map(|s| s.to_tag_parts()).collect())
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct EditEntry {
     pub content: String,
@@ -569,18 +665,21 @@ mod tests {
     }
 
     #[test]
-    fn apply_edit_dedup_by_timestamp() {
+    fn apply_edit_one_revision_per_timestamp() {
         let mut msg = Message {
             content: "original".to_string(),
             at: 1000,
             ..Default::default()
         };
         msg.apply_edit("edit1".to_string(), 2000, Vec::new(), Vec::new());
-        msg.apply_edit("duplicate".to_string(), 2000, Vec::new(), Vec::new()); // same timestamp
+        msg.apply_edit("edit2".to_string(), 2000, Vec::new(), Vec::new());
 
         let history = msg.edit_history.as_ref().expect("edit_history should exist");
-        assert_eq!(history.len(), 2, "duplicate timestamp edit should be ignored, history should have 2 entries");
-        assert_eq!(msg.content, "edit1", "content should remain from first edit at timestamp 2000");
+        assert_eq!(history.len(), 2, "one revision per timestamp");
+        assert_eq!(msg.content, "edit1");
+        msg.apply_edit("edit0".to_string(), 2000, Vec::new(), Vec::new());
+        assert_eq!(msg.content, "edit0", "the same either way round");
+        assert_eq!(msg.edit_history.as_ref().map(Vec::len), Some(2));
     }
 
     #[test]
@@ -798,8 +897,17 @@ mod tests {
             addressed_bots: Vec::new(),
             text_spans: Vec::new(),
             role_mentions: Vec::new(),
+            here: true,
+            title: None,
+            thread: None,
+            forum_tags: Vec::new(),
             writer: false,
             unauthorized: false,
+            poll: None,
+            xdc_info: None,
+            xdc_invite: None,
+            components: None,
+            updated_at: 0,
         };
 
         let json = serde_json::to_string(&msg).expect("serialize should succeed");
@@ -907,6 +1015,7 @@ mod tests {
             group_id: Some("g1".to_string()),
             original_hash: Some("sha256hash".to_string()),
             fallback_urls: Vec::new(),
+            stream: None,
         };
 
         let json = serde_json::to_string(&att).expect("serialize should succeed");
@@ -989,6 +1098,20 @@ mod tests {
         let npub = "npub1".to_string() + &"q".repeat(58);
         let msg = Message { content: format!("`@{npub}` and @{npub}"), ..Default::default() };
         assert_eq!(msg.mentioned_npubs().len(), 1, "only the one outside code");
+    }
+
+    #[test]
+    fn here_calls_only_a_device_that_was_there() {
+        let at = |content: &str, here| Message { content: content.to_string(), here, ..Default::default() }.calls_everyone();
+        assert!(at("@here lobby's up", true));
+        assert!(at("anyone @here?", true));
+        assert!(!at("@here lobby's up", false), "read later");
+        assert!(at("@everyone lobby's up", false));
+        assert!(!at("edited away", true));
+        assert!(!at("@heretic", true));
+        assert!(!at("me@here.com", true));
+        assert!(!at("`@here`", true));
+        assert!(!at("@everyoneelse", false));
     }
 
     #[test]

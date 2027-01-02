@@ -1,0 +1,24 @@
+### tr: machine-drafted, awaiting review by native speakers.
+relay-mode-both = Okuma ve yazma
+relay-mode-read = Okuma
+relay-mode-write = Yazma
+relay-mode-read-only = Salt okunur
+relay-mode-write-only = Yalnızca yazma
+relay-add-title = Röle ekle
+relay-add-inside = Bu röleden sana yalnızca { $network } kullananlar yazabilir.
+relay-add = Ekle
+relay-seconds-ago = { $seconds } sn önce
+relay-minutes-ago = { $minutes } dk önce
+relay-no-activity = Henüz kayıtlı etkinlik yok
+relay-enable = Etkinleştir
+relay-disable = Devre dışı bırak
+relay-ping = Ping
+relay-last-check = Son kontrol
+relay-mode = Mod
+relay-activity = Son etkinlik
+relay-copy-logs = Günlükleri panoya kopyala
+relay-disconnected = Bağlı değil
+relay-exists = Bu röle zaten ekli
+relay-not-found = Röle bulunamadı
+relay-is-default = Varsayılan bir röle özel röle olarak eklenemez
+relay-not-default = Bu bir varsayılan röle değil

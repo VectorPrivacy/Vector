@@ -30,35 +30,59 @@ pub struct Device {
     pub origin: String,
 }
 
-/// Make `dev` this account's push subscription. A new one goes to recent contacts, spaced out:
-/// a burst of wraps at once ties every recipient to the sender.
+/// Make `dev` this account's push subscription, then hand its ticket to every recent contact
+/// that lacks the current one, spaced out: a burst of wraps at once ties every recipient to
+/// the sender. Every contact still holding an older one is sent it too.
 pub async fn adopt(dev: Device) -> Result<(), String> {
-    let fresh = device().as_ref() != Some(&dev);
+    let version = ticket_version(&dev);
+    let former_id = device().map(|d| d.id);
     set_device(dev).await?;
-    if fresh {
-        let recent = recent_contacts().await;
-        prepare(&recent).await?;
-        crate::db::spawn_bound(async move {
-            for npub in recent {
-                match share_with(&npub).await {
-                    Ok(true) => crate::rt::time::sleep(std::time::Duration::from_millis(1500)).await,
-                    Ok(false) => {}
-                    Err(e) => crate::log_warn!("[Push] ticket to {}: {}", npub, e),
-                }
+    let mut targets = recent_contacts().await;
+    prepare(&targets).await?;
+    // By what they hold, not by whether this call moved it: a pass cut short is finished later.
+    let issued = load_issued();
+    let mut former: Vec<String> = issued
+        .into_iter()
+        .filter(|(n, i)| !i.sent.is_empty() && i.sent != version && !targets.contains(n))
+        .map(|(n, _)| n)
+        .collect();
+    former.sort();
+    targets.extend(former);
+    crate::db::spawn_bound(async move {
+        // One pass at a time: a second waits, then finds its contacts already current.
+        let _pass = sharing().lock_owned().await;
+        for npub in targets {
+            match share_with(&npub).await {
+                Ok(true) => crate::rt::time::sleep(std::time::Duration::from_millis(1500)).await,
+                Ok(false) => {}
+                Err(e) => crate::log_net_fail!("[Push] ticket to {}: {}", npub, e),
             }
-        });
-    }
+        }
+    });
+    crate::community::bells::busy::note_phone(former_id.as_deref());
+    crate::push_desk::phone_changed();
     // Mutes and blocks made on another device, or before this one turned push on.
     controls_changed();
+    // A woken phone with no app open keeps nothing else up to date, but its address has to be.
+    if !crate::community::bells::started() {
+        crate::db::spawn_bound(crate::community::bells::phone::refresh_all());
+    }
     Ok(())
 }
 
+struct SharingPass;
+fn sharing() -> Arc<tokio::sync::Mutex<()>> {
+    crate::db::current_session().scoped::<SharingPass, _>()
+}
+
+/// The DM contacts written to most recently, from any of this account's devices: a reply sent
+/// from another device still earns this one's ticket.
 async fn recent_contacts() -> Vec<String> {
     let state = STATE.lock().await;
     let mut chats: Vec<(u64, String)> = state
         .chats
         .iter()
-        .filter(|c| matches!(c.chat_type(), crate::ChatType::DirectMessage))
+        .filter(|c| matches!(c.chat_type(), crate::ChatType::DirectMessage) && !c.is_unanswered())
         .filter(|c| !state.get_profile(c.id()).is_some_and(|p| p.flags.is_blocked()))
         .map(|c| (c.last_message_time().unwrap_or(0), c.id().clone()))
         .collect();
@@ -79,10 +103,15 @@ pub fn receive(message: &[u8]) -> Option<(String, Notice)> {
         text: d["x"].as_str().unwrap_or_default().to_string(),
     };
     let mac = d["a"].as_str()?;
-    let issued: HashMap<String, Issued> = load(ISSUED_KEY);
+    let issued = load_issued();
     let (npub, i) = issued.iter().find(|(_, i)| i.h == notice.h)?;
     let mk = crate::simd::hex::hex_to_bytes_32_checked(&i.mk)?;
-    (notice.mac(&mk).ok()? == mac).then(|| (npub.clone(), notice))
+    if notice.mac(&mk).ok()? != mac {
+        return None;
+    }
+    // Locked, the store can't say who a hidden contact is; the keystore's list can, by handle.
+    let npub = if crate::db::hide::is_hidden(npub) { crate::lock_names::holder(&notice.h)? } else { npub.clone() };
+    Some((npub, notice))
 }
 
 /// What this device minted for one contact.
@@ -112,9 +141,9 @@ const TTL: u32 = 2 * 24 * 3600;
 #[cfg(feature = "calls")]
 const CALL_TTL: u32 = 60;
 
-/// Contacts handed a ticket the moment notifications are turned on. Everyone else gets one
-/// with our next message to them.
-const RECENT_CONTACTS: usize = 30;
+/// Contacts checked for a current ticket each time this device's subscription is adopted (on
+/// enabling and every sign-in). Everyone else gets one with this device's next message to them.
+const RECENT_CONTACTS: usize = 60;
 
 /// Serialises the read-modify-write of the three JSON settings.
 struct PushLock;
@@ -127,7 +156,33 @@ fn load<T: DeserializeOwned + Default>(key: &str) -> T {
 }
 
 fn save<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
-    set_sql_setting(key.into(), serde_json::to_string(value).map_err(|e| e.to_string())?)
+    set_sql_setting(key.into(), serde_json::to_string(value).map_err(|e| e.to_string())?)?;
+    if key == ISSUED_KEY {
+        crate::lock_names::touched();
+    }
+    Ok(())
+}
+
+/// The tickets this device issued, by contact. Stored with each contact hidden; a locked store
+/// gives the hidden form, which [`save_issued`] writes back as it is.
+fn load_issued() -> HashMap<String, Issued> {
+    load::<HashMap<String, Issued>>(ISSUED_KEY).into_iter().map(|(npub, i)| (crate::db::hide::show_text(&npub), i)).collect()
+}
+
+fn save_issued(issued: &HashMap<String, Issued>) -> Result<(), String> {
+    // Hidden before the write lock, so a PIN change must wait.
+    let _seal = crate::crypto::gate::sealing();
+    let hidden = issued
+        .iter()
+        .map(|(npub, i)| Ok((crate::db::hide::hide_text(npub)?, i)))
+        .collect::<Result<HashMap<_, _>, String>>()?;
+    save(ISSUED_KEY, &hidden)
+}
+
+/// The contacts holding a ticket for this device, the only ones whose pushes it can name, each
+/// with the handle a push names them by.
+pub(crate) fn ticket_holders() -> HashMap<String, String> {
+    load_issued().into_iter().map(|(npub, i)| (npub, i.h)).collect()
 }
 
 fn random_hex<const N: usize>() -> String {
@@ -157,18 +212,21 @@ pub async fn disable() -> Result<(), String> {
     let (old, issued) = {
         let _g = lock().lock_owned().await;
         let old = device();
-        let issued: HashMap<String, Issued> = load(ISSUED_KEY);
+        let issued = load_issued();
         remove_setting(DEVICE_KEY)?;
         remove_setting(ISSUED_KEY)?;
         (old, issued)
     };
     let Some(old) = old else { return Ok(()) };
+    crate::community::bells::busy::note_phone(Some(&old.id));
+    crate::push_desk::phone_changed();
+    crate::db::spawn_bound(crate::community::bells::phone::withdraw(old.clone()));
     let holders: Vec<String> = issued.into_iter().filter(|(_, i)| i.sent.starts_with(&old.id)).map(|(npub, _)| npub).collect();
     crate::db::spawn_bound(async move {
         let list = TicketList { v: 1, tickets: vec![], revoked: vec![old.id] };
         for npub in holders {
             if let Err(e) = send_list(&npub, &list).await {
-                crate::log_warn!("[Push] revoking at {}: {}", npub, e);
+                crate::log_net_fail!("[Push] revoking at {}: {}", npub, e);
             }
         }
     });
@@ -184,15 +242,15 @@ pub async fn share_with(npub: &str) -> Result<bool, String> {
     }
     let ticket = {
         let _g = lock().lock_owned().await;
-        let mut issued: HashMap<String, Issued> = load(ISSUED_KEY);
+        let mut issued = load_issued();
         let version = ticket_version(&device);
         if issued.get(npub).is_some_and(|i| i.sent == version) {
             return Ok(false);
         }
         let fresh = !issued.contains_key(npub);
         let entry = issued.entry(npub.to_string()).or_insert_with(new_issued);
-        let ticket = mint(&device, entry)?;
-        save(ISSUED_KEY, &issued)?;
+        let ticket = mint(&device, npub, entry)?;
+        save_issued(&issued)?;
         if fresh {
             crate::emit_event("push_contacts_changed", &serde_json::json!({}));
             // Someone muted before they ever held a ticket starts out held.
@@ -202,11 +260,12 @@ pub async fn share_with(npub: &str) -> Result<bool, String> {
     };
     send_list(npub, &TicketList { v: 1, tickets: vec![ticket], revoked: vec![] }).await?;
     let _g = lock().lock_owned().await;
-    let mut issued: HashMap<String, Issued> = load(ISSUED_KEY);
+    let mut issued = load_issued();
     if let Some(i) = issued.get_mut(npub) {
         i.sent = ticket_version(&device);
     }
-    save(ISSUED_KEY, &issued)?;
+    save_issued(&issued)?;
+    crate::log_net_info!("[Push] ticket handed to {}", npub);
     Ok(true)
 }
 
@@ -218,23 +277,23 @@ fn new_issued() -> Issued {
 /// them before their tickets have even gone out.
 pub async fn prepare(npubs: &[String]) -> Result<(), String> {
     let _g = lock().lock_owned().await;
-    let mut issued: HashMap<String, Issued> = load(ISSUED_KEY);
+    let mut issued = load_issued();
     for npub in npubs {
         issued.entry(npub.clone()).or_insert_with(new_issued);
     }
-    save(ISSUED_KEY, &issued)
+    save_issued(&issued)
 }
 
 /// What a contact's ticket must match to be current: this subscription, at this pusher, on
 /// these relays. Any change re-issues tickets with the next message to each contact.
 fn ticket_version(device: &Device) -> String {
     let (key, relays) = pusher();
-    format!("{}|{}|{}", device.id, &key[..16], relays.join(","))
+    format!("{}|{}|{}|{}", device.id, &key[..16], relays.join(","), crate::push_desk::ticket_mark())
 }
 
 /// The pusher tickets name. A build can point at its own (`VECTOR_PUSHER`, a hex pubkey,
 /// and `VECTOR_PUSHER_RELAYS`, comma separated).
-fn pusher() -> (&'static str, Vec<String>) {
+pub(crate) fn pusher() -> (&'static str, Vec<String>) {
     let key = option_env!("VECTOR_PUSHER").unwrap_or(vector_push::DEFAULT_PUSHER);
     let relays = match option_env!("VECTOR_PUSHER_RELAYS") {
         Some(r) => r.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
@@ -243,10 +302,11 @@ fn pusher() -> (&'static str, Vec<String>) {
     (key, relays)
 }
 
-fn mint(device: &Device, issued: &Issued) -> Result<Ticket, String> {
+fn mint(device: &Device, npub: &str, issued: &Issued) -> Result<Ticket, String> {
     let (key, relays) = pusher();
     let pusher = PublicKey::from_hex(key).map_err(|e| e.to_string())?;
-    let cap = vector_push::Capability { endpoint: device.endpoint.clone(), vapid: device.vapid.clone(), cap: issued.cap.clone() };
+    let (desk, who) = crate::push_desk::labels(npub);
+    let cap = vector_push::Capability { endpoint: device.endpoint.clone(), vapid: device.vapid.clone(), cap: issued.cap.clone(), desk, who };
     Ok(Ticket {
         id: device.id.clone(),
         pusher: key.to_string(),
@@ -276,19 +336,22 @@ async fn send_list(npub: &str, list: &TicketList) -> Result<(), String> {
 }
 
 /// Every contact holding a ticket, keyed by the handle a notice names them by: what the
-/// device's service worker needs to name and verify a sender.
+/// device's service worker needs to name and verify a sender. `avatar` is the cached picture's
+/// path, left out wherever a notification may not say who wrote.
 pub async fn worker_contacts() -> serde_json::Value {
-    let issued: HashMap<String, Issued> = {
+    let issued = {
         let _g = lock().lock_owned().await;
-        load(ISSUED_KEY)
+        load_issued()
     };
     let gate = crate::notify::StreamGate::load();
+    let named = !matches!(crate::notify::ContentPrivacy::load(), crate::notify::ContentPrivacy::HideSender | crate::notify::ContentPrivacy::HideAll);
     let state = STATE.lock().await;
     let mut out = serde_json::Map::new();
     for (npub, i) in issued {
         let fallback = format!("{}…", &npub[..npub.len().min(12)]);
-        let name = crate::notify::sender(&state, &gate, &npub, &fallback).name;
-        out.insert(i.h, serde_json::json!({ "npub": npub, "name": name, "mk": i.mk }));
+        let sender = crate::notify::sender(&state, &gate, &npub, &fallback);
+        let avatar = sender.avatar.filter(|_| named);
+        out.insert(i.h, serde_json::json!({ "npub": npub, "name": sender.name, "avatar": avatar, "mk": i.mk }));
     }
     serde_json::Value::Object(out)
 }
@@ -342,9 +405,10 @@ pub fn controls_changed() {
     if device().is_none() {
         return;
     }
+    crate::community::bells::changed_everywhere();
     crate::db::spawn_bound(async {
         if let Err(e) = reconcile_holds().await {
-            crate::log_warn!("[Push] holds not updated: {}", e);
+            crate::log_net_fail!("[Push] holds not updated: {}", e);
         }
     });
 }
@@ -356,9 +420,9 @@ pub async fn reconcile_holds() -> Result<(), String> {
         return Ok(());
     }
     let now = now_secs();
-    let issued: HashMap<String, Issued> = {
+    let issued = {
         let _g = lock().lock_owned().await;
-        load(ISSUED_KEY)
+        load_issued()
     };
     let mut changes: Vec<(String, vector_push::Hold)> = Vec::new();
     for (npub, i) in &issued {
@@ -379,13 +443,13 @@ pub async fn reconcile_holds() -> Result<(), String> {
     let client = nostr_client().ok_or("Not connected")?;
     publish(&client, &relays, &event).await?;
     let _g = lock().lock_owned().await;
-    let mut issued: HashMap<String, Issued> = load(ISSUED_KEY);
+    let mut issued = load_issued();
     for (npub, hold) in changes {
         if let Some(i) = issued.get_mut(&npub).filter(|i| i.cap == hold.c) {
             i.held = hold.until;
         }
     }
-    save(ISSUED_KEY, &issued)
+    save_issued(&issued)
 }
 
 // ============================================================================
@@ -402,7 +466,7 @@ pub(crate) async fn store_tickets(from_npub: &str, content: &str) {
     for t in list.tickets {
         match t.validate() {
             Ok(()) => entry.push(t),
-            Err(e) => crate::log_warn!("[Push] ticket from {} refused: {}", from_npub, e),
+            Err(e) => crate::log_net_fail!("[Push] ticket from {} refused: {}", from_npub, e),
         }
     }
     if entry.len() > MAX_TICKETS_PER_CONTACT {
@@ -412,9 +476,12 @@ pub(crate) async fn store_tickets(from_npub: &str, content: &str) {
     if entry.is_empty() {
         held.remove(from_npub);
     }
-    if let Err(e) = save(HELD_KEY, &held) {
-        crate::log_warn!("[Push] saving tickets: {}", e);
+    let count = held.get(from_npub).map_or(0, Vec::len);
+    match save(HELD_KEY, &held) {
+        Ok(()) => crate::log_net_info!("[Push] tickets from {}: {} device(s)", from_npub, count),
+        Err(e) => crate::log_net_fail!("[Push] saving tickets: {}", e),
     }
+    unticketed().lock().unwrap().remove(from_npub);
 }
 
 /// A DM reached `receiver_npub`: wake their devices, and hand them our own ticket if they
@@ -431,7 +498,7 @@ pub(crate) fn after_delivery(receiver_npub: &str, rumor: &UnsignedEvent) {
             notify(&receiver, &notice, TTL).await;
         }
         if let Err(e) = share_with(&receiver).await {
-            crate::log_warn!("[Push] sharing ticket with {}: {}", receiver, e);
+            crate::log_net_fail!("[Push] sharing ticket with {}: {}", receiver, e);
         }
     });
 }
@@ -471,19 +538,19 @@ fn notice_for(rumor: &UnsignedEvent) -> Option<Notice> {
         h: String::new(),
         kind: kind.into(),
         msg: rumor.id?.to_hex(),
-        ts: rumor.created_at.as_secs() * 1000,
+        ts: rumor.created_at.as_secs() * 1000 + rumor.tags.find_kind("ms").and_then(|t| t.content()).and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms < 1000).unwrap_or(0),
         text,
     })
 }
 
 /// Plain text for a preview: markup and line breaks flattened, mentions left for the
 /// receiver's own names. The notice is cut to fit later.
-fn preview_text(content: &str) -> String {
+pub(crate) fn preview_text(content: &str) -> String {
     let flat: String = crate::notify::strip_ansi(content).split_whitespace().collect::<Vec<_>>().join(" ");
     flat.chars().take(600).collect()
 }
 
-fn file_label(mime: &str) -> &'static str {
+pub(crate) fn file_label(mime: &str) -> &'static str {
     match mime {
         "image/gif" => "a GIF",
         m if m.starts_with("image/") => "a Picture",
@@ -494,6 +561,18 @@ fn file_label(mime: &str) -> &'static str {
     }
 }
 
+/// Contacts already reported as holding none of our tickets, so each is logged once a session.
+struct Unticketed;
+fn unticketed() -> Arc<std::sync::Mutex<std::collections::HashSet<String>>> {
+    crate::db::current_session().scoped::<Unticketed, _>()
+}
+
+/// Contacts whose devices we already logged notifying this session.
+struct Reported;
+fn reported() -> Arc<std::sync::Mutex<std::collections::HashSet<String>>> {
+    crate::db::current_session().scoped::<Reported, _>()
+}
+
 async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
     let tickets: Vec<Ticket> = {
         let _g = lock().lock_owned().await;
@@ -501,26 +580,34 @@ async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
         held.get(receiver).cloned().unwrap_or_default()
     };
     if tickets.is_empty() {
+        if unticketed().lock().unwrap().insert(receiver.to_string()) {
+            crate::log_net_info!("[Push] no ticket from {}: their devices get no push from us", receiver);
+        }
         return;
     }
     let Some(client) = nostr_client() else { return };
+    let tickets_len = tickets.len();
     for t in tickets {
         let event = match t.request(notice, ttl) {
             Ok(e) => e,
             Err(e) => {
-                crate::log_warn!("[Push] building request: {}", e);
+                crate::log_net_fail!("[Push] building request: {}", e);
                 continue;
             }
         };
-        if let Err(e) = publish(&client, &t.relays, &event).await {
-            crate::log_warn!("[Push] request not published: {}", e);
+        match publish(&client, &t.relays, &event).await {
+            Ok(()) if reported().lock().unwrap().insert(receiver.to_string()) => {
+                crate::log_net_info!("[Push] notifying {}: {} device(s)", receiver, tickets_len)
+            }
+            Ok(()) => {}
+            Err(e) => crate::log_net_fail!("[Push] request to {} not published: {}", receiver, e),
         }
     }
 }
 
 /// Publish to the pusher's relays we're already connected to; join them just for this only
 /// when we hold none, so a request travels the connections this client already keeps.
-async fn publish(client: &Client, relays: &[String], event: &Event) -> Result<(), String> {
+pub(crate) async fn publish(client: &Client, relays: &[String], event: &Event) -> Result<(), String> {
     use crate::inbox_relays::normalize_relay_url;
     crate::event_size::check(event)?;
     let pool = client.relays().all().await;
@@ -581,7 +668,7 @@ mod tests {
         let (_tmp, _guard) = init_test_db();
         let alice = Keys::generate().public_key().to_bech32().unwrap();
         prepare(std::slice::from_ref(&alice)).await.unwrap();
-        let issued: HashMap<String, Issued> = load(ISSUED_KEY);
+        let issued = load_issued();
         let i = &issued[&alice];
         let notice = Notice { h: i.h.clone(), kind: "call".into(), msg: "c1".into(), ts: 5, text: String::new() };
         let message = notice.message("https://vectorapp.io", &i.mk).unwrap();
@@ -592,6 +679,22 @@ mod tests {
         assert!(receive(forged.as_bytes()).is_none(), "an altered field fails the MAC");
         let stranger = Notice { h: "00".repeat(8), ..notice }.message("https://vectorapp.io", &i.mk).unwrap();
         assert!(receive(&stranger).is_none(), "a handle no contact here holds");
+    }
+
+    #[tokio::test]
+    async fn the_worker_gets_a_picture_only_where_it_may_name_the_sender() {
+        let (_tmp, _guard) = init_test_db();
+        let bob = Keys::generate().public_key().to_bech32().unwrap();
+        prepare(std::slice::from_ref(&bob)).await.unwrap();
+        let slim = crate::SlimProfile { id: bob.as_str().into(), name: "Bob".into(), avatar_cached: "/a/bob.png".into(), ..Default::default() };
+        STATE.lock().await.insert_or_replace_profile(&bob, slim.to_profile());
+        let only = |v: serde_json::Value| v.as_object().unwrap().values().next().unwrap().clone();
+
+        let shown = only(worker_contacts().await);
+        assert_eq!((shown["name"].as_str(), shown["avatar"].as_str()), (Some("Bob"), Some("/a/bob.png")));
+        crate::db::settings::set_sql_setting("notif_content_privacy".into(), "hide_sender".into()).unwrap();
+        assert!(only(worker_contacts().await)["avatar"].is_null());
+        crate::db::settings::remove_setting("notif_content_privacy").unwrap();
     }
 
     #[test]

@@ -1,0 +1,103 @@
+name: 'flatpak-repo'
+
+# Our own Flatpak repository (https://vectorapp.io/flatpak): each published release's bundles are
+# added to it, signed, and copied to the web host. Previews go to the beta branch, releases to both.
+# A draft publishes nothing; this runs when a person publishes it.
+#
+# Needs, or it does nothing:
+#   secret FLATPAK_GPG_KEY      armoured private signing key, without a passphrase
+#   secret FLATPAK_SSH_KEY      private key that may write the folder below
+#   secret FLATPAK_KNOWN_HOSTS  the host's `ssh-keyscan` lines
+#   variable FLATPAK_SSH_TARGET user@host:/path/to/the/folder/served/as/flatpak/
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The published release to add
+        required: true
+
+permissions:
+  contents: read
+
+# One writer at a time: each run adds to what the last one left on the host.
+concurrency:
+  group: flatpak-repo
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  URL: https://vectorapp.io/flatpak
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.release.tag_name != 'preview' && !startsWith(github.event.release.tag_name, 'rehearsal-'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: setup
+        env:
+          GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
+          SSH_KEY: ${{ secrets.FLATPAK_SSH_KEY }}
+          TARGET: ${{ vars.FLATPAK_SSH_TARGET }}
+        run: |
+          if [ -z "$GPG_KEY" ] || [ -z "$SSH_KEY" ] || [ -z "$TARGET" ]; then
+            echo "::notice::The Flatpak repository isn't set up (see this workflow's header); nothing published."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.setup.outputs.ready == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree minisign
+
+      # The repository vouches for these with its own key, so each is first checked against the
+      # release's updater signature.
+      - name: Bundles of the release
+        id: bundles
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?$ ]] || { echo "not a release tag: $TAG"; exit 1; }
+          if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.flatpak' --pattern '*.flatpak.sig' --dir bundles; then
+            echo "::warning::$TAG has no Flatpak bundles."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          grep -m1 'const PUBKEY' crates/vector-app/src/backend/install.rs | sed 's/.*"\(.*\)".*/\1/' | base64 -d > release.pub
+          for f in bundles/*.flatpak; do
+            base64 -d "$f.sig" > "$f.minisig"
+            minisign -Vm "$f" -p release.pub
+          done
+          echo "found=true" >> "$GITHUB_OUTPUT"
+
+      - name: Add to the repository and copy it up
+        if: steps.bundles.outputs.found == 'true'
+        env:
+          GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
+          SSH_KEY: ${{ secrets.FLATPAK_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.FLATPAK_KNOWN_HOSTS }}
+          TARGET: ${{ vars.FLATPAK_SSH_TARGET }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME" "$RUNNER_TEMP/ssh"
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME" "$RUNNER_TEMP/ssh"' EXIT
+          printf '%s\n' "$GPG_KEY" | gpg --batch --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')
+          ( umask 077; printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ssh/key" )
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+          export RSYNC_RSH="ssh -i $RUNNER_TEMP/ssh/key -o UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts -o StrictHostKeyChecking=yes"
+          target=${TARGET%/}/
+          mkdir repo empty
+          # Makes the folder on the first run, so reading it back never fails.
+          rsync -a --mkpath empty/ "$target"
+          rsync -a "$target" repo/
+          crates/vector-app/scripts/flatpak-repo.sh repo "$URL" "$key" bundles/*.flatpak
+          # New content first and the index after, so no client reads of a file not yet there.
+          rsync -a --mkpath repo/objects repo/deltas "$target"
+          rsync -a --delete-after repo/ "$target"

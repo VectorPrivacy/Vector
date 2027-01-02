@@ -1,0 +1,97 @@
+### tl: machine-drafted, awaiting review by native speakers.
+
+hub-title = Vector Hub
+hub-explore = Tumuklas ng mga komunidad
+hub-explore-tip = Maghanap ng mga pampublikong komunidad sa Vector Hub
+hub-submit = Magsumite
+hub-status = { $status } ang sagot ng Hub
+hub-invalid = Hindi mabasa ang listahan ng Hub
+hub-loading = Nilo-load ang Hub
+hub-failed = Hindi maabot ang Hub
+hub-failed-text = Tingnan ang koneksyon mo at subukan ulit. Hindi apektado ang mga chat mo.
+hub-try-again = Subukan ulit
+hub-open-web = Buksan ang vectorapp.io/hub sa browser mo
+hub-offline = Hindi maabot ang Hub. Ipinapakita ang listahang na-save { $ago } ang nakalipas.
+hub-retry = Ulitin
+hub-spot-official = Opisyal
+hub-spot-picked = Pinili para sa iyo
+hub-spot-new = Bago sa Hub
+hub-spot-top = Nangunguna sa { $category }
+hub-joined = Kasali na
+hub-joining = Sumasali
+hub-join = Sumali
+hub-join-community = Sumali sa komunidad
+hub-view = Tingnan ang komunidad
+hub-open-community = Buksan ang komunidad
+hub-members = { $count ->
+    [one] { $count } miyembro
+   *[other] { $count } miyembro
+}
+hub-by-category = Ayon sa kategorya
+hub-all-listed = Lahat ng nakalista
+hub-size = Laki
+hub-size-any = Kahit ano
+hub-size-any-full = Kahit anong laki
+hub-size-s = Wala pang 50
+hub-size-m = 50 hanggang 150
+hub-size-l = 150 hanggang 500
+hub-size-xl = Higit sa 500
+hub-sort = Ayusin
+hub-sort-popular = Sikat
+hub-sort-popular-hint = Laki, totoong description at icon, pagiging sariwa
+hub-sort-members = Pinakamaraming miyembro
+hub-sort-members-hint = Pinakamalaki muna, iyon lang
+hub-sort-new = Pinakabago
+hub-sort-new-hint = Huling nailista ang una
+hub-sort-az = A hanggang Z
+hub-categories = Mga kategorya
+hub-categories-all = Lahat
+hub-clear = I-clear
+hub-clear-all = I-clear lahat
+hub-hide-joined = Itago ang sinalihan
+hub-hiding-joined = Nakatago ang sinalihan
+hub-results = { $shown } sa { $total } komunidad
+hub-shelf-picked = Pinili para sa iyo
+hub-shelf-popular = Pinakasikat
+hub-shelf-new = Kakadagdag lang
+hub-see-all = Tingnan lahat
+hub-show-more = Magpakita ng { $count } pa
+hub-new = Bago
+hub-official = Opisyal
+hub-why-in = Dahil nasa { $name } ka
+hub-why-pick = Tugma sa pinili mo: { $category }
+hub-nothing = Walang tumugma sa mga filter na iyon
+hub-nothing-text = Luwagan ang isang filter, o i-clear lahat.
+hub-since-short = mula { $date }
+hub-copy-link = I-copy ang link
+hub-link-copied = Nakopya ang link ng Hub
+hub-share = I-share
+hub-more-like = Mga katulad nito
+hub-welcome-kicker = Unang beses mo rito
+hub-welcome-title = Hanapin ang tropa mo
+hub-welcome-text = Ano ang hilig mo? Pumili ng ilan at iaakma ng Hub ang sarili nito. Puwede mo itong baguhin kahit kailan sa Mga kategorya.
+hub-welcome-show = { $count ->
+    [one] Ipakita ang { $count } komunidad ko
+   *[other] Ipakita ang { $count } komunidad ko
+}
+hub-welcome-everything = Ipakita lahat
+hub-welcome-skip = Laktawan, ipakita lahat
+hub-welcome-note = Sumusunod sa mga pinili mo ang mga shelf sa ibaba habang nagta-tap ka.
+hub-close = Isara
+hub-previous = Nakaraan
+hub-next = Susunod
+hub-join-vector = Sumali sa komunidad ng Vector
+hub-intro = Mas masaya ang Vector kapag may kasama. Sumali sa opisyal na komunidad para matuto pa at mag-hi, o maghanap ng babagay sa iyo.
+hub-cat-general = Pangkalahatan
+hub-cat-crypto = Bitcoin at crypto
+hub-cat-privacy = Privacy at seguridad
+hub-cat-tech = Teknolohiya
+hub-cat-art = Sining at creative
+hub-cat-gaming = Gaming
+hub-cat-music = Musika
+hub-cat-local = Lokal at rehiyonal
+hub-cat-other = Iba pa
+hub-translate-tip = I-translate ang description na ito
+hub-search-placeholder = Maghanap ng komunidad
+hub-joined-toast = Sumali ka na sa { $name }
+hub-rail = Tumuklas

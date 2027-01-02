@@ -80,7 +80,10 @@ fn ready_active() -> Result<Arc<ActiveTransport>, String> {
 pub async fn check_alias(host: &str) -> Result<AliasEntry, String> {
     let host = aliases::normalize_host(host)?;
     let a = ready_active()?;
-    let missing = || format!("This server has no {} yet.", a.kind.address_noun());
+    let missing = || match a.kind {
+        Kind::Tor => "This server has no onion address yet.".to_string(),
+        Kind::I2p | Kind::Clearnet => "This server has no I2P address yet.".to_string(),
+    };
     let via = aliases::table().get(&host).and_then(|e| e.twins.get(&a.kind).cloned()).ok_or_else(missing)?;
     let check = probe(&a, &host, &via).await;
     aliases::record_check_for(&host, a.kind, &via, check)?;
@@ -105,13 +108,17 @@ pub async fn find_alias(url: &str) -> Result<FindAlias, String> {
             return Err("Can't look it up in I2P-Only mode.".into());
         }
     }
-    let noun = a.kind.address_noun();
+    // Whole sentences, so that each language can inflect them.
+    let (none, lists) = match a.kind {
+        Kind::Tor => ("This relay doesn't list an onion address.", "This relay lists an onion address."),
+        Kind::I2p | Kind::Clearnet => ("This relay doesn't list an I2P address.", "This relay lists an I2P address."),
+    };
     match find_privacy_address(url, a.kind).await? {
-        None => Ok(FindAlias { found: None, check: None, text: format!("This relay doesn't list an {noun}.") }),
+        None => Ok(FindAlias { found: None, check: None, text: none.into() }),
         Some(addr) => {
             let mut check = probe(&a, &host, &addr).await;
             check.at = Some(now_secs());
-            Ok(FindAlias { found: Some(addr), check: Some(check), text: format!("This relay lists an {noun}.") })
+            Ok(FindAlias { found: Some(addr), check: Some(check), text: lists.into() })
         }
     }
 }

@@ -1,0 +1,73 @@
+### sw: machine-drafted, awaiting review by native speakers.
+start-accounts = Akaunti
+start-profile = Wasifu
+start-chat = Gumzo
+start-bookmarks = Alamisho
+start-miniapps = Programu Ndogo
+start-settings = Mipangilio
+
+start-kind-dm = Ujumbe wa Faragha
+start-kind-app = Vector
+start-kind-settings = Mipangilio
+start-kind-settings-page = Mipangilio › { $page }
+start-kind-messages = Jumbe
+start-kind-miniapps = Programu Ndogo
+start-kind-miniapp = Programu Ndogo
+start-kind-community = Jumuiya
+start-kind-you = Wewe
+start-kind-person = Mtu
+start-kind-not-member = Jumuiya usiyojiunga nayo
+
+start-requests = Maombi
+start-app-store = Duka la Programu
+start-unknown-community = Jumuiya
+start-unknown-channel = Chaneli
+start-folder = Folda
+start-pinned = Zilizobandikwa
+start-add-pin = Bandika Hapa
+start-add-account = Ongeza Akaunti
+start-you = Wewe
+
+start-results = Matokeo
+start-add-pins = Bandika Vingine
+start-no-results = Hakuna matokeo ya <b>“{ $query }”</b>
+    .hint = Jaribu jina, jumuiya, Programu Ndogo au mpangilio.
+    .action = Tafuta kwenye Duka la Programu
+start-nothing-to-pin = Hakuna cha kubandika kiitwacho <b>“{ $query }”</b>
+    .hint = Bandika Programu Ndogo, gumzo, jumuiya au sehemu ya Mipangilio.
+start-message = Tuma Ujumbe
+
+start-back = Rudi
+start-close = Funga
+start-view-list = Orodha
+start-view-grid = Gridi
+start-mute = Zima maikrofoni
+start-unmute = Washa maikrofoni
+start-deafen = Zima Sauti
+start-undeafen = Washa Sauti
+start-input-device = Maikrofoni ya kutumia
+start-output-device = Spika ya kutumia
+
+start-open = Fungua
+start-ungroup = Vunja Folda
+start-details = Tazama Maelezo
+start-move-out = Toa Kwenye Folda
+start-copy-link = Nakili Kiungo
+start-unpin = Bandua
+start-folder-rename = Badilisha Jina la Folda
+start-pins-syncing = Ulivyobandika bado vinasawazishwa, jaribu tena baada ya muda mfupi
+start-not-member = Wewe si mwanachama wa jumuiya hii
+start-unsupported = Hiki kinafungua kitu ambacho bado hakipo kwenye toleo hili
+start-resize-tip = Buruta ili ubadilishe ukubwa (bofya mara mbili urudishe)
+start-folder-colour = Rangi
+start-folder-grey = Kijivu
+start-folder-name = Jina la Folda
+start-folder-red = Nyekundu
+start-folder-orange = Chungwa
+start-folder-yellow = Njano
+start-folder-green = Kijani
+start-folder-teal = Kijani cha bahari
+start-folder-blue = Buluu
+start-folder-purple = Zambarau
+start-folder-pink = Pinki
+start-communities-syncing = Jumuiya zako bado zinasawazishwa, jaribu tena baada ya muda mfupi

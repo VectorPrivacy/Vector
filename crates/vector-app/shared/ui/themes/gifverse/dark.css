@@ -1,0 +1,356 @@
+:root {
+  --text-label: #8f8f8f;
+  --badge-bg: var(--accent-color);
+  --badge-ink: #030303;
+  background-color: #030303;
+  --voice-highlight-bg: #F7FFAE30;
+  --voice-highlight-text: #F7FFAE;
+  --voice-frequency-glow: #F7FFAE80;
+  --icon-color-primary: #F7FFAE;
+  --voice-progress-secondary: #F7FFAE40;
+  --reply-highlight-border: #FFAECE;
+  --toast-border-color: #F7FFAE;
+  --primary-color: #F7FFAE;
+  --accent-color: #FFAECE;
+  --toggle-knob: #030303;
+}
+
+.sync-line {
+  background-color: #AEFFDF;
+}
+
+.popup {
+  background-color: #030303;
+  box-shadow: 0 0 15px #F7FFAE50;
+  border-color: #F7FFAE;
+}
+
+.typing-indicator-text {
+  background: linear-gradient(to right, #f8f8f8 13.87%, #f8f8f8 60%);
+  background-size: 200% 200%;
+  background-clip: text;
+}
+
+.back-btn {
+  color: #F7FFAE;
+}
+
+.chatlist-contact {
+  border-color: transparent;
+}
+
+.chat {
+  background-color: inherit;
+}
+
+.chat-messages {
+  background-color: #030303;
+  border-top-color: #FFAECE75;
+  border-top-style: solid;
+  border-top-width: 1px;
+}
+
+.dmsg-reply-them {
+  border-left-color: #F7FFAE !important;
+}
+
+@keyframes highlightMessage {
+  0%, 100% { background-color: rgba(255, 174, 206, 0); }
+  20%, 80% { background-color: rgba(255, 174, 206, 0.18); }
+}
+
+.image-viewer-close {
+  border: 1px solid var(--primary-color);
+}
+
+.attachment-panel {
+  background: #161616;
+  border-color: #F7FFAE;
+}
+
+.mention-selector {
+  background: #161616;
+  border-color: #F7FFAE;
+}
+
+.mention-item.active::before {
+  background: #F7FFAE;
+}
+
+.mention-selector-header {
+  color: #F7FFAE;
+}
+
+.mention-item-avatar-placeholder {
+  color: #F7FFAE;
+}
+
+.mention {
+  background: rgba(247, 255, 174, 0.12);
+  color: #F7FFAE;
+}
+
+.mention:hover {
+  background: rgba(247, 255, 174, 0.22);
+}
+
+.emoji-shortcode-selector {
+  background: #161616;
+  border-color: #F7FFAE;
+}
+
+.emoji-shortcode-item.active::before {
+  background: #F7FFAE;
+}
+
+.emoji-shortcode-header {
+  color: #F7FFAE;
+}
+
+.input-box {
+  background: linear-gradient(90deg, #F7FFAE, #AEFFDF, #B6AEFF, #FFAECE);
+}
+
+#chat-input {
+  background-color: #0A0A0A;
+}
+
+input,
+textarea,
+button {
+  background-color: #161616;
+}
+
+.corner-float {
+  border-color: #F7FFAE;
+}
+
+.divider {
+  background-color: #F7FFAE;
+}
+
+.new-chat-btn .icon {
+  background-color: var(--primary-color);
+}
+
+.progress-bar {
+  background: linear-gradient(90deg, #F7FFAE, #AEFFDF, #B6AEFF, #FFAECE);
+}
+
+select {
+  border: 1px solid #FFAECE;
+}
+
+#whisper-model:focus {
+  box-shadow: 0 0 0 2px rgba(177, 136, 226, 0.3);
+}
+
+#download-model {
+  background: linear-gradient(135deg, 
+    #F7FFAE 0%,
+    #AEFFDF 25%,
+    #B6AEFF 50%,
+    #FFAECE 100%);
+}
+
+#download-model:hover {
+  box-shadow: 0 5px 15px #F7FFAE30;
+}
+
+.model-status {
+  color: #F7FFAE;
+}
+
+.progress-bar-track {
+  box-shadow: 
+    inset 0 1px 3px rgba(0, 0, 0, 0.4),
+    0 0 0 1px #F7FFAE10;
+}
+
+.progress-bar-fill {
+  background: linear-gradient(90deg, 
+    #F7FFAE 0%,
+    #AEFFDF 25%,
+    #B6AEFF 50%,
+    #FFAECE 100%);
+}
+
+.progress-text {
+  text-shadow: 0 0 5px #F7FFAE70;
+}
+
+.voice-progress-container {
+  border: 1px solid #F7FFAE;
+  box-shadow: 0 0 15px #F7FFAE30;
+}
+
+.voice-progress-fill {
+  background: linear-gradient(90deg, #F7FFAE, #AEFFDF, #B6AEFF, #FFAECE);
+}
+
+.voice-progress-text {
+  color: #F7FFAE;
+}
+
+input[type="checkbox"]:checked + .neon-toggle {
+  background: linear-gradient(90deg, #F7FFAE, #AEFFDF, #B6AEFF, #FFAECE);
+  box-shadow: 
+    inset 0 1px 10px rgba(0, 0, 0, 0.1);
+}
+
+.neon-toggle:hover {
+  box-shadow: 
+    inset 0 1px 3px rgba(0, 0, 0, 0.3),
+    0 0 8px #F7FFAE00;
+}
+
+input[type="checkbox"]:checked + .neon-toggle:hover {
+  box-shadow: 
+    0 0 6px #F7FFAE90,
+    inset 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+#theme-select:focus {
+  box-shadow: 0 0 0 2px #FFAECE50;
+}
+
+.icon-trash {
+  background-color: #F7FFAE;
+}
+
+select:disabled {
+  border-color: #F7FFAE30;
+}
+
+.nav-icon {
+  background-color: #FFAECE;
+}
+
+/* Default style */
+
+.transcribe-progress-fill {
+  background: linear-gradient(90deg, #F7FFAE, #AEFFDF, #B6AEFF, #FFAECE);
+}
+
+.transcribe-progress-text {
+  color: #fff;
+}
+
+/* Update Settings Section Styles */
+#current-version,
+#new-version {
+  color: #F7FFAE;
+}
+
+.accept-btn {
+  background: #FFAECE10;
+  border-color: #FFAECE;
+  color: #ffffff;
+}
+
+.accept-btn:hover:not(:disabled) {
+  background: #F7FFAE10;
+  border: 1px solid #F7FFAE;
+  color: #ffffff;
+}
+
+#update-status-text {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+#update-progress-bar {
+  background: linear-gradient(90deg, #F7FFAE 40%, #AEFFDF 60%, #B6AEFF 80%, #FFAECE 100%);
+  box-shadow: 0 0 10px #F7FFAE40;
+}
+
+#download-update-btn,
+#restart-update-btn {
+  color: #000;
+  border: none;
+  box-shadow: 0 4px 12px #F7FFAE30;
+}
+
+#changelog-content {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid #F7FFAE20;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+#popupConfirm {
+  background-color: #F7FFAE;
+  color: #000000;
+}
+
+/* File Preview Overlay Theme */
+.file-preview-container {
+  border-color: var(--primary-color);
+  background: #0A0A0A;
+}
+
+.file-preview-icon-container {
+  background: rgba(177, 136, 226, 0.1);
+  border: 1px solid rgba(177, 136, 226, 0.2);
+}
+
+.file-preview-icon {
+  background-color: #F7FFAE;
+}
+
+.file-preview-option {
+  background: #171717;
+  border: 1px solid #47474750;
+}
+
+.file-preview-btn-send {
+  background: #F7FFAE;
+  color: #000000;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.file-preview-btn-send:hover {
+  opacity: 0.9;
+}
+
+/* File Preview Publish Button */
+.file-preview-btn-publish {
+  background: linear-gradient(90deg, #59fcb3 0%, #2b976c 100%);
+  color: #000;
+}
+
+.file-preview-btn-publish .icon {
+  background-color: #000;
+}
+
+.file-preview-btn-publish:hover {
+  box-shadow: 0 4px 16px #F7FFAE50;
+}
+
+/* Relay Add Button */
+.relay-add-btn {
+  background: #F7FFAE50;
+  border-color: #F7FFAE;
+  color: #F7FFAE;
+}
+
+.relay-add-btn:hover {
+  background: #AEFFDF50;
+  border-color: #AEFFDF;
+  color: #AEFFDF;
+}
+
+/* Relay Dialog */
+
+.relay-form-input:focus,
+.relay-form-select:focus {
+  border-color: #F7FFAE;
+}
+
+.relay-dialog-buttons .primary-btn {
+  background-color: #F7FFAE;
+  color: #000000;
+}
+
+.relay-metric-value {
+  color: #F7FFAE;
+}

@@ -91,6 +91,7 @@ Powered by Passion, Built on [Nostr](https://nostr.com/).
 
 ### 👥 Communities & Chat
 - **Encrypted Communities:** Discord-style spaces with text and voice channels, categories, and private channels, fully end-to-end encrypted.
+- **Forums & Polls:** Forum channels for threads that stay findable, and polls in any channel.
 - **Roles & Permissions:** Custom roles with per-channel overrides, timeouts, and an Audit Log of every change.
 - **Bans That Actually Work:** Removing a member re-keys the room, cryptographically locking them out of everything that follows.
 - **Moderation Console:** Raid detection, one-press removal of a whole wave, and rules a Community writes for itself.
@@ -98,6 +99,10 @@ Powered by Passion, Built on [Nostr](https://nostr.com/).
 - **Voice Channels:** Drop-in voice rooms with screen and camera sharing, per-person volume, and moderator controls.
 - **Rich Message Composer:** Markdown, mentions, and custom emojis render live as you type.
 - **Voice Messages & Dictation:** Record audio or dictate a message, with on-device AI transcription.
+- **On-Device Translation:** Translate messages and voice messages without anything leaving your device.
+- **Text in Pictures:** Select and copy the words in a photo or screenshot, read on your device.
+- **Maths:** LaTeX in messages, typeset natively.
+- **Live Presence:** Online, Playing, Listening and In Voice, shown only to the people you choose.
 - **Music & Media:** A Floating Player with synced lyrics, YouTube and SoundCloud in chat, Nostr post cards, and 3D models you can spin.
 - **Multiple Accounts:** Run several identities on one install with an in-app switcher, and sign in on another device by scanning a code.
 
@@ -116,6 +121,7 @@ Powered by Passion, Built on [Nostr](https://nostr.com/).
 ### 🛠️ For Developers
 - **Vector SDK:** Build bots in about a dozen lines of Rust, no protocol knowledge required.
 - **Slash Commands:** Ship real commands with typed parameters through a Discord-style picker.
+- **Components:** Bot embeds, buttons, select menus and forms, in the shapes Discord bot authors know.
 - **Mini Apps:** Run WebXDC apps and multiplayer games directly inside encrypted chats, found in the App Store.
 - **AI Agent Support:** An MCP server gives AI agents 61 tools to drive Vector programmatically.
 
@@ -160,19 +166,16 @@ Prefer to build from source? See [Compiling](#compiling) below.
 
 | Platform | Guide |
 |----------|-------|
-| Ubuntu / Debian | [docs/build/ubuntu.md](docs/build/ubuntu.md) |
-| Arch Linux | [docs/build/arch.md](docs/build/arch.md) |
-| macOS → Android | [docs/build/macos-android.md](docs/build/macos-android.md) |
-| Your OS missing? | [Contribute a guide!](docs/build/) |
+| Every platform | [docs/building.md](docs/building.md) |
 
 ### Vector Web
 
 ```bash
-npm run web:build              # wasm core + frontend → dist-web/ (add `-- --release` for production)
-npm run web:serve              # http://localhost:8790
+crates/vector-app/web/build.sh [--release]   # wasm client → crates/vector-app/web/www
+npm run web:serve                            # http://localhost:8790
 ```
 
-Needs `wasm-pack` and the `wasm32-unknown-unknown` target; see [web/README.md](web/README.md) for how it fits together and how to host it.
+Needs nightly Rust with `rust-src`, the `wasm32-unknown-unknown` target and `wasm-bindgen-cli`; see [web/README.md](web/README.md) for how it fits together and how to host it.
 
 ---
 
@@ -189,27 +192,27 @@ Vector supports "bare builds," a minimal compilation mode that excludes optional
 ### Building Vector Bare
 
 ```bash
-# Development bare build
-npm run dev:bare
-
-# Production bare build
-npm run build:bare
+# From crates/vector-app
+cargo run --no-default-features               # development
+cargo build --release --no-default-features   # production
 ```
 
 ### What's Excluded?
 
 Currently, bare builds exclude:
-- Vector Voice AI: Whisper transcription and dictation, and its GPU ML dependencies, like Vulkan.
+- Vector Voice AI: Whisper transcription, dictation and video captions, plus High Quality translation, which runs on the same engine. With them goes the whole GPU ML stack, like Vulkan.
 - Tor routing (the embedded `arti` onion-routing client).
 - I2P routing (Vector's SAM client for your own I2P router).
-- Video compression (the statically linked FFmpeg that macOS and Windows releases carry).
+- FFmpeg: video attachments show as files instead of playing, and aren't compressed.
+
+Message translation with the Firefox models stays.
 
 ### Standard vs Bare
 
 - **Standard Build**: Full suite of features, maximum utility and range of function.
 - **Bare Build**: Core functionality only, maximum efficiency and the smallest dependency tree.
 
-The bare build suits users who put a minimal footprint and performance ahead of features like Local AI and in-app Tor or I2P routing. A bare build connects over Clearnet only, so network privacy can still come from a system-level Tor or VPN setup.
+The bare build suits users who put a minimal footprint ahead of features like Local AI, inline video and in-app Tor or I2P routing. A bare build connects over Clearnet only, so network privacy can still come from a system-level Tor or VPN setup.
 
 ---
 

@@ -1,0 +1,24 @@
+### ta: machine-drafted, awaiting review by native speakers.
+oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-bubble-hint = வாலட் நிறுத்தப்பட்டது - உங்கள் கீகளைப் பெற தட்டுங்கள்
+oldwallet-title = வாலட் கீகள்
+oldwallet-warning = இந்த கீகள் கையில் உள்ள யாரும் இவற்றில் உள்ள பணத்தைச் செலவழிக்கலாம். நம்பிக்கையான வாலட்டில் மட்டுமே இவற்றைச் சேருங்கள், யாருடனும் பகிர வேண்டாம்.
+oldwallet-total = கடைசியாகத் தெரிந்த இருப்பு
+oldwallet-keys = கீகள்
+oldwallet-copy-all = அனைத்தையும் நகலெடு
+oldwallet-key-sent = சாட்டில் அனுப்பியது, ஏற்கனவே எடுக்கப்பட்டிருக்கலாம்
+oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-qr = QR குறியீடு
+oldwallet-codes = சாட்களில் வந்த குறியீடுகள்
+oldwallet-codes-hint = இவை ஏற்கனவே எடுக்கப்பட்டிருக்கலாம். MyPIVXWallet-இல் “Promos” பகுதியில் பயன்படுத்தலாம்.
+oldwallet-how = வாலட்டில் சேர்ப்பது எப்படி
+oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): Import Wallet என்பதைத் தேர்ந்தெடுத்து, கீயை ஒட்டுங்கள்.
+oldwallet-how-core = <b>PIVX Core</b>: Window › Console என்பதைத் திறந்து, <b>importprivkey</b> என்று எழுதி ஒவ்வொரு கீயையும் அதன்பின் சேர்த்து இயக்குங்கள்.
+oldwallet-none = இந்தக் கணக்கில் வாலட் கீகள் எதுவும் இல்லை.
+oldwallet-unreadable = வாலட் கீயைப் படிக்க முடியவில்லை
+oldwallet-failed = உங்கள் வாலட் கீகளை எக்ஸ்போர்ட் செய்ய முடியவில்லை
+oldwallet-copied-all = கீகள் நகலெடுக்கப்பட்டன
+oldwallet-tile = PIVX கீகள்
+oldwallet-restored = PIVX கீகள் திரும்ப வந்தன
+oldwallet-restored-text = உங்கள் PIVX கீகள் மீண்டும் மினி ஆப்கள் பேனலில் உள்ளன.
+pay-link = பணம் செலுத்து

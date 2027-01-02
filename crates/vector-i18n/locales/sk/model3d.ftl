@@ -1,0 +1,16 @@
+model3d-loading = Načítava sa model…
+model3d-large = Veľký model · { $size }
+model3d-view = Zobraziť v 3D
+model3d-reset = Obnoviť pohľad
+model3d-show-in-folder = Zobraziť v priečinku
+model3d-viewer-failed = 3D prehliadač sa nepodarilo načítať.
+model3d-compressed = Tento model je komprimovaný spôsobom, ktorý Vector zatiaľ nevie otvoriť.
+model3d-fbx-too-old = Toto FBX je príliš staré na otvorenie. Exportuj ho znova ako FBX 2011 alebo novšie.
+model3d-unsupported = Vector nevie otvoriť tento druh modelu.
+model3d-failed = Tento model sa nepodarilo otvoriť.
+model3d-animation = Animácia { $number }
+model3d-mode-orbit = Orbita
+model3d-mode-roam = Voľný pohyb
+model3d-roam-hint-keys = WASD alebo šípky na pohyb · Q a E na klesanie a stúpanie · Ťahaním sa rozhliadaš · Kolieskom meníš rýchlosť · Podržaním Shift ideš rýchlejšie
+model3d-roam-hint-touch = Pohybuj sa pákou · Ťahaním sa rozhliadaš · Stiahnutím prstov kročíš dopredu alebo dozadu
+model3d-roam-speed = Rýchlosť { $speed }×

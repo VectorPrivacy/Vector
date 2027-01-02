@@ -69,13 +69,13 @@ impl Freshness {
         }
         self.rotate(now);
         let late = now as i64 - unwrapped;
-        let behind = self.buckets.iter().flatten().min().map_or(0, |floor| (late - floor).max(0));
+        let behind = self.buckets.iter().flatten().min().map_or(0, |floor| late.saturating_sub(*floor).max(0));
         if behind > limit {
             let (since, then) = *self.stale_since.get_or_insert((now, late));
             if now.saturating_sub(since) < STALE_RESET_MS {
                 return (behind, true);
             }
-            if (late - then).abs() > STEADY_MS {
+            if late.saturating_sub(then).saturating_abs() > STEADY_MS {
                 self.stale_since = Some((now, late));
                 return (behind, true);
             }
@@ -140,6 +140,8 @@ pub struct Jitter {
     over_since: Option<u64>,
     shed_after: Option<u64>,
     fresh: Freshness,
+    /// The last frame played or heard of carried no audio, so an empty buffer is their pause.
+    paused: bool,
 }
 
 impl Jitter {
@@ -193,6 +195,12 @@ impl Jitter {
             return;
         }
 
+        // Nothing is playing: a pause's occasional frame must not sit ahead of their next words.
+        if muted && self.next.is_none() {
+            self.paused = true;
+            return;
+        }
+
         if let Some(next) = self.next {
             if s < next {
                 stats.late.fetch_add(1, Ordering::Relaxed);
@@ -217,7 +225,7 @@ impl Jitter {
             Some(n) => n,
             None => {
                 if self.frames.len() < PREFILL {
-                    return Pop::Wait;
+                    return if self.paused { Pop::Muted } else { Pop::Wait };
                 }
                 let first = *self.frames.keys().next().unwrap();
                 self.next = Some(first);
@@ -243,6 +251,7 @@ impl Jitter {
         }
         if let Some(f) = self.frames.remove(&next) {
             self.next = Some(next + 1);
+            self.paused = f.muted;
             return if f.muted { Pop::Muted } else { Pop::Frame(f.payload) };
         }
         match self.frames.keys().next().copied() {
@@ -269,7 +278,12 @@ impl Jitter {
             None => {
                 // Nothing has arrived: fill the time without giving up on this frame, so
                 // its late arrival still plays and the buffer grows by the underrun.
-                if plc_run < MAX_PLC_RUN {
+                if self.paused {
+                    // Their pause has gone sparse: silence, and prefill again when they speak.
+                    self.next = None;
+                    self.over_since = None;
+                    Pop::Muted
+                } else if plc_run < MAX_PLC_RUN {
                     Pop::Conceal
                 } else {
                     Pop::Wait
@@ -469,5 +483,93 @@ mod tests {
         assert!(stats.lost.load(Ordering::Relaxed) > 0);
         // Playout resumed at the jump target, not at the frame it was on.
         assert!(j.next.unwrap() > 65537);
+    }
+
+    /// A hostile or broken peer picks every header field; playout must never panic or grow.
+    /// The caller's clock is milliseconds since the call began, so it stays far below 2^63.
+    #[test]
+    fn no_hostile_stream_panics_the_buffer() {
+        let iters: u64 = std::env::var("JITTERFUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(200);
+        let mut x: u64 = std::env::var("JITTERFUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x9e37_79b9_7f4a_7c15);
+        let mut rnd = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        for _ in 0..iters {
+            let stats = MediaStats::default();
+            let mut j = Jitter::default();
+            let (mut seq, mut ts, mut now, mut plc) = (rnd() as u16, rnd() as u32, rnd() >> (14 + rnd() % 50), 0u32);
+            for _ in 0..2_000 {
+                let r = rnd();
+                match r % 8 {
+                    0 => seq = rnd() as u16,
+                    1 => ts = rnd() as u32,
+                    2 => now = now.saturating_add(rnd() >> (30 + rnd() % 34)),
+                    3 => now = now.saturating_sub(rnd() % 10_000),
+                    _ => {
+                        seq = seq.wrapping_add((r >> 8) as u16 % 4);
+                        ts = ts.wrapping_add(((r >> 24) % 60) as u32);
+                        now = now.saturating_add((r >> 32) % 40);
+                    }
+                }
+                if r & (1 << 40) != 0 {
+                    j.push(seq, ts, r & (1 << 41) != 0, &[r as u8], now, &stats);
+                }
+                if r & (1 << 42) != 0 {
+                    plc = match j.pop(plc, now, &stats) {
+                        Pop::Conceal => plc + 1,
+                        _ => 0,
+                    };
+                }
+                assert!(j.buffered() <= MAX_DEPTH);
+            }
+        }
+    }
+
+    /// Speech, a pause sent sparsely, then speech again: nothing is concealed, the pause plays
+    /// as silence, and the next words start from their first frame.
+    #[test]
+    fn a_sparse_pause_conceals_nothing_and_loses_no_first_words() {
+        let stats = MediaStats::default();
+        let mut j = Jitter::default();
+        // (seq, muted): ten spoken, a short tail, one frame each half second, ten spoken.
+        let mut frames: Vec<(u16, bool)> = (0..10).map(|s| (s, false)).collect();
+        frames.extend((10..15).map(|s| (s, true)));
+        frames.extend([(40, true), (65, true), (90, true)]);
+        frames.extend((100..110).map(|s| (s, false)));
+        frames.extend((110..115).map(|s| (s, true)));
+        let (mut heard, mut concealed, mut plc) = (Vec::new(), 0, 0u32);
+        for slot in 0..130u64 {
+            if let Some((seq, muted)) = frames.iter().find(|f| f.0 as u64 == slot) {
+                j.push(*seq, slot as u32 * 20, *muted, &seq.to_be_bytes(), slot * 20, &stats);
+            }
+            match j.pop(plc, slot * 20, &stats) {
+                Pop::Frame(p) => {
+                    plc = 0;
+                    heard.push(u16::from_be_bytes([p[0], p[1]]));
+                }
+                Pop::Muted => plc = 0,
+                Pop::Conceal => {
+                    plc += 1;
+                    concealed += 1;
+                }
+                Pop::Fec(_) => panic!("nothing was lost"),
+                Pop::Wait => assert_eq!(slot, 0, "silence once anything has arrived"),
+            }
+        }
+        assert_eq!(concealed, 0);
+        assert_eq!(heard, (0..10).chain(100..110).collect::<Vec<u16>>());
+        assert_eq!(stats.lost.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn a_peer_muted_from_the_start_is_silence_not_a_wait() {
+        let stats = MediaStats::default();
+        let mut j = Jitter::default();
+        j.push(0, 0, true, &[], 0, &stats);
+        assert!(matches!(j.pop(0, 0, &stats), Pop::Muted));
+        assert_eq!(j.buffered(), 0);
     }
 }

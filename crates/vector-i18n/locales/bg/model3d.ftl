@@ -1,0 +1,16 @@
+model3d-loading = Моделът се зарежда…
+model3d-large = Голям модел · { $size }
+model3d-view = Виж в 3D
+model3d-reset = Нулирай изгледа
+model3d-show-in-folder = Покажи в папката
+model3d-viewer-failed = 3D прегледът не можа да се зареди.
+model3d-compressed = Този модел е компресиран по начин, който Vector още не може да отвори.
+model3d-fbx-too-old = Този FBX е твърде стар за отваряне. Експортирай го отново като FBX 2011 или по-нов.
+model3d-unsupported = Vector не може да отваря този вид модел.
+model3d-failed = Този модел не можа да се отвори.
+model3d-animation = Анимация { $number }
+model3d-mode-orbit = Орбита
+model3d-mode-roam = Свободен полет
+model3d-roam-hint-keys = WASD или стрелките за движение · Q и E за надолу и нагоре · Влачи за оглеждане · Скролирай за скорост · Задръж Shift за по-бързо
+model3d-roam-hint-touch = Движи се със стика · Влачи за оглеждане · Щипни за крачка напред или назад
+model3d-roam-speed = Скорост { $speed }×

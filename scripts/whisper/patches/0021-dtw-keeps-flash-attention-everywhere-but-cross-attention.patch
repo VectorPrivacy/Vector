@@ -1,0 +1,55 @@
+diff --git a/src/whisper.cpp b/src/whisper.cpp
+index 5065b1a..23b7abd 100644
+--- a/src/whisper.cpp
++++ b/src/whisper.cpp
+@@ -1185,6 +1185,11 @@ static void whisper_kv_cache_seq_cp(
+     }
+ }
+ 
++// DTW reads the cross-attention weights, which flash attention never materialises.
++static bool whisper_flash_cross(const struct whisper_context & wctx) {
++    return wctx.params.flash_attn && !wctx.params.dtw_token_timestamps;
++}
++
+ static uint32_t whisper_kv_cache_get_padding(const struct whisper_context & wctx) {
+     if (!wctx.params.flash_attn || !wctx.params.use_gpu) {
+         return 1u;
+@@ -2584,7 +2589,7 @@ static struct ggml_cgraph * whisper_build_graph_cross(
+         struct ggml_tensor * k;
+         struct ggml_tensor * v;
+ 
+-        if (wctx.params.flash_attn) {
++        if (whisper_flash_cross(wctx)) {
+             k = ggml_view_1d(ctx0, wstate.kv_cross.k, n_state*n_ctx,
+                     (ggml_element_size(wstate.kv_cross.k)*n_state)*(il*n_ctx_pad));
+ 
+@@ -2901,7 +2906,7 @@ static struct ggml_cgraph * whisper_build_graph_decoder(
+ 
+     // the cross-attention reads the encoding padded to n_audio_ctx_pad: mask what lies past it
+     struct ggml_tensor * KQ_mask_cross = nullptr;
+-    if (wctx.params.flash_attn && n_audio_ctx_pad > n_audio_ctx) {
++    if (whisper_flash_cross(wctx) && n_audio_ctx_pad > n_audio_ctx) {
+         KQ_mask_cross = ggml_new_tensor_2d(ctx0, GGML_TYPE_F16, n_audio_ctx_pad, n_tokens);
+         ggml_set_name(KQ_mask_cross, "KQ_mask_cross");
+         ggml_set_input(KQ_mask_cross);
+@@ -3073,7 +3078,7 @@ static struct ggml_cgraph * whisper_build_graph_decoder(
+                         ggml_reshape_3d(ctx0, Qcur, n_state_head, n_head, n_tokens),
+                         0, 2, 1, 3);
+ 
+-            if (wctx.params.flash_attn) {
++            if (whisper_flash_cross(wctx)) {
+                 struct ggml_tensor * Kcross =
+                     ggml_view_3d(ctx0, wstate.kv_cross.k,
+                             n_state_head, n_audio_ctx_pad, n_head,
+@@ -4330,11 +4335,6 @@ struct whisper_context * whisper_init_from_buffer_with_params_no_state(void * bu
+ struct whisper_context * whisper_init_with_params_no_state(struct whisper_model_loader * loader, struct whisper_context_params params) {
+     ggml_time_init();
+ 
+-    if (params.flash_attn && params.dtw_token_timestamps) {
+-        WHISPER_LOG_WARN("%s: dtw_token_timestamps is not supported with flash_attn - disabling\n", __func__);
+-        params.dtw_token_timestamps = false;
+-    }
+-
+     WHISPER_LOG_INFO("%s: use gpu    = %d\n", __func__, params.use_gpu);
+     WHISPER_LOG_INFO("%s: flash attn = %d\n", __func__, params.flash_attn);
+     WHISPER_LOG_INFO("%s: gpu_device = %d\n", __func__, params.gpu_device);

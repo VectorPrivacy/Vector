@@ -125,10 +125,9 @@ fn load_negentropy_items_inner(
     // Concord outer events share the ledger for dedup but must never enter DM negentropy.
     //
     // Ordered so negentropy's `seal()` sorts an already-sorted set rather than a
-    // scan-ordered one. This is only cheap because `idx_processed_wrappers_neg`
-    // (migration 87) carries all three columns: against an index missing
-    // `wrapper_id` the same ORDER BY costs a temp B-tree and a row lookup per
-    // hit, which is far more than the sort it saves.
+    // scan-ordered one. This is only cheap because `idx_processed_wrappers_gift`
+    // carries both columns: against an index missing `wrapper_id` the same ORDER BY
+    // costs a temp B-tree and a row lookup per hit, far more than the sort it saves.
     let sql = if since_secs.is_some() {
         "SELECT wrapper_id, wrapper_created_at FROM processed_wrappers \
          WHERE transport = 0 AND wrapper_created_at >= ?1 \
@@ -174,6 +173,12 @@ fn load_negentropy_items_inner(
             EventId::from_byte_array(arr),
             Timestamp::from_secs(created_at as u64),
         ));
+    }
+    let parked = super::parked::negentropy_items(since_secs.unwrap_or(0)).unwrap_or_default();
+    if !parked.is_empty() {
+        items.extend(parked);
+        items.sort_unstable_by_key(|(id, at)| (*at, *id));
+        items.dedup();
     }
     // An archive reconcile holds the set for minutes.
     items.shrink_to_fit();

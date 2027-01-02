@@ -1,0 +1,11 @@
+Vector 0.6 Beta, Preview 21.
+- Linux: AppImage opens on newer distros. If yours won't, download this one by hand
+- Six shades, down to Pitch Black
+- Forums and Threads in the Game Overlay
+- Only what you've seen is marked read
+- Copy or save videos while they stream
+- Faster startup, lighter photos
+- Android: styled text, better keyboards
+- Linux: GIFs no longer go black on Hyprland
+- Updates show in one card
+- Unsent Community messages survive quitting

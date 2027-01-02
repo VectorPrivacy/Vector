@@ -1,0 +1,51 @@
+### bn: machine-drafted, awaiting review by native speakers.
+search-placeholder = মেসেজ খুঁজুন
+search-placeholder-in = { $chat }: এখানে খুঁজুন
+search-placeholder-everything = চ্যাট ও মেসেজ খুঁজুন
+search-indexing = আপনার মেসেজ পড়া হচ্ছে…
+search-none = কিছু পাওয়া যায়নি
+search-none-hint = কম শব্দ দিয়ে খুঁজুন, বা কোনো ফিল্টার সরিয়ে দেখুন।
+search-results = { $count ->
+    [one] { $count }টি ফলাফল
+   *[other] { $count }টি ফলাফল
+}
+search-results-capped = { $count }টির মধ্যে সবচেয়ে নতুন { $shown }টি ফলাফল
+search-results-capped-oldest = { $count }টির মধ্যে সবচেয়ে পুরোনো { $shown }টি ফলাফল
+search-newest = নতুন আগে
+search-oldest = পুরোনো আগে
+search-sort = সাজানোর ক্রম
+search-close = খোঁজা বন্ধ করুন
+search-opt-from = কারও পাঠানো
+search-opt-mentions = কাউকে মেনশন করা
+search-opt-has = লিংক, ছবি, ভিডিও, অডিও বা ফাইল আছে এমন
+search-opt-in = কোনো চ্যাট বা চ্যানেলের ভেতরে
+search-opt-before = কোনো তারিখের আগের
+search-opt-after = কোনো তারিখের পরের
+search-opt-during = নির্দিষ্ট তারিখের
+search-has-link = লিংক
+search-has-image = ছবি
+search-has-video = ভিডিও
+search-has-audio = অডিও
+search-has-file = ফাইল
+search-me = আমি
+search-today = আজ
+search-yesterday = গতকাল
+search-date-hint = তারিখ, যেমন 2026-11-18, 2026-11 বা 2026
+search-remove-filter = ফিল্টার সরান
+search-you = আপনি
+search-in-chat = চ্যাটে খুঁজুন
+search-mini-messages = মেসেজ
+search-mini = খুঁজুন
+search-button-tip = খুঁজুন ({ $keys })
+search-filter-from = প্রেরক
+search-filter-in = যেখানে
+search-filter-has = যা আছে
+search-filter-mentions = মেনশন
+search-filter-date = তারিখ
+search-recent-chats = সাম্প্রতিক চ্যাট
+search-recent-people = মানুষ
+search-all-channels = সব চ্যানেল
+search-pick-dates = ক্যালেন্ডার থেকে তারিখ বেছে নিন
+search-places = চ্যাট
+search-messages = মেসেজ
+search-see-all = সব দেখুন ({ $count })

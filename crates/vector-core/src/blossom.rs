@@ -1,15 +1,19 @@
 use crate::signer::VectorSigner;
 use crate::blossom_error::{host_of, summarise_failures, Refusal, UploadFailure};
-use nostr_sdk::prelude::{Event, EventBuilder, FinalizeEventAsync, Kind, Tag, Timestamp, Url};
+use crate::event_ext::FinalizeUnsignedWithId;
+use nostr_sdk::prelude::{AsyncGetPublicKey, AsyncSignEvent, Event, EventBuilder, FinalizeEventAsync, Kind, Tag, Timestamp, Url};
 use bitcoin_hashes::sha256::Hash as Sha256Hash;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE};
 use reqwest::{Body, StatusCode};
 use std::str::FromStr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use futures_util::Stream;
 use std::pin::Pin;
 use std::task::{Context, Poll};
+
+/// The longest an upload in flight goes without a progress report.
+const REPORT_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// Progress callback function type
 pub type ProgressCallback = std::sync::Arc<dyn Fn(Option<u8>, Option<u64>) -> Result<(), String> + Send + Sync>;
@@ -63,13 +67,18 @@ impl Stream for ProgressTrackingStream {
 /// takes it, so a blob of any size costs one slice of memory.
 #[derive(Clone)]
 pub enum UploadBody {
-    Memory(Arc<Vec<u8>>),
+    /// Bytes and their SHA-256 once something asks: each attempt and the kept copy want it.
+    Memory(Arc<Vec<u8>>, Arc<OnceLock<Sha256Hash>>),
     /// A file whose length and SHA-256 are already known: the auth event and the
     /// preflight need the hash before the first byte goes.
     File { path: std::path::PathBuf, len: u64, sha256: Sha256Hash },
 }
 
 impl UploadBody {
+    pub fn memory(data: Arc<Vec<u8>>) -> Self {
+        Self::Memory(data, Arc::default())
+    }
+
     /// A file body from its path, length and hex SHA-256.
     pub fn file(path: std::path::PathBuf, len: u64, sha256_hex: &str) -> Result<Self, String> {
         let sha256 = Sha256Hash::from_str(sha256_hex).map_err(|e| format!("bad blob hash: {e}"))?;
@@ -78,7 +87,7 @@ impl UploadBody {
 
     pub fn len(&self) -> u64 {
         match self {
-            Self::Memory(data) => data.len() as u64,
+            Self::Memory(data, _) => data.len() as u64,
             Self::File { len, .. } => *len,
         }
     }
@@ -87,9 +96,9 @@ impl UploadBody {
         self.len() == 0
     }
 
-    fn sha256(&self) -> Sha256Hash {
+    pub(crate) fn sha256(&self) -> Sha256Hash {
         match self {
-            Self::Memory(data) => Sha256Hash::hash(data),
+            Self::Memory(data, hash) => *hash.get_or_init(|| Sha256Hash::hash(data)),
             Self::File { sha256, .. } => *sha256,
         }
     }
@@ -98,7 +107,7 @@ impl UploadBody {
     #[cfg(not(target_arch = "wasm32"))]
     fn stream(&self, bytes_sent: Arc<Mutex<u64>>) -> Pin<Box<dyn Stream<Item = Result<bytes::Bytes, std::io::Error>> + Send>> {
         match self {
-            Self::Memory(data) => Box::pin(ProgressTrackingStream::new(Arc::clone(data), bytes_sent)),
+            Self::Memory(data, _) => Box::pin(ProgressTrackingStream::new(Arc::clone(data), bytes_sent)),
             Self::File { path, len, .. } => {
                 // Large: every read is a trip to the blocking pool, and each slice is handed
                 // to the body whole, so fewer, bigger ones (about a thousand per GB).
@@ -231,7 +240,7 @@ async fn send_upload(
     // fetch cannot stream a request body, so the web sends it whole.
     #[cfg(target_arch = "wasm32")]
     let request_body = match body {
-        UploadBody::Memory(data) => {
+        UploadBody::Memory(data, _) => {
             *bytes_sent.lock().unwrap() = data.len() as u64;
             Body::from(data.as_ref().clone())
         }
@@ -247,6 +256,7 @@ async fn send_upload(
     let response_wait = RESPONSE_WAIT;
     let mut watch = StallWatch::new(total_size, stall_limit, response_wait);
     let mut last_percentage = 0;
+    let mut reported = crate::rt::time::Instant::now();
     let mut poll_interval = crate::rt::time::interval(crate::rt::time::Duration::from_millis(100));
 
     let response = loop {
@@ -284,9 +294,11 @@ async fn send_upload(
                     } else {
                         0
                     };
-                    if percentage != last_percentage {
+                    // A percent of a big file is too coarse to time it by.
+                    if percentage != last_percentage || reported.elapsed() >= REPORT_EVERY {
                         cb(Some(percentage), Some(current_bytes)).map_err(callback_failure)?;
                         last_percentage = percentage;
+                        reported = crate::rt::time::Instant::now();
                     }
                 }
             }
@@ -335,6 +347,14 @@ fn auth_event(verb: &str, scope: AuthScope<'_>, content: &str, expiration: Times
         .custom_created_at(crate::clock::timestamp())
 }
 
+/// Headers a signer elsewhere already signed for a blob, by verb and hash. They name no server,
+/// so one approval covers every server and retry. Each keeps when it was signed.
+#[derive(Default)]
+struct SignedHeaders(std::sync::Mutex<std::collections::HashMap<(String, Sha256Hash), (u64, HeaderValue)>>);
+
+/// How long before its expiry a header stops being handed out again.
+const HEADER_MARGIN: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// A signed BUD-01 `Authorization: Nostr <base64 kind 24242>` header for `verb`, valid for `ttl`.
 pub(crate) async fn auth_header<T>(
     signer: &T,
@@ -346,13 +366,58 @@ pub(crate) async fn auth_header<T>(
 where
     T: VectorSigner,
 {
+    let kept = match scope {
+        AuthScope::Blob(hash) if crate::signer::is_keyless() => Some((crate::db::current_session().scoped::<SignedHeaders, SignedHeaders>(), (verb.to_string(), hash))),
+        _ => None,
+    };
+    let now = crate::clock::timestamp().as_secs();
+    if let Some((headers, key)) = &kept {
+        let mut headers = headers.0.lock().unwrap_or_else(|e| e.into_inner());
+        // Either way round: a corrected clock makes one signed before it no good.
+        headers.retain(|_, (at, _)| now.abs_diff(*at) < ttl.saturating_sub(HEADER_MARGIN).as_secs());
+        if let Some((_, header)) = headers.get(key) {
+            return Ok(header.clone());
+        }
+    }
     let event: Event = auth_event(verb, scope, content, crate::clock::timestamp() + ttl)
         .finalize_async(signer)
         .await
-        .map_err(|e| format!("Failed to sign auth event: {}", e))?;
+        .map_err(|e| e.to_string())?;
+    let header = header_of(&event)?;
+    if let Some((headers, key)) = kept {
+        headers.0.lock().unwrap_or_else(|e| e.into_inner()).insert(key, (now, header.clone()));
+    }
+    Ok(header)
+}
+
+/// A signed header to `GET` from `server`, or why there is none: no one is prompted for it.
+pub(crate) async fn sign_get_header(signer: &crate::signer::ActiveSigner, server: &Url, ttl: std::time::Duration) -> Result<HeaderValue, crate::signer::SignerError> {
+    sign_unprompted(signer, auth_event("get", AuthScope::Server(server), "Media server access", crate::clock::timestamp() + ttl)).await
+}
+
+async fn sign_unprompted(signer: &crate::signer::ActiveSigner, event: EventBuilder) -> Result<HeaderValue, crate::signer::SignerError> {
+    use crate::signer::SignerError;
+    let me = AsyncGetPublicKey::get_public_key_async(signer).await?;
+    let event = crate::signer::unprompted(signer.sign_event_async(event.finalize_unsigned_with_id(me))).await?;
+    header_of(&event).map_err(SignerError::backend)
+}
+
+/// Have the headers for a blob nobody asked to upload signed ahead of time, or fail without
+/// prompting anyone.
+async fn sign_probe_headers(signer: &crate::signer::ActiveSigner, hash: Sha256Hash) -> Result<(), String> {
+    let kept = crate::db::current_session().scoped::<SignedHeaders, SignedHeaders>();
+    for verb in ["upload", "delete"] {
+        let now = crate::clock::timestamp();
+        let event = auth_event(verb, AuthScope::Blob(hash), "Media server check", now + std::time::Duration::from_secs(300));
+        let header = sign_unprompted(signer, event).await.map_err(|e| e.to_string())?;
+        kept.0.lock().unwrap_or_else(|e| e.into_inner()).insert((verb.to_string(), hash), (now.as_secs(), header));
+    }
+    Ok(())
+}
+
+fn header_of(event: &Event) -> Result<HeaderValue, String> {
     let encoded = crate::simd::base64::STANDARD.encode_to_string(event.as_json());
-    HeaderValue::try_from(format!("Nostr {}", encoded))
-        .map_err(|e| format!("Failed to create header value: {}", e))
+    HeaderValue::try_from(format!("Nostr {}", encoded)).map_err(|e| format!("Failed to create header value: {}", e))
 }
 
 async fn build_auth_header<T>(signer: &T, hash: Sha256Hash) -> Result<HeaderValue, String>
@@ -398,7 +463,7 @@ pub async fn upload_blob_with_progress<T>(
 where
     T: VectorSigner + Clone,
 {
-    upload_with_retries(signer, server_url, UploadBody::Memory(file_data), mime_type, progress_callback, retry_count, retry_spacing, cancel_flag, true).await
+    upload_with_retries(signer, server_url, UploadBody::memory(file_data), mime_type, progress_callback, retry_count, retry_spacing, cancel_flag, true).await
 }
 
 /// [`upload_blob_with_progress`], with the BUD-06 preflight optional: a caller that
@@ -480,7 +545,7 @@ where
                     UploadFailure::Transport(_) => {
                         !(e.is_mid_stream_drop() && body.len() > 8 * 1024 * 1024)
                     }
-                    UploadFailure::Integrity(_) | UploadFailure::Other(_) | UploadFailure::Cancelled | UploadFailure::Network(_) => false,
+                    UploadFailure::Integrity(_) | UploadFailure::Unsigned(_) | UploadFailure::Other(_) | UploadFailure::Cancelled | UploadFailure::Network(_) => false,
                 };
                 if !again {
                     if let Some(r) = e.refusal() {
@@ -671,7 +736,7 @@ where
     progress_callback(Some(0), Some(0)).map_err(callback_failure)?;
 
     // One auth event covers both HEAD preflight and PUT.
-    let auth_header = build_auth_header(&signer, hash).await.map_err(UploadFailure::Other)?;
+    let auth_header = build_auth_header(&signer, hash).await.map_err(UploadFailure::Unsigned)?;
 
     // No deadlines: the upload is bounded by progress in `send_upload`.
     // Redirects disabled: a 3xx mid-PUT would re-issue as GET and drop the body.
@@ -765,7 +830,7 @@ where
     let hash = Sha256Hash::hash(&file_data);
     let total_size = file_data.len() as u64;
 
-    let auth_header = build_auth_header(&signer, hash).await.map_err(UploadFailure::Other)?;
+    let auth_header = build_auth_header(&signer, hash).await.map_err(UploadFailure::Unsigned)?;
 
     // Redirects disabled so a 3xx mid-PUT doesn't re-issue as GET.
     let client = crate::net::build_http_client_for(crate::net::Lane::Account, None, None, false)
@@ -792,7 +857,7 @@ where
         &client,
         client.put(upload_url).headers(headers),
         server_url,
-        &UploadBody::Memory(file_data),
+        &UploadBody::memory(file_data),
         stall_timeout.unwrap_or_else(crate::net::transfer_stall),
         None,
         None,
@@ -826,16 +891,29 @@ pub async fn blob_is_served(url: &str, timeout: std::time::Duration) -> bool {
     matches!(crate::net::remote_status(url, timeout).await, Some(200..=299))
 }
 
+/// Our default Magnitude answers 2xx only for a blob it has stored and will serve, so it isn't
+/// asked again. A link to any other host is still checked.
+fn taken_at_its_word(url: &str, server: &Url) -> bool {
+    let origin = server.origin();
+    Url::parse(url).is_ok_and(|u| u.origin() == origin)
+        && crate::blossom_servers::DEFAULT_BLOSSOM_SERVERS.iter().any(|d| {
+            Url::parse(d).is_ok_and(|d| d.origin() == origin && d.host_str().is_some_and(crate::proxy::is_own_host))
+        })
+}
+
 /// Post-upload liveness gate: confirm the server actually SERVES the blob it just ACKed.
 /// Some servers 2xx an upload they dedupe against a stale index or quietly drop, so only a
 /// cache-cold fetch tells the truth. A definitive 404/410 (after a short grace retry) fails
 /// the server; anything else passes, so a flaky HEAD can't sink a good upload.
-async fn uploaded_blob_serves(url: &str) -> bool {
+async fn uploaded_blob_serves(url: &str, server: &Url) -> bool {
+    if taken_at_its_word(url, server) {
+        return true;
+    }
     for attempt in 0..2 {
         if attempt > 0 {
             crate::rt::time::sleep(std::time::Duration::from_secs(1)).await;
         }
-        match uploaded_blob_status(url).await {
+        match uploaded_blob_status(url, server).await {
             Some(404) | Some(410) => continue,
             Some(_) => return true,
             None => {
@@ -848,14 +926,18 @@ async fn uploaded_blob_serves(url: &str) -> bool {
     false
 }
 
-/// The status a just-uploaded blob answers with. Asked directly, it rides the
-/// upload's pooled connection instead of opening a fresh one to the same host.
-async fn uploaded_blob_status(url: &str) -> Option<u16> {
+/// The status a just-uploaded blob answers with. Asked of the accepting server directly, it rides
+/// the upload's pooled connection; a link to any other host stays off the account's lane.
+async fn uploaded_blob_status(url: &str, server: &Url) -> Option<u16> {
     let timeout = crate::transport::budget(crate::transport::Op::BestEffort, std::time::Duration::from_secs(10));
     if crate::net::egress(url).await.proxied() {
         return crate::net::remote_status(url, timeout).await;
     }
-    let client = crate::net::build_http_client_with_options(None, None, false).ok()?;
+    let lane = match Url::parse(url) {
+        Ok(at) if at.origin() == server.origin() => crate::net::Lane::Account,
+        _ => crate::net::Lane::Shared,
+    };
+    let client = crate::net::build_http_client_for(lane, None, None, false).ok()?;
     let status = crate::rt::time::timeout(timeout, client.head(url).send()).await.ok()?.ok()?.status();
     if status == StatusCode::METHOD_NOT_ALLOWED || status == StatusCode::NOT_IMPLEMENTED {
         return crate::net::remote_status(url, timeout).await;
@@ -916,7 +998,7 @@ where
 
         match upload_blob(signer.clone(), &server_url, file_data.clone(), mime_type, stall_timeout).await {
             Ok(url) => {
-                if !uploaded_blob_serves(&url).await {
+                if !uploaded_blob_serves(&url, &server_url).await {
                     crate::log_warn!(
                         "[Blossom Error] {} ACKed the upload but does not serve {} — failing over",
                         server_url_str, url,
@@ -930,6 +1012,7 @@ where
                 crate::blossom_stats::record_ok(server_url_str);
                 return Ok(url);
             }
+            Err(UploadFailure::Unsigned(why)) => return Err(why),
             Err(e) => {
                 crate::log_net_fail!("[Blossom] upload failed to {}: {}", server_url_str, e);
                 note_failure(server_url_str, &e);
@@ -985,15 +1068,56 @@ where
     T: VectorSigner + Clone,
 {
     upload_body_with_progress_and_failover(
-        signer, server_urls, UploadBody::Memory(file_data), mime_type, is_encrypted,
+        signer, server_urls, UploadBody::memory(file_data), mime_type, is_encrypted,
         progress_callback, retry_count, retry_spacing, cancel_flag,
     ).await
 }
 
+/// `fut`, or `None` as soon as `cancel` is set. Dropping `fut` aborts whatever it is
+/// blocked in (DNS, connect, TLS, auth signing, a network wait), not just the body pump.
+pub async fn or_cancelled<F: std::future::Future>(cancel: Option<&Arc<AtomicBool>>, fut: F) -> Option<F::Output> {
+    let Some(flag) = cancel else { return Some(fut.await) };
+    let pressed = async {
+        while !flag.load(Ordering::Acquire) {
+            crate::rt::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = pressed => None,
+        out = fut => Some(out),
+    }
+}
+
 /// [`upload_blob_with_progress_and_failover`] for any [`UploadBody`], a file on
-/// disk included.
+/// disk included. A cancel stops it in any phase within ~50 ms.
 #[allow(clippy::too_many_arguments)]
 pub async fn upload_body_with_progress_and_failover<T>(
+    signer: T,
+    server_urls: Vec<String>,
+    body: UploadBody,
+    mime_type: Option<&str>,
+    is_encrypted: bool,
+    progress_callback: ProgressCallback,
+    retry_count: Option<u32>,
+    retry_spacing: Option<std::time::Duration>,
+    cancel_flag: Option<Arc<AtomicBool>>,
+) -> Result<AcceptedUpload, String>
+where
+    T: VectorSigner + Clone,
+{
+    let flag = cancel_flag.clone();
+    let failover = failover_upload(
+        signer, server_urls, body, mime_type, is_encrypted,
+        progress_callback, retry_count, retry_spacing, cancel_flag,
+    );
+    or_cancelled(flag.as_ref(), failover)
+        .await
+        .unwrap_or_else(|| Err("Upload cancelled".to_string()))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn failover_upload<T>(
     signer: T,
     server_urls: Vec<String>,
     body: UploadBody,
@@ -1044,7 +1168,7 @@ where
             signer.clone(),
             &server_url,
             body.clone(),
-            mime_type,
+            declared_type(&server_url, is_encrypted, mime_type),
             progress_callback.clone(),
             retry_count,
             retry_spacing,
@@ -1052,7 +1176,7 @@ where
             preflight_first,
         ).await {
             Ok(url) => {
-                if !uploaded_blob_serves(&url).await {
+                if !uploaded_blob_serves(&url, &server_url).await {
                     crate::log_warn!(
                         "[Blossom Error] {} ACKed the upload but does not serve {} — failing over",
                         server_url_str, url,
@@ -1079,6 +1203,7 @@ where
             Err(UploadFailure::Cancelled) => {
                 return Err("Upload cancelled".to_string());
             }
+            Err(UploadFailure::Unsigned(why)) => return Err(why),
             Err(e) => {
                 crate::log_net_fail!("[Blossom] upload failed to {}: {}", server_url_str, e);
                 note_failure(server_url_str, &e);
@@ -1210,11 +1335,31 @@ pub fn blob_hash(url_str: &str) -> Option<String> {
     parse_blob_url(url_str).ok().map(|(_, hash)| hash.to_string())
 }
 
+/// The type an upload is announced as. Our own servers take any, so ciphertext goes to them
+/// without naming the file's kind, which also keeps a cache from compressing it. Other servers
+/// may refuse the generic type.
+fn declared_type<'a>(server: &Url, is_encrypted: bool, mime: Option<&'a str>) -> Option<&'a str> {
+    match server.host_str() {
+        Some(host) if is_encrypted && crate::proxy::is_own_host(host) => Some("application/octet-stream"),
+        _ => mime,
+    }
+}
+
 /// Whether plaintext from `url` hashing to `sha256` (hex) is the file the message named: it
 /// matches the URL's content address and the sender's claim, each where there is one. A link
 /// with neither is taken as served, as any linked file is.
 pub fn plaintext_matches(url: &str, claim: Option<&str>, sha256: &str) -> bool {
     blob_hash(url).is_none_or(|a| a.eq_ignore_ascii_case(sha256)) && claim.is_none_or(|c| c.eq_ignore_ascii_case(sha256))
+}
+
+/// For the log when bytes don't open: whether the server sent what its address names, which
+/// tells a bad server from a sender whose key doesn't fit its upload.
+pub(crate) fn address_verdict(url: &str, sha256: &str) -> &'static str {
+    match blob_hash(url) {
+        Some(named) if named.eq_ignore_ascii_case(sha256) => "the bytes match their address",
+        Some(_) => "the bytes don't match their address",
+        None => "the address names no hash",
+    }
 }
 
 /// Verify a downloaded body against its URL's content address.
@@ -1344,11 +1489,14 @@ where
     if !same_origin {
         return Err(format!("{} returned a foreign descriptor URL: {}", target_server, url));
     }
-    if !uploaded_blob_serves(&url).await {
+    if !uploaded_blob_serves(&url, target_server).await {
         return Err(format!("{} ACKed the mirror but does not serve it", target_server));
     }
     Ok(url)
 }
+
+/// What a server sees when it pulls a mirror: every blob mirrored here is ciphertext.
+const MIRRORED_MIME: &str = "application/octet-stream";
 
 /// Which of the user's servers are worth mirroring to.
 ///
@@ -1362,7 +1510,7 @@ where
 /// wearing two names, and no amount of string comparison relates them. The
 /// caller knows which address it actually uploaded to, so it passes that in
 /// via `already_held_by` and both names are excluded.
-fn mirror_targets(
+pub(crate) fn mirror_targets(
     source_url: &str,
     server_urls: &[String],
     max_mirrors: usize,
@@ -1387,6 +1535,7 @@ fn mirror_targets(
         .iter()
         .filter_map(|s| Url::parse(s).ok())
         .filter(|u| !excluded.contains(&u.origin()))
+        .filter(|u| !crate::blossom_capabilities::refuses_mime(u.as_str(), MIRRORED_MIME, true))
         .take(max_mirrors)
         .collect()
 }
@@ -1427,6 +1576,9 @@ where
                 }
                 Ok(Err(e)) => {
                     crate::log_net_fail!("[Blossom Mirror] {} refused: {}", target, e);
+                    if parse_status_from_error(&e) == Some(415) {
+                        let _ = crate::blossom_capabilities::record_rejected_mime(target.as_str(), MIRRORED_MIME, true);
+                    }
                     None
                 }
                 Err(_) => {
@@ -1450,6 +1602,7 @@ pub fn delete_blobs_best_effort<T>(signer: T, urls: Vec<String>)
 where
     T: VectorSigner + Clone + Send + Sync + 'static,
 {
+    crate::blossom_mirrors::forget(&urls);
     for url_str in urls {
         let url = match Url::parse(&url_str) {
             Ok(u) => u,
@@ -1489,13 +1642,10 @@ where
 /// 32-byte random blob to learn whether the server accepts the binary
 /// uploads Vector produces for chat attachments. Single-shot per
 /// (server,mime,encrypted). Successful probes are cleaned up via DELETE.
-pub async fn probe_servers_for_octet_stream<T>(
-    signer: T,
+pub async fn probe_servers_for_octet_stream(
+    signer: crate::signer::ActiveSigner,
     server_urls: Vec<String>,
-) -> Result<usize, String>
-where
-    T: VectorSigner + Clone,
-{
+) -> Result<usize, String> {
     use rand::RngCore;
     if server_urls.is_empty() { return Ok(0); }
 
@@ -1514,6 +1664,10 @@ where
             Ok(u) => u,
             Err(_) => continue,
         };
+        // Outside the budget: a signer elsewhere may take its time, and a no ends it.
+        if crate::signer::is_keyless() {
+            sign_probe_headers(&signer, Sha256Hash::hash(&payload)).await?;
+        }
         // 4s per-server budget bounds worst-case probe pass.
         let no_op_progress: ProgressCallback = Arc::new(|_, _| Ok(()));
         match crate::rt::time::timeout(
@@ -1757,6 +1911,16 @@ mod hash_extract_tests {
     }
 
     #[test]
+    fn only_ciphertext_bound_for_our_servers_loses_its_type() {
+        use super::{declared_type, Url};
+        let ours = Url::parse("https://magnitude.vectorapp.io").unwrap();
+        let theirs = Url::parse("https://blossom.example").unwrap();
+        assert_eq!(declared_type(&ours, true, Some("text/html")), Some("application/octet-stream"));
+        assert_eq!(declared_type(&ours, false, Some("image/png")), Some("image/png"));
+        assert_eq!(declared_type(&theirs, true, Some("text/html")), Some("text/html"));
+    }
+
+    #[test]
     fn x_sha256_simd_hex_matches_lowerhex() {
         use bitcoin_hashes::sha256::Hash as Sha256Hash;
         // The X-SHA-256 header swapped format!("{:x}") for the SIMD encoder; they MUST agree
@@ -1954,6 +2118,20 @@ mod auth_tests {
     }
 
     #[test]
+    fn only_our_default_server_is_taken_at_its_word() {
+        let word = |url: &str, server: &str| taken_at_its_word(url, &server.parse().unwrap());
+        let ours = "https://magnitude.vectorapp.io";
+        assert!(word(&format!("{ours}/{HASH}.jxl"), ours));
+        // A link it hands out to anywhere else, or over another scheme, is still checked.
+        assert!(!word(&format!("https://cdn.example.com/{HASH}"), ours));
+        assert!(!word(&format!("http://magnitude.vectorapp.io/{HASH}"), ours));
+        // Every other default, and one of our hosts that isn't a default.
+        for server in ["https://blossom.primal.net", "https://blossom.ditto.pub", "https://files.jskitty.com"] {
+            assert!(!word(&format!("{server}/{HASH}"), server), "{server}");
+        }
+    }
+
+    #[test]
     fn blob_descriptor_needs_only_url_and_hash() {
         let full = format!(r#"{{"url":"https://cdn.example.com/x.bin","sha256":"{HASH}","size":3,"type":"application/octet-stream","uploaded":1700000000}}"#);
         let bare = format!(r#"{{"url":"https://cdn.example.com/x.bin","sha256":"{HASH}"}}"#);
@@ -1963,5 +2141,99 @@ mod auth_tests {
             assert_eq!(d.url.as_str(), "https://cdn.example.com/x.bin");
         }
         assert!(serde_json::from_str::<BlobDescriptor>(r#"{"url":"https://a/","sha256":"zz"}"#).is_err());
+    }
+}
+
+#[cfg(test)]
+mod connection_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    fn account() -> std::sync::MutexGuard<'static, ()> {
+        let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        let account = nostr_sdk::prelude::ToBech32::to_bech32(&nostr_sdk::prelude::Keys::generate().public_key()).unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        std::fs::create_dir_all(crate::db::shared_test_data_dir().join(&account)).unwrap();
+        crate::db::set_current_account(account.clone()).unwrap();
+        crate::db::init_database(&account).unwrap();
+        // Loopback stands in for our own server, which is reached directly.
+        crate::db::set_sql_setting(crate::proxy::SETTING_KEY.to_string(), "false".to_string()).unwrap();
+        guard
+    }
+
+    /// A kept-alive media server on loopback, counting the connections opened to it.
+    async fn server(hash: String) -> (String, Arc<AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        let connections = Arc::new(AtomicUsize::new(0));
+        let (count, own) = (connections.clone(), base.clone());
+        // spawn-detached: a test's own server.
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                let (hash, own) = (hash.clone(), own.clone());
+                // spawn-detached: one test connection.
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    loop {
+                        let head = loop {
+                            if let Some(at) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                break at + 4;
+                            }
+                            match sock.read(&mut chunk).await {
+                                Ok(n @ 1..) => buf.extend_from_slice(&chunk[..n]),
+                                _ => return,
+                            }
+                        };
+                        let text = String::from_utf8_lossy(&buf[..head]).to_ascii_lowercase();
+                        let body: usize = text.lines()
+                            .find_map(|l| l.strip_prefix("content-length:")?.trim().parse().ok())
+                            .unwrap_or(0);
+                        while buf.len() < head + body {
+                            match sock.read(&mut chunk).await {
+                                Ok(n @ 1..) => buf.extend_from_slice(&chunk[..n]),
+                                _ => return,
+                            }
+                        }
+                        buf.drain(..head + body);
+                        let reply = if text.starts_with("put ") {
+                            format!(r#"{{"url":"{own}{hash}","sha256":"{hash}"}}"#)
+                        } else {
+                            String::new()
+                        };
+                        let out = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{reply}", reply.len());
+                        if sock.write_all(out.as_bytes()).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (base, connections)
+    }
+
+    /// The warm-up, the upload and its check afterwards: one handshake between them.
+    #[tokio::test]
+    async fn an_upload_opens_one_connection() {
+        let _account = account();
+        let data = Arc::new(vec![7u8; 100_000]);
+        let (base, connections) = server(Sha256Hash::hash(&data).to_string()).await;
+        warm_upload_connection(vec![base.clone()], "image/jpeg", true, data.len() as u64).await;
+        upload_body_with_progress_and_failover(
+            crate::signer::ActiveSigner::Keys(nostr_sdk::prelude::Keys::generate()),
+            vec![base],
+            UploadBody::memory(data),
+            Some("image/jpeg"),
+            true,
+            Arc::new(|_, _| Ok(())),
+            Some(0),
+            None,
+            None,
+        ).await.unwrap();
+        assert_eq!(connections.load(Ordering::SeqCst), 1);
     }
 }

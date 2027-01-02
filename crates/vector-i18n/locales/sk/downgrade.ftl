@@ -1,0 +1,9 @@
+version-preview = v{ $version } Náhľad { $number }
+downgrade-newer = Novšia verzia
+downgrade-title = Vector nemôže otvoriť tento účet
+downgrade-text = Tvoje dáta boli naposledy použité s novšou verziou Vectora. Otvorením v tejto staršej verzii by sa poškodila história tvojich správ.
+downgrade-this-build = Táto verzia
+downgrade-data-needs = Tvoje dáta vyžadujú
+downgrade-safe = Nič sa nestratilo. Tvoje správy sú v poriadku a v novšej verzii sa znova otvoria.
+downgrade-get-latest = Získať najnovšiu verziu
+downgrade-quit = Ukončiť Vector

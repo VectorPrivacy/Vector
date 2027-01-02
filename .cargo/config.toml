@@ -1,8 +1,18 @@
 # At the repo root because cargo reads config from the directory it runs in, and Gradle's
 # Android step runs cargo from here: a copy under src-tauri never reached shipped APKs.
 [env]
-# whisper-rs-sys applies these to its copy of whisper.cpp (scripts/whisper-web/build.sh does too).
+# Opus's NEON kernels on 32-bit ARM use intrinsics Rust hasn't stabilised: lets that one crate.
+RUSTC_BOOTSTRAP = "opurs"
+# whisper-rs-sys applies these to its copy of whisper.cpp.
 WHISPER_PATCHES = { value = "scripts/whisper/patches", relative = true }
 # Without STAT4 a cached statement keeps its plan: with it, rebinding a value that an index
 # sample informed re-prepares the statement on every call.
 LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_STAT4"
+# cmake-rs drops /O2 from MSVC builds unless a generator is named, leaving whisper.cpp
+# unoptimised.
+CMAKE_GENERATOR_x86_64_pc_windows_msvc = "Visual Studio 17 2022"
+CMAKE_GENERATOR_aarch64_pc_windows_msvc = "Visual Studio 18 2026"
+
+# Every ARMv7 phone Android 8 runs on has NEON; Rust's target leaves it off.
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "target-feature=+neon"]

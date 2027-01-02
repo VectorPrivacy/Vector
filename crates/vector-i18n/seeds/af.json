@@ -1,0 +1,16 @@
+{
+  "decimal": ",",
+  "group": " ",
+  "list_last": " en ",
+  "list_pair": " en ",
+  "dates": {
+    "months": ["Januarie", "Februarie", "Maart", "April", "Mei", "Junie", "Julie", "Augustus", "September", "Oktober", "November", "Desember"],
+    "months_short": ["Jan.", "Feb.", "Mrt.", "Apr.", "Mei", "Jun.", "Jul.", "Aug.", "Sep.", "Okt.", "Nov.", "Des."],
+    "weekdays": ["Sondag", "Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrydag", "Saterdag"],
+    "weekdays_short": ["So.", "Ma.", "Di.", "Wo.", "Do.", "Vr.", "Sa."],
+    "am_pm": ["vm.", "nm."],
+    "patterns": ["y-MM-dd", "y-MM-dd", "d MMM y", "dd MMMM y", "EEEE dd MMMM y", "d MMM", "E d MMM", "E d MMM y", "ccc"],
+    "date_time": "{0} {1}",
+    "week_start": 0
+  }
+}

@@ -1,0 +1,9 @@
+### pt-BR: machine-drafted, awaiting review by native speakers.
+tray-title = Vector
+tray-open = Abrir o Vector
+tray-hide = Ocultar o Vector
+tray-quit = Sair do Vector
+tray-unread = { $count ->
+    [one] { $count } mensagem não lida
+   *[other] { $count } mensagens não lidas
+}

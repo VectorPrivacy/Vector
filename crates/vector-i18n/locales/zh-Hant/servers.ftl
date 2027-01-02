@@ -1,0 +1,46 @@
+### zh-Hant: machine-drafted, awaiting review by native speakers.
+
+server-notice-offline = Vector 最近連不上這個伺服器。恢復之前，檔案會改傳到其他伺服器。
+server-notice-maxed = 你在這個伺服器的額度已用完。恢復之前，檔案會改傳到其他伺服器。
+server-notice-no-access = 這個伺服器不接受你的帳號上傳檔案。
+server-notice-disabled = 已停用，檔案不會上傳到這裡。
+server-remove = 移除
+server-add-failed = 無法新增伺服器
+server-disable = 停用
+server-enable = 啟用
+server-latency = 延遲
+server-upload = 上傳
+server-best = 最佳
+server-unit-ms = ms
+server-unit-mbits = Mbit/s
+server-mbits = { $speed } Mbit/s
+server-uploads = { $count } 次上傳
+server-speed-of-last = 最近 { $count } 次上傳的速度
+server-meter-of = / { $size }
+server-accepts-up-to = 可接受 { $size } 以內的檔案。
+server-no-access = 沒有存取權限
+server-member = 成員
+server-your-plan = 你的方案
+server-per-file = 每個檔案
+server-storage = 儲存空間
+server-files = { $count } 個檔案
+server-today = 今天
+server-resets = UTC 00:00 重設
+server-caps-title = 目前所知
+server-caps-blurb = 這個伺服器沒有說明可以接受哪些檔案，所以 Vector 會從你的傳送結果中學習：每種類型成功傳過的最大檔案，以及曾被拒絕的類型。上傳時會自動選擇最合適的伺服器。
+server-caps-loading = 載入中…
+server-caps-error = 無法載入伺服器的支援資訊。
+server-caps-none = 還沒有支援資訊。你傳送檔案時，Vector 會逐步了解每個伺服器支援的檔案類型和大小上限。
+server-caps-accepts = 接受
+server-caps-limited = 有大小限制
+server-caps-rejects = 不接受
+server-cap-encrypted = 加密檔案
+    .tip = 以加密的聊天檔案測試
+server-cap-public = 公開
+    .tip = 以公開上傳的檔案測試（大頭貼、橫幅等）
+server-cap-max = 上限 { $size }
+server-cap-rejects-from = 不接受 { $size } 以上
+
+server-exists = 這個伺服器已經在清單中
+server-not-found = 找不到伺服器
+server-is-default = 這是預設伺服器，不能另外新增為自訂伺服器

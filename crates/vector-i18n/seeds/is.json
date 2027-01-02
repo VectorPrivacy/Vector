@@ -1,0 +1,14 @@
+{
+  "decimal": ",",
+  "group": ".",
+  "list_last": " og ",
+  "list_pair": " og ",
+  "dates": {
+    "months": ["janúar", "febrúar", "mars", "apríl", "maí", "júní", "júlí", "ágúst", "september", "október", "nóvember", "desember"],
+    "months_short": ["jan.", "feb.", "mar.", "apr.", "maí", "jún.", "júl.", "ágú.", "sep.", "okt.", "nóv.", "des."],
+    "weekdays": ["sunnudagur", "mánudagur", "þriðjudagur", "miðvikudagur", "fimmtudagur", "föstudagur", "laugardagur"],
+    "weekdays_short": ["sun.", "mán.", "þri.", "mið.", "fim.", "fös.", "lau."],
+    "am_pm": ["f.h.", "e.h."],
+    "patterns": ["d.M.y", "dd.MM.y", "d. MMM y", "d. MMMM y", "EEEE, d. MMMM y", "d. MMM", "E, d. MMM", "E, d. MMM y", "ccc"]
+  }
+}

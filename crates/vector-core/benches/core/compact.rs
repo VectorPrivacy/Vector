@@ -62,6 +62,7 @@ pub fn messages() {
                 role_mentions: Vec::new(),
                 writer: false,
                 unauthorized: false,
+                ..Default::default()
             }
         })
         .collect();

@@ -5,6 +5,7 @@ use nostr::nips::nip44::{self, Version};
 use nostr::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::bell::wire::Conversation;
 use crate::{Error, Result};
 
 /// Ephemeral range: relays hand it to the listening pusher and keep nothing.
@@ -19,11 +20,28 @@ pub struct Request {
     pub b: String,
     /// Seconds the push service may hold it for a device that is offline.
     pub t: u32,
+    /// [`desk::seen_tag`](crate::desk::seen_tag) of the message, so one read elsewhere is dropped.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub i: String,
+    /// The message's own time, unix ms: of several held for a chat, the newest rings.
+    #[serde(default, skip_serializing_if = "is_zero_ms")]
+    pub o: u64,
+    /// 1 for what can't wait: a call is never held.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub n: u8,
+}
+
+fn is_zero_ms(n: &u64) -> bool {
+    *n == 0
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 impl Request {
     pub fn new(sealed: &str, body: &[u8], ttl: u32) -> Self {
-        Request { v: 1, s: sealed.to_string(), b: crate::b64url(body), t: ttl }
+        Request { v: 1, s: sealed.to_string(), b: crate::b64url(body), t: ttl, i: String::new(), o: 0, n: 0 }
     }
 
     pub fn body(&self) -> Result<Vec<u8>> {
@@ -79,13 +97,18 @@ impl Control {
     }
 
     pub fn event(&self, pusher: &PublicKey) -> Result<Event> {
-        let mut padded = self.clone();
-        let len = serde_json::to_string(&padded).map_err(|e| Error::Format(e.to_string()))?.len();
-        if len + 8 < MESSAGE_PLAINTEXT {
-            padded.p = "0".repeat(MESSAGE_PLAINTEXT - len - 8);
-        }
-        seal_event(pusher, &serde_json::to_string(&padded).map_err(|e| Error::Format(e.to_string()))?)
+        seal_padded(pusher, self, |c, filler| c.p = filler)
     }
+}
+
+/// Seal `message`, filled out to the size every message to a pusher has.
+pub(crate) fn seal_padded<T: Serialize + Clone>(pusher: &PublicKey, message: &T, fill: impl FnOnce(&mut T, String)) -> Result<Event> {
+    let mut padded = message.clone();
+    let len = serde_json::to_string(&padded).map_err(|e| Error::Format(e.to_string()))?.len();
+    if len + 8 < MESSAGE_PLAINTEXT {
+        fill(&mut padded, "0".repeat(MESSAGE_PLAINTEXT - len - 8));
+    }
+    seal_event(pusher, &serde_json::to_string(&padded).map_err(|e| Error::Format(e.to_string()))?)
 }
 
 /// What a pusher can receive.
@@ -93,18 +116,33 @@ impl Control {
 pub enum Incoming {
     Push(Request),
     Control(Control),
+    /// A computer holding this account's phones ([`desk`](crate::desk)).
+    Lease(crate::desk::Lease),
+    /// A Community's operations ([`bell`](crate::bell)).
+    Bell(Vec<crate::bell::Op>),
 }
 
 impl Incoming {
     pub fn open(pusher: &Keys, event: &Event) -> Result<Self> {
+        Incoming::open_with(&Conversation::new(pusher.secret_key(), &event.pubkey)?, event)
+    }
+
+    /// [`open`](Self::open) over a conversation kept for the answer.
+    pub fn open_with(shared: &Conversation, event: &Event) -> Result<Self> {
         if event.kind != Kind::Custom(KIND) {
             return Err(Error::Format("not a push request".into()));
         }
-        let json = nip44::decrypt(pusher.secret_key(), &event.pubkey, &event.content)
-            .map_err(|_| Error::Crypto("request decryption failed"))?;
+        let json = shared.open(&event.content)?;
+        // Decrypted once: a Community's envelope has a version of its own.
+        if let Some(ops) = crate::bell::wire::read_request(&json) {
+            return ops.map(Incoming::Bell);
+        }
         let value: serde_json::Value = serde_json::from_str(&json).map_err(|e| Error::Format(e.to_string()))?;
         if value.get("v").and_then(|v| v.as_u64()) != Some(1) {
             return Err(Error::Format("unknown message version".into()));
+        }
+        if value.get("desk").is_some() {
+            return serde_json::from_value(value).map(Incoming::Lease).map_err(|e| Error::Format(e.to_string()));
         }
         if value.get("ctl").is_some() {
             return serde_json::from_value(value).map(Incoming::Control).map_err(|e| Error::Format(e.to_string()));
@@ -142,7 +180,7 @@ mod tests {
     #[test]
     fn a_control_looks_like_a_push_to_the_relay() {
         let pusher = Keys::generate();
-        let sealed = crate::ticket::seal(&pusher.public_key(), &crate::Capability { endpoint: "https://web.push.apple.com/x".into(), vapid: "k".repeat(43), cap: "c".repeat(32) }).unwrap();
+        let sealed = crate::ticket::seal(&pusher.public_key(), &crate::Capability { endpoint: "https://web.push.apple.com/x".into(), vapid: "k".repeat(43), cap: "c".repeat(32), ..Default::default() }).unwrap();
         let push = Request::new(&sealed, &[7; crate::webpush::BODY_LEN], 172_800).event(&pusher.public_key()).unwrap();
         let ctl = Control::new(vec![Hold { c: "ab".repeat(16), until: HOLD_FOREVER }, Hold { c: "cd".repeat(16), until: 0 }]);
         let ev = ctl.event(&pusher.public_key()).unwrap();

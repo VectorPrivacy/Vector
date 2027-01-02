@@ -10,23 +10,64 @@
 mod community;
 mod compact;
 mod db_reads;
+mod boot;
+mod dm;
+mod kdf;
 mod parse;
 mod pool;
+mod search;
+mod spatial;
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nostr_sdk::prelude::{Keys, ToBech32};
 use vector_core::crypto::guarded_key::bench as vault;
+
+/// Live heap bytes, for the benchmarks that report what a structure holds.
+struct Counting;
+
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        LIVE.fetch_add(l.size(), Ordering::Relaxed);
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        LIVE.fetch_sub(l.size(), Ordering::Relaxed);
+        unsafe { System.dealloc(p, l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
+        LIVE.fetch_add(new, Ordering::Relaxed);
+        LIVE.fetch_sub(l.size(), Ordering::Relaxed);
+        unsafe { System.realloc(p, l, new) }
+    }
+}
+
+#[global_allocator]
+static ALLOC: Counting = Counting;
+
+pub fn live_bytes() -> usize {
+    LIVE.load(Ordering::Relaxed)
+}
 
 const ALL: &[(&str, fn())] = &[
     ("compact::messages", compact::messages),
     ("compact::profile_lookup", compact::profile_lookup),
     ("community::load_encrypted", community::load_encrypted),
     ("community::policy_window", community::policy_window),
+    ("boot::account_load", boot::account_load),
+    ("dm::catch_up", dm::catch_up),
+    ("dm::over_distance", dm::over_distance),
     ("concord::live_dispatch", concord_live_dispatch),
     ("concord::history_catchup", concord_history_catchup),
     ("concord::control_fold", concord_control_fold),
     ("concord::guestbook_ingest", concord_guestbook_ingest),
     ("concord::guestbook_sync", concord_guestbook_sync),
     ("concord::control_sync", concord_control_sync),
+    ("concord::huge_manage", concord_huge_manage),
+    ("concord::huge_join", concord_huge_join),
     ("concord::ledger_chain", vector_core::community::v2::bench::ledger_chain),
     ("db::pool_uncontended", pool::uncontended),
     ("db::pool_contended", pool::contended),
@@ -35,9 +76,12 @@ const ALL: &[(&str, fn())] = &[
     ("db::page_pipeline", db_reads::page_pipeline),
     ("db::compose_parts", db_reads::compose_parts),
     ("parse::gift_wrap_layers", parse::gift_wrap_layers),
+    ("crypto::argon2id", kdf::argon2id),
     ("crypto::chacha20_raw", parse::chacha20_raw),
     ("crypto::nip44_decrypt", parse::nip44_decrypt),
     ("crypto::chacha20_backends", parse::chacha20_backends),
+    ("search::scan", search::scan),
+    ("calls::positioned_playout", spatial::playout),
     ("profile::processor", vector_core::profile::sync::bench::processor),
     ("vault::designs", vault::designs),
     ("vault::set_sources", vault::set_sources),
@@ -91,6 +135,20 @@ fn concord_guestbook_ingest() {
 fn concord_guestbook_sync() {
     fresh_account();
     vector_core::community::v2::bench::guestbook_sync();
+}
+
+fn concord_huge_manage() {
+    fresh_account();
+    virtual_clock().block_on(vector_core::community::v2::bench::huge_manage());
+}
+
+fn concord_huge_join() {
+    fresh_account();
+    virtual_clock().block_on(vector_core::community::v2::bench::huge_join(fresh_account));
+}
+
+fn virtual_clock() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap()
 }
 
 fn concord_control_sync() {

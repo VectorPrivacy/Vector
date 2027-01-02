@@ -1,0 +1,27 @@
+### gu: machine-drafted, awaiting review by native speakers.
+route-connecting = કનેક્ટ થાય છે
+route-blocked = બ્લૉક થયેલું
+route-off-i2p-only = “ફક્ત I2P” ને લીધે બંધ
+route-unreachable = સંપર્ક થતો નથી
+route-needs = { $network } જોઈએ
+route-badge-onion = Onion
+route-onion-failed = Onion સરનામું ચાલ્યું નહીં
+route-i2p-failed = I2P સરનામું ચાલ્યું નહીં
+route-connection = કનેક્શન
+route-waiting = નેટવર્ક કનેક્ટ થવાની રાહ જુએ છે
+route-waiting-for = { $network } કનેક્ટ થવાની રાહ જુએ છે
+route-alias-onion = Onion સરનામું
+route-alias-i2p = I2P સરનામું
+route-no-443-onion = આ સર્વર પોર્ટ 443 વાપરતું નથી, એટલે Onion સરનામું નહીં ચાલે.
+route-no-443-i2p = આ સર્વર પોર્ટ 443 વાપરતું નથી, એટલે I2P સરનામું નહીં ચાલે.
+route-no-443-saved = આ સર્વર પોર્ટ 443 વાપરતું નથી, એટલે આ સરનામું વપરાતું નથી.
+route-built-in = Vector માં પહેલેથી આવે છે.
+route-checked = ચકાસ્યું. આ સરનામું { $host } નું જ છે.
+route-check-failed = આ સરનામું { $host } નું નથી. Vector તે વાપરશે નહીં.
+route-unchecked = હજી ચકાસાયું નથી. { $network } કનેક્ટ થશે ત્યારે Vector તે ચકાસશે.
+route-save = સેવ કરો
+route-remove = દૂર કરો
+route-find = શોધો
+route-check = ચકાસો
+route-found-checked = મળી ગયું અને ચકાસી લીધું. વાપરવા માટે સેવ કરો.
+route-found = મળી ગયું. વાપરવા માટે સેવ કરો.

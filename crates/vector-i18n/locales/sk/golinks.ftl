@@ -1,0 +1,15 @@
+golink-broken = Pokazený odkaz
+golink-broken-tip = Tento odkaz je pokazený alebo neúplný
+golink-unknown-community = Neznáma komunita
+golink-unknown-community-tip = Komunita, v ktorej nie si
+golink-unknown-channel = Neznámy kanál
+golink-unknown-channel-tip = Kanál, ktorý ti nie je dostupný
+golink-channel = kanál
+golink-private-channel-tip = Súkromný kanál v komunite { $name }
+golink-deleted = odstránené
+golink-deleted-message = Odstránená správa
+golink-not-here-yet = Zatiaľ nie je v tomto zariadení
+golink-message = Správa
+golink-message-in-tip = Správa v { $room }, { $name }
+golink-room-in-tip = { $room } v komunite { $name }
+golink-message-with-tip = Správa s { $name }

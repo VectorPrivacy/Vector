@@ -34,6 +34,8 @@ use web_time::Instant;
 pub const SETTING_KEY: &str = "privacy_proxy_media";
 pub const UNFURL_EXT: &str = "magnitude-unfurl";
 pub const PROXY_EXT: &str = "magnitude-proxy";
+/// Twitch's lookup as a GET: the proxy relays no POST.
+pub const TWITCH_EXT: &str = "magnitude-twitch";
 
 /// The setting, read fresh each time: it is one SQLite row and a change in
 /// Settings must take effect on the next picture, not the next launch.
@@ -87,18 +89,11 @@ pub async fn server_offering(extension: &'static str) -> Option<String> {
         // persisted copy at any age: this account's was written before the
         // server offered previews or the proxy, and trusting it meant every
         // picture loaded directly while the toggle said otherwise.
-        let info = match crate::signer::active_signer() {
-            Ok(signer) => match crate::blossom_info::refresh(&signer, &server, Duration::from_secs(60 * 60)).await {
-                Ok(i) => i,
-                Err(_) => {
-                    every_answer_known = false;
-                    None
-                }
-            },
-            // No signer to ask with: the last copy is all there is.
+        let info = match crate::blossom_info::refresh(&server, Duration::from_secs(60 * 60)).await {
+            Ok(i) => i,
             Err(_) => {
                 every_answer_known = false;
-                crate::blossom_info::cached(&server)
+                None
             }
         };
         if info.map(|i| i.extensions.iter().any(|e| e == extension)).unwrap_or(false) {
@@ -160,7 +155,7 @@ pub fn proxy_url(server: &str, url: &str) -> String {
 /// Magnitude would be Magnitude proxying Magnitude.
 const OWN_DOMAINS: &[&str] = &["vectorapp.io", "jskitty.com"];
 
-fn is_own_host(host: &str) -> bool {
+pub(crate) fn is_own_host(host: &str) -> bool {
     let h = host.to_ascii_lowercase();
     OWN_DOMAINS.iter().any(|d| h == *d || h.ends_with(&format!(".{d}")))
 }
@@ -175,28 +170,34 @@ pub fn is_network_native(host: &str) -> bool {
 /// picture, an avatar, an emoji, and an attachment on somebody's Blossom
 /// server, which otherwise learns the recipient's address on every
 /// download. Only our own domains and network-native names skip it, and a
-/// URL that is already a proxy or preview request is never wrapped again.
+/// request already addressed to one of the user's servers' proxy or preview.
 pub fn wants_proxy(url: &str) -> bool {
     let Ok(parsed) = url::Url::parse(url) else { return false };
     if !matches!(parsed.scheme(), "http" | "https") {
         return false;
     }
-    if parsed.path() == "/proxy" || parsed.path() == "/unfurl" {
+    if matches!(parsed.path(), "/proxy" | "/unfurl") && on_server(&parsed, &crate::state::get_blossom_servers()) {
         return false;
     }
     !parsed.host_str().map(|h| is_own_host(h) || is_network_native(h)).unwrap_or(true)
 }
 
+/// Whether `url` is on one of `servers`. A path alone proves nothing: any host can name a
+/// picture `/proxy`, and would be handed this device's address.
+fn on_server(url: &url::Url, servers: &[String]) -> bool {
+    servers.iter().any(|s| url::Url::parse(s).is_ok_and(|s| s.origin() == url.origin()))
+}
+
+/// How long the first pictures wait for the signer.
+const SIGNER_PATIENCE: Duration = Duration::from_secs(2);
+
 /// A signed `Authorization` for a proxied request, so the proxy charges the
 /// account rather than the address and a recognised account gets its own
-/// allowance. `None` when nobody is signed in; the proxy then treats the
-/// request as a stranger's, which still works.
+/// allowance. `None` when nobody is signed in or the signer is slow; the
+/// proxy then treats the request as a stranger's, which still works.
 pub async fn proxy_authorization(server: &str) -> Option<reqwest::header::HeaderValue> {
-    let signer = crate::signer::active_signer().ok()?;
     let server_url = url::Url::parse(server).ok()?;
-    crate::blossom_info::build_get_auth_header(&signer, &server_url, "Proxied fetch")
-        .await
-        .ok()
+    crate::blossom_info::get_header(&server_url, SIGNER_PATIENCE).await
 }
 
 /// The proxy server a proxied URL points at, so its authorization can be
@@ -215,6 +216,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_the_users_servers_are_recognised() {
+        let servers = vec!["https://magnitude.example/".to_string()];
+        let on = |u: &str| on_server(&url::Url::parse(u).unwrap(), &servers);
+        assert!(on("https://magnitude.example/proxy?url=x"));
+        assert!(!on("https://stranger.example/proxy?url=x"));
+        assert!(!on("http://magnitude.example/proxy"), "another scheme is another origin");
+        assert!(!on("https://magnitude.example.stranger.example/proxy"));
+    }
+
+    #[test]
     fn everything_but_our_own_domains_wants_the_proxy() {
         assert!(wants_proxy("https://cdn.example.net/a.jpg"));
         assert!(wants_proxy("https://blossom.primal.net/abc.bin"), "somebody's Blossom server is somebody's");
@@ -225,7 +236,8 @@ mod tests {
         assert!(wants_proxy("https://notjskitty.com/x.png"), "a suffix is not a subdomain");
         assert!(!wants_proxy("data:image/png;base64,AAAA"));
         assert!(!wants_proxy("asset://localhost/x.png"));
-        assert!(!wants_proxy("https://magnitude.example/proxy?url=x"));
+        assert!(wants_proxy("https://stranger.example/proxy?url=x"), "a path is not a proxy");
+        assert!(wants_proxy("https://stranger.example/unfurl"));
         let b32 = "nostrajmjieip3dqgeefsgpydy3bbshe3o32z65dwkssl7qxkn5a.b32.i2p";
         assert!(!wants_proxy(&format!("http://{b32}/a.png")), "a clearnet proxy can't reach I2P");
         assert!(!wants_proxy("http://forum.i2p./x"), "nor an I2P name");

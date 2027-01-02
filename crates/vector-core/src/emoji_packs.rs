@@ -696,8 +696,46 @@ async fn decrypt_emoji_list_plaintext(
 // DB persistence
 // ============================================================================
 
+/// Whether the mirror already holds `pack` as [`save_pack`] would leave it, health reset
+/// included. Every refresh fetches every subscribed pack again, mostly unchanged.
+fn holds_pack(conn: &rusqlite::Connection, addr: &str, pack: &EmojiPack) -> rusqlite::Result<bool> {
+    let row: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM emoji_packs WHERE addr = ?1 AND pubkey = ?2 AND identifier = ?3
+            AND title = ?4 AND image_url = ?5 AND description = ?6 AND is_own = ?7 AND updated_at = ?8
+            AND raw_event = '' AND status = 0 AND miss_count = 0 AND first_missed_at = 0
+            AND last_miss_counted_at = 0 AND status_changed_at = 0)",
+        rusqlite::params![
+            addr, pack.pubkey, pack.identifier, pack.title, pack.image_url, pack.description,
+            pack.is_own as i32, pack.updated_at as i64,
+        ],
+        |r| r.get(0),
+    )?;
+    if !row {
+        return Ok(false);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT shortcode, url, sha256, position FROM emoji_pack_items WHERE pack_addr = ?1 ORDER BY position",
+    )?;
+    let mut items = stmt.query(rusqlite::params![addr])?;
+    let mut wanted = pack.emojis.iter().enumerate();
+    while let Some(r) = items.next()? {
+        let Some((pos, e)) = wanted.next() else { return Ok(false) };
+        if r.get::<_, String>(0)? != e.shortcode
+            || r.get::<_, String>(1)? != e.url
+            || r.get::<_, Option<String>>(2)? != e.sha256
+            || r.get::<_, i64>(3)? != pos as i64
+        {
+            return Ok(false);
+        }
+    }
+    Ok(wanted.next().is_none())
+}
+
 pub fn save_pack(pack: &EmojiPack) -> Result<(), String> {
     let mut conn = crate::db::get_write_connection_guard_static()?;
+    if holds_pack(&conn, &pack.addr(), pack).map_err(|e| format!("Failed to read pack: {}", e))? {
+        return Ok(());
+    }
     let tx = conn.transaction()
         .map_err(|e| format!("Failed to start tx: {}", e))?;
 
@@ -975,20 +1013,21 @@ pub fn load_all_packs() -> Result<Vec<EmojiPack>, String> {
              ORDER BY pack_addr, position ASC"
         ).map_err(|e| format!("prepare items: {}", e))?;
 
-        let rows = stmt.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                PackEmoji {
-                    shortcode: row.get(1)?,
-                    url: row.get(2)?,
-                    sha256: row.get(3)?,
-                },
-            ))
-        }).map_err(|e| format!("query items: {}", e))?;
-
-        for r in rows {
-            let (addr, emoji) = r.map_err(|e| format!("row item: {}", e))?;
-            if let Some(p) = packs.get_mut(&addr) {
+        let mut rows = stmt.query([]).map_err(|e| format!("query items: {}", e))?;
+        let item = |row: &rusqlite::Row| -> rusqlite::Result<PackEmoji> {
+            Ok(PackEmoji { shortcode: row.get(1)?, url: row.get(2)?, sha256: row.get(3)? })
+        };
+        // The address is only a lookup key, so it is borrowed from the row rather than copied.
+        while let Some(row) = rows.next().map_err(|e| format!("row item: {}", e))? {
+            let pack = match row.get_ref(0).map_err(|e| format!("row item: {}", e))?.as_str() {
+                Ok(addr) => packs.get_mut(addr),
+                Err(_) => {
+                    row.get::<_, String>(0).map_err(|e| format!("row item: {}", e))?;
+                    None
+                }
+            };
+            let emoji = item(row).map_err(|e| format!("row item: {}", e))?;
+            if let Some(p) = pack {
                 p.emojis.push(emoji);
             }
         }
@@ -2358,6 +2397,40 @@ mod tests {
             .tag(Tag::custom("a", [addr]))
             .finalize(k)
             .unwrap()
+    }
+
+    #[test]
+    fn saving_a_held_pack_writes_nothing() {
+        let (_tmp, _guard) = init_test_db();
+        let k = keys();
+        let parse = |emojis: &[(&str, &str)]| parse_pack_from_event(&build_pack_event(&k, "p", None, None, None, emojis), None).unwrap();
+        let mut pack = parse(&[("a", "https://e.x/a.png"), ("b", "https://e.x/b.png")]);
+        let changes = || -> i64 { crate::db::get_write_connection_guard_static().unwrap().query_row("SELECT total_changes()", [], |r| r.get(0)).unwrap() };
+        let wrote = |pack: &EmojiPack| {
+            let before = changes();
+            save_pack(pack).unwrap();
+            changes() - before
+        };
+        assert!(wrote(&pack) > 0);
+        assert_eq!(wrote(&pack), 0);
+
+        // A shorter list, the same stamp: the items are compared, not just the pack's row.
+        pack.emojis.pop();
+        assert!(wrote(&pack) > 0);
+
+        // A restart: what is compared is the database.
+        let account = crate::db::get_current_account().unwrap();
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        crate::db::set_current_account(account.clone()).unwrap();
+        crate::db::init_database(&account).unwrap();
+        assert_eq!(wrote(&pack), 0);
+        assert_eq!(load_cached_pack(&pack.addr()).unwrap().unwrap().emojis.len(), 1);
+
+        // A save still clears a pack's misses, as it did when it always wrote.
+        crate::db::get_write_connection_guard_static().unwrap().execute("UPDATE emoji_packs SET miss_count = 2", []).unwrap();
+        assert!(wrote(&pack) > 0);
+        assert_eq!(wrote(&pack), 0);
     }
 
     #[test]

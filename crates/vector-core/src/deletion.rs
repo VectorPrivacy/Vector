@@ -307,6 +307,8 @@ async fn dispatch_wrap_deletions(
     keys: &[crate::db::nip17_keys::StoredWrapKey],
     received: Option<EventId>,
 ) -> (usize, usize) {
+    // Or a relay that missed one would be handed it again.
+    crate::wrap_outbox::cancel(keys.iter().map(|k| k.wrap_event_id));
     let Some(me) = my_public_key() else { return (0, keys.len()) };
     let own = own_wraps(keys, received);
     let known = own.len() + keys.iter().filter(|k| !own.contains(&k.wrap_event_id)).count();

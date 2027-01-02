@@ -1,0 +1,2291 @@
+!	nida işarəsi	nida|nida nişanı|partlayış
+#	heş işarəsi	funt|heş|heşteq|lb|nömrə
+#⃣	klaviatura qapağı: #	klaviatura qapağı
+$	dollar	peso|pul|USD
+%	faiz	
+&	ampersand	
+'	tipoqraf apostrofu	apostrof|dırnaq|tək dırnaq
+)	qapanan mötərizə	mötərizə|qövsvari mötərizə
+*	asterisk	coker|ulduz
+*⃣	klaviatura qapağı: *	klaviatura qapağı
++	toplama işarəsi	əlavə et|toplama
+,	vergül	vergül durğusu
+-	defis-çıxma	çıxma|defis|tire
+.	nöqtə	tam durğu
+/	sleş	kəsr|maili|maili xətt|solidus|ştrix
+0⃣	klaviatura qapağı: 0	klaviatura qapağı
+1⃣	klaviatura qapağı: 1	klaviatura qapağı
+2⃣	klaviatura qapağı: 2	klaviatura qapağı
+3⃣	klaviatura qapağı: 3	klaviatura qapağı
+4⃣	klaviatura qapağı: 4	klaviatura qapağı
+5⃣	klaviatura qapağı: 5	klaviatura qapağı
+6⃣	klaviatura qapağı: 6	klaviatura qapağı
+7⃣	klaviatura qapağı: 7	klaviatura qapağı
+8⃣	klaviatura qapağı: 8	klaviatura qapağı
+9⃣	klaviatura qapağı: 9	klaviatura qapağı
+:	iki nöqtə	iki nöqtə durğusu
+;	nöqtəli vergül	
+<	kiçik işarəsi	açılan teq|teq
+=	bərabər	bərabər olmaq
+>	böyük işarəsi	qapanan teq|teq
+?	sual işarəsi	sual
+@	ət işarəsi	ampersat|arobaza|arroba|ət nişanı|strudel|ticari ət
+[	açılan kvadrat mötərizə	kvadrat mötərizə|mötərizə
+\	geri sleş	kəsr|tərs solidus
+]	qapanan kvadrat mötərizə	kvadrat mötərizə|mötərizə
+^	sirkumfleks	güc|papaq|paz|qoyma işarəsi|şevron|vurğu
+_	aşağı xətt	alt tire|alt xətt|tire|xətt
+`	ağır vurğu	ağır|ton|vurğu
+{	açılan buruq mötərizə	buruq mötərizə|fiqurlu mötərizə
+|	şaquli xətt	şeffer xətti
+}	qapanan buruq mötərizə	buruq mötərizə|fiqurlu mötərizə
+~	tilda	
+¡	tərs nida işarəsi	nida|nida durğusu|nida işarəsi|partlayış|tərs
+¢	sent	
+£	funt	EGP|GBP|valyuta
+¤	Naməlum Valyuta	
+¥	yen	CNY|JPY|valyuta|yuan
+§	paraqraf işarəsi	bölmə|bölmə işarəsi|hissə|paraqraf
+¨	dierez	trema|umlaut
+©	müəllif hüququ	
+«	sol dırnaq işarəsi	bucaq|dırnaq işarəsi|düzbucaqlı mötərizə|redaktə kursoru|şevron|sol
+¬	inkar	yox
+®	qeydiyyata alınmış	qeydiyyatlı
+°	dərəcə	isbat|saat
+±	toplama-çıxma	
+²	üstdə iki	iki|kvadrata yüksəlmiş|üstdə yazılan
+³	üstdə üç	kuba yüksəlmiş|üç|üstdə yazılan
+´	iti vurğu	iti|ton|vurğu
+µ	mikro işarəsi	mkro işarəsi|ölçü
+¶	paraqraf nişanı	absaz işarəsi|alinea|parafir|paraqraf
+·	orta nöqtə	interpunkt|middot|nöqtə|orta
+¹	üstdə bir	bir|üstdə yazılan
+»	sağ dırnaq işarəsi	bucaq|dırnaq işarəsi|düzbucaqlı mötərizə|redaktə kursoru|sağ|şevron
+¿	tərs sual işarəsi	sual|sual işarəsi|tərs
+×	vurma işarəsi	dəfə|vurma|vurma şarəsi|vurmaq
+÷	bölmə işarəsi	bölmə|bölmək|kiçik xaç
+֏	Ermənistan Dramı	
+؋	Əfqanıstan Əfqanisi	
+،	ərəb vergülü	ərəb|vergül
+؛	ərəb nöqtəli vergülü	ərəb|nöqtəli vergül
+؟	ərəb sual işarəsi	ərəb|sual|sual işarəsi
+৳	Banqladeş Takası	
+฿	Tayland Batı	
+៛	Kamboca Rieli	
+‐	defis	tire
+–	qısa tire	en|tire
+—	uzun tire	em|tire
+―	üfüqi xətt	tire|xətt
+‘	sol apostrof	apostrof|dırnaq|smart dırnaq|tək dırnaq
+’	sağ apostrof	apostrof|dırnaq|smart dırnaq|tək dırnaq
+‚	aşağı sağ apostrof	apostrof|aşağı dırnaq|dırnaq
+“	sol sitat işarəsi	dırnaq|ikiqat dırnaq|sitat|smart sitat
+”	sağ sitat işarəsi	dırnaq|ikiqat dırnaq|sitat|smart sitat
+„	aşağı sağ sitat işarəsi	aşağı sitat|dırnaq|ikiqat dırnaq|sitat v smart sitat
+†	xəncər-xaç işarəsi	kiçik xaç|obelisk|xəncər
+‡	ikixaçlı xəncər işarəsi	ikiqat|kiçik xaç|obelisk|xəncər
+•	böyük nöqtə	nöqtə
+…	üç nöqtə	ellips|nöqtələr
+‧	keçid nöqtəsi	defis|nöqtə|tire
+‰	promil	mində bir
+′	ştrix	ştrix işarəsi
+″	ikiqat ştrix	ştrix
+‴	üçqat ştrix	ştrix
+‸	açılan dırnaq işarəsi	bağlanan dırnaq işarəsi
+※	kontrol işarəsi	
+‼	qoşa nida işarəsi	durğu işarəsi|işarə|nida|qoşa nida
+‽	interrobanq	interabanq
+‾	üstü cizgili	cizgi|üzəri xətli
+⁂	asterizm	üç|ulduz
+⁄	nisbət sleşi	maili xətt|xətt
+⁉	nida və sual işarəsi	durğu işarəsi|işarə|nida|nida və sual işarələrinin liqaturası|sual
+⁻	üstdə çıxma	çıxma|üstdə yazılan
+₡	Kosta Rika Kolonu	
+₢	kruzeyro	BRB|valyuta
+₣	fransız frankı	frank|valyuta
+₤	lira	valyuta
+₥	mill	mil
+₦	Nigeriya Nairası	
+₧	İspan Pesetası	
+₨	rupi	valyuta
+₩	von	KPW|KRW
+₪	İsrail Yeni Şekeli	
+₫	Vyetnam Donqu	
+€	avro	EUR|valyuta
+₭	Laos Kipi	
+₮	Monqoliya Tuqriki	
+₰	alman pennisi	german pennisi|pfenniq|valyuta
+₱	peso	peso işarəsi
+₲	Paraqvay Quaranisi	
+₳	austral	ARA|valyuta
+₴	Ukrayna Qrivnası	
+₵	Qana Sedisi	
+₶	tur livri	valyuta
+₷	spesmilo	valyuta
+₸	Qazaxıstan Tengesi	
+₹	Hindistan rupisi	rupi|valyuta
+₺	Türkiyə Lirəsi	
+₼	Azərbaycan Manatı	
+₽	rubl	valyuta
+₾	Gürcüstan Larisi	
+₿	bitkoin	BTC
+℗	səs yazma üzrə müəllif hüququ	müəllif hüququ|səs|yazma
+™	ticarət nişanı	işarə|tn
+ℹ	məlumat	i
+←	sola yönəlmiş ox	ox|sol
+↑	yuxarıya yönəlmiş ox	ox|yuxarı
+→	sağa yönəlmiş ox	ox|sağ
+↓	aşağı yönəlmiş ox	aşağı|ox
+↔	sola-sağa ox	ox
+↕	üzü aşağı-yuxarı ox	ox
+↖	üzüyuxarı sola yönəlmiş ox	interkardinal|istiqamət|ox|şimal qərb
+↗	üzüyuxarı sağa yönəlmiş ox	interkardinal|istiqamət|ox|şimal şərq
+↘	üzüaşağı sağa yönəlmiş ox	cənub şərq|interkardinal|istiqamət|ox
+↙	üzüaşağı sola yönəlmiş ox	cənub qərb|interkardinal|istiqamət|ox
+↚	sol istiqamətdə ox xətti	
+↛	sağ istiqamətində ox xətti	
+↜	sol istiqamətində dalğalı ox	
+↝	sağ istiqamətində dalğalı ox	
+↞	sola doğru ikibaşlı ox	
+↟	yuxarıya doğru ikibaşlı ox	
+↠	sağa doğru ikibaşlı ox	
+↡	aşağıya doğru ikibaşlı ox	
+↢	sola doğru ox ucluğu	
+↣	sağa doğru ox ucluğu	
+↤	xəttdən sola ox	
+↥	xəttdən yuxarı ox	
+↦	xəttdən sağa ox	
+↧	xəttdən aşağı ox	
+↨	yuxarı-aşağı ucluqlu ox	
+↩	sola dönən sağ ox	ox
+↪	sağa dönən sol ox	ox
+↫	halqa ilə sola doğru ox	
+↬	halqa ilə sağa doğru ox	
+↭	sola-sağa dalğalı ox	
+↮	soldan sağa ox xətti	
+↯	aşağıya doğru ziqzaqşəkilli ox	ziqzaq
+↰	yuxarı sol istiqamətli ox ucu	
+↱	yuxarı sağ istiqamətli ox ucu	
+↲	aşağı sol istiqamətli ox ucu	
+↳	aşağı sağ istiqamətli ox ucu	
+↴	sağa doğru aşağı ox küncü	
+↵	aşağı sola doğru ox küncü	
+↶	saat əqrəbinin əksi istiqamətində yuxarıya doğru qövsşəkilli ox	
+↷	saat əqrəbi istiqamətində yuxarıya doğru qövsşəkilli ox	
+↸	şimal qərb istiqamətində uzun xəttli ox	
+↹	sağ ox xətti üzərində sol ox xətti	
+↺	saat əqrəbinin əksi istiqamətində açıq dairəvi ox	
+↻	saat əqrəbi istiqamətində açıq dairəvi ox	
+↼	sola doğru yuxarı qarmaq dişəyi	dişək
+↽	sola doğru aşağı qarmaq dişəyi	
+↾	yuxarı sağa doğru qarmaq dişəyi	dişək
+↿	yuxarı sola doğru qarmaq dişəyi	dişək
+⇀	sağa doğru yuxarı qarmaq dişəyi	dişək
+⇁	sağa doğru aşağı qarmaq dişəyi	dişək
+⇂	aşağıya doğru sağa qarmaq dişəyi	dişək
+⇃	aşağıya doğru sola qarmaq dişəyi	dişək
+⇄	sola doğru olan oxun üzərində sağa doğru ox	
+⇅	yuxarı və aşağı yönəlmiş oxlar	aşağı|ox|yuxarı
+⇆	sağa yönəlmiş oxlar üzəri sola yönəlmiş	ox|sağ|sağa yönəlmiş oxlar üzərindən sola yönəlmiş|sol
+⇇	sola doğru cüt ox	
+⇈	yuxarıya doğru cüt ox	
+⇉	sağa doğru cüt ox	
+⇊	aşağıya doğru cüt ox	
+⇋	sağa doğru olan qarmağın üzərində sola doğru qarmaq	
+⇌	sola doğru olan qarmağın üzərində sağa doğru qarmaq	
+⇍	üzəri xəttli sola doğru ikili ox	
+⇎	üzəri xəttli sol-sağ istiqamətli ikili ox	
+⇏	üzəri xəttli sağa doğru ikili ox	
+⇐	sola doğru ikili ox	
+⇑	yuxarıya doğru ikili ox	
+⇒	sağa doğru ikili ox	
+⇓	aşağıya doğru ikili ox	
+⇔	sol-sağ istiqamətli ikili ox	
+⇖	şimal qərb istiqamətli ikili ox	
+⇗	şimal şərq istiqamətli ikili ox	
+⇘	cənub şərq istiqamətli ikili ox	
+⇙	cənub qərb istiqamətli ikili ox	
+⇚	sola doğru üçlü ox	
+⇛	sağa doğru üçlü ox	
+⇜	sola doğru kərtikli ox	
+⇝	sağa doğru kərtikli ox	
+⇞	yuxarı ox üzərində ikili xətt	
+⇟	aşağı ox üzərində ikili xətt	
+⇠	sola doğru tireli ox	
+⇡	yuxarıya doğru tireli ox	
+⇢	sağa doğru tireli ox	
+⇣	aşağıya doğru tireli ox	
+⇤	soldakı xəttə doğru ox	
+⇥	sağdakı xəttə doğru ox	
+⇦	sola doğru içiboş ox	
+⇧	yuxarıya doğru içiboş ox	
+⇨	sağa doğru içiboş ox	
+⇩	aşağıya doğru içiboş ox	
+⇪	xəttdən yuxarıya doğru içiboş ox	
+⇵	yuxarı oxun solunda aşağı ox	
+∀	çevrilmiş A	hamısı|istənilən|universal|verilən
+∂	qismən differensial	differensial
+∃	çevrilmiş E	
+∅	boş çoxluq	riyaziyyat
+∆	delta	üçbucaq
+∇	nabla	üçbucaq
+∈	elementi	daxildir|dəst|element|üzvlük
+∉	çoxluğa daxil deyil	element
+∋	çoxluğa daxildir	element
+∎	son sübut	
+∏	n-ar məhsul	məhsul|məntiq
+∑	n-ar cəm	riyaziyyat
+−	çıxma işarəsi	çıxma|minus
+∓	çıx-yaxud-üstəgəl	üstəgəl-çıx
+∕	bölmə sleşi	çəpəki xətt|sleş|xətt
+∗	ulduz operatoru	ulduz
+∘	dərəcə operatoru	
+∙	böyük nöqtə operatoru	operator
+√	kökaltı	əsas|irrasional|kök|kvadrat|radikal
+∝	mütənasib	mütənasiblik
+∞	sonsuzluq işarəsi	sonsuzluq
+∟	sağ bucaq	bucaq|riyaziyyat
+∠	bucaq	iti
+∣	bölür	bölücü
+∥	paralel	
+∧	məntiqi və	ac|atque|paz
+∩	kəsişmə	dəst
+∪	birləşmə	cəm|dəst
+∫	inteqral	hesablama
+∬	ikiqat inteqral	hesablama
+∮	kontur inteqralı	
+∴	buna görə də	məntiq
+∵	çünki	məntiq
+∶	əmsal	
+∷	nisbət	uyğunluq
+∼	tilda operatoru	operator
+∽	tərs tilda	tilda
+∾	çevrilmiş tənbəl s	
+≃	asimptotik bərabər	asimptot|riyaziyyat
+≅	təqribən bərabər	bərabərlik|izomorfizm|konqruentlik|riyaziyyat
+≈	təxminən bərabər	ortalama|təqribən
+≌	tamamilə bərabər	bərabərlik|riyaziyyat
+≒	təqribən şəklə bərabər	
+≖	bərabər çevrəyə al	bərabərlik|riyaziyyat
+≠	qeyri-bərabər	bərabərsizlik
+≡	bərabərdir	bərabər|dəqiq|üçqat
+≣	tam ekvivalent	bərabərlik|riyaziyyat
+≤	kiçik və ya bərabər	bərabər|bərabərsizlik|kiçik
+≥	böyük və ya bərabər	bərabər|bərabərsizlik|böyük
+≦	bərabərdən kiçik	bərabərsizlik|riyaziyyat
+≧	bərabərdən böyük	bərabərsizlik|riyaziyyat
+≪	...çox az	bərabərsizlik|riyaziyyat
+≫	...çox artıq	bərabərsizlik|riyaziyyat
+≬	arasında	
+≮	kiçik deyil	bərabərsizlik|riyaziyyat
+≯	böyük deyil	bərabərsizlik|riyaziyyat
+≳	ekvivalentindən böyükdür	bərabərsizlik|riyaziyyat
+≺	qabaqlayır	çoxluq operatoru|riyaziyyat
+≻	dalınca gəlir	çoxluq operatoru|riyaziyyat
+⊁	dalınca gəlmir	çoxluq operatoru|riyaziyyat
+⊂	altçoxluğu	altçoxluq|dəst
+⊃	üst çoxluq	çoxluq operatoru|riyaziyyat
+⊆	alt çoxluğa bərabər	
+⊇	üst çoxluğa bərabər	bərabərlik|riyaziyyat
+⊕	çevrələnmiş üstəgəl	üstəgəl
+⊖	çevrələnmiş çıxma	morfoloji daralma|simmetrik fərq
+⊗	birbaşa cəm	məhsul|tenzor
+⊘	çevrələnmiş bölmə sleşi	bölməyə bənzər|riyaziyyat
+⊙	çevrələnmiş nöqtə operatoru	operator|XNOR
+⊚	çevrələnmiş halqa operatoru	
+⊛	çevrələnmiş ulduzcuq operatoru	operator|ulduzcuq
+⊞	kvadrat içində üstəgəl	əlavəetmə kimi|riyaziyyat
+⊟	kvadrat içində çıxma	azaltma kimi|riyaziyyat
+⊥	yanlış element	eet|falsum|tack
+⊮	məcbur etmir	
+⊰	ondan əvvəl dayanır	çoxluq operatoru|riyaziyyat
+⊱	ondan sonra dayanır	çoxluq operatoru|riyaziyyat
+⊶	orijinal	
+⊹	kvadrat konyuqat matris	kvadrat matris|özü qoşulan matris|riyaziyyat
+⊿	düzbucaqlı üçbucaq	riyaziyyat
+⋁	n-ar məntiqi və ya	dizyunksiya|məntiq
+⋂	n-ar kəsişmə	çoxluq operatoru|kəsişmə|mathematics
+⋃	n-ar birləşmə	birləşmə|çoxluq operatoru|riyaziyyat
+⋅	nöqtə operatoru	operator
+⋆	ulduz-operator	operator
+⋈	təbii qoşulma	binar-operator|kəpənək
+⋒	ikiqat kəsişmə	çoxluq operatoru|kəsişmə|riyaziyyat
+⋘	çox-çox az	bərabərsizlik|riyaziyyat
+⋙	çox-çox artıq	bərabərsizlik|riyaziyyat
+⋭	normal qrupaltı bərabəri kimi ehtiva etmir	qruplar nəzəriyyəsi|riyaziyyat
+⋮	şaquli üç nöqtə	riyaziyyat|üçnöqtə
+⋯	üfüqi orta xətt üç nöqtəsi	üç nöqtə
+⋰	diaqonal üzrə yuxarıya üç nöqtə	riyaziyyat|üç nöqtə
+⋱	diaqonal üzrə aşağıya üç nöqtə	riyaziyyat|üç nöqtə
+⌚	qol saatı	saat
+⌛	qum saatı	qum|taymer
+⌨	klaviatura	kompüter
+⏏	çıxart düyməsi	çıxart
+⏩	sürətli irəliyə çək düyməsi	ikiqat|irəli|ox|sürətli
+⏪	sürətlə geriyə çək düyməsi	ikiqat|ox|rekülək
+⏫	sürətlə yuxarı keç düyməsi	ikiqat|ox
+⏬	sürətlə aşağı keç düyməsi	aşağı|ikiqat|ox
+⏭	növbəti trek düyməsi	növbəti səhnə|növbəti trek|ox|üçbucaq
+⏮	sonuncu trek düyməsi	əvvəlki səhnə|əvvəlki trek|ox|üçbucaq
+⏯	işə sal və ya fasilə et düyməsi	fasilə|işə sal|ox|sağ|üçbucaq
+⏰	zəngli saat	saat|siqnal
+⏱	saniyəölçən	saat
+⏲	taymer	saat
+⏳	qum tökülən qum saatı	qum|qum saatı|taymer
+⏸	fasilə et düyməsi	fasilə|ikiqat|şaquli|şkala
+⏹	dayandır düyməsi	dayan|kvadrat
+⏺	yaz düyməsi	dairə|yaz
+Ⓜ	dairə içində M	dairə|m
+■	dolu kvadrat	
+□	boş kvadrat	
+▢	küncləri girdə boş kvadrat	
+▣	içində dolu kvadrat olan boş kvadrat	
+▤	üfüqi doldurulan kvadrat	
+▥	şaquli doldurulan kvadrat	
+▦	ortoqonal çarpaz doldurulan kvadrat	
+▧	yuxarı solu aşağı sağı doldurulan kvadrat	
+▨	yuxarı sağı aşağı solu doldurulan kvadrat	
+▩	diaqonal üzrə çarpaz doldurulan kvadrat	
+▪	qara balaca kvadrat	həndəsi|kvadrat
+▫	ağ balaca kvadrat	həndəsi|kvadrat
+▬	dolu düzbucaqlı	
+▭	boş düzbucaqlı	
+▮	dolu şaquli düzbucaqlı	
+▰	dolu paraleloqram	
+▲	yuxarı yönəlmiş dolu üçbucaq	dolu|ox|üçbucaq|yuxarı
+△	ucu yuxarı boş üçbucaq	
+▴	ucu yuxarı dolu kiçik üçbucaq	
+▵	ucu yuxarı boş kiçik üçbucaq	
+▶	işə sal düyməsi	işə sal|ox|sağ|üçbucaq
+▷	ucu sağa boş üçbucaq	
+▸	ucu sağa dolu kiçik üçbucaq	
+▹	ucu sağa boş kiçik üçbucaq	
+►	ucu sağa dolu istiqamətləndirici	
+▻	ucu sağa boş istiqamətləndirici	
+▼	aşağı yönəlmiş dolu üçbucaq	aşağı|dolu|ox|üçbucaq
+▽	ucu aşağı boş üçbucaq	
+▾	ucu aşağı dolu kiçik üçbucaq	
+▿	ucu aşağı boş kiçik üçbucaq	
+◀	geriyə düyməsi	əks|ox|sol|üçbucaq
+◁	ucu sola boş üçbucaq	
+◂	ucu sola dolu kiçik üçbucaq	
+◃	ucu sola boş kiçik üçbucaq	
+◄	ucu sola dolu istiqamətləndirici	
+◅	ucu sola boş istiqamətləndirici	
+◆	dolu romb	
+◇	boş romb	
+◈	içində dolu romb olan boş romb	
+◉	içində dolu dairə olan boş dairə	balıq gözü|çala|çevrələnmiş nöqtə|dolu konsentrik dairələr
+◊	rombşəkilli fiqur	romb
+○	boş dairə	dairə|halqa
+◌	nöqtələrdən ibarət çevrə	
+◍	şaquli doldurulan dairə	
+◎	konsentrik dairələr	hədəf|qoşa dairə
+●	dolu dairə	dairə
+◐	sol yarısı dolu dairə	
+◑	sağ yarısı dolu dairə	
+◒	aşağı yarısı dolu dairə	
+◓	yuxarı yarısı dolu dairə	
+◔	yuxarı sağ kvadrantı dolu dairə	
+◕	yuxarı sol kvadrantı xaric tamamilə dolu dairə	
+◖	sol yarısı dolmuş dairə	
+◗	sağ yarısı dolmuş dairə	
+◘	tərsinə marker	
+◙	içində boş dairə olan dolu kvadrat	tərsinə boş dairə
+◜	yuxarı sol kvadrant qövsü	
+◝	yuxarı sağ kvadrant qövsü	
+◞	aşağı sağ kvadrant qövsü	
+◟	aşağı sol kvadrant qövsü	
+◠	yuxarı yarımdairə	
+◡	aşağı yarımdairə	
+◢	aşağı sağa yönəlmiş dolu üçbucaq	
+◣	aşağı sola yönəlmiş dolu üçbucaq	
+◤	yuxarı sola yönəlmiş dolu üçbucaq	
+◥	yuxarı sağa yönəlmiş dolu üçbucaq	
+◦	boş marker	
+◯	böyük boş dairə	dairə|halqa
+◳	boş kvadratın yuxarı sağ kvadrantı	
+◷	yuxarı sağ kvadrantı olan boş dairə	
+◻	ağ orta ölçülü kvadrat	həndəsi|kvadrat
+◼	qara orta ölçülü kvadrat	həndəsi|kvadrat
+◽	ağ orta kiçiklikdə kvadrat	həndəsi|kvadrat
+◾	qara orta-kiçik kvadrat	həndəsi|kvadrat
+◿	aşağı sağa yönəlmiş üçbucaq	
+☀	günəş	günəşli|hava|kosmos|parlaq|şüalar
+☁	bulud	hava
+☂	çətir	geyim|hava|yağış
+☃	qar adam	hava|qar|soyuq
+☄	kometa	kosmos
+☎	telefon	
+☑	təsdiqlənmiş seçim düzbucaqlısı	işarələ|qutu|seçki
+☔	yağış damcıları düşən çətir	çimərlik|damcı|geyim|hava|yağış
+☕	isti içki	buxarlanan|çay|içki|içmək|isti|kofe
+☘	yonca	bitki
+☝	işarə barmağı	barmaq|əl|göstərmək|işarə|yuxarı
+☠	kəllə və sümüklər	kəllə|monstr|ölüm|təhlükə işarəsi|üz
+☢	radioaktiv	işarə
+☣	biotəhlükəli	işarə
+☦	ortodoks xaçı	din|xaç|xristian
+☪	ulduz və aypara	din|islam|müsəlman
+☮	sülh simvolu	sülh
+☯	in yan	dao|daoist|din|in|yan
+☸	dharma çarxı	buddist|çarx|dharma|din
+☹	qaşqabaqlı üz	qaşqabaqlı|üz
+☺	gülümsəyən üz	rahat|sakit|təbəssüm|üz
+♀	qadın işarəsi	qadın
+♂	kişi işarəsi	kişi
+♈	qoç bürcü	qoç|zodiak
+♉	buğa	öküz|ox|zodiak
+♊	əkizlər	zodiak
+♋	xərçəng	zodiak
+♌	şir	aslan|zodiak
+♍	qız	bakirə|zodiak
+♎	tərəzi	balans|ədalət|zodiak
+♏	əqrəb bürcü	əqrəb|zodiak
+♐	oxatan	zodiak
+♑	oğlaq	keçi|zodiak
+♒	dolça	daşıyan|su|zodiak
+♓	balıqlar	balıq|zodiak
+♟	şahmat piyadası	əfəl|genişlənən|şahmat
+♠	qaratoxmaq dəsti	dəst|kart|oyun|qaratoxmaq
+♣	klub dəsti	dəst|kart|klub|klublar|oyun
+♥	ürək dəsti	dəst|kart|oyun|ürək|ürəklər
+♦	romb dəsti	dəst|kart|oyun|romb|romblar
+♨	qaynar bulaqlar	bulaqlar|buxarlanan|isti
+♪	səkkizinci not	musiqi|not|səkkizinci
+♭	bemol	musiqi|not
+♯	diez	musiqi|not
+♻	təkrar istifadə simvolu	təkrar istifadə
+♾	sonsuzluq	həmişəlik|limitsiz|universal
+♿	əlil arabası işarəsi	giriş
+⚒	çəkic və külüng	alət|çəkic|külüng
+⚓	lövbər	alət|gəmi
+⚔	kəsişən qılınclar	kəsişən|qılınclar|silah
+⚕	tibb işarəsi	eskulap|heyət|tibb
+⚖	tarazlıq tərəzisi	balans|çəki|ədalət|libra
+⚗	distillə qazanı	alət|kimya
+⚙	mexanizm	alət
+⚛	atom simvolu	ateist|atom
+⚜	zanbaq	
+⚠	xəbərdarlıq	
+⚡	yüksək voltaj	elektrik|ildırım|təhlükə|toqquşma|voltaj
+⚧	transgender simvolu	transgender
+⚪	ağ dairə	dairə|həndəsi
+⚫	qara dairə	dairə|həndəsi
+⚰	tabut	ölüm
+⚱	cənazə urnası	cənazə|ölüm|urna
+⚽	futbol topu	futbol|top
+⚾	beysbol	top
+⛄	qarsız qar adam	hava|qar|qar adam|soyuq
+⛅	buludun arxasında günəş	bulud|günəş|hava
+⛈	ildırım və yağışlı bulud	bulud|hava|ildırım|yağış
+⛎	ilandaşıyan	daşıyan|ilan|zodiak
+⛏	külüng	alət|mədən
+⛑	ağ xaçlı dəbilqə	dəbilqə|kömək|papaq|üz|xaç
+⛓	zəncirlər	zəncir
+⛓‍💥	qırılmış zəncir	azadlıq|qaçış|qandal|qırıq zəncir|sındırmaq|zəncir
+⛔	giriş yoxdur	giriş|nəqliyyat|qadağa|qadağan olunmuş|xeyr|yox
+⛩	sinto məbədi	din|məbəd|sinto
+⛪	kilsə	bina|din|xaç|xristian
+⛰	dağ	
+⛱	yerdə çətir	çimərlik|günəş|hava|yağış
+⛲	fontan	
+⛳	dəlikdə bayraq	dəlik|qolf
+⛴	bərə gəmisi	qayıq
+⛵	yelkənli qayıq	dəniz|kurort|nəqliyyat|qayıq|yaxta
+⛷	xizəkçi	qar|xizək
+⛸	buz konkisi	buz|konki
+⛹	toplu adam	top
+⛹‍♀	futbolçu qadın	qadın|top
+⛹‍♂	futbolçu kişi	kişi|top
+⛺	çadır	kempinq
+⛽	yanacaq borusu	boru|qaz|stansiya|yanacaq
+✂	qayçı	alət
+✅	təsdiq işarəsi	işarə|işarələ
+✈	təyyarə	nəqliyyat
+✉	zərf	e-poçt|elektron poçt
+✊	qaldırılmış yumruq	əl|orqan|sıxılmış|yumruq|yumruqlamaq
+✋	qaldırımış əl	əl|orqan
+✌	qələbə işarəsi	əl|orqan|qələbə|v
+✍	yazı əli	əl|orqan|yazmaq
+✏	karandaş	
+✒	qara qələm	qələm|qələm ucu
+✔	qalın təsdiq işarəsi	işarə|işarələ
+✖	qalın vurma x	×|işarə|ləğv et|vur|vurma
+✝	latın xaçı	din|xaç|xristian
+✡	davud ulduzu	davud|din|ulduz|yəhudi
+✨	qığılcımlar	qığılcım|ulduz
+✳	səkkiz tərəfli ulduz	ulduz
+✴	səkkiz guşəli ulduz	ulduz
+❄	qara dənəciyi	hava|qar|soyuq
+❇	qığılcım	
+❌	çarpazlamaq işarəsi	işarə|ləğv et|vurma|vurmaq|x
+❎	çarpazlamaq düyməsi	işarə|kvadrat
+❓	qırmızı sual işarəsi	durğu işarəsi|qırmızı işarə|sual|sual işarəsi
+❔	ağ sual işarəsi	durğu işarəsi|işarə|qeyd edilmiş|sual
+❕	ağ nida işarəsi	durğu işarəsi|işarə|nida|qeyd edilmiş
+❗	qırmızı nida işarəsi	durğu işarəsi|işarə|nida
+❣	ürək nida işarəsi ornamenti	durğu işarəsi|işarə|nida|ürək
+❤	qırmızı ürək	ürək
+❤‍🔥	alovlu ürək	müqəddəs ürək|sevgi|şəhvət|ürək|yanmaq
+❤‍🩹	yara bandlı ürək	özünə gəlmək|sağalma|sağlam|yara bandı bağlamaq
+➕	qalın üstəgəl işarəsi	+|işarə|riyaziyyat|üstəgəl
+➖	qalın çıxma işarəsi	-|−|çıxma|işarə|riyaziyyat
+➗	qalın bölmə işarəsi	bölmə|riyaziyyat
+➡	sağa ox	əsas|istiqamət|ox|şərq
+➰	spiral ilmə	ilmə|spiral
+➿	ikiqat spiral ilmə	ikiqat|ilmə|spiral
+⤴	yuxarı dönən sağ ox	ox
+⤵	aşağı dönən sağ ox	aşağı|ox
+⨧	üstəgəl altında iki	
+⨯	vektorların kəsişmə məhsulu	
+⨼	daxili məhsul	
+⩣	məntiqi və ya qoşa alt xətt	
+⩽	maili bərabərdən kiçik	
+⪍	təqribən bərabərdən kiçik	
+⪚	qoşa xəttli bərabərdən böyük	bərabərsizlik|riyaziyyat
+⪺	təqribən bərabərdən geri qalır	
+⬅	sola ox	istiqamət|kardinal|ox|qərb
+⬆	üzüyuxarı ox	əsas|istiqamət|ox|şimal
+⬇	üzüaşağı ox	aşağı|cənub|əsas|istiqamət|ox
+⬛	qara böyük kvadrat	həndəsi|kvadrat
+⬜	ağ böyük kvadrat	həndəsi|kvadrat
+⭐	ağ orta ulduz	ulduz
+⭕	qırmızı qalın dairə	dairə|o|q|qalın dairə|rm|z
+、	ideoqrafik vergül	ideografik|vergül
+。	ideoqrafik nöqtə	ideoqrafik|nöqtə|tam durğu
+〈	açılan bucaqlı mötərizə	brilliant mötərizə|bucaqlı mötərizə|mötərizə|oxlu mötərizə|şevron
+〉	qapanan bucaqlı mötərizə	brilliant mötərizə|bucaqlı mötərizə|mötərizə|oxlu mötərizə|şevron
+《	açılan ikiqat bucaqlı mötərizə	ikiqat bucaqlı mötərizə|mötərizə
+》	qapanan ikiqat bucaqlı mötərizə	ikiqat bucaqlı mötərizə|mötərizə
+「	açılan künc mötərizəsi	mötərizəsi
+」	qapanan künc mötərizəsi	mötərizə
+『	açılan boş künc mötərizəsi	mötərizə
+』	qapanan boş künc mötərizəsi	mötərizə
+【	açılan qara linza mötərizəsi	linza mötərizəsi|mötərizə
+】	qapanan qara linza mötərizəsi	linza mötərizəsi|mötərizə
+〔	açılan kronşteyn mötərizə	kronşteyn mötərizə|mötərizə
+〕	qapanan kronşteyn mötərizə	kronşteyn mötərizə|mötərizə
+〖	açılan boş linza mötərizəsi	boş linza mötərizəsi|mötərizə
+〗	qapanan boş linza mötərizəsi	boş linza mötərizəsi|mötərizə
+〰	dalğalı tire	dalğavari|durğu işarəsi|tire
+〽	hissələri bir-birindən ayırmaq işarəsi	hissə|işarə
+・	katakana orta nöqtə	interpunkt|katakana|nöqtələr|orta nöqtə
+㊗	yapon "təbriklər" düyməsi	"təbriklər"|ideoqram|yapon|祝
+㊙	yapon "məxfi" düyməsi	"məxfi"|ideoqram|yapon|秘
+﷼	rial	valyuta
+🀄	maconq qırmızı əjdaha	maconq|oyun|qırmızı
+🃏	joker	kart|oynamaq|oyun
+🅰	a düyməsi	a|qan
+🅱	b düyməsi	b|qan
+🅾	o düyməsi	o|qan
+🅿	p düyməsi	parkinq
+🆎	ab düyməsi	ab|qan
+🆑	kvadrat cl düyməsi	cl
+🆒	kvadrat əla düyməsi	əla
+🆓	kvadrat ödənişsiz	ödənişsiz
+🆔	kimlik düyməsi	id|kimlik
+🆕	yeni düyməsi	yeni
+🆖	NG düyməsi	ng
+🆗	OK düyməsi	OK
+🆘	SOS düyməsi	kömək|sos
+🆙	YUXARI! düyməsi	işarə|yuxarı|yuxarı! düyməsi
+🆚	QARŞI düyməsi	qarşı|qarşı düyməsi|vs
+🇦🇨	bayraq: Askenson adası	bayraq
+🇦🇩	bayraq: Andorra	bayraq
+🇦🇪	bayraq: Birləşmiş Ərəb Əmirlikləri	bayraq
+🇦🇫	bayraq: Əfqanıstan	bayraq
+🇦🇬	bayraq: Antiqua və Barbuda	bayraq
+🇦🇮	bayraq: Angilya	bayraq
+🇦🇱	bayraq: Albaniya	bayraq
+🇦🇲	bayraq: Ermənistan	bayraq
+🇦🇴	bayraq: Anqola	bayraq
+🇦🇶	bayraq: Antarktika	bayraq
+🇦🇷	bayraq: Argentina	bayraq
+🇦🇸	bayraq: Amerika Samoası	bayraq
+🇦🇹	bayraq: Avstriya	bayraq
+🇦🇺	bayraq: Avstraliya	bayraq
+🇦🇼	bayraq: Aruba	bayraq
+🇦🇽	bayraq: Aland adaları	bayraq
+🇦🇿	bayraq: Azərbaycan	bayraq
+🇧🇦	bayraq: Bosniya və Herseqovina	bayraq
+🇧🇧	bayraq: Barbados	bayraq
+🇧🇩	bayraq: Banqladeş	bayraq
+🇧🇪	bayraq: Belçika	bayraq
+🇧🇫	bayraq: Burkina Faso	bayraq
+🇧🇬	bayraq: Bolqarıstan	bayraq
+🇧🇭	bayraq: Bəhreyn	bayraq
+🇧🇮	bayraq: Burundi	bayraq
+🇧🇯	bayraq: Benin	bayraq
+🇧🇱	bayraq: Sent-Bartelemi	bayraq
+🇧🇲	bayraq: Bermud adaları	bayraq
+🇧🇳	bayraq: Bruney	bayraq
+🇧🇴	bayraq: Boliviya	bayraq
+🇧🇶	bayraq: Karib Niderlandı	bayraq
+🇧🇷	bayraq: Braziliya	bayraq
+🇧🇸	bayraq: Baham adaları	bayraq
+🇧🇹	bayraq: Butan	bayraq
+🇧🇻	bayraq: Buve adası	bayraq
+🇧🇼	bayraq: Botsvana	bayraq
+🇧🇾	bayraq: Belarus	bayraq
+🇧🇿	bayraq: Beliz	bayraq
+🇨🇦	bayraq: Kanada	bayraq
+🇨🇨	bayraq: Kokos (Kilinq) adaları	bayraq
+🇨🇩	bayraq: Konqo - Kinşasa	bayraq
+🇨🇫	bayraq: Mərkəzi Afrika Respublikası	bayraq
+🇨🇬	bayraq: Konqo - Brazzavil	bayraq
+🇨🇭	bayraq: İsveçrə	bayraq
+🇨🇮	bayraq: Kotd’ivuar	bayraq
+🇨🇰	bayraq: Kuk adaları	bayraq
+🇨🇱	bayraq: Çili	bayraq
+🇨🇲	bayraq: Kamerun	bayraq
+🇨🇳	bayraq: Çin	bayraq
+🇨🇴	bayraq: Kolumbiya	bayraq
+🇨🇵	bayraq: Klipperton adası	bayraq
+🇨🇷	bayraq: Kosta Rika	bayraq
+🇨🇺	bayraq: Kuba	bayraq
+🇨🇻	bayraq: Kabo-Verde	bayraq
+🇨🇼	bayraq: Kurasao	bayraq
+🇨🇽	bayraq: Milad adası	bayraq
+🇨🇾	bayraq: Kipr	bayraq
+🇨🇿	bayraq: Çexiya	bayraq
+🇩🇪	bayraq: Almaniya	bayraq
+🇩🇬	bayraq: Dieqo Qarsiya	bayraq
+🇩🇯	bayraq: Cibuti	bayraq
+🇩🇰	bayraq: Danimarka	bayraq
+🇩🇲	bayraq: Dominika	bayraq
+🇩🇴	bayraq: Dominikan Respublikası	bayraq
+🇩🇿	bayraq: Əlcəzair	bayraq
+🇪🇦	bayraq: Seuta və Melilya	bayraq
+🇪🇨	bayraq: Ekvador	bayraq
+🇪🇪	bayraq: Estoniya	bayraq
+🇪🇬	bayraq: Misir	bayraq
+🇪🇭	bayraq: Qərbi Saxara	bayraq
+🇪🇷	bayraq: Eritreya	bayraq
+🇪🇸	bayraq: İspaniya	bayraq
+🇪🇹	bayraq: Efiopiya	bayraq
+🇪🇺	bayraq: Avropa Birliyi	bayraq
+🇫🇮	bayraq: Finlandiya	bayraq
+🇫🇯	bayraq: Fici	bayraq
+🇫🇰	bayraq: Folklend adaları	bayraq
+🇫🇲	bayraq: Mikroneziya	bayraq
+🇫🇴	bayraq: Farer adaları	bayraq
+🇫🇷	bayraq: Fransa	bayraq
+🇬🇦	bayraq: Qabon	bayraq
+🇬🇧	bayraq: Birləşmiş Krallıq	bayraq
+🇬🇩	bayraq: Qrenada	bayraq
+🇬🇪	bayraq: Gürcüstan	bayraq
+🇬🇫	bayraq: Fransa Qvianası	bayraq
+🇬🇬	bayraq: Gernsi	bayraq
+🇬🇭	bayraq: Qana	bayraq
+🇬🇮	bayraq: Cəbəllütariq	bayraq
+🇬🇱	bayraq: Qrenlandiya	bayraq
+🇬🇲	bayraq: Qambiya	bayraq
+🇬🇳	bayraq: Qvineya	bayraq
+🇬🇵	bayraq: Qvadelupa	bayraq
+🇬🇶	bayraq: Ekvatorial Qvineya	bayraq
+🇬🇷	bayraq: Yunanıstan	bayraq
+🇬🇸	bayraq: Cənubi Corciya və Cənubi Sendviç adaları	bayraq
+🇬🇹	bayraq: Qvatemala	bayraq
+🇬🇺	bayraq: Quam	bayraq
+🇬🇼	bayraq: Qvineya-Bisau	bayraq
+🇬🇾	bayraq: Qayana	bayraq
+🇭🇰	bayraq: Honq Konq Xüsusi İnzibati Rayonu Çin	bayraq
+🇭🇲	bayraq: Herd və Makdonald adaları	bayraq
+🇭🇳	bayraq: Honduras	bayraq
+🇭🇷	bayraq: Xorvatiya	bayraq
+🇭🇹	bayraq: Haiti	bayraq
+🇭🇺	bayraq: Macarıstan	bayraq
+🇮🇨	bayraq: Kanar adaları	bayraq
+🇮🇩	bayraq: İndoneziya	bayraq
+🇮🇪	bayraq: İrlandiya	bayraq
+🇮🇱	bayraq: İsrail	bayraq
+🇮🇲	bayraq: Men adası	bayraq
+🇮🇳	bayraq: Hindistan	bayraq
+🇮🇴	bayraq: Britaniyanın Hind Okeanı Ərazisi	bayraq
+🇮🇶	bayraq: İraq	bayraq
+🇮🇷	bayraq: İran	bayraq
+🇮🇸	bayraq: İslandiya	bayraq
+🇮🇹	bayraq: İtaliya	bayraq
+🇯🇪	bayraq: Cersi	bayraq
+🇯🇲	bayraq: Yamayka	bayraq
+🇯🇴	bayraq: İordaniya	bayraq
+🇯🇵	bayraq: Yaponiya	bayraq
+🇰🇪	bayraq: Keniya	bayraq
+🇰🇬	bayraq: Qırğızıstan	bayraq
+🇰🇭	bayraq: Kamboca	bayraq
+🇰🇮	bayraq: Kiribati	bayraq
+🇰🇲	bayraq: Komor adaları	bayraq
+🇰🇳	bayraq: Sent-Kits və Nevis	bayraq
+🇰🇵	bayraq: Şimali Koreya	bayraq
+🇰🇷	bayraq: Cənubi Koreya	bayraq
+🇰🇼	bayraq: Küveyt	bayraq
+🇰🇾	bayraq: Kayman adaları	bayraq
+🇰🇿	bayraq: Qazaxıstan	bayraq
+🇱🇦	bayraq: Laos	bayraq
+🇱🇧	bayraq: Livan	bayraq
+🇱🇨	bayraq: Sent-Lusiya	bayraq
+🇱🇮	bayraq: Lixtenşteyn	bayraq
+🇱🇰	bayraq: Şri-Lanka	bayraq
+🇱🇷	bayraq: Liberiya	bayraq
+🇱🇸	bayraq: Lesoto	bayraq
+🇱🇹	bayraq: Litva	bayraq
+🇱🇺	bayraq: Lüksemburq	bayraq
+🇱🇻	bayraq: Latviya	bayraq
+🇱🇾	bayraq: Liviya	bayraq
+🇲🇦	bayraq: Mərakeş	bayraq
+🇲🇨	bayraq: Monako	bayraq
+🇲🇩	bayraq: Moldova	bayraq
+🇲🇪	bayraq: Monteneqro	bayraq
+🇲🇫	bayraq: Sent Martin	bayraq
+🇲🇬	bayraq: Madaqaskar	bayraq
+🇲🇭	bayraq: Marşal adaları	bayraq
+🇲🇰	bayraq: Şimali Makedoniya	bayraq
+🇲🇱	bayraq: Mali	bayraq
+🇲🇲	bayraq: Myanma	bayraq
+🇲🇳	bayraq: Monqolustan	bayraq
+🇲🇴	bayraq: Makao XİR Çin	bayraq
+🇲🇵	bayraq: Şimali Marian adaları	bayraq
+🇲🇶	bayraq: Martinik	bayraq
+🇲🇷	bayraq: Mavritaniya	bayraq
+🇲🇸	bayraq: Monserat	bayraq
+🇲🇹	bayraq: Malta	bayraq
+🇲🇺	bayraq: Mavriki	bayraq
+🇲🇻	bayraq: Maldiv adaları	bayraq
+🇲🇼	bayraq: Malavi	bayraq
+🇲🇽	bayraq: Meksika	bayraq
+🇲🇾	bayraq: Malayziya	bayraq
+🇲🇿	bayraq: Mozambik	bayraq
+🇳🇦	bayraq: Namibiya	bayraq
+🇳🇨	bayraq: Yeni Kaledoniya	bayraq
+🇳🇪	bayraq: Niger	bayraq
+🇳🇫	bayraq: Norfolk adası	bayraq
+🇳🇬	bayraq: Nigeriya	bayraq
+🇳🇮	bayraq: Nikaraqua	bayraq
+🇳🇱	bayraq: Niderland	bayraq
+🇳🇴	bayraq: Norveç	bayraq
+🇳🇵	bayraq: Nepal	bayraq
+🇳🇷	bayraq: Nauru	bayraq
+🇳🇺	bayraq: Niue	bayraq
+🇳🇿	bayraq: Yeni Zelandiya	bayraq
+🇴🇲	bayraq: Oman	bayraq
+🇵🇦	bayraq: Panama	bayraq
+🇵🇪	bayraq: Peru	bayraq
+🇵🇫	bayraq: Fransa Polineziyası	bayraq
+🇵🇬	bayraq: Papua-Yeni Qvineya	bayraq
+🇵🇭	bayraq: Filippin	bayraq
+🇵🇰	bayraq: Pakistan	bayraq
+🇵🇱	bayraq: Polşa	bayraq
+🇵🇲	bayraq: Müqəddəs Pyer və Mikelon	bayraq
+🇵🇳	bayraq: Pitkern adaları	bayraq
+🇵🇷	bayraq: Puerto Riko	bayraq
+🇵🇸	bayraq: Fələstin Əraziləri	bayraq
+🇵🇹	bayraq: Portuqaliya	bayraq
+🇵🇼	bayraq: Palau	bayraq
+🇵🇾	bayraq: Paraqvay	bayraq
+🇶🇦	bayraq: Qətər	bayraq
+🇷🇪	bayraq: Reyunyon	bayraq
+🇷🇴	bayraq: Rumıniya	bayraq
+🇷🇸	bayraq: Serbiya	bayraq
+🇷🇺	bayraq: Rusiya	bayraq
+🇷🇼	bayraq: Ruanda	bayraq
+🇸🇦	bayraq: Səudiyyə Ərəbistanı	bayraq
+🇸🇧	bayraq: Solomon adaları	bayraq
+🇸🇨	bayraq: Seyşel adaları	bayraq
+🇸🇩	bayraq: Sudan	bayraq
+🇸🇪	bayraq: İsveç	bayraq
+🇸🇬	bayraq: Sinqapur	bayraq
+🇸🇭	bayraq: Müqəddəs Yelena	bayraq
+🇸🇮	bayraq: Sloveniya	bayraq
+🇸🇯	bayraq: Svalbard və Yan-Mayen	bayraq
+🇸🇰	bayraq: Slovakiya	bayraq
+🇸🇱	bayraq: Syerra-Leone	bayraq
+🇸🇲	bayraq: San-Marino	bayraq
+🇸🇳	bayraq: Seneqal	bayraq
+🇸🇴	bayraq: Somali	bayraq
+🇸🇷	bayraq: Surinam	bayraq
+🇸🇸	bayraq: Cənubi Sudan	bayraq
+🇸🇹	bayraq: San-Tome və Prinsipi	bayraq
+🇸🇻	bayraq: Salvador	bayraq
+🇸🇽	bayraq: Sint-Marten	bayraq
+🇸🇾	bayraq: Suriya	bayraq
+🇸🇿	bayraq: Esvatini	bayraq
+🇹🇦	bayraq: Tristan da Kunya	bayraq
+🇹🇨	bayraq: Törks və Kaykos adaları	bayraq
+🇹🇩	bayraq: Çad	bayraq
+🇹🇫	bayraq: Fransanın Cənub Əraziləri	bayraq
+🇹🇬	bayraq: Toqo	bayraq
+🇹🇭	bayraq: Tailand	bayraq
+🇹🇯	bayraq: Tacikistan	bayraq
+🇹🇰	bayraq: Tokelau	bayraq
+🇹🇱	bayraq: Şərqi Timor	bayraq
+🇹🇲	bayraq: Türkmənistan	bayraq
+🇹🇳	bayraq: Tunis	bayraq
+🇹🇴	bayraq: Tonqa	bayraq
+🇹🇷	bayraq: Türkiyə	bayraq
+🇹🇹	bayraq: Trinidad və Tobaqo	bayraq
+🇹🇻	bayraq: Tuvalu	bayraq
+🇹🇼	bayraq: Tayvan	bayraq
+🇹🇿	bayraq: Tanzaniya	bayraq
+🇺🇦	bayraq: Ukrayna	bayraq
+🇺🇬	bayraq: Uqanda	bayraq
+🇺🇲	bayraq: ABŞ-a bağlı kiçik adacıqlar	bayraq
+🇺🇳	bayraq: Birləşmiş Millətlər Təşkilatı	bayraq
+🇺🇸	bayraq: Amerika Birləşmiş Ştatları	bayraq
+🇺🇾	bayraq: Uruqvay	bayraq
+🇺🇿	bayraq: Özbəkistan	bayraq
+🇻🇦	bayraq: Vatikan	bayraq
+🇻🇨	bayraq: Sent-Vinsent və Qrenadinlər	bayraq
+🇻🇪	bayraq: Venesuela	bayraq
+🇻🇬	bayraq: Britaniyanın Virgin adaları	bayraq
+🇻🇮	bayraq: ABŞ Virgin adaları	bayraq
+🇻🇳	bayraq: Vyetnam	bayraq
+🇻🇺	bayraq: Vanuatu	bayraq
+🇼🇫	bayraq: Uollis və Futuna	bayraq
+🇼🇸	bayraq: Samoa	bayraq
+🇽🇰	bayraq: Kosovo	bayraq
+🇾🇪	bayraq: Yəmən	bayraq
+🇾🇹	bayraq: Mayot	bayraq
+🇿🇦	bayraq: Cənub Afrika	bayraq
+🇿🇲	bayraq: Zambiya	bayraq
+🇿🇼	bayraq: Zimbabve	bayraq
+🈁	kvadrat katakana koko	yapon
+🈂	kvadrat katakana sa	yapon
+🈚	yapon "pulsuzdur" düyməsi	"pulsuzdur"|ideoqram|yapon|無
+🈯	yapon "məxsusdur" düyməsi	"məxsusdur"|ideoqram|yapon|指
+🈲	kvadrat qadağa ideoqramı	yapon
+🈳	kvadrat boş ideoqramı	çin
+🈴	yapon "keçən qiymət" düyməsi	"keçən qiymət"|ideoqram|yapon|合
+🈵	yapon "tamamilə dolu" düyməsi	"tamamilə dolu"|ideoqram|yapon|満
+🈶	yapon "pulsuz deyil" düyməsi	"pulsuz deyil"|ideoqram|yapon|有
+🈷	yapon "aylıq məbləğ" düyməsi	"aylıq məbləğ"|ideoqram|Japanese|月
+🈸	kvadrat tətbiq ideoqramı	çin
+🈹	kvadrat bölmə ideoqramı	yapon
+🈺	yapon "iş" düyməsi	"iş"|ideoqram|yapon|営
+🉐	yapon "yaxşı sövdələşmə" düyməsi	"sövdələşmə"|ideoqram|yapon|得
+🉑	yapon "qəbul edilə bilən" düyməsi	"qəbul edilə bilən"|ideoqram|yapon|可
+🌀	siklon	başgicəllənmə|hava|qasırğa|tufan
+🌁	dumanlı	duman|hava
+🌂	bağlı çətir	çimərlik|geyim|hava|yağış
+🌃	ulduzlu gecə	axşam|hava|ulduz
+🌄	dağlardan qalxan günəş	dağ|günəş|günəşin doğması|hava|səhər
+🌅	gün doğumu	günəş|hava|səhər
+🌆	hava qaralanda şəhər mənzərəsi	bina|günəş|günəşin batması
+🌇	gün batımı	bina|günəş|hava|toran
+🌈	göyqurşağı	hava|yağış
+🌉	gecə körpü	axşam|hava|körpü
+🌊	su dalğası	dalğa|hava|okean|su
+🌋	vulkan	dağ|hava|püskürmə
+🌌	süd yolu	hava|kosmos
+🌍	Avropa-Afrikanı göstərən qlobus	afrika|avropa|dünya|qlobus|yer kürəsi
+🌎	amerika-qitələrini göstərən qlobus	amerika|dünya|qlobus|yer kürəsi
+🌏	asiya-avstraliya qitələrini göstərən qlobus	asiya|avstraliya|dünya|qlobus|yer kürəsi
+🌐	meridianları olan qlobus	dünya|meridianlar|qlobus|yer kürəsi
+🌑	yeni ay	ay|hava|kosmos|tünd
+🌒	dörddə bir aypara	ay|aypara|dörddə bir|hava|kosmos
+🌓	ayın birinci dörrdə bir hissəsi	ay|dörddə bir|hava|kosmos
+🌔	dörddə bir böyüyən ay	ay|böyüyən|dörddə bir|hava|kosmos
+🌕	tam ay	ay|hava|kosmos|tam
+🌖	sönən böyüyən ay	ay|böyüyən|hava|kosmos|sönən
+🌗	ayın sonuncu dörddə bir hissəsi	ay|dörddə bir|hava|kosmos
+🌘	sönən aypara	ay|aypara|hava|kosmos|sönən
+🌙	aypara	ay|hava|kosmos
+🌚	yeni ay üzü	ay|hava|kosmos|üz
+🌛	ayın birinci dörrdə bir hissəsinin üzü	ay|dörddə bir|hava|kosmos|üz
+🌜	ayın sonuncu dörddə bir hissəsinin üzü	ay|dörddə bir|hava|kosmos|üz
+🌝	üzü olan tam ay	ay|hava|kosmos|parlaq|tam|üz
+🌞	üzü olan günəş	günəş|hava|kosmos|parlaq|üz
+🌟	parıldayan ulduz	işıq|parıldayan|parlaq|qığılcım|ulduz
+🌠	düşən ulduz	kosmos|parlama|tökülmək|ulduz
+🌡	termometr	hava
+🌤	balaca buludun arxasına günəş	bulud|günəş|hava
+🌥	böyük buludun arxasında günəş	bulud|günəş|hava
+🌦	yağışlı buludun arxasında günəş	bulud|günəş|hava|yağış
+🌧	yağışlı bulud	bulud|hava|yağış
+🌨	qarlı bulud	bulud|hava|qar|soyuq
+🌩	ildırımlı bulud	bulud|hava|ildırım
+🌪	qasırğa	bulud|hava
+🌫	duman	bulud|hava
+🌬	külək üzü	bulud|əsmək|hava|külək|üz
+🌭	hot doq	frankfurter|hotdoq|sosiska
+🌮	tako	meksika
+🌯	buritto	meksika
+🌰	şabalıd	bitki
+🌱	şitil	bitki|cavan
+🌲	həmişəyaşıl	ağac|bitki
+🌳	enliyarpaqlı ağac	ağac|bitki|enliyarpaqlı|tökmək
+🌴	palma ağacı	ağac|bitki|palma
+🌵	kaktus	bitki
+🌶	acı bibər	acı|bitki|istiot
+🌷	liliya	bitki|gül
+🌸	albalı çiçəyi	albalı|bitki|çiçək|gül
+🌹	qızılgül	bitki|gül
+🌺	hibiskus	bitki|gül
+🌻	günəbaxan	bitki|gül|günəş
+🌼	çiçək	bitki|gül
+🌽	qarğıdalı sünbülü	qarğıdalı|qarğıdalı qamışı|sünbül
+🌾	düyü sünbülü	bitki|düyü|qulaq
+🌿	dərman bitkisi	bitki|yarpaq
+🍀	dörd yarpaq yonca	4|bitki|dörd|yarpaq|yonca
+🍁	ağcaqayın yarpağı	ağcaqayın|bitki|tökülmək|yarpaq
+🍂	tökülən yarpaq	bitki|tökülmək|yarpaq
+🍃	küləkdə əsən yarpaq	bitki|əsmək|külək|titrəmək|yarpaq
+🍄	göbələk	milçəkqıran
+🍄‍🟫	qəhvəyi göbələk	göbələk|qida|təbiət|tərəvəz
+🍅	pomidor	meyvə|tərəvəz
+🍆	badımcan	tərəvəz
+🍇	üzüm	meyvə
+🍈	yemiş	meyvə
+🍉	qarpız	meyvə
+🍊	mandarin	meyvə|portağal
+🍋	limon	meyvə|sitrus
+🍋‍🟩	laym	meyvə|sitrus|tropik
+🍌	banan	meyvə
+🍍	ananas	meyvə
+🍎	qırmızı alma	alma|meyvə|qırmızı
+🍏	yaşıl alma	alma|meyvə|yaşıl
+🍐	armud	meyvə
+🍑	şaftalı	meyvə
+🍒	albalı	bitki|meyvə
+🍓	çiyələk	giləmeyvə|meyvə
+🍔	hamburger	burger
+🍕	pizza	dilim|pendir
+🍖	sümükdə ət	ət|sümük
+🍗	toyuq budu	ayaq|cücə|ev quşları|sümük
+🍘	düyü krekeri	düyü|kreker
+🍙	düyü küftəsi	düyü|küftə|yapon
+🍚	bişmiş düyü	bişmiş|düyü
+🍛	karri düyüsü	düyü|karri
+🍜	buxarlanan kasa	buğlanan|əriştə|kasa|ramen
+🍝	spagetti	makaron
+🍞	çörək	bulka
+🍟	kartof qızartması	fransız|qızartma
+🍠	qızardılmış şirin kartof	kartof|qızardılmış|şirin
+🍡	danqo	çubuq|desert|şirin|şiş|yapon
+🍢	oden	çubuq|dəniz məhsulu|kabab|şiş
+🍣	suşi	
+🍤	qızardılmış krivet	krevet|qızardılmış|tempura
+🍥	spiralşəkilli balıq piroqu	balıq|burulğan|piroq|xəmir
+🍦	yumşaq dondurma	buz|desert|dondurma|krem|şirin|yumuşaq
+🍧	rəndələnmiş dondurma	buz|desert|rəndələnmiş|şirin
+🍨	dondurma	buz|desert|krem|şirin
+🍩	ponçik	desert|şirin
+🍪	peçenye	desert|şirin
+🍫	şokolad plitkası	desert|plitka|şirin|şokolad
+🍬	konfet	desert|şirin
+🍭	şüşəli karamel	desert|konfet|şirin
+🍮	bişirilmiş krem	desert|pudinq|şirin
+🍯	bal qabı	bal|qab|şirin
+🍰	bir dilim tort	desert|dilim|şirin|tort|xəmir
+🍱	bentu qutusu	bentu|qutu
+🍲	yemək qazanı	qab|raqu
+🍳	bişirmək	qızartmaq|tava|yumurta
+🍴	çəngəl və bıçaq	bişirmək|bıçaq|çəngəl
+🍵	qulpsuz çay fincanı	çay|fincan|içki|içmək
+🍶	sake	bar|fincan|içki|içmək|şüşə
+🍷	şərab bakalı	bar|içki|içmək|şərab|şüşə
+🍸	kokteyl bakalı	bar|içmək|kokteyl|şüşə
+🍹	tropik içki	bar|içmək|tropik
+🍺	pivə krujkası	bar|içmək|krujka|pivə
+🍻	pivə krujkalarını toqquşdurmaq	bar|cingilti|içmək|krujka|pivə
+🍼	uşaq şüşəsi	içmək|körpə|süd|şüşə
+🍽	çəngəl və bıçaq ilə boşqab	bişirmək|bıçaq|boşqab|çəngəl
+🍾	tıxacı çıxan şüşə	bar|dartmaq|içmək|şüşə|tıxac
+🍿	popkorn	
+🎀	lent	bayram
+🎁	bükülmüş hədiyyə	bayram|bükülmüş|hədiyyə|hədiyyə etmək|qutu
+🎂	ad günü tortu	ad günü|bayram|desert|şirin|tort|xəmir
+🎃	Hellouin balqabağı	bayram|cek|fənər|hellouin
+🎄	milad ağacı	ağac|bayram|milad
+🎅	Santa Klaus	ata|bayram|milad|nağıl|santa
+🎆	fişənglər	bayram
+🎇	qığılclm	bayram|fişəng|qığılcım
+🎈	şar	bayram
+🎉	qonaqlıq stimullaşdırıcısı	bayram|qonaqlıq|stimullaşdırıcı|tada
+🎊	konfetti topu	bayram|konfetti|top
+🎋	tanabata ağacı	ağac|banner|bayram|yapon
+🎌	kəsişən bayraqlar	bayram|kəsişən|xaç|yapon
+🎍	şam ağacı bəzəyi	bambuk|bayram|bitki|şam|yapon
+🎎	yapon gəlincikləri	bayram|festival|gəlincik|yapon
+🎏	karp-uçurtma	bayram|karp|uçurtma
+🎐	külək zəngi	bayram|külək|zəng|zəng səsi
+🎑	ay mərasimi	ay|bayram|mərasim
+🎒	məktəbli bel çantası	bel çantası|çanta|məktəb
+🎓	məzuniyyət papağı	bayram|geyim|kepka|məzuniyyət|papaq
+🎖	hərbi medal	bayram|hərbi|medal
+🎗	xatırlatma lenti	bayram|lent|xatırlatma
+🎙	studiya mikrafonu	mik|mikrofon|musiqi|studio
+🎚	səviyyə slayderi	musiqi|səviyyə|slayder
+🎛	idarə düymələri	düymə|idarə|musiqi
+🎞	film kadrları	film|kadr|kino
+🎟	giriş biletləri	bilet|giriş haqqı
+🎠	karusel at	at|karusel
+🎡	şeytan çarxı	çarx|lunapark|şeytan
+🎢	maneəli dəmir yolu attraksionu	attraksion|çarx|lunapark
+🎣	balıq tilovu	balıq|tilov
+🎤	mikrofon	karaoke|mik
+🎥	kino kamerası	film|kamera|kino
+🎦	kino	film|kamera
+🎧	qulaqlıq	
+🎨	rəssam palitrası	çəkmək|incəsənət|muzey|palitra
+🎩	silindr şlyapa	baş|geyim|papaq|silindr papaq
+🎪	sirk çadırı	çadır|sirk
+🎫	bilet	giriş haqqı
+🎬	numerator	film
+🎭	teatr incəsənəti	icra etmək|incəsənət|maska|teatr
+🎮	video oyun	kontroller|oyun
+🎯	birbaşa atış	göz|hədəf|nişan|ox|oyun|vur
+🎰	avtomat maşın	avtomat|oyun
+🎱	bilyard	8|oyun|səkkiz|top
+🎲	oyun zəri	oyun|zər
+🎳	boulinq	oyun|top
+🎴	gül oyun kartları	gül|kart|oynamaq|oyun|yapon
+🎵	musiqi notu	musiqi|not
+🎶	musiqi notları	musiqi|not|notlar
+🎷	saksofon	alət|musiqi|saks
+🎸	gitara	alət|musiqi
+🎹	musiqi klaviaturası	alət|klaviatura|musiqi|piano
+🎺	şeypur	alət|musiqi
+🎻	skripka	alət|musiqi
+🎼	musiqi partiturası	musiqi|partitura
+🎽	atlet köynəyi	kəmər|köynək|qaçış
+🎾	tennis	top
+🎿	xizək	qar
+🏀	basketbol	halqa|top
+🏁	damalı bayraq	dama-dama|damalı|yarış
+🏂	snouborder	qar|snoubort|xizək
+🏃	atlet	marafon|qaçış
+🏃‍♀	qaçan qadın	marafon|qaçış|qadın|yarış
+🏃‍♀‍➡	qaçan qadın sağa baxan	marafon|qaçan qadın|qaçış|qadın|yarış
+🏃‍♂	qaçan kişi	kişi|marafon|qaçış|yarış
+🏃‍♂‍➡	qaçan kişi sağa baxan	kişi|marafon|qaçan kişi|qaçış|yarış
+🏃‍➡	atlet sağa baxan	atlet|marafon|qaçış
+🏄	sörfer	sörfinq
+🏄‍♀	sörfçü qadın	qadın|sörfinq
+🏄‍♂	sörfçü kişi	kişi|sörfinq
+🏅	idman medalı	medal
+🏆	kubok	mükafat
+🏇	at yarışı	at|jokey|yarış|yarış atı
+🏈	amerikan futbolu	amerika|futbol|top
+🏉	reqbi	futbol|top
+🏊	üzgüçü	üzmək
+🏊‍♀	üzgüçü qadın	qadın|üzmək
+🏊‍♂	üzgüçü kişi	kişi|üzmək
+🏋	ştanqçı	çəki
+🏋‍♀	ştanqçı qadın	qadın|ştanqçı
+🏋‍♂	ştanqçı kişi	kişi|ştanqçı
+🏌	qolf oynayan	qolf|top
+🏌‍♀	qolfçu qadın	qadın|qolf
+🏌‍♂	qolfçu kişi	kişi|qolf
+🏍	motosiklet	yarış
+🏎	yarış maşını	maşın|yarış
+🏏	kriket	dəyənək|oyun|top
+🏐	voleybol	oyun|top
+🏑	sahə xokkeyi	çubuq|oyun|sahə|top|xokkey
+🏒	buz xokkeyi çubuğu və şaybası	buz|çubuq|oyun|şayba|xokkey
+🏓	pinq ponq	dəyənək|oyun|raketka|stolüstü tennis|top
+🏔	başı qarla örtülmüş dağ	dağ|qar|soyuq
+🏕	kempinq	
+🏖	çətirli çimərlik	çətir|çimərlik
+🏗	bina tikintisi	bina|tikinti
+🏘	ev binaları	bina|ev
+🏙	şəhər mənzərəsi	bina|şəhər
+🏚	baxımsız ev binası	bina|ev|tərk edilmiş
+🏛	klassik bina	bina|klassik
+🏜	səhra	
+🏝	tənha ada	ada|səhra
+🏞	milli park	park
+🏟	stadion	
+🏠	ev binası	bina|ev|mənzil
+🏡	bağı olan ev	bağ|bina|ev|mənzil
+🏢	ofis binası	bina
+🏣	yapon poçt idarəsi	bina|poçt|yapon
+🏤	poçt idarəsi	Avropa|bina|poçt
+🏥	xəstəxana	bina|həkim|tibb
+🏦	bank	bina
+🏧	Bankomat işarəsi	avtomatik|bank|bankomat|kassir
+🏨	otel	bina
+🏩	sevgi oteli	bina|otel|sevgi
+🏪	7/24 açıq olan mağaza	bina|mağaza|rahatlıq
+🏫	məktəb	bina
+🏬	univermaq	bina|mağaza|şöbə
+🏭	fabrik	bina
+🏮	qırmızı kağız fənər	bar|fənər|işıq|qırmızı|yapon
+🏯	yapon qəsri	bina|qəsr|yapon
+🏰	qəsr	avropa|bina
+🏳	ağ bayraq	dalğalanan|dalğalanan ağ bayraq
+🏳‍⚧	göy, çəhrayı və ağ bayraq	bayraq|çəhrayı və ağ bayraq|göy|transgender
+🏳‍🌈	göy qurşağı bayrağı	bayraq|göy qurşağı
+🏴	qara bayraq	dalğalanan
+🏴‍☠	quldur bayrağı	cəvahirat|pirat|quldur|Şən Roger
+🏴󠁧󠁢󠁥󠁮󠁧󠁿	bayraq: İngiltərə	bayraq
+🏴󠁧󠁢󠁳󠁣󠁴󠁿	bayraq: Şotlandiya	bayraq
+🏴󠁧󠁢󠁷󠁬󠁳󠁿	bayraq: Uels	bayraq
+🏵	rozetka	bitki
+🏷	etiket	
+🏸	badminton	bödi|oyun|tennis
+🏹	ox və kaman	alət|ox|oxatan|silah|tənzim etmək|zodiak
+🏺	amfora	alət|bişirmək|dolça|içmək|silah|zodiak
+🐀	siçovul	
+🐁	siçan	
+🐂	öküz	buğa|zodiak
+🐃	su camışı	camış|su
+🐄	inək	
+🐅	pələng	
+🐆	bəbir	
+🐇	dovşan	ev heyvanı
+🐈	pişik	ev heyvanı
+🐈‍⬛	qara pişik	pişik|qara|uğursuz
+🐉	əjdaha	nağıl
+🐊	timsah	
+🐋	kit	balina
+🐌	ilbiz	
+🐍	ilan	daşıyan|ilandaşıyan|zodiak
+🐎	at	yarış|yarış atı
+🐏	qoç	qoyun|zodiak
+🐐	keçi	oğlaq|zodiak
+🐑	qoyun	dişi qoyun
+🐒	meymun	
+🐓	xoruz	quş
+🐔	toyuq	quş
+🐕	it	ev heyvanı
+🐕‍🦺	xidmətçi it	it|xidmətçi
+🐖	donuz	qar
+🐗	qaban	donuz
+🐘	fil	
+🐙	osminoq	
+🐚	spiral balıqqulağı	balıqqulağı|spiral
+🐛	böcək	həşərat
+🐜	qarışqa	həşərat
+🐝	bal arısı	arı|həşərat
+🐞	parabüzən	böcək|həşərat|parabizən
+🐟	balıq	balıqlar|zodiak
+🐠	tropik balıq	balıq|tropik
+🐡	iynəqarın balıq	balıq
+🐢	tısbağa	bağa|su tısbağası
+🐣	yumurtadan çıxan cücə	cücə|körpə|yumurtadan çıxmaq
+🐤	körpə cücə	cücə|körpə|quş
+🐥	qabağa baxan balaca cücə	cücə|körpə|quş
+🐦	quş	
+🐦‍⬛	qara quş	qara|qarğa|quş|zağca
+🐦‍🔥	feniks	alov quşu|fentezi|reinkarnasiya|təkrar doğulma
+🐧	pinqvin	quş
+🐨	koala	ayı
+🐩	pudel	it
+🐪	dəvə	birhürgüclüdəvə|hörgüc
+🐫	ikihürgüclü dəvə	baktrian|dəvə|hörgüc
+🐬	delfin	üzgəc
+🐭	siçan üzü	siçan|üz
+🐮	inək üzü	inək|üz
+🐯	pələng üzü	pələng|üz
+🐰	dovşan üzü	dovşan|ev heyvanı|üz
+🐱	pişik üzü	ev heyvanı|pişik|üz
+🐲	əjdaha üzü	əjdaha|nağıl|üz
+🐳	su püskürdən balina	balina|püskürtmək|üz
+🐴	at üzü	at|üz
+🐵	meymun üzü	meymun|üz
+🐶	it üzü	ev heyvanı|it|üz
+🐷	donuz üzü	donuz|üz
+🐸	qurbağa üzü	qurbağa|üz
+🐹	dağsiçanı	ev heyvanı|üz
+🐺	canavar	canavar üzü|üz
+🐻	ayı üzü	ayı|üz
+🐻‍❄	qütb ayısı	ağ|arktika|ayı
+🐼	panda üzü	panda|üz
+🐽	donuz burnu	burun|donuz|üz
+🐾	pəncə izləri	ayaq|iz|pəncə
+🐿	brunduk	burunduk
+👀	gözlər	göz|üz
+👁	göz	orqan
+👁‍🗨	tanıq işarəsi	göz|nitq qabarcığı|şahid
+👂	qulaq	bədən
+👃	burun	bədən
+👄	ağız	dodaqlar
+👅	dil	bədən
+👆	yuxarını göstərən sol əlin işarə barmağı	barmaq|əl|göstərmək|işarə|sol əl|yuxarı
+👇	aşağını göstərən sol əlin işarə barmağı	aşağı|barmaq|əl|göstərmək|işarə|sol əl
+👈	solu göstərən sol əlin işarə barmağı	barmaq|əl|göstərmək|işarə|sol əl
+👉	sağı göstərən sol əlin işarə barmağı	barmaq|əl|göstərmək|işarə|sol əl
+👊	yaxınlaşan yumruq	əl|orqan|sıxılmış|yumruq|yumruqlamaq
+👋	əl sallayan əllər	əl|orqan|yelləmə|yelləmək
+👌	ok işarəsi	əl|ok|orqan
+👍	baş barmaq yuxarı	baş barmaq|əl|orqan|yuxarı
+👎	baş barmaq aşağı	-1|aşağı|baş barmaq|əl|orqan
+👏	əl çalan əllər	əl|əl çalmaq|orqan
+👐	açıq əllər	açıq|əl|orqan
+👑	tac	geyim|kral|kraliça
+👒	qadın şlyapası	geyim|papaq|qadın
+👓	eynək	geyim|göz|gün eynəyi
+👔	qalstuk	geyim
+👕	köynək	futbolka|geyim
+👖	cins	geyim|şalvar
+👗	don	geyim
+👘	kimono	geyim
+👙	bikini	geyim|üzmək
+👚	qadın paltarı	geyim|qadın
+👛	pul kisəsi	geyim|qəpik
+👜	əl çantası	çanta|geyim
+👝	torba	çanta|geyim
+👞	kişi ayaqqabısı	ayaqqabı|geyim|kişi
+👟	qaçış ayaqqabısı	atletik|ayaqqabı|geyim|krossovka
+👠	hündür daban ayaqqabı	ayaqqabı|daban|geyim|qadın
+👡	qadın səndəli	ayaqqabı|geyim|qadın|səndəl
+👢	qadın çəkməsi	ayaqqabı|çəkmə|geyim|qadın
+👣	ayaq izləri	ayaq izi|geyim|iz
+👤	büst silueti	büst|siluet
+👥	büst siluetləri	büst|siluet
+👦	oğlan	kişi
+👧	qız uşağı	cavan|qız bürcü|zodiak
+👨	kişi	
+👨‍⚕	kişi həkim	həkim|kişi|səhiyyə|terapevt|xəstə baxıcısı
+👨‍⚖	kişi hakim	ədalət|kişi|tərəzi
+👨‍✈	kişi pilot	kişi|pilot|təyyarə
+👨‍❤‍👨	ürəkli cütlük: kişi, kişi	cütlük|kişi|romantika|sevgi|ürək|ürəkli cütlük
+👨‍❤‍💋‍👨	öpüş: kişi, kişi	cütlük|kişi|öpüş|romantika
+👨‍🌾	kişi fermer	bağban|fermer|kişi
+👨‍🍳	kişi aşbaz	aşbaz|kişi|şef
+👨‍🍼	körpə əmizdirən kişi	bəsləyən|əmizdirən|kişi|körpə
+👨‍🎓	oğlan tələbə	kişi|məzun|tələbə
+👨‍🎤	kişi müğənni	aktyor|estrada artisti|kişi|müğənni|rok|ulduz
+👨‍🎨	kişi rəssam	kişi|palitra|rəssam
+👨‍🏫	kişi müəllim	kişi|müəllim|professor
+👨‍🏭	kişi fabrik işçisi	fabrik|işçi|kişi|sənaye|yığım
+👨‍👦	ailə: kişi, oğlan	ailə|ana|ata|kişi|oğlan|uşaq
+👨‍👦‍👦	ailə: kişi, oğlan, oğlan	ailə|ana|ata|kişi|oğlan|uşaq
+👨‍👧	ailə: kişi, qız uşağı	ailə|ana|ata|kişi|qız uşağı|uşaq
+👨‍👧‍👦	ailə: kişi, qız uşağı, oğlan	ailə|ana|ata|kişi|oğlan|qız uşağı|uşaq
+👨‍👧‍👧	ailə: kişi, qız uşağı, qız uşağı	ailə|ana|ata|kişi|qız uşağı|uşaq
+👨‍👨‍👦	ailə: kişi, kişi, oğlan	ailə|ana|ata|kişi|oğlan|uşaq
+👨‍👨‍👦‍👦	ailə: kişi, kişi, oğlan, oğlan	ailə|ana|ata|kişi|oğlan|uşaq
+👨‍👨‍👧	ailə: kişi, kişi, qız uşağı	ailə|ana|ata|kişi|qız uşağı|uşaq
+👨‍👨‍👧‍👦	ailə: kişi, kişi, qız uşağı, oğlan	ailə|ana|ata|kişi|oğlan|qız uşağı|uşaq
+👨‍👨‍👧‍👧	ailə: kişi, kişi, qız uşağı, qız uşağı	ailə|ana|ata|kişi|qız uşağı|uşaq
+👨‍👩‍👦	ailə: kişi, qadın, oğlan	ailə|ana|ata|kişi|oğlan|qadın|uşaq
+👨‍👩‍👦‍👦	ailə: kişi, qadın, oğlan, oğlan	ailə|ana|ata|kişi|oğlan|qadın|uşaq
+👨‍👩‍👧	ailə: kişi, qadın, qız uşağı	ailə|ana|ata|kişi|qadın|qız uşağı|uşaq
+👨‍👩‍👧‍👦	ailə: kişi, qadın, qız uşağı, oğlan	ailə|ana|ata|kişi|oğlan|qadın|qız uşağı|uşaq
+👨‍👩‍👧‍👧	ailə: kişi, qadın, qız uşağı, qız uşağı	ailə|ana|ata|kişi|qadın|qız uşağı|uşaq
+👨‍💻	kişi texnoloq	ixtiraçı|kişi|proqram təminatı|şifrələyici|texnoloq|tərtibatçı
+👨‍💼	kişi ofis işçisi	ağ yaxalıqlı|biznes|kişi|memar|menecer|ofis
+👨‍🔧	kişi mexanik	çilingər|elektrik|kişi|mexanik|peşəkar
+👨‍🔬	kişi alim	alim|bioloq|fizik|kimyaçı|kişi|mühəndis|riyaziyyatçı
+👨‍🚀	kişi astronavt	astronavt|kişi|kosmos|raket
+👨‍🚒	kişi yanğınsöndürən	kişi|yanğınsöndürən|yanğınsöndürən maşın
+👨‍🦯	zond ilə kişi	kişi|kor
+👨‍🦯‍➡	zond ilə kişi sağa baxan	kişi|kor|zond ilə kişi
+👨‍🦰	kişi: qırmızı saç	kişi|qırmızı saç
+👨‍🦱	kişi: buruq saç	buruq saç|kişi
+👨‍🦲	kişi: keçəl	keçəl|kişi
+👨‍🦳	kişi: ağ saç	ağ saç|kişi
+👨‍🦼	motorlu oturacaqda kişi	kişi|motorlu|oturacaqda
+👨‍🦼‍➡	motorlu oturacaqda kişi sağa baxan	kişi|motorlu|oturacaqda
+👨‍🦽	manual oturacaqda kişi	kişi|manual|oturacaqda
+👨‍🦽‍➡	manual oturacaqda kişi sağa baxan	kişi|manual|oturacaqda
+👩	qadın	
+👩‍⚕	qadın həkim	həkim|qadın|səhiyyə|terapevt|tibb bacısı
+👩‍⚖	qadın hakim	hakim|qadın|tərəzi
+👩‍✈	qadın pilot	pilot|qadın|təyyarə
+👩‍❤‍👨	ürəkli cütlük: qadın, kişi	cütlük|kişi|qadın|romantika|sevgi|ürək|ürəkli cütlük
+👩‍❤‍👩	ürəkli cütlük: qadın, qadın	cütlük|qadın|romantika|sevgi|ürək|ürəkli cütlük
+👩‍❤‍💋‍👨	öpüş: qadın, kişi	cütlük|kişi|öpüş|qadın|romantika
+👩‍❤‍💋‍👩	öpüş: qadın, qadın	cütlük|öpüş|qadın|romantika
+👩‍🌾	qadın fermer	bağban|fermer|qadın
+👩‍🍳	qadın aşbaz	aşbaz|qadın|şef
+👩‍🍼	körpə əmizdirən qadın	bəsləyən|əmizdirən|körpə|qadın
+👩‍🎓	qız tələbə	məzun|qadın|tələbə
+👩‍🎤	qadın müğənni	aktyor|estrada artisti|müğənni|qadın|rok|ulduz
+👩‍🎨	qadın rəssam	palitra|qadın|rəssam
+👩‍🏫	qadın müəllim	müəllim|professor|qadın
+👩‍🏭	qadın fabrik işçisi	fabrik|işçi|qadın|sənaye|yığım
+👩‍👦	ailə: qadın, oğlan	ailə|ana|ata|oğlan|qadın|uşaq
+👩‍👦‍👦	ailə: qadın, oğlan, oğlan	ailə|ana|ata|oğlan|qadın|uşaq
+👩‍👧	ailə: qadın, qız uşağı	ailə|ana|ata|qadın|qız uşağı|uşaq
+👩‍👧‍👦	ailə: qadın, qız uşağı, oğlan	ailə|ana|ata|oğlan|qadın|qız uşağı|uşaq
+👩‍👧‍👧	ailə: qadın, qız uşağı, qız uşağı	ailə|ana|ata|qadın|qız uşağı|uşaq
+👩‍👩‍👦	ailə: qadın, qadın, oğlan	ailə|ana|ata|oğlan|qadın|uşaq
+👩‍👩‍👦‍👦	ailə: qadın, qadın, oğlan, oğlan	ailə|ana|ata|oğlan|qadın|uşaq
+👩‍👩‍👧	ailə: qadın, qadın, qız uşağı	ailə|ana|ata|qadın|qız uşağı|uşaq
+👩‍👩‍👧‍👦	ailə: qadın, qadın, qız uşağı, oğlan	ailə|ana|ata|oğlan|qadın|qız uşağı|uşaq
+👩‍👩‍👧‍👧	ailə: qadın, qadın, qız uşağı, qız uşağı	ailə|ana|ata|qadın|qız uşağı|uşaq
+👩‍💻	qadın texnoloq	ixtiraçı|proqram təminatı|qadın|şifrələyici|texnoloq|tərtibatçı
+👩‍💼	qadın ofis işçisi	ağ yaxalıqlı|biznes|memar|menecer|ofis|qadın
+👩‍🔧	qadın mexanik	çilingər|elektrik|mexanik|peşəkar|qadın
+👩‍🔬	qadın alim	alim|bioloq|fizik|kimyaçı|mühəndis|qadın|riyaziyyatçı
+👩‍🚀	qadın astronavt	astronavt|kosmos|qadın|raket
+👩‍🚒	qadın yanğınsöndürən	qadın|yanğınsöndürən|yanğınsöndürən maşın
+👩‍🦯	zond ilə qadın	kor|qadın
+👩‍🦯‍➡	zond ilə qadın sağa baxan	kor|qadın|zond ilə qadın
+👩‍🦰	qadın: qırmızı saç	qadın|qırmızı saç
+👩‍🦱	qadın: buruq saç	buruq saç|qadın
+👩‍🦲	qadın: keçəl	keçəl|qadın
+👩‍🦳	qadın: ağ saç	ağ saç|qadın
+👩‍🦼	motorlu oturacaqda qadın	motorlu|oturacaqda|qadın
+👩‍🦼‍➡	motorlu oturacaqda qadın sağa baxan	motorlu|oturacaqda|qadın
+👩‍🦽	manual oturacaqda qadın	manual|oturacaqda|qadın
+👩‍🦽‍➡	manual oturacaqda qadın sağa baxan	manual|oturacaqda|qadın
+👪	ailə	ana|ata|uşaq
+👫	əl-ələ tutan kişi və qadın	cütlük|əl|əl-ələ tutmaq|kişi|qadın|tutmaq
+👬	əl-ələ tutan iki kişi	cütlük|əkizlər|əl-ələ tutmaq|kişi|tutmaq|zodiak
+👭	əl-ələ tutan iki qadın	cütlük|əl|qadın|tutmaq
+👮	polis məmuru	məmur|polis
+👮‍♀	qadın polis	polis|polis nəfəri|qadın|zabit
+👮‍♂	kişi polis	kişi|polis|polis nəfəri|zabit
+👯	şənlənən qadınlar	dovşan|qadın|qız|qulaq|rəqqasə
+👯‍♀	rəqs edən qadınlar	dovşan qulaq|parti|qadın|rəqqasə
+👯‍♂	rəqs edən kişi	dovşan qulaq|kişi|parti|rəqqas
+👰	duvaqlı şəxs	fata|fatalı gəlin|gəlin|şəxs
+👰‍♀	duvaqlı qadın	duvaq|qadın
+👰‍♂	duvaqlı adam	adam|duvaq
+👱	sarı saçlı adam	sarışın
+👱‍♀	sarışın qadın	qadın|sarışın
+👱‍♂	sarışın kişi	kişi|sarışın
+👲	çin kepkalı kişi	araqçın|kişi|papaq
+👳	çalmalı kişi	çalma|kişi
+👳‍♀	türbanlı qadın	qadın|türban
+👳‍♂	türbanlı kişi	kişi|türban
+👴	yaşlı kişi	kişi|yaşlı
+👵	yaşlı qadın	qadın|yaşlı
+👶	körpə	cavan
+👷	tikinti işçisi	işçi|papaq|tikinti
+👷‍♀	qadın bənna	fəhlə|qadın|tikinti
+👷‍♂	kişi bənna	fəhlə|kişi|tikinti
+👸	qız şahzadə	fantastika|nağıl
+👹	div	fantastika|məxluq|monstr|nağıl|üz|yapon
+👺	qoblin	fantastika|məxluq|monstr|nağıl|üz|yapon
+👻	ruh	fantastika|məxluq|monstr|nağıl|üz
+👼	körpə mələk	fantastika|körpə|mələk|nağıl|üz
+👽	yadplanetli	fantastika|kosmos|monstr
+👾	yadplanetli monstr	fantastika|kosmos|monstr|yadplanetli
+👿	şeytan	fantastika|iblis|nağıl|üz
+💀	kəllə	monstr|nağıl|ölüm|üz
+💁	məlumat verən şəxs	davranışsız|əl|kömək|məlumat
+💁‍♀	əl uzadan qadın	əl uzamaq|qadın|sırtıq
+💁‍♂	əl uzadan kişi	əl uzatmaq|kişi|sırtıq
+💂	keşikçi	
+💂‍♀	qadın keşikçi	keşikçi|qadın
+💂‍♂	kişi keşikçi	keçikçi|kişi
+💃	rəqs edən qadın	qadın|rəqs
+💄	dodaq boyası	kosmetika|makiyaj
+💅	dırnaq laklamaq	dırnaq|kosmetika|lak|manikür|orqan|qulluq
+💆	üz masajı	masaj|salon
+💆‍♀	üzünə masaj edən qadın	masaj|qadın|üz
+💆‍♂	üzünə masaj edən kişi	kişi|masaj|üz
+💇	saç kəsimi	bərbər|gözəllik
+💇‍♀	saçını kəsdirən qadın	qadın|saç kəsimi
+💇‍♂	saçını kəsdirən kişi	kişi|saç kəsimi
+💈	şlaqbaum	bərbər|saç düzümü|sütun
+💉	şpris	alət|çəkmək|həkim|iynə|naxoş|tibb
+💊	həb	həkim|naxoş|tibb
+💋	öpüş işarəsi	dodaq|işarə|öpüş|romantika|ürək
+💌	sevgi məktubu	məktub|poçt|romantika|sevgi|ürək
+💍	üzük	brilyant|romantika
+💎	qiymətli daş	brilyant|daş-qaş|romantika
+💏	öpüş	cütlük|romantika
+💐	buket	gül
+💑	ürəkli cütlük	cütlük|romantika|sevgi|ürək
+💒	toy	kilsə|romantika
+💓	döyünən ürək	döyünmək|ürək|ürək döyüntüsü
+💔	sınmış ürək	sındırılmış|sındırmaq|ürək
+💕	iki ürək	sevgi|ürək
+💖	qığılcımlı ürək	həyəcanlı|qığılcım|ürək
+💗	böyüyıb ürək	böyümək|həyəcanlı|nervous|ürək|ürək döyüntüsü
+💘	oxlu ürək	amur|ox|romantika|ürək
+💙	mavi ürək	mavi|ürək
+💚	yaşıl ürək	ürək|yaşıl
+💛	sarı ürək	sarı|ürək
+💜	bənövşəyi ürək	bənövşəyi|ürək
+💝	lentli ürək	lent|ürək|valentin
+💞	fırlanan ürəklr	fırlanan|ürək
+💟	ürək bəzəyi	ürək
+💠	nöqtəli romb	daxili|həndəsi|komik|romb
+💡	işıq lampası	elektrik|ideya|işıq|komik|lampa
+💢	qəzəb simvolu	acıqlı|hirsli|komik
+💣	bomba	komik
+💤	zzz	komik|yatmaq
+💥	toqquşma	bum|komik
+💦	tər damcıları	komik|sıçramaq|tər
+💧	damcı	hava|komik|soyuq|tər
+💨	sürətli hərəkət	komik|qaçış|tez getmək
+💩	pox	kakaşka|komik|monstr|peyin|üz
+💪	qatlanmış əzələ	biseps|əymək|əzələ|komik
+💫	başgicəllənməsi	komik|ulduz
+💬	nitq şarı	dialoq|komik|köpük|nitq|şar
+💭	düşüncə şarı	düşüncə|komik|köpük|şar
+💮	ağ gül	gül
+💯	100 xal	100|hundqırmızı|tam|xal
+💰	pul torbası	çanta|dollar|kisə|pul
+💱	valyuta mübadiləsi	bank|mübadilə|pul|valyuta
+💲	qalın dollar işarəsi	dollar|pul|valyuta
+💳	kredit kartı	bank|kart|kredit|pul
+💴	iena banknotu	bank|banknot|hesab|iena|yen banknotu
+💵	dollar əskinazı	bank|banknot|dollar
+💶	avro əskinazı	avro|bank|banknot
+💷	funt əskinazı	bank|əskinaz|funt
+💸	qanadlı pullar	bank|dollar|əskinaz|hesab|not
+💹	ien ilə qalxan qrafik	artım|artmaq|bank|bazar|cədvəl
+💺	oturacaq	stul
+💻	kompüter	pk|şəxsi
+💼	çemodan	
+💽	mini disk	disk|kompüter|minidisk|optik
+💾	çevik disk	çevik|disk|kompüter
+💿	optik disk	blu-rey|cd|disk|dvd|kompüter|optik
+📀	dvd	blu-rey|cd|disk|kompüter|optik
+📁	fayl qovluğu	fayl|qovluq
+📂	açıq fayl qovluğu	açıq|fayl|qovluq
+📃	qatlanmış səhifə	səhifə|sənəd|spiral
+📄	üzüyuxarı səhifə	səhifə|sənəd
+📅	təqvim	tarix
+📆	təqvimi cırmaq	təqvim
+📇	kart indeksi	işarə|kart|rolodeks
+📈	qalxan qrafik	artım|cədvəl|qrafik|trend|yuxarı
+📉	düşən qrafik	aşağı|cədvəl|qrafik|trend
+📊	diaqram	bar|cədvəl|qrafik
+📋	lövhə	
+📌	löhvə düyməsi	sancaq
+📍	dairəvi sancaq	basmadüymə|sancaq
+📎	skrepka	
+📏	düz xətkeş	düz kənarlı|xətkeş
+📐	ücbucaq xətkeş	dəst|üçbucaq|xətkeş
+📑	əlfəcin tabları	əlfəcin|işarə|marker|tablar
+📒	mühasibatlıq kitabı	dəftər
+📓	bloknot	
+📔	bəzəkli cildli dəftər	bəzənmiş|cild|dəftər|kitab
+📕	bağlı kitab	bağlı|kitab
+📖	açıq kitab	açıq|kitab
+📗	yaşıl kitab	kitab|yaşıl
+📘	mavi kitab	kitab|mavi
+📙	narıncı kitab	kitab|narıncı
+📚	kitablar	kitab
+📛	ad nişanı	ad|nişan
+📜	lülə halında bükülmüş kağız	kağız
+📝	yaddaş qeydi	karandaş
+📞	telefon dəstəyi	qəbuledən|telefon
+📟	peycer	
+📠	faks aparatı	faks
+📡	peyk antenası	antena|çanaq antenası|peyk
+📢	səsucaldıcı	ictimai ünvan|uca
+📣	meqafon	salamlama
+📤	gedənlər qutusu	gedən|göndərmək|məktub|poçt|qutu
+📥	gələnlər qutusu	gələn|məktub|poçt|qəbul etmək|qutu
+📦	bağlama	qutu
+📧	e-poçt	məktub|poçt
+📨	gələn zərf	e-poçt|elektron poçt|gələn|məktub|poçt|qəbul etmək|zərf
+📩	oxlu zərf	aşağı|e-poçt|gedən|göndərmək|məktub
+📪	endirilmiş bayraqlı bağlı poçt qutusu	aşağı|bağlı|poçt|poçt qutusu
+📫	qaldırılmış bayraqlı bağlı poçt qutusu	bağlı|poçt|poçt qutusu
+📬	qaldırılmış bayraqlı açıq poçt qutusu	açıq|poçt|poçt qutusu
+📭	endirilmiş bayraqlı açıq poçt qutusu	açıq|aşağı|poçt|poçt qutusu
+📮	poçt qutusu	poçt
+📯	poçt şeypuru	poçt|şeypur
+📰	qəzet	kağız|xəbər
+📱	mobil telefon	mobil|telefon
+📲	oxlu mobil telefon	mobil|ox|qəbul etmək|telefon|zəng
+📳	vibrasiya rejimi	mobil|rejim|telefon|vibrasiya
+📴	mobil telefonu söndürün	mobil|sönülü|telefon
+📵	mobil telefondan istifadə etmək olmaz	mobil|qadağa|qadağan olunmuş|telefon|xeyr|yox
+📶	antena siqnalları	antena|mobil telefon|mobile|siqnal|şkala|telefon
+📷	kamera	video
+📸	işıqlı kamera	işıq|kamera|video
+📹	video kamera	kamera|video
+📺	televizor	tv|video
+📻	radio	video
+📼	video kaset	kasset|vhs|video
+📽	kino projektoru	film|kino|kinofilm|projector|video
+📿	təsbeh	abid|boyunbağı|din|geyim|muncuq
+🔀	trekləri qarışdır düyməsi	kəsişən|ox
+🔁	təkrarla düyməsi	ox|saat istiqaməti|təkrarla
+🔂	bir dəfə təkrarla düyməsi	bir|ox|saat istiqaməti
+🔃	saat istiqamətində yönəlmiş şaquli ox	ox|saat istiqaməti|yenidən yüklə
+🔄	saat istiqamətinin əksinə yönəlmiş oxlar düyməsi	ox|saat istiqaməti əksinə
+🔅	tutqunluq düyməsi	aşağı|parlaqlıq|tutqun
+🔆	parlaqlıq düyməsi	parlaq|parlaqlıq
+🔇	səsucaldan sönülüdür	sakit|səs|səssiz|səsucaldan
+🔈	səsucaldan	səs
+🔉	səsucaldan aktivdir	aşağı|dalğa|səs|səsucaldan
+🔊	səsucaldan yüksəkdir	3|səs|səsucaldan|üç|uca|yüksək
+🔋	batareya	
+🔌	elektrik ştepseli	elektrik|ştepsel
+🔍	sola yönəlmiş böyüdücü şüşə	alət|axtarmaq|böyüdücü|şüşə
+🔎	sağa yönəlmiş böyüdücü şüşə	alət|axtarmaq|böyüdücü|şüşə
+🔏	qələmli kilid	kilid|məxfi|mürəkkəb|qələm|qələm ucu
+🔐	açarla bağlanmış kilid	açar|bağlı|kilid|secure
+🔑	açar	kilid|parol
+🔒	kilid	bağlı
+🔓	açıq kilid	açıq|kilid|kilidi açmaq
+🔔	zəng	
+🔕	üstündən xətt çəkilmiş zəng	qadağa|qadağan olunmuş|sakit|səssiz
+🔖	əlfəcin	işarə
+🔗	zəncir	
+🔘	radio düyməsi	düymə|həndəsi|radio
+🔙	geriyə yönəlmiş ox	arxa|ox
+🔚	sona yönəlmiş ox	ox|son
+🔛	aktivdir! oxu	işarə|ox|üstündə
+🔜	tezliklə oxu	ox|tezliklə
+🔝	yuxarı yönəlmiş ox	ox|üst|yuxarı
+🔞	18 yaşından aşağı olanlara olmaz	18|həddi-buluğa çatmamış|on səkkiz|on səkkiz yaşdan aşağıya olmaz|qadağandır|yaş məhdudiyyəti
+🔟	klaviatura qapağı: 10	klaviatura qapağı
+🔠	böyük hərflərlə latın daxiletməsi	böyük hərf|daxiletmə|hərflər|latın
+🔡	kiçik hərflərlə latın daxiletməsi	abcd|daxiletmə|hərflər|kiçik hərf|latın
+🔢	daxiletmə rəqəmləri	1234|daxiletmə|rəqəmlər
+🔣	daxiletmə simvolları	daxiletmə
+🔤	latın hərfləri daxiletməsi	abc|daxiletmə|əlifba|hərflər|latın
+🔥	alov	alət
+🔦	fənər	alət|elektrik|işıq
+🔧	təmir açarı	alət
+🔨	çəkic	alət
+🔩	bolt və qayka	alət|bolt|qayka
+🔪	mətbəx bıçağı	alət|bişirmək|bıçaq|hoço|silah
+🔫	tapança	alət|revolver|silah
+🔬	mikroskop	alət
+🔭	teleskop	alət
+🔮	kristal kürə	alət|fantastika|kristal|nağıl|top|var-dövlət
+🔯	nöqtəli altıguşəli ulduz	ulduz|var-dövlət
+🔰	yaponların başlayan üçün simvolu	alət|başlayan|sarı|şevron|yapon
+🔱	üçdiş emblem	alət|emblem|gəmi|lövbər|üçdiş
+🔲	qara kvadrat düymə	düymə|həndəsi|kvadrat
+🔳	ağ kvadrat düymə	düymə|göstərilmiş|həndəsi|kvadrat
+🔴	qırmızı dairə	dairə|həndəsi|qırmızı
+🔵	mavi dairə	dairə|həndəsi|mavi
+🔶	böyük narıncı romb	brilyant|həndəsi|narıncı
+🔷	böyük mavi romb	həndəsi|mavi|romb
+🔸	balaca narıncı romb	brilyant|həndəsi|narıncı
+🔹	balaca mavi romb	həndəsi|mavi|romb
+🔺	yuxarı yönəlmiş qırmızı üçbucaq	həndəsi|qırmızı
+🔻	aşağı yönəlmiş qırmızı üçbucaq	aşağı|həndəsi|qırmızı
+🔼	yuxarı düyməsi	düymə|ox|qırmızı
+🔽	aşağı düyməsi	aşağı|düymə|ox|qırmızı
+🕉	om	din|hindu
+🕊	göyərçin	quş|sülh|uçmaq
+🕋	kəbə	din|islam|müsəlman
+🕌	məscid	din|islam|müsəlman
+🕍	sinaqoq	din|məbəd|yəhudi
+🕎	hanukiya	din|kandelyabr|şamdan
+🕐	bir tamam	00|1|1:00|bir|saat
+🕑	iki tamam	00|2|2:00|iki|saat
+🕒	üç tamam	00|3|3:00|saat|üç
+🕓	dörd tamam	00|4|4:00|dörd|saat
+🕔	beş tamam	00|5|5:00|beş|saat
+🕕	altı tamam	00|6|6:00|altı|saat
+🕖	yeddi tamam	00|7|7:00|saat|yeddi
+🕗	səkkiz tamam	00|8|8:00|saat|səkkiz
+🕘	doqquz tamam	00|9|9:00|doqquz|saat
+🕙	on tamam	00|10|10:00|on|saat
+🕚	on bir tamam	00|11|11:00|on bir|saat
+🕛	12 tamam	00|12|12:00|on iki|saat
+🕜	ikinin yarısı	1|1:30|30|bir|otuz|saat
+🕝	üçün yarısı	2|2:30|30|iki|otuz|saat
+🕞	dördün yarısı	3|3:30|30|otuz|saat|üç
+🕟	beşin yarısı	30|4|4:30|dörd|otuz|saat
+🕠	altının yarısı	30|5|5:30|beş|otuz|saat
+🕡	yeddinin yarısı	30|6|6:30|altı|otuz|saat
+🕢	səkkizin yarısı	30|7|7:30|otuz|saat|yeddi
+🕣	doqquzun yarısı	30|8|8:30|otuz|saat|səkkiz
+🕤	onun yarısı	30|9|9:30|doqquz|otuz|saat
+🕥	on birin yarısı	10|10:30|30|on|otuz|saat
+🕦	on ikinin yarısı	11|11:30|30|on bir|otuz|saat
+🕧	birin yarısı	12|12:30|30|on iki|otuz|saat
+🕯	şam	işıq
+🕰	buxarı saat	saat
+🕳	deşik	
+🕴	işgüzar kostyumlu kişi	biznes|kişi|kostyum
+🕵	detektiv	casus|xəfiyyə
+🕵‍♀	qadın detektiv	casus|detektiv|qadın|xəfiyyə
+🕵‍♂	kişi detektiv	casus|detektiv|kişi|xəfiyyə
+🕶	gün eynəyi	eynək|göz|tünd
+🕷	hörümçək	həşərat
+🕸	hörümçək toru	hörümçək|tor
+🕹	coystik	oyun|video oyun
+🕺	əylənən kişilər	kişi|mahnı|rəqs
+🖇	birləşmiş sancaqlar	əlaqə|sancaq
+🖊	qələm	diyircəkli qələm
+🖋	avto qələm	avto|qələm
+🖌	fırça	çəkmək
+🖍	yağlı karandaş	karandaş
+🖐	barmaqları aralı şəkildə qaldırılmış əl	aralı|barmaq|əl|orqan
+🖕	orta barmaq	barmaq|əl
+🖖	vulkan salamı	barmaq|əl|orqan|spok|vulkan
+🖤	qara-ürək adam	pis|qara|ürək|xislət
+🖥	masaüstü kompüter	kompüter|masaüstü
+🖨	printer	kompüter
+🖱	kompüter siçanı	3|düymə|kompüter|siçan|üç
+🖲	kürəşəkilli manipulyator	kompüter
+🖼	şəkilli çərçivə	çəkmək|çərçivə|incəsənət|muzey|şəkil
+🗂	kart indeksi arakəsmələri	arakəsmə|işarə|kart
+🗃	kart faylı qutusu	fayl|kart|qutu
+🗄	fayl şkafı	fayl|kabinet
+🗑	zibilqabı	
+🗒	spiral dəftər	bloknot|qeyd|spiral
+🗓	spiral təqvim	bloknot|spiral|təqvim
+🗜	sıxma	alət|kəlbətin
+🗝	köhnə açar	açar|kilid|köhnə
+🗞	bükülmüş qəzet	burulmuş|kağız|qəzet|xəbər
+🗡	xəncər	bıçaq|silah
+🗣	danışan baş	baş|danışan|danışmaq|siluet|üz
+🗨	boş nitq şarı	dialoq|nitq
+🗯	sağ qəzəb şarı	acıqlı|hirsli|köpük|şar
+🗳	səsvermə kağızı olan seçki qutusu	qutu|seçki
+🗺	dünya xəritəsi	dünya|xəritə
+🗻	fuji dağı	dağ|fuji
+🗼	tokiyo qalası	qala|tokio
+🗽	azadlıq heykəli	azadlıq|heykəl
+🗾	yaponiyanın xəritəsi	xəritə|yaponiya
+🗿	moai	heykəl|üz
+😀	gülən üz	gülmək|üz
+😁	gülən gözlərlə gülən üz	göz|gülmək|təbəssüm|üz
+😂	sevinc göz yaşları olan üz	göz yaşı|gülüş|sevinc|üz
+😃	açıq ağızla gülən üz	açıq|ağız|təbəssüm|üz
+😄	açıq ağız və gülən gözlərlə gülən üz	açıq|ağız|göz|təbəssüm|üz
+😅	açıq ağız və soyuq tərlə gülən üz	açıq|soyuq|təbəssüm|tər|üz
+😆	açıq ağız və bərk yumulmuş gözlərlə gülən üz	açıq|ağız|gülüş|məmnun|təbəssüm|üz
+😇	başında halə gülmsəyən üz	fantastika|halə|mələk|məsum
+😈	buynuzlu gülən üz	buynuz|fantastika|nağıl|təbəssüm|üz
+😉	göz vuran üz	göz vurmaq|üz
+😊	gülən gözlərlə gülümsəyən üz	göz|təbəssüm|utanma|üz
+😋	dadlı yeməkdən həzz alan üz	dadlı|həzz almaq|təbəssüm|um|üz|yum
+😌	rahat üz	üz|yüngülləşmiş
+😍	ürək formalı gözləri olan gülən üz	göz|sevgi|təbəssüm|ürək|üz
+😎	gün eynəyi ilə gülən üz	eynək|göz|gün eynəyi|günəş
+😏	özündən razı gülümsəyən üz	özündən razı gülümsəmək|üz
+😐	neytral üz	neytral|soyuqqanlı|üz
+😑	ifadəsiz üz	donuq|durğun|ifadəsiz|üz
+😒	kefsiz üz	kefsiz|narazı|üz
+😓	soyuq tərli üz	soyuq|tər|üz
+😔	fikirli üz	fikirli|məyus|üz
+😕	çaşqın üz	çaşqın|üz
+😖	utanan üz	utanan|üz
+😗	öpən üz	öpüş|üz
+😘	öpüş göndərən üz	öpüş|ürək|üz
+😙	gülən gözlərlə öpən üz	göz|öpüş|təbəssüm|üz
+😚	bağlı gözlərlə öpən üz	bağlı|göz|öpüş|üz
+😛	dilini çıxarmış üz	dil|üz
+😜	dilini çıxarmış və göz vuran üz	dil|göz|göz vurmaq|üz|zarafat
+😝	dilini çıxarmış və gözlərini möhkəm bağlamış üz	dad|dil|göz|qorxulu|üz
+😞	məyus üz	məyus|üz
+😟	narahat üz	narahat|üz
+😠	hirsli üz	acıqlı|hirsli|üz
+😡	acıqlı üz	acıq etmək|acıqlı|hirsli|qəzəb|qırmızı|üz
+😢	ağlayan üz	ağlamaq|göz yaşı|qəmli|üz
+😣	inadkar üz	inadkar|üz
+😤	burnundan tüstü çıxan üz	qalib|üz|zəfər
+😥	məyus lakin rahat üz	hmm|qəmli|üz|yüngülləşmiş
+😦	ağzı açıq qaşqabaqlı üz	açıq|ağız|qaşqabaqlı|üz
+😧	kədərli üz	kədərli|üz
+😨	qorxmuş üz	qorxu|qorxulu|ürkmüş|üz
+😩	yorulmuş üz	əzgin|usanmış|üz
+😪	yuxulu üz	üz|yatmaq
+😫	yorğun üz	üz|yorğun
+😬	üz-gözünü turşudan üz	üz|üz-gözünü turşutmaq
+😭	bərkdən ağlayan üz	ağlamaq|göz yaşı|hönkürtü|qəmli|üz
+😮	ağzı açıq üz	açıq|ağız|simpatiya|üz
+😮‍💨	nəfəs alan üz	ciyərəçəkmə|nəfəsalma|pıçıldama
+😯	heyrətlənmiş üz	heyrətlənmiş|susmuş|təəccüblənmiş|üz
+😰	ağzı açıq və soyuq tər olan üz	açıq|ağız|mavi|soyuq
+😱	qorxudan çığıran üz	çeynəmək|çığırmaq|qorxu|qorxulu|ürkmüş|üz
+😲	təəccüblənmiş üz	şoka düşmüş|tamamilə|təəccüblənmiş|üz
+😳	qızarmış üz	karıxmış|qızarmış|üz
+😴	yatan üz	üz|yatmaq|zzz
+😵	başıgicəllənən üz	başgicəllənmə|üz
+😵‍💫	spiral gözlü üz	başgicəllənmə|hipnozlanmış|problem|spiral
+😶	ağızsız üz	ağız|sakit|səssiz|üz
+😶‍🌫	buludlu üz	bulud|buludlu baş
+😷	tibbi maskalı üz	həkim|maska|naxoş|soyuq|tibb|üz
+😸	gözləri gülən dişini ağardan pişik üzü	dişini ağartmaq|göz|pişik|təbəssüm|üz
+😹	sevinc göz yaşları olan pişik üzü	göz yaşı|pişik|sevinc|üz
+😺	ağzı açıq gülən pişik üzü	açıq|ağız|pişik|təbəssüm|üz
+😻	ürək formalı gözləri olan gülən pişik üzü	göz|pişik|sevgi|təbəssüm|ürək|üz
+😼	əyri-əyri gülən pişik üzü	əyri|kinayəli|pişik|təbəssüm|üz
+😽	bağlı gözlərlə öpən pişik üzü	göz|öpüş|pişik|üz
+😾	acıqlı pişik üzü	acıq etmək|pişik|üz
+😿	ağlayan pişik üzü	ağlamaq|göz yaşı|pişik|qəmli|üz
+🙀	təəccüblənmiş pişik üzü	əzgin|oh|pişik|təəccüblənmiş|üz
+🙁	bir az qaşqabaqlı üz	qaşqabaqlı|üz
+🙂	yüngülcə gülümsəyən üz	təbəssüm|üz
+🙂‍↔	başı üfüqi silkələmək	silkələmək|yox
+🙂‍↕	başı şaquli silkələmək	hə|silkələmək
+🙃	başı-aşağı üz	baş-aşağı|üz
+🙄	gözlərini fırladan üz	fırlatmaq|göz|üz
+🙅	yox jesti	əl|jest|qadağa|qadağan olunmuş|xeyr|yox
+🙅‍♀	əleyhinə olan qadın	əl|əleyhinə|jest|qadağandır|qadın
+🙅‍♂	əleyhinə olan kişi	əl|əleyhinə|jest|kişi|qadağandır|yox
+🙆	ok jesti	əl|jest|ok
+🙆‍♀	lehinə olan qadın	əl|jest|lehinə|qadın
+🙆‍♂	lehinə olan kişi	əl|jest|kişi|lehinə
+🙇	tənzim edən adam	jest|tənzim etmək|üzr|üzr istəmək
+🙇‍♀	baş əyən qadın	alqış|jest|lehinə|qadın|tənzim|üzrxahlıq
+🙇‍♂	baş əyən kişi	alqış|jest|kişi|lehinə|tənzim|üzrxahlıq
+🙈	pisliyi görümürəm	baxmaq|jest|meymun|qadağa
+🙉	pisliyi eşitmirəm	eşitmək|jest|meymun|qadağa
+🙊	pis danışmıram	danışmaq|jest|meymun|qadağa
+🙋	əlini qaldıran xoşbəxt adam	əl|jest|qaldırılmış|xoşbəxt
+🙋‍♀	əl qaldıran qadın	əl qaldırmaq|jest|qadın
+🙋‍♂	əl qaldıran kişi	əl qaldırmaq|jest|kişi
+🙌	əllərini qaldıran adam	bayram|əl|jest|orqan|qaldırılmış|ura
+🙍	qaşqabaqlı adam	jest|qaşqabaqlı
+🙍‍♀	kefsiz qadın	jest|qadın|qaşbaqlı
+🙍‍♂	kefsiz kişi	jest|kişi|qaşqabaqlı
+🙎	acıq edən adam	acıq etmək|jest
+🙎‍♀	acıqlı qadın	acıqlı|jest|qadın
+🙎‍♂	acıqlı kişi	acıqlı|jest|kişi
+🙏	qatlanmış əllər	dua etmək|əl|jest|orqan|qatlanmış
+🚀	raket	kosmos|nəqliyyat
+🚁	helikopter	nəqliyyat
+🚂	lokomotiv	buxar|dəmir yolu|mühərrik|nəqliyyat|qatar
+🚃	dəmir yolu qatarı vaqonu	dəmir yolu|elektrik|maşın
+🚄	yüksək sürətli qatar	dəmir yolu|nəqliyyat|qatar|sərnişin ekspressi|sürət
+🚅	gülləyə bənzər ucluqlu yüksək sürət qatarı	dəmir yolu|güllə|nəqliyyat|qatar|sərnişin ekspressi|sürət
+🚆	qatar	dəmir yolu|nəqliyyat
+🚇	metro	nəqliyyat
+🚈	işıq qatarı	dəmir yolu|nəqliyyat
+🚉	stansiya	dəmir yolu|nəqliyyat|qatar
+🚊	stritkar	nəqliyyat|trolleybus
+🚋	tramvay vaqonu	avtomobil|tramvay|trolleybus
+🚌	avtobus	nəqliyyat
+🚍	yaxınlaşan avtobus	avtobus|nəqliyyat|yaxınlaşma
+🚎	trolleybus	avtobus|nəqliyyat|tramvay
+🚏	avtobus dayanacağı	avtobus|dayanacaq|dayanmaq
+🚐	mini avtobus	avtobus|nəqliyyat
+🚑	təcili yardım maşını	nəqliyyat
+🚒	yanğınsöndürən	mühərrik|nəqliyyat|yanğın|yük maşını
+🚓	polis maşını	maşın|nəqliyyat|patrul|polis
+🚔	yaxınlaşan polis maşını	maşın|nəqliyyat|polis|yaxınlaşma
+🚕	taksi	nəqliyyat
+🚖	yaxınlaşan taksi	nəqliyyat|taksi|yaxınlaşma
+🚗	avtomobil	maşın|nəqliyyat
+🚘	yaxınlaşan avtomobil	avtomobil|maşın|nəqliyyat|yaxınlaşma
+🚙	rekreasiya avtomobili	nəqliyyat|rekreasiya|rn
+🚚	yük maşını	çatdırılma|nəqliyyat
+🚛	konteynerli maşın	nəqliyyat|yarım|yük maşını
+🚜	traktor	nəqliyyat
+🚝	monorels	nəqliyyat
+🚞	dağ yolu	dağ|dəmir yolu|maşın|nəqliyyat
+🚟	asma dəmir yolu	asılma|dəmir yolu|nəqliyyat
+🚠	dağ kanatı	dağ|kabel|nəqliyyat|qondola
+🚡	hava tramvayı	hava|kabel|kanat yol|maşın
+🚢	gəmi	nəqliyyat
+🚣	avarçəkmə qayığı	nəqliyyat|qayıq
+🚣‍♀	qayıqçı qadın	avarlı qayıq|qadın|qayıq
+🚣‍♂	qayıqçı kişi	avarlı qayıq|kişi|qayıq
+🚤	sürətli qayıq	nəqliyyat|qayıq
+🚥	üfüqi işıqfor	işıq|nəqliyyat|siqnal
+🚦	şaquli işıqfor	işıq|nəqliyyat|siqnal
+🚧	tikinti	maneə
+🚨	polis maşının işığı	fırlanan|işıq|maşın|mayak|nəqliyyat|polis
+🚩	üçbucaq bayraq	poçt
+🚪	qapı	
+🚫	qadağandır	giriş|qadağan olunmuş|xeyr|yox
+🚬	siqaret	
+🚭	siqaret çəkmək olmaz	qadağa|qadağan olunmuş|siqaret|xeyr|yox
+🚮	zibili qutuya atın işarəsi	zibil|zibil qutusu
+🚯	zibil atmaq olmaz	qadağa|qadağan olunmuş|xeyr|yox|zibil
+🚰	içməli su	içmək|içməli|su
+🚱	su içməli deyil	içməli deyil|içməyə yararsız|su
+🚲	velosiped	nəqliyyat
+🚳	velosiped sürmək olmaz	bayk|nəqliyyat|qadağa|qadağan olunmuş|velosiped
+🚴	velosipedçi	bayk|velosiped
+🚴‍♀	velosipedçi qadın	qadın|velosiped|velosiped sürmək|velosipedçi
+🚴‍♂	velosipedçi kişi	kişi|velosiped|velosiped sürmək|velosipedçi
+🚵	dağ velosipedçisi	bayk|dağ|velosiped|velosipedçi
+🚵‍♀	dağ velosipedçisi qadın	dağ|qadın|velosiped|velosiped sürmək|velosipedçi
+🚵‍♂	dağ velosipedçisi kişi	dağ|kişi|velosiped|velosipedçi
+🚶	piyada	gəzinti|gəzmək|yürüş
+🚶‍♀	gəzən qadın	gəzinti|qadın|yürüş
+🚶‍♀‍➡	gəzən qadın sağa baxan	gəzən qadın|gəzinti|qadın|yürüş
+🚶‍♂	gəzən kişi	gəzinti|kişi|yürüş
+🚶‍♂‍➡	gəzən kişi sağa baxan	gəzən kişi|gəzinti|kişi|yürüş
+🚶‍➡	piyada sağa baxan	gəzinti|gəzmək|piyada|yürüş
+🚷	piyadalara keçmək olmaz	piyada|qadağa|qadağan olunmuş|xeyr|yox
+🚸	uşaqlar yol keçir	keçmək|nəqliyyat|piyada|uşaq
+🚹	kişi tualeti	ayaqyolu|kişi|tualet|wc
+🚺	qadın tualeti	ayaqyolu|qadın|tualet|wc
+🚻	ayaqyolu	tualet|WC
+🚼	körpə simvolu	bələyi dəyişmək|körpə|körpə işarəsi
+🚽	tualet	
+🚾	wc	ayaqyolu|su|tualet|tualet otağı
+🚿	duş	su
+🛀	vanna qəbul edən adam	hamam|vanna
+🛁	vanna	hamam
+🛂	pasport yoxlaması	pasport|yoxlama
+🛃	gömrük	
+🛄	baqajın verilməsi	baqaj|tələb
+🛅	saxlama kamerası	baqaj|şkaf|yük
+🛋	divan və lampa	divan|lampa|otel
+🛌	yataqda uzanmış adam	otel|yatmaq
+🛍	alış-veriş çantaları	çanta|otel|şoppinq
+🛎	xidmət zəngi	otel|xidmətçi|zəng
+🛏	yataq	otel|yatmaq
+🛐	tapınaq	din|tapınmaq
+🛑	dayanmaq işarəsi	dayanmaq|yol işarəsi
+🛒	alış-veriş arabası	alış-veriş|araba|kisə
+🛕	hindu məbədi	hindu|məbədi
+🛖	alaçıq	çadır|depo|ev
+🛗	lift	əlverişlilik|qaldırıcı|qaldırmaq
+🛜	naqilsiz	internet|kompüter|şəbəkə
+🛝	oyun slaydı	əyləncə parkı|oynamaq
+🛞	təkər	dairə|növbə
+🛟	üzük buy	həyat qoruyucu|təhlükəsizlik|üzmək|xilasetmə
+🛠	çəkic və açar	açar|alət|çəkic
+🛡	qalxan	silah
+🛢	neft silindiri	neft|silindir
+🛣	şosse	yol
+🛤	dəmir yolu	qatar
+🛥	motorlu qayıq	nəqliyyat|qayıq
+🛩	balaca təyyarə	nəqliyyat|təyyarə
+🛫	təyyarə qalxır	nəqliyyat|qeydiyyat|təyyarə|uçuş|uçuşlar
+🛬	təyyarə enir	daxilolma|daxilolmalar|eniş|nəqliyyat|təyyarə
+🛰	peyk	kosmos|nəqliyyat
+🛳	sərnişin gəmisi	gəmi|nəqliyyat|sərnişin
+🛴	samokat	skuter
+🛵	motorlu skuter	motorlu|motosikl|skuter
+🛶	qayıq	sürmə
+🛷	sanka	kirşə|xizək
+🛸	uçan boşqab	UFO
+🛹	skeytbord	bord
+🛺	avto-rikşa	tuk-tuk
+🛻	pikap yüngül avtomobil	pikap|yük avtomobili
+🛼	diyircəkli konki	diyircək|konki
+🟠	narıncı dairə	dairə|narıncı
+🟡	sarı dairə	dairə|sarı
+🟢	yaşıl dairə	dairə|yaşıl
+🟣	bənövşəyi dairə	bənövşəyi|dairə
+🟤	qəhvəyi dairə	dairə|qəhvəyi
+🟥	qırmızı kvadrat	kvadrat|qırmızı
+🟦	göy kvadrat	göy|kvadrat
+🟧	narıncı kvadrat	kvadrat|narıncı
+🟨	sarı kvadrat	kvadrat|sarı
+🟩	yaşıl kvadrat	kvadrat|yaşıl
+🟪	bənövşəyi kvadrat	bənövşəyi|kvadrat
+🟫	qəhvəyi kvadrat	kvadrat|qəhvəyi
+🟰	ağır bərabərlik işarəsi	bərabərlik|riyaziyyat
+🤌	çimdik	barmaqlar|əl jesti|sarkastik|sorğu-sual
+🤍	ağ ürək	ağ|ürək
+🤎	qəhvəyi ürək	qəhvəyi|ürək
+🤏	sıxan əl	kiçik say
+🤐	ağzı bağlanmış üz	ağız|üz|zəncirbənd
+🤑	ağzı pul olan üz	ağız|pul|üz
+🤒	termometrli	naxoş|termometr|üz|xəstə
+🤓	axmaq üz	axmaq|gicbəsər|üz
+🤔	düşünən üz	düşünür|üz
+🤕	baş sarğılı üz	sarğı|üz|xəsarət|zədə
+🤖	robot üz	monstr|robot|üz
+🤗	qucaqlayan üz	qucaqlama|qucaqlaşmaq|üz
+🤘	buynuz işarəsi	barmaq|buynuzlar|əl|əla|orqan
+🤙	mənə zəng et	əlaqə|telefon|yığmaq|zəng
+🤚	yuxarı qalxan əl arxası	arxa|əl|qaldırmaq|yuxarı
+🤛	sola yönələn yumruq	sol|yumruq|zərbə
+🤜	sağa yönələn yumruq	sağ|yumruq|zərbə
+🤝	salamlaşmaq	əl sıxmaq|görüşmək|salam
+🤞	ümid edirəm	inam|ümid
+🤟	sevgi jesti	sevgi əli
+🤠	papaqlı qaqaş üzü	papaqlı|qaqaş|üz
+🤡	kloun üzü	kloun|üz
+🤢	iyrənən üz	iyrənmək|üz
+🤣	gülməkdən nəfəsi kəsilmək	diyirlənən|gülüş|üz|yer
+🤤	ağız sulanan üz	ağız|sulanmaq|üz
+🤥	yalançı adam üzü	adam|üzü|yalançı
+🤦	inanmaq olmur	daha sözüm yoxdur|inanılmaz
+🤦‍♀	üzünü tutan qadın	acıqlanma|inamsızlıq|qadın|üzünü tutmaq
+🤦‍♂	üzünü tutan kişi	acıqlanma|inamsızlıq|kişi|üzünü tutmaq
+🤧	asqıran üz	asqırmaq|qrip|sifət|üz
+🤨	qaşları qalxmış üz	inamsız|skeptik
+🤩	ulduza heyranlıq	gözlər|gülən|ulduz|üz
+🤪	dəcəl üz	böyük|göz|kiçik
+🤫	tərpənən sifət	sakit|tərpənən
+🤬	ağızda simvolları olan üz	söymək
+🤭	ağzını əli ilə örtmüş üz	vay
+🤮	qusan üz	qusmaq|xəstə
+🤯	partlayan baş	şoka düşmüş
+🤰	hamilə qadın	hamilə|qadın|uşaq
+🤱	uşaq əmizdirmə	döş|körpə|yedirtmə
+🤲	əllər yuxarı	dua
+🤳	özçəkim	foto|selfi|şəkil
+🤴	oğlan şahzadə	şah|şahzadə
+🤵	smokinqli şəxs	bəy|şəxs|smokinq
+🤵‍♀	smokinqli qadın	qadın|smokinq
+🤵‍♂	smokinqli adam	adam|smokinq
+🤶	xanım Klaus	ana|bayram|Klaus|Milad|xanım
+🤷	çiynini çəkmək	bilməmək|tərəddüd
+🤷‍♀	çiynini çəkən qadın	bilməzlik|çiynini çəkmək|laqeydlik|qadın|şübhə
+🤷‍♂	çiynini çəkən kişi	bilməzlik|çiynini çəkmək|kişi|laqeydlik|şübhə
+🤸	akrobatik hərəkət	akrobatika|hərəkət|idman
+🤸‍♀	aktobat qadın	akrobat|gimnast|idman|qadın|şəxs
+🤸‍♂	akrobat kişi	akrobat|gimnast|idman|kişi|şəxs
+🤹	janqlyor	hoqqabaz
+🤹‍♀	jonqlyor qadın	çox-tapşırıqlı|jonqlyor|qadın
+🤹‍♂	jonqlyor kişi	çox-tapşırıqlı|jonqlyor|kişi
+🤺	qılınc oynatma	idman|qılınc|yarışma
+🤼	güləş	döyüş|idman
+🤼‍♀	güləşçi qadın	güləş|idman|qadın|şəxs
+🤼‍♂	güləşçi kişi	güləş|idman|kişi|şəxs
+🤽	su polosu	idman|polo|su|top|yarışma
+🤽‍♀	su poloçusu qadın	idman|qadın|su polosu
+🤽‍♂	su poloçusu kişi	idman|kişi|su polosu
+🤾	həndbol	idman|yarışma
+🤾‍♀	həndbolçu qadın	hendbol|idman|qadın
+🤾‍♂	həndbolçu kişi	hendbol|idman|kişi
+🤿	dalğıc maskası	akvalanq|dalğıc
+🥀	solmuş gül	gül|solmaq
+🥁	davul	dəf|nağara
+🥂	badələri qaldırmaq	badə|sağlıq demək|toqquşdurmaq
+🥃	viski stəkanı	içki|likör|spirtli
+🥄	qaşıq	süfrə|yemək
+🥅	darvaza	futbol|idman|qapı|top
+🥇	qızıl medal	1-ci yer|qalib|yarışma
+🥈	gümüş medal	2-ci yer|qalib|yarışma
+🥉	bürünc medal	3-cü yer|qalib|yarışma
+🥊	boks əlcəyi	boks|döyüş|əlcək
+🥋	döyüş idmanı geyimi	cüdo|döyüş|idman|karate
+🥌	qıvrım daş	oyun|qaya
+🥍	lakross	çubuq|qol|top
+🥎	softbol	əlçək|qoltuqaltı|top
+🥏	uçan disk	sonuncu
+🥐	kruasan	çay|kökə|qəlyanaltı
+🥑	avokado	meyvə
+🥒	xiyar	tərəvəz
+🥓	bekon	ət
+🥔	kartof	tərəvəz
+🥕	kök	tərəvəz
+🥖	kərpic çörək	çörək|tikə|yemək
+🥗	salat	tərəvəz|yaşıl
+🥘	dayaz qazan	dayaz|qazan|qida|yemək
+🥙	qutab	bişirmək|yemək
+🥚	yumurta	yemək
+🥛	bir stəkan süd	içki|stəkan|süd
+🥜	yer fındığı	çərəz
+🥝	kivi	meyvə
+🥞	blin	kökə|yemək
+🥟	klyotek	empanada|gyoza|jiaozi|pierogi|potsticker
+🥠	bəxt peçenyesi	peyğəmbərlik
+🥡	özünlə aparmaq qutusu	stridiya vedrəsi
+🥢	yemək çubuqları	haşi
+🥣	qaşıq ilə kasa	dənəvər|səhər yeməyi
+🥤	borucuqlu stəkan	şirə|soda
+🥥	kokos	palma
+🥦	brokkoli	yabanı kələm
+🥧	piroq	tort
+🥨	pretsel	burulmuş
+🥩	ət tikəsi	steyk
+🥪	sendviç	çörək
+🥫	konserv qida	konserv
+🥬	kahı	göyərti|kələm|salat
+🥭	manqo	meyvə|tropik
+🥮	ay piroqu	festival|payız|yuebin
+🥯	bublik	bulki|çörəkxana
+🥰	3 ürəkli təbəssümlü üz	aşiqlik|sevgi|vurulmaq
+🥱	əsnəyən üz	bezmiş|əsnəyən|yorğun
+🥲	göz yaşları ilə gülümsəyən üz	göz yaşı|gülümsəyir|həyəcanlı|lovğa|məmnun|yüngül
+🥳	parti edən üz	bayram etmək|buynuz|papaq|parti
+🥴	gicəllənən üz	birtəhər|çəp gözlər|əyri ağız|gicəllənən|sərxoş
+🥵	pörtləmiş üz	hot|istivurma|qızarmış üz|qızdırma|tərləmə
+🥶	donmuş üz	buz|donmuş|donvurma|göy üz|soyuq
+🥷	nindza	döyüşçü|gizli|gizlilik
+🥸	maskalanmış üz	burun|eynəklər|inkoqnito|maskalama|üz
+🥹	dolmuş gözləri olan üz	ağlamaq|hirsli|müqavimət|qəmli|qürurlu
+🥺	yalvaran üz	mərhəmət|nəm gözlər|yalvarış
+🥻	sari	geyim|paltar
+🥼	laboratoriya geyimi	həkim|qaynaq|təcrübə
+🥽	su eynəyi	göz müdafiyəsi|qaynaq|üzmək
+🥾	gəzinti botinkası	botinka|əşyaları yığmaq|gəzinti|kempinq
+🥿	yastı ayaqqabı	botinka|əşyaları yığmaq|gəzinti|kempinq
+🦀	qırmızı xərçəng	xərçəng|zodiak
+🦁	aslan	şir|şir üzü|üz|zodiak
+🦂	əqrəb	zodiak
+🦃	hinduşka	quş
+🦄	təkbuynuz	təkbuynuz üzü|üz
+🦅	qartal	quş
+🦆	ördək	quş
+🦇	yarasa	vampir
+🦈	akula	balıq|yırtıcı
+🦉	bayquş	müdrik|quş
+🦊	tülkü	heyvan|sifət
+🦋	kəpənək	həşərat|uçan canlı
+🦌	maral	heyvan
+🦍	qorilla	
+🦎	kərtənkələ	sürünən
+🦏	kərgədan	heyvan
+🦐	krevet	su canlısı|xərçəng
+🦑	səkkiz ayaq	su canlısı
+🦒	zürafə	ləkələr
+🦓	zebra	zolaq
+🦔	kirpi	tikanlı
+🦕	sauropod	braxiozavr|brontozavr|diplodok
+🦖	Tireks	Tirannozavr Reks
+🦗	cırcırama	çəyirtkə
+🦘	kenquru	Avstraliya|kenquru balası|kisəli|tullanma
+🦙	lama	alpaka|quanako|vikunya|yun
+🦚	tovuz	farmazon|qürrəli|quş
+🦛	hippopotam	hippo
+🦜	tutuquşu	pirat|quş|söhbət
+🦝	yenot	hiyləgər|maraq içində olan
+🦞	lobster	caynaq|dəniz mətbəxi|xərçəng əti
+🦟	ağcaqanad	həşərat|malariya|qızdırma|virus|xəstəlik
+🦠	mikrob	amöb|bakteriya|virus
+🦡	porsuq	zəhlətökən
+🦢	qu	qu balası|quş|suya girmə
+🦣	mamont	böyük|diş|xovlu|yox olma
+🦤	dodo	böyük|Mavriki|yox olma
+🦥	tənbəl	yavaş
+🦦	samur	balıqtutma|oynamağa həvəsli
+🦧	oranqutanq	böyük meymun
+🦨	skunsk	üfunət
+🦩	flaminqo	rəngli|tropik
+🦪	stridiya	mirvari|suyagirmə
+🦫	qunduz	dişi
+🦬	bizon	kəl|sürü|zubr
+🦭	suiti	dəniş şiri
+🦮	bələdçi it	bələdçi|kor
+🦯	zond	əlverişlilik|kor
+🦰	qırmızı saç	kürən
+🦱	buruq saç	afro|buruq|zülf
+🦲	keçəl	kimya terapiyası|qırxılmış|saçsız
+🦳	ağ saç	ağ|boz|qoca|saç
+🦴	sümük	skelet
+🦵	qıç	əza|təpik
+🦶	ayaq	pəncə|təpik
+🦷	diş	stomatoloq
+🦸	superqəhrəman	qəhrəman|supergüc|xeyirxah
+🦸‍♀	qadın superqəhrəman	qadın|qəhrəman|supergüc|xeyirxah
+🦸‍♂	kişi superqəhrəman	kişi|qəhrəman|supergüc|xeyirxah
+🦹	supercani	cani|cinayətkar|pis|supergüc
+🦹‍♀	qadın supercani	cani|kriminal|pis|qadın|supergüc
+🦹‍♂	kişi supercani	cani|kişi|kriminal|pis|supergüc
+🦺	güvənlik jaketi	güvənlik|jaket|təcililik
+🦻	eşitmə cihazlı qulaq	eşitmə problemi
+🦼	motorlu təkərli kreslo	əlverişlilik
+🦽	manual təkərli kreslo	əlverişlilik
+🦾	mexaniki əl	protez
+🦿	mexaniki ayaq	protez
+🧀	pendir	
+🧁	keks	çörəkxana|şirniyyat
+🧂	duz	duzqabı|ədviyyat
+🧃	içki qutusu	şirə qutusu
+🧄	sarımsaq	dadlandırma
+🧅	soğan	dadlandırma
+🧆	falafel	küftə|noxud
+🧇	vafli	dəmir|qərarsız
+🧈	kərə yağı	süd məhsulu
+🧉	mate	içki
+🧊	buz kubu	aysberq|soyuq
+🧋	köpüklü çay	çay|köpük|mirvari|süd
+🧌	troll	fentezi|monstr|nağıl
+🧍	duran adam	durmaq
+🧍‍♀	duran qadın	duran|qadın
+🧍‍♂	duran kişi	duran|kişi
+🧎	dizi üstündə adam	dizi üstündə
+🧎‍♀	dizi üstündə qadın	dizi üstündə|qadın
+🧎‍♀‍➡	dizi üstündə qadın sağa baxan	dizi üstündə|dizi üstündə qadın|qadın
+🧎‍♂	dizi üstündə kişi	dizi üstündə|kişi
+🧎‍♂‍➡	dizi üstündə kişi sağa baxan	dizi üstündə|dizi üstündə kişi|kişi
+🧎‍➡	dizi üstündə adam sağa baxan	dizi üstündə|dizi üstündə adam
+🧏	kar şəxs	eşitmə|kar|qulaq
+🧏‍♀	kar qadın	kar|qadın
+🧏‍♂	kar kişi	kar|kişi
+🧐	monokllu üz	stuffy
+🧑	böyük	gender-neytral
+🧑‍⚕	tibb işçisi	həkim|səhiyyə|terapist
+🧑‍⚖	hakim	tərəzi
+🧑‍✈	pilot	təyyarə
+🧑‍🌾	fermer	bağban|rençer
+🧑‍🍳	aşpaz	baş aşpaz
+🧑‍🍼	körpə əmizdirən şəxs	bəsləyən|əmizdirən|körpə|şəxs
+🧑‍🎄	mx klaus	Klaus|milad
+🧑‍🎓	tələbə	məzun
+🧑‍🎤	müğənni	aktyor|estrada artisti|rok|ulduz
+🧑‍🎨	aktyor	palitra
+🧑‍🏫	müəllim	instruktor|professor
+🧑‍🏭	fabrik işçisi	fabrik|işçi|sənaye|yığım
+🧑‍💻	texnoloq	ixtiraçı|proqram təminatı|şifrələyici|tərtibatçı
+🧑‍💼	ofis işçisi	ağ yaxalıqlı|biznes|memar|menecer
+🧑‍🔧	mexanik	elektrik|santexnik|ticarətçi
+🧑‍🔬	alim	bioloq|fizik|kimyaçı|mühəndis|qadın
+🧑‍🚀	astronavt	raket
+🧑‍🚒	yanğınsöndürən maşın	yanğınsöndürən
+🧑‍🤝‍🧑	əl-ələ tutan adamlar	cütlük|əl|əl-ələ tutmaq|tutmaq
+🧑‍🦯	zondlayan çəlikli adam	ağ çəlikli adam|görmə məhdudiyyətli|xüsusi funksiyalar
+🧑‍🦯‍➡	zondlayan çəlikli adam sağa baxan	ağ çəlikli adam|görmə məhdudiyyətli|xüsusi funksiyalar|zondlayan çəlikli adam
+🧑‍🦰	böyük: qırmızı saç	böyük|gender-neytral|qırmızı saç
+🧑‍🦱	böyük: buruq saç	böyük|buruq saç|gender-neytral
+🧑‍🦲	böyük: keçəl	böyük|gender-neytral|keçəl
+🧑‍🦳	böyük: ağ saç	ağ saç|böyük|gender-neytral
+🧑‍🦼	motorlu kresloda oturmuş adam	təkərli kreslo|xüsusi funksiyalar
+🧑‍🦼‍➡	motorlu kresloda oturmuş adam sağa baxan	motorlu kresloda oturmuş adam|təkərli kreslo|xüsusi funksiyalar
+🧑‍🦽	əl arabasında adam	əlil arabası|əlil arabasında adam
+🧑‍🦽‍➡	əl arabasında adam sağa baxan	əl arabasında adam|əlil arabası|əlil arabasında adam
+🧑‍🧑‍🧒	ailə: yetkin, yetkin, uşaq	ailə: yetkin|uşaq|yetkin
+🧑‍🧑‍🧒‍🧒	ailə: yetkin, yetkin, uşaq, uşaq	ailə: yetkin|uşaq|yetkin
+🧑‍🧒	ailə: yetkin, uşaq	ailə: yetkin|uşaq
+🧑‍🧒‍🧒	ailə: yetkin, uşaq, uşaq	ailə: yetkin|uşaq
+🧒	uşaq	cavan|gender-neytral
+🧓	yaşlı böyük	gender-neytral|qoca
+🧔	saqqallı şəxs	saqqal
+🧔‍♀	qadın: saqqal	kişi|kişi: saqqal|saqqal
+🧔‍♂	kişi	saqqal|kişi: saqqal|saqqal
+🧕	şərfli qadın	hicab|mantilya|şərf|tişel
+🧖	buxarlı otaqda adam	buxarlı otaq|sauna
+🧖‍♀	buxarlı otaqda qadın	buxarlı otaq|sauna
+🧖‍♂	buxarlı otaqda kişi	buxarlı otaq|sauna
+🧗	dırmaşan adam	dırmaşan
+🧗‍♀	dırmaşan qadın	dırmaşan
+🧗‍♂	dırmaşan kişi	dırmaşan
+🧘	lotus pozisiyasında adam	meditasiya|yoqa
+🧘‍♀	lotus pozisiyasında qadın	meditasiya|yoqa
+🧘‍♂	lotus pozisiyasında kişi	meditasiya|yoqa
+🧙	maq	cadugər|küpəgirən qarı|ovsunçu|sehrbaz
+🧙‍♀	qadın maq	cadugər|küpəgirən qarı
+🧙‍♂	kişi maq	ovsunçu|sehrbaz
+🧚	pəri	Oberon|Puck|Titania
+🧚‍♀	qadın pəri	Titania
+🧚‍♂	kişi pəri	Oberon|Puck
+🧛	vampir	Drakula|xortdan
+🧛‍♀	qadın vampir	xortdan
+🧛‍♂	kişi vampir	Drakula|xortdan
+🧜	dəniz adamı	dəniz kişisi|dəniz qadını|su pərisi
+🧜‍♀	su pərisi	dəniz qadını
+🧜‍♂	dəniz kişisi	Triton
+🧝	elf	sehrli
+🧝‍♀	qadın elf	sehrli
+🧝‍♂	kişi elf	sehrli
+🧞	cin	
+🧞‍♀	qadın cin	cin
+🧞‍♂	kişi cin	cin
+🧟	zombi	gəzən ölü|xortdan
+🧟‍♀	qadın zombi	gəzən ölü|xortdan
+🧟‍♂	kişi zombi	gəzən ölü|xortdan
+🧠	beyin	intelligent
+🧡	narıncı ürək	narıncı
+🧢	kepka	beysbol kepkası
+🧣	şərf	boyun
+🧤	əlcəklər	əl
+🧥	palto	pencək
+🧦	corablar	stoker
+🧧	qırmızı zərf	bəxt|hədiyyə|honbao|pul
+🧨	feyerverk	dinamit|partlama
+🧩	pazl	başsındırma|ipucu|parça
+🧪	sınaq şüşəsi	eksperiment|elm|kimya|kimyaçı|laboratoriya
+🧫	Petri qabı	bakteriya|biologiya|bioloq|kultura|laboratoriya
+🧬	dnt	bioloq|gen|genetika|təkamül|yaşam
+🧭	kompas	maqnit|naviqasiya|orientasiya
+🧮	çötkə	hesablama
+🧯	alov söndürən	alov|ocaq|söndürmək
+🧰	alətlər qutusu	alət|çanta|mexanik
+🧱	kərpic	divar|sement
+🧲	maqnit	cazibə|nal
+🧳	yük	əşyaları toplamaq|səyahət
+🧴	losyon şüşəsi	gün kremi|losyon|nəmləndirici|şampun
+🧵	sap	iynə|kələfçə|tikiş
+🧶	iplik	top|toxuma
+🧷	sancaq	pank rok|ped
+🧸	plüş ayı	oyuncaq|plüş|yumşaq
+🧹	süpürgə	cadugər|süpürmə|təmizləmə
+🧺	səbət	paltar səbəti|piknik
+🧻	kağız rulonu	tualet kağızı
+🧼	sabun	çimmək|sabunqabı|təmizlənmək
+🧽	süngər	hopdurmaq|məsaməli|təmizləmək
+🧾	qəbz	dəlil|mühasibat|mühasibatlıq|sübut
+🧿	gözmüncuğu	gözdəymə|gözmuncuğu|muncuq|talisman
+🩰	balet ayaqqabıları	balet|rəqs
+🩱	bir hissəli üzgüçülük geyimi	hamam geyimi
+🩲	trusik	alt paltar|hamam geyimi|üzgüçülük geyimi
+🩳	şort	alt paltar|hamam geyimi|şalvar
+🩴	vyetnamka	çimərlik səndəlləri|rezin vyetnamka|səndəllər|vyetnamkalar|zori
+🩵	açıq mavi ürək	açıq mavi|mavi|ördəkbaşı|ürək
+🩶	boz ürək	boz|gümüş|şifer|ürək
+🩷	çəhrayı ürək	çəhrayı|sevgi|şirin|ürək|xoş
+🩸	qan damlası	aybaşı|qan donoru|tibb
+🩹	yapışan bandaj	bandaj
+🩺	stetoskop	doktor|tibb|ürək
+🩻	rentgen	həkim|skelet|sümüklər|tibbi
+🩼	qoltuqağacı	əlillik|hərəkətlilik yardımı|incitmək|qalmaq
+🪀	yo-yo	dalğalanma|oyuncaq
+🪁	çərpələng	havada üzmə|uçuş
+🪂	paraşüt	parayelkən|səma dayvı
+🪃	bumeranq	avstraliya|əksetmə|rikoşet
+🪄	sehrli çubuq	cadugər|falçı|sehrli
+🪅	pinyata	bayram|şənlik
+🪆	matryoşkalar	gəlincik|Rusiya|yuva
+🪇	marakas	alət|cingilti|musiqi|silkələmək|zərb
+🪈	fleyta	ağac nəfəsi|boru|fifa|musiqi|yazıcı
+🪐	üzüklü planet	saturn
+🪑	stul	oturacaq|oturmaq
+🪒	ülgüc	iti|kəsici
+🪓	balta	bölmək|doğramaq|kəsmək|taxta
+🪔	yağ lampası	lampa|yağ
+🪕	banco	musiqi|simli alət
+🪖	hərbi dəbilqə	dəbilqə|döyüşçü|əsgər|hərbi|ordu
+🪗	akkordeon	akkordion|konsertino|qarmon
+🪘	uzun baraban	konqa|ritm|təbil|vurmaq
+🪙	xırda pul	gümüş|metal|pul|qızıl|xəzinə
+🪚	əl mişarı	alət|bıçqı|dülgər|taxta-şalban
+🪛	vintaçan	alət|vint
+🪜	nərdivan	addım|dırmaşma|pillə
+🪝	qarmaq	cəftə|əyri|satış nöqtəsi|tələyə salmaq|tutmaq
+🪞	güzgü	əksetdirmə|reflektor
+🪟	pəncərə	açılır|çərçivə|görünüş|şəffaf|təmiz hava
+🪠	porşen	lehimçi|sorma|tualet|vantuz
+🪡	tikiş maşınının iynəsi	dərzilik|ilgəklər|iynə|naxış|tikiş|tikiş yolları
+🪢	düyün	ip|kəndir|qarışıq-dolaşıq|sapma
+🪣	vedrə	bak|boçka|çəllək
+🪤	siçan tələsi	tələ|tələ yemi|tutmaq
+🪥	diş fırçası	diş|dişlər|fırça|gigiyena|təmiz|vanna otağı
+🪦	başdaşı	məzar|məzarlıq|qəbirdaşı|qəbiristanlıq
+🪧	plakat	etiraz|işarə|nümayiş|paya
+🪨	qaya	ağır|bərk|daş|qaya parçası
+🪩	güzgü top	diskoteka|parıltı|rəqs|ziyafət
+🪪	şəxsiyyət vəsiqəsi	etimadnamələri|lisenziya|Şəxsiyyət vəsiqəsi|təhlükəsizlik
+🪫	bitən enerji	elektron
+🪬	hamsa	amulet|əl|Fatimə|Məryəm|Miriam|qorunma
+🪭	yığılan yelpik	çırpınmaq|fanatlar|isti|rəqs|soyutma|utancaq
+🪮	saç düzümü	Afro|daraq|saç|seçin
+🪯	xanda	din|Siqh
+🪰	milçək	çürümə|sürfə|xəstəlik|ziyanverici
+🪱	soxulcan	həlqəvi qurd|torpaq qurdu
+🪲	tarakan	böcək|həşərat
+🪳	mətbəxqurdu	həşərat|parazit|tarakan
+🪴	dibçək bitkisi	becərmək|bitki|ev|faydasız|qazma|yetişdirmə
+🪵	odun	ağac|kötük|taxta-şalban
+🪶	lələk	quş|tük|uçuş|yüngül
+🪷	lotus	Buddizm|çiçək|Hindistan|Hinduizm|saflıq|Vyetnam
+🪸	mərcan	okean|rif
+🪹	boş yuva	yuvalama
+🪺	yumurtalı yuva	yuvalama
+🪻	sümbül	göypapaq|gül|lavanda|lupin|snapdragon
+🪼	meduza	dəniz|jele|onurğasız|sancmaq|uu|yandırmaq
+🪽	qanad	aviasiya|mələk|mifologiya|quş|uçan
+🪿	qaz	axmaq|korna|quş
+🫀	ürək	mərkəz|orqan|puls|ürək döyüntüsü
+🫁	ağciyərlər	nəfəs|nəfəsalma|nəfəsvermə|orqan|tərləmə
+🫂	qucaqlaşan insanlar	qucaqlaşma|sağ ol|salam|təşəkkürlər
+🫃	hamilə kişi	hamilə|qarın|şişkin|tam
+🫄	hamilə adam	hamilə|qarın|şişkin|tam
+🫅	taclı adam	krallıq|monarx|nəcib|səltənət
+🫎	sığın	buynuzlar|heyvan|məməli
+🫏	eşşək	burro|heyvan|inadkar|məməli|qatır|tərs
+🫐	qaragilələr	giləmeyvə|qaragilə
+🫑	bolqar bibəri	bibər|ispan bibəri|tərəvəz
+🫒	zeytun	meyvə
+🫓	yumru çörək	çörək|lavaş
+🫔	tamal	dürüm|meksika
+🫕	fondyu	əridilmiş|güvəc|İsveçrə|pendir|şokolad
+🫖	çaynik	çay|içmək|kupə
+🫗	maye süzülməsi	boş|içki|şüşə|tökmək
+🫘	lobya	böyrək|paxlalı|qida
+🫙	banka	çeşni|ədva|konteyner|mağaza|sous
+🫚	zəncəfil kökü	ədviyyat|kök|pivə
+🫛	noxud qabığı	edamame|lobya|noxud|paxlalı|pod|tərəvəz
+🫠	əriyən üz	əridir|həll|maye|yox olmaq
+🫡	salamlayan üz	bəli|günəşli|qoşunlar|salam|tamam
+🫢	açıq gözlü üz və ağzı tutmuş əl	heyrət|inamsızlıq|qorxu|qorxuram|sürpriz|xəcalətli
+🫣	baxan gözlə üz	baxış|biip|əsir
+🫤	diaqonal ağızlı üz	meh|məyus|qeyri-əmin|skeptik
+🫥	nöqtəli xətli üz	depressiya|gizlət|görünməz|introvert|yox olmaq
+🫦	dişlənən dodaq	əsəbi|flört|narahat|qorxu
+🫧	köpüklər	gəyirti|sabun|sualtı|təmiz
+🫨	silkələnən üz	silkələmək|şok|titrəmək|üz|zəlzələ
+🫰	əl barmağı və baş barmağı çarpazlanmış vəziyyətdə	bahalı|pul|sevgi|snap|ürək
+🫱	sağ əl	əl|sağ|sağa
+🫲	sol əl	əl|sol|sola
+🫳	aşağı əl	damla|kənarlaşdırma|şu
+🫴	yuxarı əl	gəl|işarə|təklif|tutmaq
+🫵	tamaşaçıya işarə edən barmaq	işarə|sən
+🫶	əldən ürək	sevgi
+🫷	sola itələyən əl	beş vurmaq|dayan|gözləmək|imtina|itələmək|sola
+🫸	sağa basan əl	beş vurmaq|dayan|gözləmək|imtina|itələmək|sağa

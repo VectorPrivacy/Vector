@@ -7,6 +7,7 @@
 //! - Marketplace app version tracking
 //! - Package metadata by content hash, and the hash of each package file
 
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
 // ============================================================================
@@ -394,6 +395,19 @@ pub fn get_miniapp_granted_permissions(
     Ok(permissions.join(","))
 }
 
+/// The user's answer for one permission of the bundle, or `None` if never asked.
+pub fn get_miniapp_permission(file_hash: &str, permission: &str) -> Result<Option<bool>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    conn.query_row(
+        "SELECT granted FROM miniapp_permissions WHERE file_hash = ?1 AND permission = ?2",
+        rusqlite::params![file_hash, permission],
+        |row| row.get::<_, i32>(0),
+    )
+    .optional()
+    .map(|g| g.map(|g| g == 1))
+    .map_err(|e| format!("Failed to read permission: {}", e))
+}
+
 /// Set the granted status of a permission for a Mini App by its file hash
 pub fn set_miniapp_permission(
     file_hash: &str,
@@ -596,25 +610,25 @@ pub fn get_active_peer_advertisements(
     // survives for the hours-later rediscovery this table exists for).
     let mut stmt = conn.prepare(
         r#"
-        SELECT e.npub, e.tags
+        SELECT show(e.npub), show_tags(e.tags)
         FROM events e
         INNER JOIN (
             SELECT npub, MAX(created_at) as max_ts
             FROM events
             WHERE kind = 30078
-              AND reference_id = ?1
+              AND reference_id = pack(?1)
               AND content = 'peer-advertisement'
               AND npub IS NOT NULL
-              AND npub != ?2
+              AND npub != hide(?2)
             GROUP BY npub
         ) latest ON e.npub = latest.npub AND e.created_at = latest.max_ts
         WHERE e.kind = 30078
-          AND e.reference_id = ?1
+          AND e.reference_id = pack(?1)
           AND e.content = 'peer-advertisement'
           AND NOT EXISTS (
               SELECT 1 FROM events l
               WHERE l.kind = 30078
-                AND l.reference_id = ?1
+                AND l.reference_id = pack(?1)
                 AND l.npub = e.npub
                 AND l.content = 'peer-left'
                 AND l.created_at >= e.created_at
@@ -662,20 +676,20 @@ pub fn get_active_peer_advertisements_in(
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn.prepare(
         r#"
-        SELECT e.npub, e.tags
+        SELECT show(e.npub), show_tags(e.tags)
         FROM events e
         INNER JOIN (
             SELECT npub, MAX(created_at) as max_ts
             FROM events
-            WHERE kind = 30078 AND reference_id = ?1 AND chat_id = ?3
-              AND content = 'peer-advertisement' AND npub IS NOT NULL AND npub != ?2
+            WHERE kind = 30078 AND reference_id = pack(?1) AND chat_id = ?3
+              AND content = 'peer-advertisement' AND npub IS NOT NULL AND npub != hide(?2)
             GROUP BY npub
         ) latest ON e.npub = latest.npub AND e.created_at = latest.max_ts
-        WHERE e.kind = 30078 AND e.reference_id = ?1 AND e.chat_id = ?3
+        WHERE e.kind = 30078 AND e.reference_id = pack(?1) AND e.chat_id = ?3
           AND e.content = 'peer-advertisement'
           AND NOT EXISTS (
               SELECT 1 FROM events l
-              WHERE l.kind = 30078 AND l.reference_id = ?1 AND l.chat_id = ?3
+              WHERE l.kind = 30078 AND l.reference_id = pack(?1) AND l.chat_id = ?3
                 AND l.npub = e.npub AND l.content = 'peer-left' AND l.created_at >= e.created_at
           )
         ORDER BY e.created_at DESC
@@ -713,14 +727,14 @@ pub fn peer_signal_is_current(
     let sql = if is_advertisement {
         r#"SELECT EXISTS(
             SELECT 1 FROM events
-            WHERE kind = 30078 AND reference_id = ?1 AND npub = ?2
+            WHERE kind = 30078 AND reference_id = pack(?1) AND npub = hide(?2)
               AND ((content IN ('peer-advertisement','peer-left') AND created_at > ?3)
                    OR (content = 'peer-left' AND created_at = ?3))
         )"#
     } else {
         r#"SELECT EXISTS(
             SELECT 1 FROM events
-            WHERE kind = 30078 AND reference_id = ?1 AND npub = ?2
+            WHERE kind = 30078 AND reference_id = pack(?1) AND npub = hide(?2)
               AND content = 'peer-advertisement' AND created_at > ?3
         )"#
     };

@@ -1,0 +1,27 @@
+### nb: machine-drafted, awaiting review by native speakers.
+route-connecting = Kobler til
+route-blocked = Blokkert
+route-off-i2p-only = Av når «Bare I2P» er på
+route-unreachable = Kan ikke nås
+route-needs = Krever { $network }
+route-badge-onion = Onion
+route-onion-failed = Onion-adressen virker ikke
+route-i2p-failed = I2P-adressen virker ikke
+route-connection = Tilkobling
+route-waiting = Venter på at nettverket kobler til
+route-waiting-for = Venter på at { $network } kobler til
+route-alias-onion = Onion-adresse
+route-alias-i2p = I2P-adresse
+route-no-443-onion = Denne serveren bruker ikke port 443, så den kan ikke bruke en onion-adresse.
+route-no-443-i2p = Denne serveren bruker ikke port 443, så den kan ikke bruke en I2P-adresse.
+route-no-443-saved = Denne serveren bruker ikke port 443, så denne adressen brukes ikke.
+route-built-in = Innebygd i Vector.
+route-checked = Sjekket. Adressen tilhører { $host }.
+route-check-failed = Denne adressen tilhører ikke { $host }, så Vector bruker den ikke.
+route-unchecked = Ikke sjekket ennå. Vector sjekker den når { $network } er tilkoblet.
+route-save = Lagre
+route-remove = Fjern
+route-find = Finn
+route-check = Sjekk
+route-found-checked = Funnet og sjekket. Lagre for å bruke den.
+route-found = Funnet. Lagre for å bruke den.

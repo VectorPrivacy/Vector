@@ -1,0 +1,64 @@
+### zh-Hans: machine-drafted, awaiting review by native speakers.
+
+audio-not-found = 找不到音频文件
+audio-video-not-found = 找不到视频文件
+audio-model-downloading = 正在下载模型…
+audio-play = 播放
+audio-pause = 暂停
+audio-previous = 上一首
+audio-next = 下一首
+audio-seek = 调整播放进度
+audio-lyrics = 歌词
+audio-lyrics-hide = 隐藏歌词
+audio-cover-art = 查看封面
+
+audio-album-stats = { $count } 首歌 · { $minutes } 分钟
+audio-album-songs = { $count } 首歌
+audio-shuffle = 随机播放
+audio-repeat = 循环播放
+audio-repeat-one = 单曲循环
+audio-repeat-all = 列表循环
+audio-show-all = 显示全部 { $count } 首歌
+audio-show-fewer = 收起
+
+video-speed = 播放速度
+video-mute = 静音
+video-unmute = 取消静音
+video-volume = 音量
+video-full-screen = 全屏
+video-exit-full-screen = 退出全屏
+media-pop-out = 在独立窗口中打开
+video-popped-out = 正在独立窗口中播放
+
+transcript-downloading = 正在下载… { $percent }%
+transcript-ready = 准备好了！
+transcript-download-failed = 下载失败
+transcript-error = 错误：{ $error }
+transcript-language = 检测到的语言：
+transcript-none = 暂无转写文字
+video-sound-stopped = 音频加载中断
+viewer-scroll-zoom = 滚动可缩放
+viewer-pinch-zoom = 双指缩放
+captions-toggle = 字幕
+captions-settings = 字幕设置
+captions-translate = 翻译
+captions-translate-off = 关闭
+captions-spoken = 视频语言
+captions-auto = 自动检测
+captions-auto-heard = 自动检测（{ $language }）
+captions-size = 大小
+captions-size-small = 小
+captions-size-medium = 中
+captions-size-large = 大
+captions-size-huge = 特大
+captions-background = 背景
+captions-bg-clear = 无
+captions-bg-shaded = 半透明
+captions-bg-solid = 纯色
+captions-back = 返回
+captions-model = 正在下载语音模型… { $percent }%
+captions-fetching = 正在获取翻译…
+captions-unavailable = 此视频无法使用字幕
+captions-slow = 这台设备跟不上字幕的速度
+captions-retry = 重试字幕
+captions-sounds = 音效

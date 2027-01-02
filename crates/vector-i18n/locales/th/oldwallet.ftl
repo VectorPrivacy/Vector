@@ -1,0 +1,24 @@
+### th: machine-drafted, awaiting review by native speakers.
+oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-bubble-hint = ยกเลิกกระเป๋าเงินแล้ว - แตะเพื่อดูคีย์ของคุณ
+oldwallet-title = คีย์กระเป๋าเงิน
+oldwallet-warning = ใครก็ตามที่มีคีย์เหล่านี้ใช้จ่ายเงินในกระเป๋าได้ นำเข้าเฉพาะกระเป๋าเงินที่คุณไว้ใจ และห้ามแชร์ให้ใคร
+oldwallet-total = ยอดคงเหลือล่าสุดที่ทราบ
+oldwallet-keys = คีย์
+oldwallet-copy-all = คัดลอกทั้งหมด
+oldwallet-key-sent = ส่งไปในแชตแล้ว อาจมีผู้รับไปแล้ว
+oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-qr = คิวอาร์โค้ด
+oldwallet-codes = โค้ดที่ได้รับในแชต
+oldwallet-codes-hint = โค้ดเหล่านี้อาจถูกใช้ไปแล้ว แลกโค้ดได้ใน MyPIVXWallet ที่หัวข้อ Promos
+oldwallet-how = วิธีนำเข้า
+oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): เลือก Import Wallet แล้ววางคีย์
+oldwallet-how-core = <b>PIVX Core</b>: เปิด Window › Console แล้วรัน <b>importprivkey</b> ตามด้วยคีย์แต่ละตัว
+oldwallet-none = บัญชีนี้ไม่มีคีย์กระเป๋าเงินเหลืออยู่
+oldwallet-unreadable = อ่านคีย์กระเป๋าเงินไม่ได้
+oldwallet-failed = ส่งออกคีย์กระเป๋าเงินของคุณไม่ได้
+oldwallet-copied-all = คัดลอกคีย์แล้ว
+oldwallet-tile = คีย์ PIVX
+oldwallet-restored = กู้คืนคีย์ PIVX แล้ว
+oldwallet-restored-text = คีย์ PIVX ของคุณกลับมาอยู่ในแผงมินิแอปแล้ว
+pay-link = จ่ายเงิน

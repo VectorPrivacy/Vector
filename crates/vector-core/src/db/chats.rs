@@ -111,9 +111,9 @@ pub fn get_all_chats() -> Result<Vec<SlimChatDB>, String> {
 
     // chat_type 1 was the removed MLS group variant — legacy rows are dropped at load.
     let mut stmt = conn.prepare(
-        "SELECT chat_identifier, chat_type, participants, last_read, created_at, metadata, muted, \
+        "SELECT show(chat_identifier), chat_type, show(participants), last_read, created_at, show(metadata), muted, \
                 wallpaper_path, wallpaper_ts, wallpaper_blur, wallpaper_dim, \
-                wallpaper_url, wallpaper_uploader, unread_from, \
+                wallpaper_url, show(wallpaper_uploader), unread_from, \
                 CASE WHEN chat_type = 0 THEN EXISTS( \
                     SELECT 1 FROM events e WHERE e.chat_id = chats.id AND e.kind IN (?1, ?2, ?3) AND e.mine = 1 \
                 ) ELSE 0 END \
@@ -154,8 +154,11 @@ pub fn get_all_chats() -> Result<Vec<SlimChatDB>, String> {
         })
     }).map_err(|e| format!("Failed to query chats: {}", e))?;
 
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to collect chats: {}", e))
+    let mut chats = rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("Failed to collect chats: {}", e))?;
+    // A locked store can't name them: absent rather than chats with no id.
+    chats.retain(|c| !c.id.is_empty());
+    Ok(chats)
 }
 
 /// Keep a wallpaper rumor (sealed at rest) until its chat's request is accepted; only a
@@ -167,7 +170,7 @@ pub fn hold_wallpaper(chat_identifier: &str, created_at: u64, payload: &str) -> 
     let conn = super::get_write_connection_guard_static()?;
     let sealed = crate::crypto::maybe_encrypt_text(payload)?;
     let n = conn.execute(
-        "INSERT INTO dm_held_wallpapers (chat_id, created_at, payload) VALUES (?1, ?2, ?3)
+        "INSERT INTO dm_held_wallpapers (chat_id, created_at, payload) VALUES (hide(?1), ?2, ?3)
          ON CONFLICT(chat_id) DO UPDATE SET created_at = excluded.created_at, payload = excluded.payload
          WHERE excluded.created_at > dm_held_wallpapers.created_at",
         rusqlite::params![chat_identifier, created_at as i64, sealed],
@@ -187,7 +190,7 @@ pub fn take_held_wallpaper(chat_identifier: &str) -> Result<Option<String>, Stri
     let conn = super::get_write_connection_guard_static()?;
     let payload: Option<String> = conn
         .query_row(
-            "DELETE FROM dm_held_wallpapers WHERE chat_id = ?1 RETURNING payload",
+            "DELETE FROM dm_held_wallpapers WHERE chat_id = hide(?1) RETURNING payload",
             rusqlite::params![chat_identifier],
             |row| row.get(0),
         )
@@ -200,14 +203,28 @@ pub fn take_held_wallpaper(chat_identifier: &str) -> Result<Option<String>, Stri
 pub fn drop_held_wallpaper_before(chat_identifier: &str, created_at: u64) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "DELETE FROM dm_held_wallpapers WHERE chat_id = ?1 AND created_at < ?2",
+        "DELETE FROM dm_held_wallpapers WHERE chat_id = hide(?1) AND created_at < ?2",
         rusqlite::params![chat_identifier, created_at as i64],
     )
     .map_err(|e| format!("drop_held_wallpaper_before: {e}"))?;
     Ok(())
 }
 
-/// Upsert a chat to the database.
+/// Every chat's read marker with its message's second.
+pub fn read_markers() -> Result<Vec<(String, u64)>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT show(c.chat_identifier), e.created_at FROM chats c \
+             JOIN events e ON e.id = pack(c.last_read) AND e.chat_id = c.id WHERE c.last_read != ''",
+        )
+        .map_err(|e| format!("read_markers: {e}"))?;
+    let rows = stmt
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?.max(0) as u64)))
+        .map_err(|e| format!("read_markers: {e}"))?;
+    Ok(rows.flatten().collect())
+}
+
 /// Clear a chat's read marker to never-read. The [`save_slim_chat`] upsert
 /// deliberately refuses to regress `last_read` to empty (a partially-hydrated
 /// STATE chat would otherwise wipe the stored position), so a DELIBERATE
@@ -216,18 +233,36 @@ pub fn drop_held_wallpaper_before(chat_identifier: &str, created_at: u64) -> Res
 pub fn clear_chat_last_read(chat_identifier: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "UPDATE chats SET last_read = '' WHERE chat_identifier = ?1",
+        "UPDATE chats SET last_read = '' WHERE chat_identifier = hide(?1)",
         rusqlite::params![chat_identifier],
     )
     .map_err(|e| format!("clear_chat_last_read: {e}"))?;
     Ok(())
 }
 
+/// Upsert a chat to the database. A chat already stored as it stands writes nothing.
 pub fn save_slim_chat(slim_chat: &SlimChatDB) -> Result<(), String> {
+    let conn = super::get_write_connection_guard_static()?;
+    put_slim_chat(&conn, slim_chat)
+}
+
+/// [`save_slim_chat`] for many chats, in one write.
+pub fn save_slim_chats(slim_chats: &[SlimChatDB]) -> Result<(), String> {
+    if slim_chats.is_empty() {
+        return Ok(());
+    }
+    let conn = super::get_write_connection_guard_static()?;
+    let tx = conn.unchecked_transaction().map_err(|e| format!("save chats: {e}"))?;
+    for slim_chat in slim_chats {
+        put_slim_chat(&tx, slim_chat)?;
+    }
+    tx.commit().map_err(|e| format!("save chats: {e}"))
+}
+
+fn put_slim_chat(conn: &rusqlite::Connection, slim_chat: &SlimChatDB) -> Result<(), String> {
     if slim_chat.id.is_empty() {
         return Err("refusing to persist a chat with an empty identifier".into());
     }
-    let conn = super::get_write_connection_guard_static()?;
 
     let chat_type_int = slim_chat.chat_type.to_i32();
     let participants_json = serde_json::to_string(&slim_chat.participants)
@@ -235,14 +270,14 @@ pub fn save_slim_chat(slim_chat: &SlimChatDB) -> Result<(), String> {
     let metadata_json = serde_json::to_string(&slim_chat.metadata)
         .unwrap_or_else(|_| "{}".to_string());
 
-    conn.execute(
+    conn.prepare_cached(
         // `last_read` never regresses to empty through a chat save: a STATE chat can
         // predate marker hydration (realtime-created, partial boot), and persisting its
         // empty marker would wipe the stored read position — resurrecting every message
         // since as phantom unread. Marker clears go through the dedicated
         // `UPDATE chats SET last_read` paths, not this upsert.
         "INSERT INTO chats (chat_identifier, chat_type, participants, last_read, created_at, metadata, muted, wallpaper_path, wallpaper_ts, wallpaper_blur, wallpaper_dim, wallpaper_url, wallpaper_uploader, unread_from) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) \
+         VALUES (hide(?1), ?2, hide(?3), ?4, ?5, hide(?6), ?7, ?8, ?9, ?10, ?11, ?12, hide(?13), ?14) \
          ON CONFLICT(chat_identifier) DO UPDATE SET \
             chat_type = excluded.chat_type, participants = excluded.participants, \
             last_read = CASE WHEN excluded.last_read = '' THEN chats.last_read ELSE excluded.last_read END, \
@@ -250,7 +285,14 @@ pub fn save_slim_chat(slim_chat: &SlimChatDB) -> Result<(), String> {
             wallpaper_path = excluded.wallpaper_path, wallpaper_ts = excluded.wallpaper_ts, \
             wallpaper_blur = excluded.wallpaper_blur, wallpaper_dim = excluded.wallpaper_dim, \
             wallpaper_url = excluded.wallpaper_url, wallpaper_uploader = excluded.wallpaper_uploader, \
-            unread_from = excluded.unread_from",
+            unread_from = excluded.unread_from \
+         WHERE (chats.chat_type, chats.participants, chats.metadata, chats.muted, chats.wallpaper_path, chats.wallpaper_ts, \
+                chats.wallpaper_blur, chats.wallpaper_dim, chats.wallpaper_url, chats.wallpaper_uploader, chats.unread_from) \
+            IS NOT (excluded.chat_type, excluded.participants, excluded.metadata, excluded.muted, excluded.wallpaper_path, excluded.wallpaper_ts, \
+                excluded.wallpaper_blur, excluded.wallpaper_dim, excluded.wallpaper_url, excluded.wallpaper_uploader, excluded.unread_from) \
+            OR excluded.last_read NOT IN ('', chats.last_read)",
+    )
+    .and_then(|mut stmt| stmt.execute(
         rusqlite::params![
             slim_chat.id,
             chat_type_int,
@@ -267,7 +309,7 @@ pub fn save_slim_chat(slim_chat: &SlimChatDB) -> Result<(), String> {
             slim_chat.wallpaper_uploader,
             slim_chat.unread_from,
         ],
-    ).map_err(|e| format!("Failed to upsert chat: {}", e))?;
+    )).map_err(|e| format!("Failed to upsert chat: {}", e))?;
 
     Ok(())
 }
@@ -278,15 +320,20 @@ pub fn delete_chat(chat_identifier: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     // Drop messages first (explicit, not reliant on the FK cascade pragma being on).
     conn.execute(
-        "DELETE FROM events WHERE chat_id IN (SELECT id FROM chats WHERE chat_identifier = ?1)",
+        "DELETE FROM events WHERE chat_id IN (SELECT id FROM chats WHERE chat_identifier = hide(?1))",
         rusqlite::params![chat_identifier],
     ).map_err(|e| format!("Failed to delete chat events: {}", e))?;
     conn.execute(
-        "DELETE FROM chats WHERE chat_identifier = ?1",
+        "DELETE FROM thread_states WHERE chat_id IN (SELECT id FROM chats WHERE chat_identifier = hide(?1))",
+        rusqlite::params![chat_identifier],
+    ).map_err(|e| format!("Failed to delete chat post states: {}", e))?;
+    conn.execute(
+        "DELETE FROM chats WHERE chat_identifier = hide(?1)",
         rusqlite::params![chat_identifier],
     ).map_err(|e| format!("Failed to delete chat: {}", e))?;
     super::id_cache::forget_chat_id(chat_identifier);
-    Ok(())
+    drop(conn);
+    crate::voice_languages::forget(chat_identifier)
 }
 
 #[cfg(test)]
@@ -363,6 +410,33 @@ mod tests {
         let chats = super::get_all_chats().unwrap();
         let chat = chats.iter().find(|c| c.id == chat_id).expect("chat saved");
         assert_eq!(chat.last_read, "bb".repeat(32), "non-empty marker advances normally");
+
+        // Saved again as it stands, with a marker or without, alone or among others: no write.
+        let writes = || -> i64 { crate::db::get_write_connection_guard_static().unwrap().query_row("SELECT total_changes()", [], |r| r.get(0)).unwrap() };
+        let before = writes();
+        super::save_slim_chat(&slim).unwrap();
+        let unmarked = super::SlimChatDB { last_read: String::new(), ..slim.clone() };
+        super::save_slim_chats(&[slim.clone(), unmarked]).unwrap();
+        assert_eq!(writes(), before);
+        // Any one column changing is a write.
+        let changed: [fn(&mut super::SlimChatDB); 10] = [
+            |c| c.participants.push("npub1other".into()),
+            |c| c.unread_from = "cc".repeat(32),
+            |c| c.metadata = serde_json::from_str(r#"{"custom_fields":{"name":"New"}}"#).unwrap(),
+            |c| c.muted = true,
+            |c| c.wallpaper_path = "p".into(),
+            |c| c.wallpaper_ts = 5,
+            |c| c.wallpaper_blur = 3,
+            |c| c.wallpaper_dim = 20,
+            |c| c.wallpaper_url = "u".into(),
+            |c| c.wallpaper_uploader = "w".into(),
+        ];
+        for change in changed {
+            change(&mut slim);
+            super::save_slim_chats(std::slice::from_ref(&slim)).unwrap();
+            let stored = super::get_all_chats().unwrap().into_iter().find(|c| c.id == chat_id).unwrap();
+            assert_eq!(serde_json::to_value(&stored).unwrap(), serde_json::to_value(&slim).unwrap());
+        }
     }
 
     // A DM is a request until we send in it; their messages alone, however many, don't

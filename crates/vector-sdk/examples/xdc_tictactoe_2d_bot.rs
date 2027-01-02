@@ -13,6 +13,7 @@
 //!
 //! Run:  cargo run --example xdc_tictactoe_2d_bot --features xdc
 
+// example-uses-core: packs its .xdc with core's zip writer, which the SDK has no wrapper for.
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -172,8 +173,8 @@ fn package_app(path: &str) -> vector_sdk::Result<std::path::PathBuf> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path)?);
-    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let mut zip = vector_core::zip::ZipWriter::new(std::fs::File::create(&path)?);
+    let opts = vector_core::zip::Options::deflated();
     for (name, bytes) in files {
         zip.start_file(name, opts).map_err(|e| vector_sdk::Error::Other(e.to_string()))?;
         zip.write_all(bytes)?;

@@ -74,6 +74,13 @@ pub trait InboundEventHandler: Send + Sync {
     /// A Community typing indicator (ephemeral). `until` is the unix-secs the typer stops being active.
     fn on_community_typing(&self, _chat_id: &str, _npub: &str, _until: u64) {}
 
+    /// [`Self::on_community_typing`] with what they are doing; `until` is 0 when it stopped.
+    fn on_community_activity(&self, chat_id: &str, npub: &str, until: u64, activity: crate::activity::Activity) {
+        if activity != crate::activity::Activity::Stopped {
+            self.on_community_typing(chat_id, npub, until);
+        }
+    }
+
     /// Someone joined or left a voice Channel's call, or went stale (`community::v2::voice`).
     fn on_voice_presence(&self, _channel_id: &str) {}
 
@@ -149,6 +156,10 @@ pub trait InboundEventHandler: Send + Sync {
 
     /// A message was edited by its author. `msg` carries the new content.
     fn on_message_edited(&self, _chat_id: &str, _msg: &Message, _at: u64) {}
+
+    /// A member used one of this bot's components or private commands; it passed every check.
+    /// Answer with [`crate::components::bot::respond`] within the interaction's deadline.
+    fn on_interaction(&self, _received: crate::components::bot::Received) {}
 
     /// A message was removed by `by` (an npub): its author, or a moderator when `moderated`.
     /// `by` is `None` when the Community's own rules took it back (a post held for review
@@ -407,6 +418,9 @@ impl InboundEventHandler for BatchingPersist<'_> {
     fn on_community_typing(&self, chat_id: &str, npub: &str, until: u64) {
         self.inner.on_community_typing(chat_id, npub, until)
     }
+    fn on_community_activity(&self, chat_id: &str, npub: &str, until: u64, activity: crate::activity::Activity) {
+        self.inner.on_community_activity(chat_id, npub, until, activity)
+    }
     fn on_community_webxdc(
         &self,
         chat_id: &str,
@@ -518,6 +532,11 @@ pub enum PreparedEvent {
         wrapper_id_bytes: [u8; 32],
         wrapper_created_at: u64,
     },
+    /// The signer didn't open this one: kept to ask again ([`crate::parked`]).
+    Unopened {
+        wrap: Event,
+        why: crate::signer::SignerError,
+    },
     /// Error during unwrap/processing — persist wrapper for negentropy.
     ErrorSkip {
         wrapper_id_bytes: [u8; 32],
@@ -537,8 +556,15 @@ pub async fn prepare_event(
     if let Some(skip) = dedup_skip(&event).await {
         return skip;
     }
+    let mut asking = crate::signer::is_keyless().then(crate::parked::Asking::new);
+    if asking.as_mut().is_some_and(|a| !a.claim(event.id.to_bytes())) {
+        return already_seen(&event);
+    }
     let unwrap_start = web_time::Instant::now();
     let unwrapped = crate::signer::unwrap_gift_wrap(&event).await;
+    if asking.is_some() && !unwrapped.as_ref().is_err_and(|e| e.undecided()) {
+        crate::parked::heard(None);
+    }
     finish_prepare(&event, unwrapped, unwrap_start.elapsed().as_nanos() as u64, my_public_key)
 }
 
@@ -552,18 +578,30 @@ pub const UNWRAP_BATCH: usize = 64;
 /// dedup are opened together, under one vault read for a local key.
 pub async fn prepare_events(events: &[Event], my_public_key: PublicKey) -> Vec<PreparedEvent> {
     let mut out: Vec<Option<PreparedEvent>> = Vec::with_capacity(events.len());
+    let mut asking = crate::signer::is_keyless().then(crate::parked::Asking::new);
     for event in events {
-        out.push(dedup_skip(event).await);
+        let skip = dedup_skip(event).await;
+        let asked_elsewhere = skip.is_none() && asking.as_mut().is_some_and(|a| !a.claim(event.id.to_bytes()));
+        out.push(if asked_elsewhere { Some(already_seen(event)) } else { skip });
     }
     let todo: Vec<&Event> = events.iter().zip(&out).filter(|(_, o)| o.is_none()).map(|(e, _)| e).collect();
     if !todo.is_empty() {
         let unwrap_start = web_time::Instant::now();
-        let unwrapped = crate::signer::unwrap_gift_wraps(&todo).await;
+        let unwrapped = match asking.as_ref().and_then(|_| crate::parked::quiet()) {
+            Some(e) => vec![Err(e); todo.len()],
+            None => {
+                let unwrapped = crate::signer::unwrap_gift_wraps(&todo).await;
+                if asking.is_some() {
+                    crate::parked::heard(unwrapped.iter().filter_map(|u| u.as_ref().err()).find(|e| e.undecided()));
+                }
+                unwrapped
+            }
+        };
         let unwrap_ns = unwrap_start.elapsed().as_nanos() as u64 / todo.len() as u64;
         let mut unwrapped = unwrapped.into_iter();
         for (event, slot) in events.iter().zip(out.iter_mut()) {
             if slot.is_none() {
-                let u = unwrapped.next().unwrap_or_else(|| Err("missing unwrap result".into()));
+                let u = unwrapped.next().unwrap_or_else(|| Err(crate::signer::SignerError::unavailable("missing unwrap result")));
                 *slot = Some(finish_prepare(event, u, unwrap_ns, my_public_key));
             }
         }
@@ -573,9 +611,8 @@ pub async fn prepare_events(events: &[Event], my_public_key: PublicKey) -> Vec<P
 
 /// `Some(DedupSkip)` when this wrap has been seen before.
 async fn dedup_skip(event: &Event) -> Option<PreparedEvent> {
-    let wrapper_created_at = event.created_at.as_secs();
     let wrapper_event_id_bytes: [u8; 32] = event.id.to_bytes();
-    let skip = || Some(PreparedEvent::DedupSkip { wrapper_id_bytes: wrapper_event_id_bytes, wrapper_created_at });
+    let skip = || Some(already_seen(event));
 
     // Dedup: in-memory cache first, then DB fallback
     {
@@ -587,16 +624,20 @@ async fn dedup_skip(event: &Event) -> Option<PreparedEvent> {
 
     // The ledger, not the events table: it holds every DM wrap (migration 96 backfilled the
     // pre-ledger rows), including a DELETED message's, which no longer has an events row.
-    if crate::db::wrappers::processed_wrapper_exists(&wrapper_event_id_bytes) {
+    if crate::db::wrappers::processed_wrapper_exists(&wrapper_event_id_bytes) || crate::parked::is_parked(&wrapper_event_id_bytes) {
         return skip();
     }
     None
 }
 
+fn already_seen(event: &Event) -> PreparedEvent {
+    PreparedEvent::DedupSkip { wrapper_id_bytes: event.id.to_bytes(), wrapper_created_at: event.created_at.as_secs() }
+}
+
 /// Everything after the unwrap: classify the rumor and parse it.
-fn finish_prepare(
+pub(crate) fn finish_prepare(
     event: &Event,
-    unwrapped: Result<UnwrappedGift, String>,
+    unwrapped: Result<UnwrappedGift, crate::signer::SignerError>,
     unwrap_ns: u64,
     my_public_key: PublicKey,
 ) -> PreparedEvent {
@@ -606,6 +647,9 @@ fn finish_prepare(
 
     let (rumor, sender) = match unwrapped {
         Ok(UnwrappedGift { rumor, sender }) => (rumor, sender),
+        Err(why) if why.fault() != crate::signer::SignerFault::Invalid => {
+            return PreparedEvent::Unopened { wrap: event.clone(), why };
+        }
         Err(_) => return PreparedEvent::ErrorSkip {
             wrapper_id_bytes: wrapper_event_id_bytes, wrapper_created_at,
         },
@@ -855,12 +899,57 @@ mod received_wrap_deletion_tests {
         crate::db::events::save_message(&contact, &ours).await.unwrap();
         crate::state::STATE.lock().await.add_message_to_participant(&contact, &ours);
         let edit = |id: &str| crate::stored_event::StoredEventBuilder::new().id(id.to_string()).kind(crate::stored_event::event_kind::MESSAGE_EDIT).content("forged".to_string()).build();
-        let forged = commit_edit(&mut edit(&"d".repeat(64)), &contact, &ours.id, "forged", 1_700_000_001_000, vec![], vec![], &"e".repeat(64), false, &NoOpEventHandler).await;
+        let forged = commit_edit(&mut edit(&"d".repeat(64)), &contact, &ours.id, "forged", 1_700_000_001_000, vec![], vec![], None, &"e".repeat(64), false, &NoOpEventHandler).await;
         assert!(!forged, "the contact's edit of our message is refused");
         let content = crate::state::STATE.lock().await.find_message(&ours.id).map(|(_, m)| m.content);
         assert_eq!(content.as_deref(), Some("ours"));
-        let own = commit_edit(&mut edit(&"f".repeat(64)), &contact, &ours.id, "ours, edited", 1_700_000_002_000, vec![], vec![], &"e".repeat(64), true, &NoOpEventHandler).await;
+        let own = commit_edit(&mut edit(&"f".repeat(64)), &contact, &ours.id, "ours, edited", 1_700_000_002_000, vec![], vec![], None, &"e".repeat(64), true, &NoOpEventHandler).await;
         assert!(own, "our own edit applies");
+    }
+
+    fn edit_row(id: &str, of: &str, content: &str) -> crate::stored_event::StoredEvent {
+        crate::stored_event::StoredEventBuilder::new().id(id.to_string()).kind(crate::stored_event::event_kind::MESSAGE_EDIT)
+            .content(content.to_string()).reference_id(Some(of.to_string())).created_at(1_700_000_001).mine(true).build()
+    }
+
+    #[tokio::test]
+    async fn our_edit_from_another_device_lands_in_the_chat_its_message_is_in() {
+        let _guard = fresh_account();
+        let contact = Keys::generate().public_key().to_bech32().unwrap();
+        let me = Keys::generate().public_key().to_bech32().unwrap();
+        let ours = crate::types::Message { id: "1".repeat(64), content: "typo".into(), at: 1_700_000_000_000, mine: true, ..Default::default() };
+        crate::db::events::save_message(&contact, &ours).await.unwrap();
+        crate::state::STATE.lock().await.add_message_to_participant(&contact, &ours);
+        // An edit rumor without a `p` tag resolves to our own npub.
+        assert!(commit_edit(&mut edit_row(&"2".repeat(64), &ours.id, "fixed"), &me, &ours.id, "fixed", 1_700_000_001_000, vec![], vec![], None, &"3".repeat(64), true, &NoOpEventHandler).await);
+        let shown = crate::state::STATE.lock().await.find_message(&ours.id).map(|(c, m)| (c.id.clone(), m.content, m.edited));
+        assert_eq!(shown, Some((contact, "fixed".to_string(), true)));
+    }
+
+    #[tokio::test]
+    async fn a_contact_cannot_edit_a_message_in_another_chat() {
+        let _guard = fresh_account();
+        let (alice, bob) = (Keys::generate().public_key().to_bech32().unwrap(), Keys::generate().public_key().to_bech32().unwrap());
+        let alices = crate::types::Message { id: "4".repeat(64), content: "from alice".into(), at: 1_700_000_000_000, ..Default::default() };
+        crate::db::events::save_message(&alice, &alices).await.unwrap();
+        crate::state::STATE.lock().await.add_message_to_participant(&alice, &alices);
+        assert!(!commit_edit(&mut edit_row(&"5".repeat(64), &alices.id, "from bob"), &bob, &alices.id, "from bob", 1_700_000_001_000, vec![], vec![], None, &"6".repeat(64), false, &NoOpEventHandler).await);
+        let content = crate::state::STATE.lock().await.find_message(&alices.id).map(|(_, m)| m.content);
+        assert_eq!(content.as_deref(), Some("from alice"));
+    }
+
+    #[tokio::test]
+    async fn an_edit_that_beats_its_message_applies_when_the_message_lands() {
+        let _guard = fresh_account();
+        let contact = Keys::generate().public_key().to_bech32().unwrap();
+        let id = "7".repeat(64);
+        commit_edit(&mut edit_row(&"8".repeat(64), &id, "edited first"), &contact, &id, "edited first", 1_700_000_001_000, vec![], vec![], None, &"9".repeat(64), false, &NoOpEventHandler).await;
+        let msg = crate::types::Message { id: id.clone(), content: "original".into(), at: 1_700_000_000_000, ..Default::default() };
+        assert!(commit_dm_message(msg, &contact, false, true, &"a".repeat(64), [0xaa; 32], 1_700_000_000, &NoOpEventHandler, false).await);
+        let shown = crate::state::STATE.lock().await.find_message(&id).map(|(_, m)| (m.content, m.edited));
+        assert_eq!(shown, Some(("edited first".to_string(), true)));
+        let stored = crate::db::events::get_message_by_id(&id).await.unwrap().map(|(_, m)| m.content);
+        assert_eq!(stored.as_deref(), Some("edited first"), "the stored original folds the same edit on reload");
     }
 
     #[tokio::test]
@@ -1011,6 +1100,41 @@ mod received_wrap_deletion_tests {
 }
 
 #[cfg(test)]
+mod own_xdc_info_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn our_own_info_line_lands_in_the_dm_it_was_posted_to() {
+        let _guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        let keys = Keys::generate();
+        let me = keys.public_key();
+        let account = me.to_bech32().unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        std::fs::create_dir_all(crate::db::shared_test_data_dir().join(&account)).unwrap();
+        crate::db::set_current_account(account.clone()).unwrap();
+        crate::db::init_database(&account).unwrap();
+        crate::state::set_my_public_key(me);
+
+        let peer = Keys::generate().public_key();
+        let line = crate::xdc_state::ChatFields { uid: "u".into(), ms: 1, info: Some("rode Coast".into()), ..Default::default() };
+        let body = crate::xdc_state::InfoBody { topic: "t".into(), updates: vec![line] };
+        let rumor = crate::xdc_state::dm::info_rumor(me, peer, &"ab".repeat(32), &body, None, 1_700_000_000_000).unwrap();
+        let wrap = EventBuilder::new(Kind::GiftWrap, "").finalize(&keys).unwrap();
+        let prepared = finish_prepare(&wrap, Ok(UnwrappedGift { rumor, sender: me }), 0, me);
+        assert!(commit_prepared_event(prepared, true, &NoOpEventHandler).await);
+
+        let st = crate::state::STATE.lock().await;
+        assert!(st.get_chat(&account).is_none(), "not Notes to Self");
+        let chat = st.get_chat(&peer.to_bech32().unwrap()).expect("the peer's DM");
+        assert_eq!(chat.messages.last().unwrap().to_message(&st.interner).content, "rode Coast");
+        drop(st);
+        crate::db::close_database();
+    }
+}
+
+#[cfg(test)]
 mod invite_expiry_tests {
     use super::*;
 
@@ -1076,7 +1200,7 @@ pub async fn commit_prepared_event(
             // message's save, so its wrapper must never be ledgered before its row lands (a
             // ledgered-but-unpersisted message reads as "have" and is never re-delivered).
             // Message wrappers ledger inside commit_dm_message / the batch-flush transaction.
-            if !matches!(result, RumorProcessingResult::TextMessage(_) | RumorProcessingResult::FileAttachment(_)) {
+            if !matches!(result, RumorProcessingResult::TextMessage(_) | RumorProcessingResult::FileAttachment(_) | RumorProcessingResult::XdcInfo { .. }) {
                 let _ = crate::db::wrappers::save_processed_wrapper(&wrapper_event_id_bytes, wrapper_created_at, crate::db::wrappers::TRANSPORT_NIP17);
             }
 
@@ -1129,19 +1253,15 @@ pub async fn commit_prepared_event(
                 RumorProcessingResult::Reaction(reaction) => {
                     commit_reaction(reaction, &contact, is_mine, &wrapper_event_id, rumor_at_ms, handler).await
                 }
-                RumorProcessingResult::Edit { message_id, new_content, edited_at, emoji_tags, text_spans, mut event } => {
-                    commit_edit(&mut event, &contact, &message_id, &new_content, edited_at, emoji_tags, text_spans, &wrapper_event_id, is_mine, handler).await
+                RumorProcessingResult::Edit { message_id, new_content, edited_at, emoji_tags, text_spans, update, mut event } => {
+                    commit_edit(&mut event, &contact, &message_id, &new_content, edited_at, emoji_tags, text_spans, update, &wrapper_event_id, is_mine, handler).await
                 }
-                RumorProcessingResult::TypingIndicator { profile_id, until } => {
-                    let active_typers = {
-                        let mut state = crate::state::STATE.lock().await;
-                        state.update_typing_and_get_active(&contact, &profile_id, until)
-                    };
-                    crate::traits::emit_event("typing-update", &serde_json::json!({
-                        "conversation_id": contact,
-                        "typers": active_typers,
-                    }));
-                    handler.on_dm_typing(&contact, &profile_id, until);
+                RumorProcessingResult::TypingIndicator { profile_id, until, activity } => {
+                    let stopped = activity == crate::activity::Activity::Stopped;
+                    crate::activity::show(&contact, &profile_id, until, activity).await;
+                    if !stopped {
+                        handler.on_dm_typing(&contact, &profile_id, until);
+                    }
                     false
                 }
                 RumorProcessingResult::PivxPayment { gift_code, amount_piv, address, message_id, mut event } => {
@@ -1170,11 +1290,18 @@ pub async fn commit_prepared_event(
                     false
                 }
                 RumorProcessingResult::LeaveRequest { .. } => false,
-                RumorProcessingResult::WebxdcPeerAdvertisement { event_id, topic_id, node_addr, sender_npub, created_at } => {
+                RumorProcessingResult::XdcInfo { event_id, app_id, body, sender_npub, is_mine: from_me, at_ms, expiration } => {
+                    commit_xdc_info(&contact, &event_id, &app_id, &body, sender_npub, from_me, at_ms, expiration, is_new, &wrapper_event_id, wrapper_event_id_bytes, wrapper_created_at, handler).await
+                }
+                RumorProcessingResult::WebxdcPeerAdvertisement { event_id, topic_id, node_addr, voice, sender_npub, created_at } => {
+                    if let Some(voice) = voice {
+                        crate::party_ads::note(&contact, &sender_npub, &topic_id, &voice, created_at);
+                    }
                     handler.on_webxdc_signal(&contact, &sender_npub, &topic_id, Some(&node_addr), &event_id, created_at);
                     false
                 }
                 RumorProcessingResult::WebxdcPeerLeft { event_id, topic_id, sender_npub, created_at } => {
+                    crate::party_ads::gone(&contact, &sender_npub, &topic_id);
                     handler.on_webxdc_signal(&contact, &sender_npub, &topic_id, None, &event_id, created_at);
                     false
                 }
@@ -1201,6 +1328,10 @@ pub async fn commit_prepared_event(
                     ).await;
                     // System event is saved inside apply_received_wallpaper.
                     // Return true so the caller treats this as a stored event.
+                    true
+                }
+                RumorProcessingResult::DmShared { sender_npub, event_id, at_ms, change } => {
+                    crate::dm_shared::apply(&contact, &sender_npub, &event_id, at_ms, change).await;
                     true
                 }
                 RumorProcessingResult::DeletionRequest { target_event_id } => {
@@ -1292,6 +1423,10 @@ pub async fn commit_prepared_event(
             crate::early::hold(wrap, crate::early::Via::Dm, at_ms);
             false
         }
+        PreparedEvent::Unopened { wrap, why } => {
+            crate::parked::park(&wrap, is_new, &why);
+            false
+        }
         PreparedEvent::DedupSkip { wrapper_id_bytes, wrapper_created_at } => {
             // Persist wrapper timestamp for negentropy backfill (skip no-op writes).
             // Guarded: a cache-hit skip can name a wrapper whose message is still sitting in
@@ -1326,10 +1461,10 @@ pub async fn commit_prepared_event(
 /// defers, or right away when the message is a known duplicate. An unledgered wrapper is
 /// re-delivered by the next reconciliation, which is what makes a dropped batch recoverable.
 #[allow(clippy::too_many_arguments)]
-async fn commit_dm_message(
+pub(crate) async fn commit_dm_message(
     mut msg: Message,
     contact: &str,
-    _is_mine: bool,
+    is_mine: bool,
     is_new: bool,
     wrapper_event_id: &str,
     wrapper_event_id_bytes: [u8; 32],
@@ -1365,6 +1500,12 @@ async fn commit_dm_message(
         }
     }
 
+    // Our own send, back before it settled: the send's pending message becomes this one. Left
+    // unledgered, so a send that dies before saving still gets it from the relay again.
+    if is_mine && crate::sending::settle_own_echo(&msg.id) {
+        return false;
+    }
+
     // Dedup: check if message already in DB
     if let Ok(true) = crate::db::events::message_exists_in_db(&msg.id) {
         // Already in DB — try to backfill wrapper_event_id
@@ -1384,14 +1525,28 @@ async fn commit_dm_message(
     }
 
     // Add to STATE (+ clear typing indicator for file senders)
-    let added = {
+    let early = take_early_edits(&msg.id);
+    let (added, shown) = {
         let mut state = crate::state::STATE.lock().await;
         let added = state.add_message_to_participant(contact, &msg);
         if is_file && added {
             state.update_typing_and_get_active(contact, contact, 0);
         }
-        added
+        let mut shown = None;
+        if added {
+            for e in early.iter().filter(|e| e.mine == msg.mine) {
+                shown = state.update_message_in_chat_with(contact, &msg.id, |m, i| match &e.update {
+                    Some(wire) => { m.apply_update(e.content.clone(), e.at, e.emoji_tags.clone(), e.text_spans.clone(), wire.clone(), i); }
+                    None => m.apply_edit(e.content.clone(), e.at, e.emoji_tags.clone(), e.text_spans.clone(), i),
+                }).or(shown);
+            }
+        }
+        (added, shown)
     };
+    if added {
+        persist_early_edits(contact, msg.mine, early).await;
+    }
+    let shown_msg = shown.as_ref().unwrap_or(&msg);
 
     // A banned author's message is stored but never SHOWN: the queries that build a
     // page already drop it, and painting it live was the one way it still reached the
@@ -1411,13 +1566,13 @@ async fn commit_dm_message(
 
     if added && !hidden_author {
         // Emit to frontend
-        crate::traits::emit_message_new(contact, &msg);
+        crate::traits::emit_message_new(contact, shown_msg);
 
         // Platform callback (notifications, badge, etc.)
         if is_file {
-            handler.on_file_received(contact, &msg, is_new);
+            handler.on_file_received(contact, shown_msg, is_new);
         } else {
-            handler.on_dm_received(contact, &msg, is_new);
+            handler.on_dm_received(contact, shown_msg, is_new);
         }
 
         // Save to DB — unless a bulk-sync handler owns batched persistence (the handler then
@@ -1436,6 +1591,55 @@ async fn commit_dm_message(
     }
 
     added
+}
+
+/// An edit whose message hasn't arrived yet: wraps reach us in no set order.
+struct EarlyEdit {
+    content: String,
+    at: u64,
+    emoji_tags: Vec<crate::types::EmojiTag>,
+    text_spans: Vec<crate::text_spans::TextSpan>,
+    update: Option<Option<crate::components::Wire>>,
+    mine: bool,
+    row: Option<crate::stored_event::StoredEvent>,
+}
+
+struct EarlyEdits;
+const EARLY_EDITS_MAX: usize = 256;
+
+fn early_edits() -> std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, Vec<EarlyEdit>>>> {
+    crate::db::current_session().scoped::<EarlyEdits, _>()
+}
+
+/// Bounded: edits of messages that never arrive would otherwise pile up. The stored row still
+/// folds on the next load.
+fn hold_early_edit(message_id: &str, edit: EarlyEdit) {
+    let held = early_edits();
+    let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
+    if held.len() < EARLY_EDITS_MAX || held.contains_key(message_id) {
+        held.entry(message_id.to_string()).or_default().push(edit);
+    }
+}
+
+fn take_early_edits(message_id: &str) -> Vec<EarlyEdit> {
+    let held = early_edits();
+    let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
+    if held.is_empty() { return Vec::new(); }
+    held.remove(message_id).unwrap_or_default()
+}
+
+async fn persist_early_edits(contact: &str, mine: bool, early: Vec<EarlyEdit>) {
+    let mut rows = early.into_iter().filter(|e| e.mine == mine).filter_map(|e| e.row).peekable();
+    if rows.peek().is_none() { return; }
+    let Ok(chat_id) = crate::db::id_cache::get_or_create_chat_id(contact) else { return };
+    for mut row in rows {
+        row.chat_id = chat_id;
+        if row.kind == crate::stored_event::event_kind::COMPONENT_UPDATE {
+            let _ = crate::db::events::save_component_update(&row).await;
+        } else {
+            let _ = crate::db::events::save_event(&row).await;
+        }
+    }
 }
 
 /// Bring the DM a reaction or edit aims at into STATE from the database when it isn't resident:
@@ -1516,6 +1720,7 @@ async fn commit_edit(
     edited_at: u64,
     emoji_tags: Vec<crate::types::EmojiTag>,
     text_spans: Vec<crate::text_spans::TextSpan>,
+    update: Option<Option<crate::components::Wire>>,
     wrapper_event_id: &str,
     is_mine: bool,
     handler: &dyn InboundEventHandler,
@@ -1523,35 +1728,113 @@ async fn commit_edit(
     if crate::db::events::event_exists(&event.id).unwrap_or(false) {
         return false;
     }
-    // Only a message's author edits it: in a DM, the other side can't rewrite what we sent.
-    let resident = crate::state::STATE.lock().await.find_message(message_id).map(|(_, m)| m.mine);
-    let target_mine = match resident {
-        Some(mine) => Some(mine),
-        None => crate::db::events::get_message_by_id(message_id).await.ok().flatten().map(|(_, m)| m.mine),
+    // The target names the chat: our own edit's rumor may carry no `p` tag to say which DM it is.
+    let resident = crate::state::STATE.lock().await.find_message(message_id).map(|(c, m)| (c.id.clone(), m.mine));
+    let target = match resident {
+        Some(found) => Some(found),
+        None => crate::db::events::get_message_by_id(message_id).await.ok().flatten().map(|(chat, m)| (chat, m.mine)),
     };
-    if target_mine.is_some_and(|mine| mine != is_mine) {
-        return false;
-    }
-    if let Ok(chat_id) = crate::db::id_cache::get_chat_id_by_identifier(contact) {
+    // Only a message's author edits it, and a contact only within their own DM.
+    let contact = match &target {
+        Some((_, mine)) if *mine != is_mine => return false,
+        Some((chat, _)) if !is_mine && chat != contact => return false,
+        Some((chat, _)) => chat.as_str(),
+        None => contact,
+    };
+    let chat_id = crate::db::id_cache::get_chat_id_by_identifier(contact).ok();
+    if let Some(chat_id) = chat_id {
         event.chat_id = chat_id;
     }
     event.wrapper_event_id = Some(wrapper_event_id.to_string());
-    let _ = crate::db::events::save_event(event).await;
+    if target.is_none() {
+        // With no chat to file it under yet, the row waits for its message.
+        hold_early_edit(message_id, EarlyEdit {
+            content: new_content.to_string(), at: edited_at, emoji_tags: emoji_tags.clone(),
+            text_spans: text_spans.clone(), update: update.clone(), mine: is_mine,
+            row: chat_id.is_none().then(|| event.clone()),
+        });
+        if chat_id.is_none() {
+            return true;
+        }
+    }
+    let is_update = update.is_some();
+    if is_update {
+        if !crate::db::events::save_component_update(event).await.unwrap_or(false) {
+            return false;
+        }
+    } else {
+        let _ = crate::db::events::save_event(event).await;
+    }
 
     hydrate_dm_target(contact, message_id).await;
     let msg_for_emit = {
         let mut state = crate::state::STATE.lock().await;
-        state.update_message_in_chat_with(contact, message_id, |msg, i| {
-            msg.apply_edit(new_content.to_string(), edited_at, emoji_tags.clone(), text_spans.clone(), i);
+        state.update_message_in_chat_with(contact, message_id, |msg, i| match update {
+            Some(wire) => {
+                msg.apply_update(new_content.to_string(), edited_at, emoji_tags.clone(), text_spans.clone(), wire, i);
+            }
+            None => msg.apply_edit(new_content.to_string(), edited_at, emoji_tags.clone(), text_spans.clone(), i),
         })
     };
     if let Some(mut msg) = msg_for_emit {
         crate::traits::emit_message_update(contact, message_id, &mut msg).await;
-        if crate::news::first_telling_hex(&event.id) {
+        if !is_update && crate::news::first_telling_hex(&event.id) {
             handler.on_message_edited(contact, &msg, edited_at);
         }
     }
     true
+}
+
+/// Apply a Mini App's chat fields in a DM or group: the card, notifications, and its info line
+/// (a new row, or an edit of this sender's line when that is the newest message).
+#[allow(clippy::too_many_arguments)]
+async fn commit_xdc_info(
+    contact: &str,
+    event_id: &str,
+    app_id: &str,
+    body: &crate::xdc_state::InfoBody,
+    sender_npub: String,
+    is_mine: bool,
+    at_ms: u64,
+    expiration: Option<u64>,
+    is_new: bool,
+    wrapper_event_id: &str,
+    wrapper_event_id_bytes: [u8; 32],
+    wrapper_created_at: u64,
+    handler: &dyn InboundEventHandler,
+) -> bool {
+    use crate::xdc_state::info;
+    info::apply_card(contact, app_id, body);
+    if let Some(me) = crate::state::my_public_key().and_then(|pk| nostr_sdk::prelude::ToBech32::to_bech32(&pk).ok()) {
+        info::emit_notifications(contact, app_id, &sender_npub, body, &me);
+    }
+    let last = {
+        let st = crate::state::STATE.lock().await;
+        st.get_chat(contact).and_then(|c| c.messages.last()).map(|m| m.to_message(&st.interner))
+    };
+    let from = info::From { author_npub: sender_npub.clone(), mine: is_mine, at_ms, wrapper_id: Some(wrapper_event_id.to_string()), expiration };
+    match info::line_of(body, app_id, &from, last.as_ref()) {
+        Some(info::Line::New(msg)) => commit_dm_message(msg, contact, is_mine, is_new, wrapper_event_id, wrapper_event_id_bytes, wrapper_created_at, handler, false).await,
+        Some(info::Line::Overwrite { target, text, at }) => {
+            let mut event = crate::stored_event::StoredEventBuilder::new()
+                .id(event_id.to_string())
+                .kind(crate::stored_event::event_kind::MESSAGE_EDIT)
+                .content(text.clone())
+                .tags((at % 1000 > 0).then(|| vec!["ms".to_string(), (at % 1000).to_string()]).into_iter().collect())
+                .reference_id(Some(target.clone()))
+                .created_at(at / 1000)
+                .mine(is_mine)
+                .npub(Some(sender_npub))
+                .build();
+            let done = commit_edit(&mut event, contact, &target, &text, at, Vec::new(), Vec::new(), None, wrapper_event_id, is_mine, handler).await;
+            let _ = crate::db::wrappers::save_processed_wrapper(&wrapper_event_id_bytes, wrapper_created_at, crate::db::wrappers::TRANSPORT_NIP17);
+            done
+        }
+        None => {
+            let _ = crate::db::wrappers::save_processed_wrapper(&wrapper_event_id_bytes, wrapper_created_at, crate::db::wrappers::TRANSPORT_NIP17);
+            false
+        }
+    }
 }
 
 /// Commit a NIP-09 cooperative deletion request.

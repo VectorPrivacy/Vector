@@ -1,0 +1,33 @@
+upload-cancelled = Nahrávanie bolo zrušené
+upload-open-routing = Otvoriť smerovanie
+upload-compression-failed = Komprimácia zlyhala
+upload-no-server-title = Tento súbor neprijme žiadny mediálny server
+upload-no-server-text = Tento súbor má <b>{ $size }</b>.{ $reasons }<br><br>Zmenši súbor alebo pridaj server v Nastavenia → Sieť.
+
+upload-no-server-accepted = Žiadny mediálny server súbor neprijal
+upload-servers-hint = Tvoje mediálne servery nájdeš v Nastavenia → Sieť.
+upload-net-i2p-only = Je zapnuté Len I2P
+upload-net-other = Vyžaduje inú sieť
+upload-net-changed = Sieť sa zmenila
+upload-net-missing = Sieť nie je v tejto zostave
+upload-net-connecting = Ešte nie je pripojené
+upload-allowance = Limit nahrávania je vyčerpaný
+upload-storage-full = Úložisko je plné
+upload-too-large = Súbor je príliš veľký
+upload-bad-type = Typ súboru nie je podporovaný
+upload-unknown-account = Mediálny server nepozná tvoj účet
+upload-clock = Skontroluj hodiny tohto zariadenia
+upload-slow-down = Spomaľ na chvíľu
+upload-rejected = Mediálny server odmietol tvoj účet
+upload-unreachable = Mediálny server je nedostupný
+upload-no-server = Nie je nastavený žiadny mediálny server
+upload-failed = Odoslanie súboru zlyhalo
+upload-failed-text = Vector nemohol tento súbor odoslať. Skontroluj pripojenie a skús to znova, alebo vyber iný súbor.
+
+file-stage-encrypting = Šifrovanie
+file-stage-starting = Spúšťa sa nahrávanie
+file-stage-decrypting = Dešifrovanie
+file-stage-verifying = Overovanie
+file-stage-saving = Ukladanie
+file-stage-sending = Odosielanie
+file-stage-stage-percent = { $stage } { $percent }%

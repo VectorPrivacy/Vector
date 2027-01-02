@@ -89,7 +89,7 @@ pub async fn cycle_all(scope: CycleScope) {
 
 /// Every relay of the main client, GOSSIP-only ones included, reconnects through the current
 /// transport. Per-relay `try_connect`: `client.connect()` can wedge a relay in Pending.
-async fn cycle_circuits() {
+pub(crate) async fn cycle_circuits() {
     let Some(client) = crate::state::nostr_client() else { return };
     let relays = client.relays().all().await;
     crate::log_info!("[Tor] cycling {} relay connection(s) onto new transport...", relays.len());
@@ -114,6 +114,59 @@ pub fn revivable(relay: &nostr_sdk::prelude::Relay) -> bool {
         && super::refuses(relay.url().as_str()).is_none()
 }
 
+/// Spaces out dials to a relay that keeps failing while others answer, for a loop that passes every
+/// 10 s. With none connected the fault may be the network's, so every relay is dialled on every pass.
+#[derive(Default)]
+pub struct Redials(std::collections::HashMap<String, (u32, web_time::Instant)>);
+
+impl Redials {
+    fn due(&mut self, url: &str, online: bool, now: web_time::Instant) -> bool {
+        if !online {
+            self.0.clear();
+            return true;
+        }
+        let (dials, last) = self.0.entry(url.to_owned()).or_insert((0, now));
+        // Two dials a pass apart, then 20 s, 40 s and 60 s.
+        let wait = match *dials {
+            0 | 1 => 0,
+            n => 60.min(10 << (n - 1).min(3)),
+        };
+        // A second short, so a pass landing a hair early isn't skipped.
+        if now.duration_since(*last) + std::time::Duration::from_secs(1) < std::time::Duration::from_secs(wait) {
+            return false;
+        }
+        (*dials, *last) = (dials.saturating_add(1), now);
+        true
+    }
+
+    fn answered(&mut self, url: &str) {
+        self.0.remove(url);
+    }
+}
+
+/// One pass over every dropped relay in the pool, Communities' own included, which a plain
+/// `relays()` leaves out. Dialled together: a phone let back onto the network may only have seconds.
+pub async fn redial(client: &Client, redials: &mut Redials) {
+    let budget = super::budget(super::Op::RelayConnect, std::time::Duration::from_secs(8));
+    let pool = client.relays().all().await;
+    let online = pool.values().any(|r| r.status() == RelayStatus::Connected);
+    let mut due = Vec::new();
+    for (url, relay) in pool {
+        if relay.status() == RelayStatus::Connected {
+            redials.answered(url.as_str());
+        } else if matches!(relay.status(), RelayStatus::Terminated | RelayStatus::Sleeping)
+            && super::refuses(url.as_str()).is_none()
+            && redials.due(url.as_str(), online, web_time::Instant::now())
+        {
+            due.push(relay);
+        }
+    }
+    futures_util::future::join_all(due.into_iter().map(|relay| async move {
+        let _ = relay.try_connect().timeout(budget).await;
+    }))
+    .await;
+}
+
 async fn kick(client: &Client) {
     let budget = super::budget(super::Op::RelayConnect, std::time::Duration::from_secs(15));
     let relays = client.relays().all().await;
@@ -121,4 +174,22 @@ async fn kick(client: &Client) {
         let _ = relay.try_connect().timeout(budget).await;
     }))
     .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_dead_relay_is_dialled_less_often_only_while_others_answer() {
+        let start = web_time::Instant::now();
+        let mut redials = Redials::default();
+        let mut passes = |online, from: u64, to: u64| {
+            (from..to).step_by(10).filter(|&t| redials.due("wss://dead", online, start + Duration::from_secs(t))).collect::<Vec<_>>()
+        };
+        assert_eq!(passes(true, 0, 200), [0, 10, 30, 70, 130, 190]);
+        assert_eq!(passes(false, 200, 230), [200, 210, 220]);
+        assert_eq!(passes(true, 230, 280), [230, 240, 260]);
+    }
 }

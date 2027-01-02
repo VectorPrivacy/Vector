@@ -41,7 +41,10 @@ fn budget_of_a_pass() -> usize {
 }
 
 /// Wraps asked of a relay by id in one request.
-const FETCH_BATCH: usize = 200;
+pub(super) const FETCH_BATCH: usize = 200;
+
+/// Requests by id one relay is sent at once.
+const FETCH_IN_FLIGHT: usize = 4;
 
 /// A relay no pass has waited out for this long is waited out again, so one always slower than
 /// the grace is still heard.
@@ -257,9 +260,17 @@ fn save<H: Held + ?Sized>(community: &CommunityV2, view: &H, relays: &[String], 
     state.walls.retain(|r, _| relays.contains(r));
     state.ghosts.retain(|r, _| relays.contains(r));
     state.heal.retain(|r, _| relays.contains(r));
-    if let Ok(value) = serde_json::to_string(&state) {
-        let _ = crate::db::settings::set_sql_setting(view.state_key(&cid_hex), value);
+    keep_state(view.state_key(&cid_hex), &state);
+}
+
+/// Writes `state` under `key` unless the row already says it: a pass that learned nothing new,
+/// most of a boot's passes, leaves the row as it was. Whether it wrote.
+fn keep_state(key: String, state: &State) -> bool {
+    let Ok(value) = serde_json::to_string(state) else { return false };
+    if crate::db::settings::get_sql_setting(key.clone()).ok().flatten().as_deref() == Some(value.as_str()) {
+        return false;
     }
+    crate::db::settings::set_sql_setting(key, value).is_ok()
 }
 
 struct Passes;
@@ -499,6 +510,7 @@ async fn page_relay<T: Transport + ?Sized, H: Held + ?Sized>(transport: &T, view
 async fn fetch_named<T: Transport + ?Sized, H: Held + ?Sized>(transport: &T, view: &H, relay: &str, ids: &[EventId]) -> (HashSet<EventId>, usize) {
     let mut served: HashSet<EventId> = HashSet::new();
     let mut opened = 0usize;
+    let mut asks = Vec::new();
     for chunk in ids.chunks(FETCH_BATCH) {
         let query = Query {
             kinds: vec![stream::KIND_WRAP],
@@ -507,7 +519,11 @@ async fn fetch_named<T: Transport + ?Sized, H: Held + ?Sized>(transport: &T, vie
             evidence: Evidence::Full,
             ..Default::default()
         };
-        let Ok(wraps) = ask_one(transport, view, &query, relay).await else { continue };
+        asks.push(async move { (chunk, ask_one(transport, view, &query, relay).await) });
+    }
+    let mut answers = futures_util::stream::iter(asks).buffer_unordered(FETCH_IN_FLIGHT);
+    while let Some((chunk, wraps)) = answers.next().await {
+        let Ok(wraps) = wraps else { continue };
         let asked: Vec<nostr_sdk::prelude::Event> = wraps.into_iter().filter(|w| chunk.contains(&w.id)).collect();
         let Ok(absorbed) = view.absorb(&asked) else { continue };
         opened += absorbed.opened;
@@ -930,6 +946,23 @@ mod tests {
         assert_eq!(wall(state(&[("a", Some(900)), ("b", Some(500))], &[]), &["a", "b"]), Some(500));
         assert_eq!(wall(state(&[("a", Some(900)), ("b", Some(500))], &["b"]), &["a", "b"]), None, "b compared its whole set");
         assert_eq!(wall(state(&[("a", Some(900)), ("b", Some(500))], &["b"]), &["a"]), Some(900), "which counts while b answers");
+    }
+
+    #[tokio::test]
+    async fn a_pass_that_learned_nothing_writes_nothing() {
+        let (_tmp, _guard) = crate::db::community::test_db();
+        let mut s = state(&[("a", Some(900))], &["a"]);
+        assert!(keep_state("ctl_reads:x".into(), &s), "a first pass writes");
+        load_raw("ctl_reads:x");
+        let (_, runs) = crate::boot_probe::counting_statements(|| assert!(!keep_state("ctl_reads:x".into(), &s)));
+        assert_eq!(runs, 0, "an unchanged state, once read, costs no statement");
+        s.paged("b", Some(100), false);
+        assert!(keep_state("ctl_reads:x".into(), &s), "a changed one is written");
+        assert_eq!(load_raw("ctl_reads:x"), serde_json::to_string(&s).ok());
+    }
+
+    fn load_raw(key: &str) -> Option<String> {
+        crate::db::settings::get_sql_setting(key.into()).ok().flatten()
     }
 
     #[test]

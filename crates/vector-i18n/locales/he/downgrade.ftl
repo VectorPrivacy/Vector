@@ -1,0 +1,9 @@
+version-preview = גרסת בטא v{ $version } מס׳ { $number }
+downgrade-newer = גרסה חדשה יותר
+downgrade-title = Vector לא יכולה לפתוח את החשבון הזה
+downgrade-text = בפעם האחרונה הנתונים שלך שימשו גרסה חדשה יותר של Vector. פתיחה שלהם בגרסה הישנה הזו תפגע בהיסטוריית ההודעות.
+downgrade-this-build = הגרסה הזו
+downgrade-data-needs = הנתונים שלך דורשים
+downgrade-safe = שום דבר לא אבד. ההודעות שלך שלמות ויעלו שוב בגרסה החדשה.
+downgrade-get-latest = להורדת הגרסה העדכנית
+downgrade-quit = יציאה מ-Vector

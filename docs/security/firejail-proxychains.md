@@ -1,266 +1,138 @@
-# Running Vector with Firejail & Proxychains
+# Running Vector with Firejail
 
-This guide explains how to run Vector in a **maximum-security sandbox** using [Firejail](https://github.com/netblue30/firejail) and optionally route traffic through proxies using [Proxychains](https://github.com/haad/proxychains).
+[Firejail](https://github.com/netblue30/firejail) runs Vector in a sandbox that can see only Vector's
+own folders. If something ever went wrong inside Vector or one of its Mini Apps, your SSH keys, browser
+data and documents would be out of reach.
 
-## Overview
+This guide is for Vector 0.6 and newer. For routing through Tor or I2P, use Vector's own
+[Network setting](#tor-i2p-and-proxychains), not proxychains.
 
-- **Firejail**: A SUID sandbox program that restricts the running environment using Linux namespaces and seccomp-bpf
-- **Proxychains**: Forces TCP connections through SOCKS4/5 or HTTP proxies (e.g., Tor)
+## What you need
 
-## Security Model
+| | |
+|---|---|
+| Vector | the official `.deb` or `.rpm` from [Releases](https://github.com/VectorPrivacy/Vector/releases) (AppImage: see [below](#appimage)) |
+| Firejail | `sudo apt install firejail`, `sudo pacman -S firejail` or `sudo dnf install firejail` |
+| `xdg-dbus-proxy` | **0.1.6 or newer**: check with `xdg-dbus-proxy --version` |
 
-Our profile uses a **whitelist approach** with maximum hardening:
+The `xdg-dbus-proxy` version matters. Debian 13 ships 0.1.6, which works. Ubuntu 24.04 ships 0.1.5,
+which breaks Vector's connection to the desktop: no file dialogs and no keyring. Update it before using
+this profile there.
 
-| Protection | Description |
-|------------|-------------|
-| **Whitelist filesystem** | Only 5 HOME paths accessible, everything else blocked |
-| **Single binary** | `private-bin Vector` - no shells, no utilities |
-| **noexec** | All writable directories marked non-executable |
-| **Read-only system** | `/usr`, `/opt`, `/boot`, `/var` all read-only |
-| **Private /etc** | Only 15 essential entries (SSL, fonts, DNS) |
-| **Private /tmp** | Isolated temporary directory |
-| **No mount access** | USB drives and external media blocked |
-| **All caps dropped** | No Linux capabilities |
-| **No privileges** | noroot, nonewprivs, nogroups |
-| **Seccomp** | Syscall filtering enabled |
-| **Resource limits** | Max 200 procs, 2048 fds, 1GB file size |
-| **Identity spoofing** | Fake machine-id and hostname |
-| **Env sanitization** | SSH/GPG agent sockets stripped |
-| **D-Bus filtering** | Minimal portal + file manager access |
+## Set it up
 
-### What an attacker CANNOT do (even with code execution):
-- Access any files outside whitelisted paths
-- Run shell commands (no bash/sh available)
-- Execute downloaded malware (noexec on all writable dirs)
-- Escalate privileges
-- Access SSH keys, GPG keys, browser data, crypto wallets
-- Access USB drives or external media
-- Read system passwords or sensitive /etc files
-- Fork bomb or exhaust resources
-- Identify the real machine
-
-### Trade-off
-OS notifications are disabled due to complex GNOME/GTK D-Bus requirements. In-app notifications still work.
-
-## Prerequisites
-
-### Install Dependencies
-
-**Debian/Ubuntu:**
-```bash
-sudo apt-get install firejail proxychains4
-```
-
-**Arch Linux:**
-```bash
-sudo pacman -S firejail proxychains-ng
-```
-
-**Fedora:**
-```bash
-sudo dnf install firejail proxychains-ng
-```
-
-## Important: Use the Bare Build
-
-Vector's default build includes **whisper-rs** (AI transcription) which uses SIMD/AVX CPU instructions that may cause "Illegal instruction" crashes under certain sandbox configurations.
-
-**Always use the bare build for sandboxed environments:**
-
-```bash
-npm run build:bare
-```
-
-The resulting binary will be at:
-```
-src-tauri/target/release/Vector
-```
-
-## Setup
-
-### Step 1: Install the Profile
+Save [`vector.profile`](vector.profile) as `~/.config/firejail/vector.profile`, then:
 
 ```bash
 mkdir -p ~/.config/firejail
-cp docs/security/vector.profile ~/.config/firejail/vector.profile
+cp vector.profile ~/.config/firejail/
+firejail --profile=~/.config/firejail/vector.profile Vector
 ```
 
-### Step 2: Create Proxychains Config (Optional)
+Quit any Vector that is already running first (check the tray). Otherwise the new launch only hands over
+to the running one, which is not sandboxed.
 
-If using proxychains for Tor routing:
-
-```bash
-mkdir -p ~/.proxychains
-cat > ~/.proxychains/proxychains.conf << 'EOF'
-dynamic_chain
-quiet_mode
-proxy_dns
-
-tcp_read_time_out 15000
-tcp_connect_time_out 8000
-
-[ProxyList]
-socks5 127.0.0.1 9050
-EOF
-```
-
-## Running Vector
-
-### Firejail Only (Maximum Security)
-
-```bash
-cd /path/to/vector
-firejail --whitelist=`pwd` --read-only=`pwd` \
-  --profile=~/.config/firejail/vector.profile ./Vector
-```
-
-### Firejail + Proxychains (Maximum Security + Tor)
-
-```bash
-# Start Tor first
-sudo systemctl start tor
-
-# Run Vector through Tor
-cd /path/to/vector
-firejail --whitelist=`pwd` --read-only=`pwd` \
-  --profile=~/.config/firejail/vector.profile proxychains4 ./Vector
-```
-
-### Shell Alias (Recommended)
-
-Add to `~/.bashrc` or `~/.zshrc`:
-
-```bash
-alias vector-secure='cd /path/to/vector && firejail --whitelist=`pwd` --read-only=`pwd` --profile=~/.config/firejail/vector.profile ./Vector'
-alias vector-tor='cd /path/to/vector && firejail --whitelist=`pwd` --read-only=`pwd` --profile=~/.config/firejail/vector.profile proxychains4 ./Vector'
-```
-
-### Desktop Launcher
-
-Create `~/.local/share/applications/vector-secure.desktop`:
+For a menu entry, create `~/.local/share/applications/vector-firejail.desktop`:
 
 ```ini
 [Desktop Entry]
-Name=Vector (Secure)
-Comment=Vector Privacy Messenger - Maximum Security Sandbox
-Exec=sh -c 'cd /path/to/vector && firejail --whitelist=`pwd` --read-only=`pwd` --profile=%h/.config/firejail/vector.profile ./Vector'
-Icon=vector
 Type=Application
+Name=Vector (Firejail)
+Exec=firejail --profile=${HOME}/.config/firejail/vector.profile Vector %u
+Icon=Vector
 Categories=Network;InstantMessaging;
 Terminal=false
 ```
 
-## Whitelisted Paths
+## What Vector can reach
 
-Vector can **only** access these directories:
+| Path | Access | Holds |
+|---|---|---|
+| `~/.local/share/io.vectorapp` | read and write | accounts, database, caches, Mini App saves, AI models, Tor state |
+| `~/.cache/io.vectorapp` | read and write | small caches |
+| `~/Downloads/vector` | read and write | downloaded files |
+| `~/.config/user-dirs.dirs`, `~/.Xauthority`, `~/.config/fontconfig`, `~/.local/share/fonts`, `~/.proxychains` | read only | finding Downloads, your display, your fonts |
 
-| Path | Access | Purpose |
-|------|--------|---------|
-| `~/.config/user-dirs.dirs` | Read-only | XDG config for path resolution |
-| `~/.proxychains/` | Read-only | Proxy configuration |
-| `~/.local/share/io.vectorapp/` | Read/Write | App data, databases, cache |
-| `~/.local/share/vector/` | Read/Write | WebKit HSTS storage |
-| `~/Downloads/vector/` | Read/Write | Downloaded attachments |
-| Binary directory (via CLI) | Read-only | The Vector executable |
+The rest of your home folder looks empty from inside. The writable folders cannot run programs, system
+folders are read only, and USB drives and other mounts are hidden.
 
-Everything else in HOME is **automatically blocked**.
+If your Downloads folder has another name (`~/Téléchargements`, say), change the three
+`Downloads/vector` paths in the profile.
+
+## What behaves differently
+
+- **Sending files:** copy them into `~/Downloads/vector` first. The file dialog runs outside the sandbox
+  and will show your whole home folder, but Vector cannot read what you pick elsewhere ("Nothing to
+  zip"). To allow a folder, add for example:
+  ```
+  whitelist ${HOME}/Pictures
+  read-only ${HOME}/Pictures
+  ```
+- **Updates:** install new versions with your package manager, outside the sandbox.
+- **Camera:** blocked. Remove `novideo` from the profile to use it in video calls.
+- **Not available:** the tray icon, the game overlay over other programs and its shortcuts, and
+  start at login.
+
+## The keyring
+
+An account with no PIN or password keeps its key in your login keyring (GNOME Keyring, KWallet,
+KeePassXC), so the profile lets Vector talk to it. That also lets the sandbox read your other unlocked
+keyring items.
+
+For a tighter sandbox, give **every** account a PIN or password (Settings, then Security), then delete
+this line from the profile:
+
+```
+dbus-user.talk org.freedesktop.secrets
+```
+
+An account still using the keyring will say "Can't Open This Account" without that line. Nothing is
+lost: put the line back and it opens.
+
+## Tor, I2P and proxychains
+
+Choose **Tor** or **I2P** under **Network** on the login screen, or in Vector's settings. Tor is built
+in, and while it is selected Vector's messages and downloads go through it or not at all. Calls and
+multiplayer Mini Apps cannot use Tor: they connect directly only if you accept the prompt asking you to.
+
+On a fresh install, before you have picked a network:
+
+- Versions up to and including 0.6.0-21 check GitHub for updates directly. Later versions wait until
+  you have an account.
+- If your system is set to a language other than English that Vector is translated into, it downloads
+  that translation from GitHub directly.
+
+Do not use proxychains. With `proxy_dns` on, Vector cannot connect at all. With it off, your DNS
+lookups go outside the proxy, and so can anything that is not TCP, such as calls.
+
+## AppImage
+
+Keep the AppImage in a folder of its own, here `~/Apps`:
+
+```bash
+firejail --ignore=private-bin --whitelist=~/Apps --read-only=~/Apps \
+  --profile=~/.config/firejail/vector.profile --appimage ~/Apps/Vector_*.AppImage
+```
 
 ## Troubleshooting
 
-### "Illegal instruction" Crash
+| You see | Why |
+|---|---|
+| "Invalid message header read" in the terminal, no file dialog | `xdg-dbus-proxy` is older than 0.1.6 |
+| "Can't Open This Account" | the keyring is locked, or the `secrets` line was removed |
+| "Nothing to zip" when attaching | the file is outside the sandbox: copy it to `~/Downloads/vector` |
+| "Illegal instruction" | usually the processor, not Firejail: x86-64 builds expect AVX2. Check that Vector starts without Firejail |
+| no sound | check `/etc/alsa` and `/etc/pulse` are still in the profile's `private-etc` line |
 
-**Cause:** CPU instruction incompatibility from whisper-rs.
-
-**Solution:** Use the bare build: `npm run build:bare`
-
-### Stuck at "Decrypting your keys"
-
-**Cause:** `private-dev` blocks /dev/urandom.
-
-**Solution:** Do NOT enable `private-dev` in the profile.
-
-### Downloads Not Completing
-
-**Cause:** Missing XDG user-dirs config in whitelist.
-
-**Solution:** Ensure profile has:
-```ini
-whitelist ${HOME}/.config/user-dirs.dirs
-read-only ${HOME}/.config/user-dirs.dirs
-```
-
-### "Reveal in Explorer" Not Working
-
-**Cause:** File manager D-Bus permissions missing.
-
-**Solution:** Ensure profile has:
-```ini
-dbus-user.talk org.freedesktop.FileManager1
-dbus-user.talk org.gnome.Nautilus
-```
-
-### Audio Not Working
-
-**Cause:** Sound blocked by default.
-
-**Solution:** Ensure profile has:
-```ini
-ignore nosound
-```
-
-## Debugging
-
-### Check Sandbox Status
+To see what the sandbox is doing:
 
 ```bash
 firejail --list
+firejail --debug --profile=~/.config/firejail/vector.profile Vector 2>&1 | tee firejail-debug.log
 ```
-
-### See Whitelisted Directories
-
-```bash
-firejail --debug-whitelists --profile=~/.config/firejail/vector.profile -- /bin/true
-```
-
-### Full Debug Output
-
-```bash
-firejail --debug --profile=~/.config/firejail/vector.profile ./Vector 2>&1 | tee debug.log
-```
-
-### Test Proxychains
-
-```bash
-proxychains4 curl https://check.torproject.org/api/ip
-```
-
-## Security Considerations
-
-1. **Whitelist approach**: Only explicitly listed directories are accessible - everything else is blocked automatically
-
-2. **No shell access**: `private-bin Vector` means no bash, sh, or any utilities - even with code execution, an attacker has no tools
-
-3. **noexec everywhere**: Downloaded files and cached data cannot be executed
-
-4. **Read-only binary**: The `--read-only=\`pwd\`` flag prevents the app from modifying itself
-
-5. **Private /etc**: Only essential system config files are visible
-
-6. **Spoofed identity**: machine-id and hostname are randomized per session
-
-7. **Environment sanitized**: SSH/GPG agent sockets are stripped
-
-8. **Proxy DNS**: Always enable `proxy_dns` in proxychains to prevent DNS leaks
-
-## References
-
-- [Firejail Documentation](https://firejail.wordpress.com/documentation-2/)
-- [Firejail GitHub](https://github.com/netblue30/firejail)
-- [Proxychains-NG GitHub](https://github.com/rofl0r/proxychains-ng)
-- [Arch Wiki - Firejail](https://wiki.archlinux.org/title/Firejail)
 
 ---
 
-> **Security Note:** This profile provides near-maximum isolation while maintaining full Vector functionality (except OS notifications). The only remaining attack surface is the network connection (required for messaging) and the 5 whitelisted directories.
-
-*Last tested: January 2026 on Ubuntu 25.10 with Vector bare build*
+*Last tested December 2026 with Vector 0.6.0-20, Firejail 0.9.72 and `xdg-dbus-proxy` 0.1.6: the `.deb`
+and AppImage on Ubuntu 24.04 (x86-64, X11), and Tor on Ubuntu 25.10 (ARM64, Wayland under Sway). GNOME,
+KDE and Debian itself were not tested.*

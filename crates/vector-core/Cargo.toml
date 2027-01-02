@@ -1,6 +1,6 @@
 [package]
 name = "vector-core"
-version = "0.13.1"
+version = "0.14.0"
 edition = "2021"
 description = "Core library for Vector: the single source of truth for all Vector clients, SDKs and interfaces."
 license = "MIT"
@@ -18,9 +18,10 @@ features = ["calls", "xdc", "i2p"]
 [dependencies]
 # Calls: the platform-free half, re-exported as `vector_core::calls` so every client
 # (the app, the CLI, bots) gets it the way it gets sending and profiles.
-vector-calls = { path = "../vector-calls", version = "0.2.0" }
+vector-calls = { path = "../vector-calls", version = "0.3.0" }
+vector-argon2id = { path = "../vector-argon2id", version = "0.1.0" }
 # Sealed push: the wire format and the Web Push encryption a sender does for a recipient's devices.
-vector-push = { path = "../vector-push", version = "0.1.0" }
+vector-push = { path = "../vector-push", version = "0.2.0" }
 # Nostr Protocol. Declared as crates.io versions so the crate is publishable; the
 # workspace `[patch.crates-io]` redirects the shared `nostr` to the zeroize fork for
 # in-workspace builds (so the app keeps secret-key zeroization), while published
@@ -39,7 +40,6 @@ nostr-sdk = "0.45.6"
 negentropy = "=0.5.2"
 # Named for the bounded dedup tracker short-lived clients take (`events_tracker.rs`).
 nostr-database = "=0.45.2"
-nostr-connect = "0.45.3"
 # Event and rumor JSON in one pass (`event_json`). The nostr-sdk fork reads relay EVENTs with
 # it too: keep the two on one version, or the tree carries two copies.
 nostr-parse = "0.3"
@@ -50,10 +50,13 @@ nostr-verify = "0.1"
 # gates Display/FromStr on the hash: the `std` default only forwards to it
 # (`hex?/std`), so relying on a sibling's feature union would be a silent trap.
 bitcoin_hashes = { version = "1.2", default-features = false, features = ["std", "hex"] }
-bip39 = { version = "2.2.2", features = ["rand"] }
+# Presence keys derive BIP32-style (`presence::keys`). Must track nostr's own secp256k1, or the
+# tree carries two copies and the key types stop converting.
+secp256k1 = { version = "0.30", default-features = false, features = ["std"] }
+bip39 = { version = "2.2.2", features = ["rand", "zeroize"] }
 
 # Database
-rusqlite = { version = "0.38", features = ["bundled", "fallible_uint"] }
+rusqlite = { version = "0.41", features = ["bundled", "fallible_uint", "trace", "hooks", "functions"] }
 
 # Async (tokio's full feature set is native-only; see the wasm32 target table)
 tokio = { version = "1.49.0", features = ["sync", "time", "io-util", "macros", "rt"] }
@@ -63,11 +66,18 @@ bytes = "1.9"
 async-trait = "0.1"
 # Calls ride Iroh; only the clients that place them (the app, the web) enable `calls`.
 iroh = { version = "1.3", default-features = false, features = ["tls-ring"], optional = true }
+# Native H.264 encoding for calls (`h264` feature).
+openh264 = { version = "0.9", optional = true }
+openh264-sys2 = { version = "0.9", optional = true }
+# The scaler's bands of rows across cores (`h264` feature).
+rayon = { version = "1.11", optional = true }
 # Mini App realtime sessions (`xdc`): the gossip mesh, its congestion controller, and the
 # package reader. Wire-compatible with the app's own realtime layer.
 iroh-gossip = { version = "0.101", default-features = false, features = ["net"], optional = true }
 noq-proto = { version = "1.3", optional = true }
-zip = { version = "2.4", default-features = false, features = ["deflate-flate2", "flate2"], optional = true }
+# The `zip` module's codec and checksum. The app unifies flate2 onto zlib-rs.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"], optional = true }
+crc32fast = { version = "1.5", optional = true }
 toml = { version = "0.8", optional = true }
 
 # Serialization
@@ -79,19 +89,21 @@ aes = "0.9"
 # The attachment cipher's generic engine (crypto::gcm) builds on these two.
 ctr = "0.10"
 ghash = "0.6"
-argon2 = "0.5.3"
 sha2 = "0.10.9"
 unicode-normalization = "0.1"
+memchr = "2"
 # HKDF-SHA256 for the Community protocol's frozen key-derivation convention
 # (GROUP_PROTOCOL.md §14). Audited RustCrypto crate rather than a hand-rolled
 # construction, since the derivation is wire-immutable.
 hkdf = "0.12"
+# Bot components: raw deflate of the compact wire tree (pure Rust, wasm-safe).
+miniz_oxide = "0.8"
 # NIP-44 v2 per-message key disclosure (CORD-04 §7 Pins): the nostr crate keeps
 # its message-key expansion private, so the construction is reproduced over the
 # same audited RustCrypto primitives and round-tripped against nostr's own
 # encrypt in tests. Both crates are already in the tree transitively.
 hmac = "0.12"
-chacha20 = { version = "0.9", features = ["zeroize"] }
+chacha20 = { version = "0.10", features = ["cipher", "zeroize"] }
 # The vault's shield: one hash of a 16 KiB prekey per read.
 blake3 = "1.8"
 # Device transfer: SPAKE2 turns a short typed code into a strong shared key (the construction
@@ -127,31 +139,32 @@ roxmltree = "0.21"
 
 # Tor (Arti) — stock crates.io. Now that Vector is on rusqlite 0.37+ we share
 # libsqlite3-sys with Arti's tor-dirmgr directly, so the rusqlite-0.32 fork is gone.
-arti-client = { version = "0.45", default-features = false, features = ["tokio", "rustls", "experimental-api", "bridge-client", "pt-client", "onion-service-client"], optional = true }
-tor-rtcompat = { version = "0.45", default-features = false, features = ["tokio", "rustls"], optional = true }
+arti-client = { version = "0.49", default-features = false, features = ["tokio", "rustls", "experimental-api", "bridge-client", "pt-client", "onion-service-client"], optional = true }
+tor-rtcompat = { version = "0.49", default-features = false, features = ["tokio", "rustls"], optional = true }
 # For circuit introspection (the "Advanced" panel showing live hops).
-tor-circmgr = { version = "0.45", default-features = false, optional = true }
+tor-circmgr = { version = "0.49", default-features = false, optional = true }
 # `stream-ctrl`: the circuit a stream actually rides, for the per-host circuit view.
-tor-proto = { version = "0.45", default-features = false, features = ["stream-ctrl"], optional = true }
-tor-dirmgr = { version = "0.45", default-features = false, optional = true }
-tor-linkspec = { version = "0.45", default-features = false, optional = true }
-tor-guardmgr = { version = "0.45", default-features = false, features = ["bridge-client", "pt-client"], optional = true }
+tor-proto = { version = "0.49", default-features = false, features = ["stream-ctrl"], optional = true }
+tor-dirmgr = { version = "0.49", default-features = false, optional = true }
+tor-linkspec = { version = "0.49", default-features = false, optional = true }
+tor-guardmgr = { version = "0.49", default-features = false, features = ["bridge-client", "pt-client"], optional = true }
 # tokio_util::compat bridges arti's futures::io::AsyncRead to tokio::io::AsyncRead so
 # we can splice Arti's DataStream into a tokio TcpStream for the SOCKS5 bridge.
 tokio-util = { version = "0.7", features = ["compat"], optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-tokio = { version = "1.49.0", features = ["net", "rt-multi-thread"] }
+tokio = { version = "1.49.0", features = ["net", "rt-multi-thread", "fs"] }
 # The transport's relay socket (`transport::ws`): the same SOCKS client, TCP connect and
 # WebSocket upgrade nostr-sdk's default transport uses (all already in the tree through it),
 # so the Direct path stays byte-identical. TLS features unify with async-wsocket's ring roots.
 tokio-socks = "0.5"
 tokio-happy-eyeballs = "0.1"
-tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake", "stream", "rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake", "stream", "rustls-tls-webpki-roots"] }
 async-wsocket = { version = "0.17", default-features = false }
 # TLS is handed in preconfigured (`net::tls_config`): ring and the webpki roots. Either
 # 0.13 TLS feature also links rustls-platform-verifier, which goes unused.
-reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "charset", "socks", "http2"] }
+# gzip: a cache in front of a media server can answer with a compressed blob unasked.
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "charset", "socks", "http2", "gzip"] }
 # TLS
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"] }
 # Twin checks: a TLS handshake for the server's own name through Tor or I2P.
@@ -159,6 +172,10 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 webpki-roots = "1"
 # Platform
 libc = "0.2"
+
+# sha2 0.10 uses the ARMv8 SHA-256 instructions only behind `asm`. MSVC can't assemble its C half.
+[target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
+sha2 = { version = "0.10.9", features = ["asm"] }
 
 # Vector Web: the browser supplies the clock, entropy, timers and the executor.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -170,6 +187,7 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 wasmtimer = "0.4"
+blake3 = { version = "1.8", features = ["wasm32_simd"] }
 # The crypto provider a Mini App node's QUIC endpoint is built with, as natively.
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
@@ -177,9 +195,13 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 default = []
 # The call session and its video track, over Iroh. See `calls::platform`.
 calls = ["dep:iroh"]
+# The H.264 sender native clients share (`calls::h264`): builds OpenH264 from source.
+h264 = ["calls", "dep:openh264", "dep:openh264-sys2", "dep:rayon"]
 # Mini App (WebXDC) realtime sessions, for every client: join a game's Iroh gossip
 # topic, find its players over Nostr, read `.xdc` manifests. See `xdc`.
-xdc = ["dep:iroh", "dep:iroh-gossip", "dep:noq-proto", "dep:zip", "dep:toml"]
+xdc = ["dep:iroh", "dep:iroh-gossip", "dep:noq-proto", "zip", "dep:toml"]
+# Reading and writing .zip and .xdc archives (`vector_core::zip`).
+zip = ["dep:flate2", "dep:crc32fast"]
 # Embedded Tor (Arti), one kind on the transport meta-glue (`transport`): every relay and HTTP
 # connection reaches it through the process bridge.
 tor = ["dep:arti-client", "dep:tor-rtcompat", "dep:tokio-util", "dep:tor-circmgr", "dep:tor-proto", "dep:tor-dirmgr", "dep:tor-linkspec", "dep:tor-guardmgr", "twin-check"]
@@ -192,18 +214,23 @@ twin-check = ["dep:tokio-rustls"]
 bench = []
 
 [dev-dependencies]
-# Reference oracles for the differential tests of crypto::chachapoly, crypto::gcm and simd::base64.
+# Reference oracles for the differential tests of vector-argon2id, chachapoly, gcm and simd::base64.
+argon2 = "0.5.3"
 aes-gcm = "0.11"
 base64 = "0.22"
-chacha20poly1305 = "0.10.1"
+chacha20poly1305 = "0.11"
 # Independent FIPS 203 implementation the transfer's ML-KEM is differentially tested against.
 ml-kem = { version = "0.2", features = ["deterministic"] }
 poly1305 = "0.8"
 tempfile = "3"
+# The pusher itself, which the Community push tests ring.
+vector-push = { path = "../vector-push", version = "0.2.0", features = ["server"] }
 # `test-util` (test-only — NOT in the production tokio features) enables tokio's virtual clock
 # (`start_paused`) so timing-based tests (e.g. the inbox-relays debounce window) resolve
 # deterministically instead of depending on wall-clock margins under parallel CPU load.
 tokio = { version = "1.49.0", features = ["test-util"] }
+# An in-process relay with NIP-77, for the catch-up bench.
+nostr-sdk = { version = "0.45.6", features = ["local-relay"] }
 
 # `cargo bench` runs benches/core alone, not the unit tests rebuilt optimised.
 [lib]

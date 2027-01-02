@@ -23,7 +23,8 @@ use web_time::Instant;
 use super::Voice;
 use crate::calls::link::{control, parse, FromLink, LinkMsg, ToLink, KIND_PEER_FRAME};
 use crate::calls::platform::LinkConn;
-use crate::calls::rate::{Rung, CAMERA_LADDER, SCREEN_LADDER, SCREEN_RELAY_CAP};
+use crate::calls::rate::{queued, screen_ladder, Rung, RttFloor, CAMERA_LADDER, SCREEN_RELAY_CAP};
+use crate::calls::settings::VideoChoice;
 use crate::calls::wire::{Tracks, VideoCodec, VideoHeader, VideoKind, MAX_VIDEO_FRAME, VIDEO_HEADER_LEN};
 use crate::rt::time::timeout;
 
@@ -53,12 +54,14 @@ const BEHIND_AFTER_SECS: u32 = 3;
 const REWATCH_AFTER: Duration = Duration::from_secs(4);
 /// Where each picture starts, and how far it may climb through relays and when every viewer is
 /// reached directly.
-const SCREEN_START: usize = 2;
+const SCREEN_START: usize = 3;
 const SCREEN_DIRECT_CAP: usize = 5;
 const CAMERA_START: usize = 2;
 const CAMERA_RELAY_CAP: usize = 3;
 const CAMERA_DIRECT_CAP: usize = 5;
 const CLIMB_AFTER_SECS: u32 = 8;
+/// Every viewer is a copy of its own: what the automatic choice will upload across all of them.
+const AUTO_UPLOAD_KBPS: u32 = 8_000;
 /// What an unwatched picture costs while it idles.
 const IDLE_KBPS: u32 = 100;
 
@@ -91,6 +94,8 @@ pub(super) struct Out {
     bad_secs: AtomicU32,
     /// Too far behind to steer the rate or force keyframes; it catches up on the next keyframe.
     behind: AtomicBool,
+    /// Its link has a queue the voice is standing in: no video until it drains.
+    congested: AtomicBool,
     last_key_request: Mutex<Option<Instant>>,
 }
 
@@ -103,6 +108,7 @@ impl Out {
             stale: AtomicU32::new(0),
             bad_secs: AtomicU32::new(0),
             behind: AtomicBool::new(false),
+            congested: AtomicBool::new(false),
             last_key_request: Mutex::new(None),
         }
     }
@@ -114,6 +120,8 @@ impl Out {
 
 #[derive(Default)]
 pub(super) struct Video {
+    /// Where this call takes its video link: the platform's taker points at the newest call's.
+    taker: Mutex<Option<mpsc::Sender<LinkConn>>>,
     to_web: Mutex<Option<mpsc::Sender<Bytes>>>,
     /// What we send.
     sending: Mutex<Tracks>,
@@ -133,6 +141,9 @@ pub(super) struct Video {
     encode: Mutex<Vec<String>>,
     refused: Mutex<Vec<VideoCodec>>,
     rung: [AtomicUsize; 2],
+    /// How much the user asked for, and whether the path holds that back.
+    choice: Mutex<VideoChoice>,
+    limited: [AtomicBool; 2],
     /// A rate or codec the webview hasn't taken yet: its queue was full.
     rate_unsent: [AtomicBool; 2],
     /// A picture nobody watches idles at a frame a second until someone does.
@@ -145,10 +156,51 @@ pub(super) struct Video {
     last_key_asked: Mutex<HashMap<(PublicKey, usize), Instant>>,
 }
 
-fn ladder(kind: VideoKind) -> &'static [Rung] {
+fn ladder(kind: VideoKind, motion: bool) -> &'static [Rung] {
     match kind {
         VideoKind::Camera => &CAMERA_LADDER,
-        VideoKind::Screen => &SCREEN_LADDER,
+        VideoKind::Screen => screen_ladder(motion),
+    }
+}
+
+fn path_cap(kind: VideoKind, relayed: bool) -> usize {
+    match (kind, relayed) {
+        (VideoKind::Screen, true) => SCREEN_RELAY_CAP,
+        (VideoKind::Screen, false) => SCREEN_DIRECT_CAP,
+        (VideoKind::Camera, true) => CAMERA_RELAY_CAP,
+        (VideoKind::Camera, false) => CAMERA_DIRECT_CAP,
+    }
+}
+
+/// The highest rung a picture may stand on: the user's choice within what the path takes, or
+/// left to us, what the upload to `viewers` can reasonably afford. Returns it, and whether the
+/// path is what holds the choice back.
+fn ceiling(kind: VideoKind, choice: Option<u8>, relayed: bool, viewers: usize) -> (usize, bool) {
+    let cap = path_cap(kind, relayed);
+    match choice {
+        Some(c) => (usize::from(c).min(cap), usize::from(c) > cap),
+        None => {
+            let l = ladder(kind, false);
+            let share = AUTO_UPLOAD_KBPS / viewers.max(1) as u32;
+            let afford = l.iter().rposition(|r| r.kbps <= share).unwrap_or(0).max(1);
+            (cap.min(afford), false)
+        }
+    }
+}
+
+fn start_rung(kind: VideoKind, choice: Option<u8>) -> usize {
+    let auto = match kind {
+        VideoKind::Camera => CAMERA_START,
+        VideoKind::Screen => SCREEN_START,
+    };
+    // A choice opens at no more than a relay takes; a direct path climbs the rest of the way.
+    choice.map_or(auto, |c| usize::from(c).min(path_cap(kind, true)))
+}
+
+fn chosen(choice: VideoChoice, kind: VideoKind) -> Option<u8> {
+    match kind {
+        VideoKind::Camera => choice.camera,
+        VideoKind::Screen => choice.screen,
     }
 }
 
@@ -174,6 +226,10 @@ fn step(stale: usize, active: usize, clean_secs: u32) -> Step {
 }
 
 impl Video {
+    pub(super) fn taker(&self) -> Option<mpsc::Sender<LinkConn>> {
+        self.taker.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     pub(super) fn sending(&self) -> Tracks {
         *self.sending.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -213,8 +269,18 @@ impl Video {
         tx.is_some_and(|tx| tx.try_send(Bytes::from(control(msg))).is_ok())
     }
 
+    fn choice(&self) -> VideoChoice {
+        *self.choice.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// What our picture of that kind is set to send each viewer, and whether the path holds
+    /// the user's choice back.
+    pub(super) fn target(&self, kind: VideoKind) -> Option<(Rung, bool)> {
+        self.sending().has(kind).then(|| (self.rung(kind), self.limited[kind.index()].load(Ordering::SeqCst)))
+    }
+
     fn rung(&self, kind: VideoKind) -> Rung {
-        let l = ladder(kind);
+        let l = ladder(kind, self.choice().motion);
         l[self.rung[kind.index()].load(Ordering::SeqCst).min(l.len() - 1)]
     }
 
@@ -271,15 +337,19 @@ impl Video {
 /// Take the webview's video link for this call and keep the pictures' rates; the tasks end with it.
 pub(super) fn start(v: &Arc<Voice>) -> Vec<crate::rt::JoinHandle<()>> {
     let Ok(platform) = crate::calls::platform::get() else { return Vec::new() };
+    *v.video.choice.lock().unwrap_or_else(|e| e.into_inner()) = crate::calls::settings::video_choice();
     let (tx, rx) = mpsc::channel::<LinkConn>(1);
+    *v.video.taker.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx.clone());
     platform.set_video_taker(Some(tx));
     vec![crate::db::spawn_bound(link_loop(v.clone(), rx)), crate::db::spawn_bound(rate_loop(v.clone()))]
 }
 
 /// Let go of the link; dropping its sender closes the socket, which stops the captures.
-pub(super) fn stop(v: &Voice) {
+pub(super) fn stop(v: &Voice, others: &[Arc<Voice>]) {
+    v.video.taker.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Ok(platform) = crate::calls::platform::get() {
-        platform.set_video_taker(None);
+        // Another call this process is still in keeps the platform's links.
+        platform.set_video_taker(others.iter().rev().find_map(|o| o.video.taker()));
     }
     v.video.to_web.lock().unwrap_or_else(|e| e.into_inner()).take();
     *v.video.sending.lock().unwrap_or_else(|e| e.into_inner()) = Tracks::default();
@@ -322,11 +392,9 @@ pub(super) fn set_sending(v: &Arc<Voice>, kind: VideoKind, on: bool) -> Result<(
         *sending = sending.with(kind, on);
     }
     if on {
-        let start = match kind {
-            VideoKind::Camera => CAMERA_START,
-            VideoKind::Screen => SCREEN_START,
-        };
-        v.video.rung[kind.index()].store(start, Ordering::SeqCst);
+        let choice = chosen(v.video.choice(), kind);
+        v.video.rung[kind.index()].store(start_rung(kind, choice), Ordering::SeqCst);
+        v.video.limited[kind.index()].store(false, Ordering::SeqCst);
         v.video.idle[kind.index()].store(false, Ordering::SeqCst);
         v.video.clean_secs.store(0, Ordering::SeqCst);
         v.video.tell_rung(kind);
@@ -337,6 +405,47 @@ pub(super) fn set_sending(v: &Arc<Voice>, kind: VideoKind, on: bool) -> Result<(
         out.need_key[kind.index()].store(true, Ordering::SeqCst);
     }
     Ok(())
+}
+
+/// A new choice for what we send: taken at once, within what the path takes.
+pub(super) fn set_choice(v: &Voice, choice: VideoChoice) {
+    let before = std::mem::replace(&mut *v.video.choice.lock().unwrap_or_else(|e| e.into_inner()), choice);
+    let relayed = relayed(v);
+    let sending = v.video.sending();
+    for kind in KINDS.into_iter().filter(|k| sending.has(*k)) {
+        let picked = chosen(choice, kind);
+        let viewers = v.video.outs().iter().filter(|o| o.wants(kind)).count();
+        let (top, limited) = ceiling(kind, picked, relayed, viewers);
+        v.video.limited[kind.index()].store(limited, Ordering::SeqCst);
+        // A picked level is taken now; handing back to automatic only brings it within reach.
+        let rung = match picked {
+            Some(_) if picked != chosen(before, kind) => top,
+            _ => v.video.rung[kind.index()].load(Ordering::SeqCst).min(top),
+        };
+        v.video.rung[kind.index()].store(rung, Ordering::SeqCst);
+        v.video.tell_rung(kind);
+    }
+    v.video.clean_secs.store(0, Ordering::SeqCst);
+}
+
+/// Whether any viewer is reached through a relay.
+fn relayed(v: &Voice) -> bool {
+    let ids: Vec<[u8; 32]> = v.video.watchers.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect();
+    let links = v.links.lock().unwrap_or_else(|e| e.into_inner());
+    ids.iter().filter_map(|id| links.get(id)).any(|l| !l.conn.paths().iter().any(|p| p.is_selected() && p.is_ip()))
+}
+
+/// Which viewers' links have a queue the voice is standing in, by round trip over its floor.
+fn congestion(v: &Voice, floors: &mut HashMap<[u8; 32], RttFloor>) {
+    let watchers: Vec<([u8; 32], Arc<Out>)> = v.video.watchers.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(id, o)| (*id, o.clone())).collect();
+    floors.retain(|id, _| watchers.iter().any(|(w, _)| w == id));
+    let links = v.links.lock().unwrap_or_else(|e| e.into_inner());
+    for (id, out) in watchers {
+        let path = links.get(&id).and_then(|l| l.conn.paths().iter().find(|p| p.is_selected()).map(|p| (p.is_ip(), p.rtt().as_millis() as u32)));
+        let Some((direct, rtt)) = path else { continue };
+        let floor = floors.entry(id).or_default().observe(rtt, !direct);
+        out.congested.store(queued(rtt, floor), Ordering::SeqCst);
+    }
 }
 
 /// Ask a member for their pictures, or stop. Only one who may send video here is watched; one not
@@ -508,6 +617,10 @@ pub(super) fn targets(v: &Voice, kind: VideoKind) -> Vec<(Connection, Arc<Out>)>
 fn ship(v: &Arc<Voice>, conn: Connection, out: Arc<Out>, kind: VideoKind, msg: Bytes, header: VideoHeader) {
     let key = header.is_key();
     let i = kind.index();
+    if out.congested.load(Ordering::SeqCst) {
+        out.need_key[i].store(true, Ordering::SeqCst);
+        return;
+    }
     if out.need_key[i].load(Ordering::SeqCst) {
         if !key {
             if !out.behind.load(Ordering::SeqCst) {
@@ -769,6 +882,7 @@ async fn deliver(v: &Voice, author: &PublicKey, tag: &[u8; 32], kind: VideoKind,
 /// that went unanswered.
 async fn rate_loop(v: Arc<Voice>) {
     let mut tick: u64 = 0;
+    let mut floors: HashMap<[u8; 32], RttFloor> = HashMap::new();
     loop {
         crate::rt::time::sleep(Duration::from_secs(1)).await;
         tick += 1;
@@ -779,13 +893,14 @@ async fn rate_loop(v: Arc<Voice>) {
             v.video.tell_codec();
         }
         heal_watches(&v);
+        congestion(&v, &mut floors);
         // Each viewer's losses this second, and whether they have fallen behind.
         let health: Vec<(Arc<Out>, bool)> = v
             .video
             .outs()
             .into_iter()
             .map(|out| {
-                let lossy = out.stale.swap(0, Ordering::SeqCst) > 0;
+                let lossy = out.stale.swap(0, Ordering::SeqCst) > 0 || out.congested.load(Ordering::SeqCst);
                 let bad = if lossy {
                     out.bad_secs.fetch_add(1, Ordering::SeqCst) + 1
                 } else {
@@ -800,11 +915,8 @@ async fn rate_loop(v: Arc<Voice>) {
         if !sending.any() {
             continue;
         }
-        let relayed = {
-            let ids: Vec<[u8; 32]> = v.video.watchers.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect();
-            let links = v.links.lock().unwrap_or_else(|e| e.into_inner());
-            ids.iter().filter_map(|id| links.get(id)).any(|l| !l.conn.paths().iter().any(|p| p.is_selected() && p.is_ip()))
-        };
+        let relayed = relayed(&v);
+        let choice = v.video.choice();
         let active: Vec<&(Arc<Out>, bool)> = health.iter().filter(|(o, _)| !o.behind.load(Ordering::SeqCst)).collect();
         let lossy_any = active.iter().any(|(_, lossy)| *lossy);
         let clean = if lossy_any { 0 } else { v.video.clean_secs.fetch_add(1, Ordering::SeqCst) + 1 };
@@ -813,12 +925,11 @@ async fn rate_loop(v: Arc<Voice>) {
             v.video.set_idle(kind, !health.iter().any(|(o, _)| o.wants(kind)));
             let watched = active.iter().filter(|(o, _)| o.wants(kind)).count();
             let lossy = active.iter().filter(|(o, lossy)| *lossy && o.wants(kind)).count();
-            let cap = match (kind, relayed) {
-                (VideoKind::Screen, true) => SCREEN_RELAY_CAP,
-                (VideoKind::Screen, false) => SCREEN_DIRECT_CAP,
-                (VideoKind::Camera, true) => CAMERA_RELAY_CAP,
-                (VideoKind::Camera, false) => CAMERA_DIRECT_CAP,
-            };
+            let viewers = health.iter().filter(|(o, _)| o.wants(kind)).count();
+            let (cap, limited) = ceiling(kind, chosen(choice, kind), relayed, viewers);
+            if v.video.limited[kind.index()].swap(limited, Ordering::SeqCst) != limited {
+                moved = true;
+            }
             let rung = v.video.rung[kind.index()].load(Ordering::SeqCst);
             let next = match step(lossy, watched, clean) {
                 Step::Down => rung.saturating_sub(1),
@@ -833,12 +944,15 @@ async fn rate_loop(v: Arc<Voice>) {
                 v.video.tell_rung(kind);
             }
             // A viewer still waiting on a keyframe gets one this often, behind or not.
-            if tick.is_multiple_of(VIEWER_KEY_GAP.as_secs()) && health.iter().any(|(o, _)| o.wants(kind) && o.need_key[kind.index()].load(Ordering::SeqCst)) {
+            if tick.is_multiple_of(VIEWER_KEY_GAP.as_secs()) && health.iter().any(|(o, _)| o.wants(kind) && !o.congested.load(Ordering::SeqCst) && o.need_key[kind.index()].load(Ordering::SeqCst)) {
                 v.video.force_key(kind);
             }
         }
         if moved || lossy_any {
             v.video.clean_secs.store(0, Ordering::SeqCst);
+        }
+        if moved {
+            super::changed(&v);
         }
     }
 }
@@ -889,6 +1003,23 @@ mod tests {
         assert_eq!(choose_codec(&video), Some(VideoCodec::Vp8), "VP8 once a viewer can't take H.264");
         *video.encode.lock().unwrap() = vec!["h264".into()];
         assert_eq!(choose_codec(&video), None, "nothing left to offer");
+    }
+
+    #[test]
+    fn a_choice_is_held_to_what_the_path_takes() {
+        assert_eq!(ceiling(VideoKind::Screen, Some(7), true, 1), (SCREEN_RELAY_CAP, true), "a relay holds it back, and says so");
+        assert_eq!(ceiling(VideoKind::Screen, Some(5), false, 6), (5, false), "a direct path takes a choice however many watch");
+        assert_eq!(ceiling(VideoKind::Screen, Some(1), true, 1), (1, false));
+        assert_eq!(start_rung(VideoKind::Screen, Some(7)), SCREEN_RELAY_CAP);
+        assert_eq!(start_rung(VideoKind::Screen, None), SCREEN_START);
+    }
+
+    #[test]
+    fn left_to_us_the_upload_is_shared_between_viewers() {
+        assert_eq!(ceiling(VideoKind::Screen, None, false, 1), (SCREEN_DIRECT_CAP, false));
+        assert_eq!(ceiling(VideoKind::Screen, None, false, 3).0, 4, "2.5 Mbps each of 8");
+        assert_eq!(ceiling(VideoKind::Screen, None, false, 6).0, 2);
+        assert_eq!(ceiling(VideoKind::Screen, None, false, 60).0, 1, "never below the second rung");
     }
 
     #[test]

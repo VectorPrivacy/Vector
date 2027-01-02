@@ -1,3 +1,4 @@
+pub use vector_argon2id as argon2id;
 pub mod batch_verify;
 pub mod chachapoly;
 pub mod nip44;
@@ -12,7 +13,6 @@ pub use guarded_key::GuardedKey;
 mod signer;
 pub use signer::{GuardedSigner, WRAPS_PER_VAULT_READ};
 
-use argon2::Argon2;
 use chachapoly::{ChaCha20Poly1305, NONCE_LEN, TAG_LEN};
 use zeroize::Zeroize;
 
@@ -103,11 +103,81 @@ pub async fn derive_key(password: &str, kdf: &Kdf) -> [u8; 32] {
             Kdf::V2 { salt } => salt,
         };
         let mut output = [0u8; 32];
-        let params = argon2::Params::new(150_000, 10, 1, Some(32)).unwrap();
-        let argon2 = Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
-        argon2.hash_password_into(password.as_bytes(), salt, &mut output).unwrap();
+        let mut memory = Scratch::new(KDF_BLOCKS);
+        let derived = argon2id::derive(password.as_bytes(), salt, KDF_PASSES, memory.as_mut(), &mut output);
+        assert!(derived, "a 16-byte salt or longer");
         output
     }).await.unwrap()
+}
+
+/// 150 MB, in blocks of 1 KiB.
+const KDF_BLOCKS: usize = 150_000;
+const KDF_PASSES: u32 = 10;
+
+/// Argon2's working memory (~150 MB), mapped for one derive and unmapped the moment it ends. From
+/// the heap, malloc kept the freed block for seconds, as footprint, just as the unlocked app
+/// began drawing.
+struct Scratch {
+    #[cfg(unix)]
+    blocks: std::ptr::NonNull<argon2id::Block>,
+    #[cfg(unix)]
+    count: usize,
+    #[cfg(not(unix))]
+    blocks: Vec<argon2id::Block>,
+}
+
+impl Scratch {
+    #[cfg(unix)]
+    fn new(count: usize) -> Self {
+        let layout = std::alloc::Layout::array::<argon2id::Block>(count).expect("fits the address space");
+        // SAFETY: a fresh private anonymous mapping, owned by this value until its drop.
+        let at = unsafe { libc::mmap(std::ptr::null_mut(), layout.size(), libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0) };
+        if at == libc::MAP_FAILED {
+            std::alloc::handle_alloc_error(layout);
+        }
+        // The derive reads all over its memory, so most blocks miss the TLB at 4 KiB pages.
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        // SAFETY: advice about the mapping just made; a kernel without huge pages refuses it.
+        unsafe {
+            libc::madvise(at, layout.size(), libc::MADV_HUGEPAGE);
+        }
+        Self { blocks: std::ptr::NonNull::new(at.cast()).expect("a mapping is never null"), count }
+    }
+
+    #[cfg(not(unix))]
+    fn new(count: usize) -> Self {
+        let mut blocks = Vec::new();
+        blocks.resize_with(count, || argon2id::Block::ZERO);
+        Self { blocks }
+    }
+}
+
+impl AsMut<[argon2id::Block]> for Scratch {
+    fn as_mut(&mut self) -> &mut [argon2id::Block] {
+        #[cfg(unix)]
+        // SAFETY: the mapping holds `count` page-aligned, zero-filled blocks (plain u64 words),
+        // and is borrowed mutably through this value alone.
+        unsafe {
+            std::slice::from_raw_parts_mut(self.blocks.as_ptr(), self.count)
+        }
+        #[cfg(not(unix))]
+        &mut self.blocks
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        // As words: one volatile write per byte would take as long as a pass.
+        let memory = self.as_mut();
+        let len = std::mem::size_of_val(memory);
+        // SAFETY: the blocks are plain u64 words, exclusively borrowed.
+        zeroize::Zeroize::zeroize(unsafe { std::slice::from_raw_parts_mut(memory.as_mut_ptr().cast::<u64>(), len / 8) });
+        #[cfg(unix)]
+        // SAFETY: the mapping is this value's alone, and nothing borrows it past here.
+        unsafe {
+            libc::munmap(self.blocks.as_ptr().cast(), len);
+        }
+    }
 }
 
 /// Seal `plaintext` as `nonce(12) || ciphertext || tag(16)` under a fresh nonce.
@@ -303,18 +373,33 @@ pub fn decrypt_data(encrypted_data: &[u8], key_hex: &str, nonce_hex: &str) -> Re
 
 /// [`decrypt_data`] in place, for a caller that owns the ciphertext: the plaintext
 /// comes back in the same allocation, so nothing the size of the file is copied.
-pub fn decrypt_data_owned(mut data: Vec<u8>, key_hex: &str, nonce_hex: &str) -> Result<Vec<u8>, String> {
+pub fn decrypt_data_owned(data: Vec<u8>, key_hex: &str, nonce_hex: &str) -> Result<Vec<u8>, String> {
+    open_attachment(data, key_hex, nonce_hex).map_err(|(e, _)| e)
+}
+
+/// [`decrypt_data_owned`], handing the bytes back as they came when they don't open: a caller
+/// that names what it was served hashes them then, and never on the way to success.
+pub fn open_attachment(mut data: Vec<u8>, key_hex: &str, nonce_hex: &str) -> Result<Vec<u8>, (String, Vec<u8>)> {
     if data.len() < gcm::TAG_LEN {
-        return Err(format!("Invalid Input: encrypted data too small ({} bytes, minimum 16 bytes required for authentication tag)", data.len()));
+        let e = format!("Invalid Input: encrypted data too small ({} bytes, minimum 16 bytes required for authentication tag)", data.len());
+        return Err((e, data));
     }
-    let (mut key, nonce) = attachment_params(key_hex, nonce_hex, "Invalid decryption key")?;
+    let (mut key, nonce) = match attachment_params(key_hex, nonce_hex, "Invalid decryption key") {
+        Ok(params) => params,
+        Err(e) => return Err((e, data)),
+    };
     let body = data.len() - gcm::TAG_LEN;
     let tag: [u8; gcm::TAG_LEN] = data[body..].try_into().unwrap();
     data.truncate(body);
-    let opened = gcm::open(&key, &nonce, &mut data, &tag);
+    let opened = gcm::open_or_restore(&key, &nonce, &mut data, &tag);
     key.zeroize();
-    opened.map_err(|_| "aead::Error".to_string())?;
-    Ok(data)
+    match opened {
+        Ok(()) => Ok(data),
+        Err(_) => {
+            data.extend_from_slice(&tag);
+            Err(("aead::Error".to_string(), data))
+        }
+    }
 }
 
 /// Calculate SHA-256 hash of data, returned as hex string.
@@ -351,6 +436,12 @@ pub fn mime_from_extension(ext: &str) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
         "webp" => "image/webp",
+        "jxl" => "image/jxl",
+        "avif" | "avifs" => "image/avif",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "heics" => "image/heic-sequence",
+        "heifs" => "image/heif-sequence",
         "svg" => "image/svg+xml",
         "bmp" => "image/bmp",
         "ico" => "image/x-icon",
@@ -368,10 +459,11 @@ pub fn mime_from_extension(ext: &str) -> &'static str {
         "wmv" => "video/x-ms-wmv",
         "mpg" | "mpeg" => "video/mpeg",
         "3gp" => "video/3gpp",
+        "3g2" => "video/3gpp2",
         "ogv" => "video/ogg",
         "ts" => "video/mp2t",
         "mp3" => "audio/mpeg",
-        "ogg" => "audio/ogg",
+        "ogg" | "oga" => "audio/ogg",
         "wav" => "audio/wav",
         "flac" => "audio/flac",
         "m4a" => "audio/mp4",
@@ -446,6 +538,12 @@ pub fn extension_from_mime(mime: &str) -> String {
         "image/jpeg" | "image/jpg" => "jpg",
         "image/gif" => "gif",
         "image/webp" => "webp",
+        "image/jxl" => "jxl",
+        "image/avif" => "avif",
+        "image/heic" => "heic",
+        "image/heif" => "heif",
+        "image/heic-sequence" => "heics",
+        "image/heif-sequence" => "heifs",
         "image/svg+xml" => "svg",
         "image/bmp" | "image/x-ms-bmp" => "bmp",
         "image/x-icon" | "image/vnd.microsoft.icon" => "ico",
@@ -473,6 +571,7 @@ pub fn extension_from_mime(mime: &str) -> String {
         "video/x-ms-wmv" => "wmv",
         "video/mpeg" => "mpg",
         "video/3gpp" => "3gp",
+        "video/3gpp2" => "3g2",
         "video/ogg" => "ogv",
         "video/mp2t" => "ts",
         // Documents
@@ -662,9 +761,17 @@ pub const RECOGNISED_MIMES: &[&str] = &[
     "image/x-icon",
     "image/svg+xml",
     "image/bmp",
+    "image/jxl",
+    "image/avif",
+    "image/heic",
+    "image/heif",
+    "image/heic-sequence",
+    "image/heif-sequence",
     "video/webm",
     "video/x-matroska",
     "video/quicktime",
+    "video/3gpp",
+    "video/3gpp2",
     "video/mp4",
 ];
 
@@ -721,6 +828,29 @@ pub fn still_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// A HEIF picture's mime from its `ftyp` brands: the major brand, then the compatible ones.
+fn iso_picture(bytes: &[u8]) -> Option<&'static str> {
+    let size = u32::from_be_bytes(bytes[..4].try_into().ok()?) as usize;
+    let body = bytes.get(8..size.min(bytes.len()))?;
+    let brands = std::iter::once(body.get(..4)?).chain(body.get(8..).unwrap_or(&[]).chunks_exact(4));
+    let mut seen = None;
+    for b in brands {
+        let mime = match b {
+            b"avif" | b"avis" | b"avio" => return Some("image/avif"),
+            b"heic" | b"heix" | b"heim" | b"heis" => Some("image/heic"),
+            b"hevc" | b"hevx" => Some("image/heic-sequence"),
+            b"mif1" | b"mif2" => Some("image/heif"),
+            b"msf1" => Some("image/heif-sequence"),
+            _ => None,
+        };
+        // A specific brand outranks the generic one, and AV1 outranks HEVC.
+        if mime.is_some() && (seen.is_none() || seen == Some("image/heif") || seen == Some("image/heif-sequence")) {
+            seen = mime;
+        }
+    }
+    seen
+}
+
 pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
     if bytes.len() < 4 {
         return "application/octet-stream";
@@ -728,6 +858,8 @@ pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
     match bytes[0] {
         0x89 if bytes[1..4] == [0x50, 0x4E, 0x47] => "image/png",
         0xFF if bytes[1..3] == [0xD8, 0xFF] => "image/jpeg",
+        0xFF if bytes[1] == 0x0A => "image/jxl",
+        0x00 if bytes.len() >= 12 && bytes[1..12] == *b"\0\0\x0CJXL \r\n\x87\n" => "image/jxl",
         b'G' if bytes.len() >= 6 && (bytes[..6] == *b"GIF87a" || bytes[..6] == *b"GIF89a") => "image/gif",
         b'R' if bytes.len() > 12 && bytes[..4] == *b"RIFF" && bytes[8..12] == *b"WEBP" => "image/webp",
         0x49 if bytes[1..4] == [0x49, 0x2A, 0x00] => "image/tiff",
@@ -743,10 +875,15 @@ pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
                 "video/x-matroska"
             }
         }
-        // ISO base media: the brand sits at offset 4, after a size field.
-        _ if bytes.len() >= 12 && bytes[4..8] == *b"ftyp" => match &bytes[8..12] {
-            b"qt  " => "video/quicktime",
-            _ => "video/mp4",
+        // ISO base media: the brand sits at offset 4, after a size field. HEIF pictures (AVIF,
+        // HEIC) share the container, so their brands are read first.
+        _ if bytes.len() >= 12 && bytes[4..8] == *b"ftyp" => match iso_picture(bytes) {
+            Some(mime) => mime,
+            None if &bytes[8..12] == b"qt  " => "video/quicktime",
+            // i18n-exempt: 3GPP brand codes
+            None if bytes[8..11] == *b"3gp" || bytes[8..12] == *b"3ge " || bytes[8..12] == *b"3gg " => "video/3gpp",
+            None if bytes[8..11] == *b"3g2" => "video/3gpp2",
+            None => "video/mp4",
         },
         _ => "application/octet-stream",
     }
@@ -910,6 +1047,24 @@ impl AtRestOpener {
             }
         }
         maybe_decrypt_blob(stored)
+    }
+
+    /// [`Self::open_blob_or_keep`] that opens a blob it owns in place: a failed open checks the
+    /// tag before touching the buffer, so the fallbacks still see the stored bytes.
+    pub fn open_blob_owned(&mut self, mut stored: Vec<u8>) -> Vec<u8> {
+        if stored.len() == 32 {
+            return stored;
+        }
+        if stored.len() >= NONCE_LEN + TAG_LEN {
+            if let Some(c) = self.cipher() {
+                if let Ok(len) = c.open_framed_in_place(&mut stored).map(|p| p.len()) {
+                    stored.copy_within(NONCE_LEN..NONCE_LEN + len, 0);
+                    stored.truncate(len);
+                    return stored;
+                }
+            }
+        }
+        maybe_decrypt_blob(&stored)
     }
 
     /// `maybe_decrypt` for one string, sharing the batch's cipher.
@@ -1160,6 +1315,10 @@ mod attachment_cipher_tests {
             assert_eq!(hex::encode(&sealed), want, "seal len={len}");
             let ct = hex::decode(want).unwrap();
             assert_eq!(decrypt_data(&ct, &params.key, &params.nonce).unwrap(), pt, "open len={len}");
+            let mut bad = ct.clone();
+            *bad.last_mut().unwrap() ^= 1;
+            let (_, served) = open_attachment(bad.clone(), &params.key, &params.nonce).unwrap_err();
+            assert_eq!(served, bad, "a refused blob comes back as served, len={len}");
         }
     }
 }
@@ -1315,6 +1474,34 @@ mod tests {
         mov.extend_from_slice(b"ftypqt  ");
         assert_eq!(mime_from_magic_bytes(&mov), "video/quicktime");
 
+        for (brand, mime) in [(b"3gp4", "video/3gpp"), (b"3gp6", "video/3gpp"), (b"3g2a", "video/3gpp2")] {
+            let mut v = vec![0u8, 0, 0, 0x14];
+            v.extend_from_slice(b"ftyp");
+            v.extend_from_slice(brand);
+            assert_eq!(mime_from_magic_bytes(&v), mime);
+        }
+
+        let ftyp = |major: &[u8; 4], compat: &[u8]| {
+            let mut b = ((16 + compat.len()) as u32).to_be_bytes().to_vec();
+            b.extend_from_slice(b"ftyp");
+            b.extend_from_slice(major);
+            b.extend_from_slice(&[0; 4]);
+            b.extend_from_slice(compat);
+            b.extend_from_slice(&[0, 0, 0, 8, b'm', b'e', b't', b'a']);
+            b
+        };
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"avif", b"mif1miaf")), "image/avif");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"mif1", b"miafavifMA1B")), "image/avif");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"avis", b"msf1")), "image/avif");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"heic", b"mif1heic")), "image/heic");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"mif1", b"heic")), "image/heic");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"msf1", b"hevc")), "image/heic-sequence");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"isom", b"iso2avc1mp41")), "video/mp4");
+        for m in ["image/avif", "image/heic", "image/heif", "image/heic-sequence"] {
+            assert!(RECOGNISED_MIMES.contains(&m), "{m}");
+            assert_eq!(mime_from_extension(&extension_from_mime(m)), m);
+        }
+
         let mut webm = vec![0x1A, 0x45, 0xDF, 0xA3];
         webm.extend_from_slice(&[0u8; 20]);
         webm.extend_from_slice(b"webm");
@@ -1357,6 +1544,14 @@ mod tests {
             mkv,
             b"\0\0\0\x14ftypqt  ".to_vec(),
             b"\0\0\0\x20ftypisom".to_vec(),
+            b"\0\0\0\x14ftyp3gp4".to_vec(),
+            b"\0\0\0\x14ftyp3g2a".to_vec(),
+            vec![0xFF, 0x0A, 0x00, 0x00],
+            b"\0\0\0\x10ftypavif\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftypheic\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftypmif1\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftyphevc\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftypmsf1\0\0\0\0".to_vec(),
         ];
         let reachable: std::collections::HashSet<&str> =
             samples.iter().map(|b| mime_from_magic_bytes(b)).collect();

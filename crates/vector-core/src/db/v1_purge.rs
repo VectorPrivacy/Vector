@@ -955,9 +955,9 @@ mod tests {
         let invites = |c: &str| count(&conn, "SELECT COUNT(*) FROM pending_community_invites WHERE community_id = ?1", c);
         assert_eq!(invites(&old_v1), 0, "an invite to a removed community goes with it");
         assert_eq!((invites(&id(0x69)), invites(&id(0x6A))), (1, 1), "an invite to a community we don't hold stays");
-        assert_eq!(count(&conn, "SELECT COUNT(*) FROM deleted_messages WHERE event_id = ?1", "gone"), 1);
-        assert_eq!(count(&conn, "SELECT COUNT(*) FROM nip17_wrap_keys WHERE wrap_event_id = ?1", "w1"), 0);
-        assert_eq!(count(&conn, "SELECT COUNT(*) FROM nip17_wrap_keys WHERE wrap_event_id = ?1", "w2"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM deleted_messages WHERE event_id = pack(?1)", "gone"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM nip17_wrap_keys WHERE wrap_event_id = pack(?1)", "w1"), 0);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM nip17_wrap_keys WHERE wrap_event_id = pack(?1)", "w2"), 1);
         let get = |k: &str| crate::db::settings::get_sql_setting(k.to_string()).unwrap();
         assert_eq!(get("community_list_json"), None);
         assert_eq!(get("invite_list_json"), None);

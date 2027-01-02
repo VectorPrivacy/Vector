@@ -12,23 +12,24 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use iroh::endpoint::Connection;
+use opurs::{Application, Channels, Input, SampleRate};
 use tokio::sync::{mpsc, Notify};
 use vector_core::calls::platform::{AudioStart, CallAudio, CallPlatform, LinkConn};
 use vector_core::calls::voice::VoiceMedia;
 use vector_core::calls::rate::{LinkHolds, HOLD_PROBE_EVERY};
-use vector_core::calls::wire::{pack, unpack};
+use vector_core::calls::spatial::{Ear, Scene};
+use vector_core::calls::wire::{pack_voice, unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
 pub use vector_core::calls::{ENGINE_RATE, FRAME};
 
 #[cfg(feature = "video")]
 pub mod video;
 
-/// A frame carries no audio: its sender is muted or silent.
-const FLAG_MUTED: u16 = 1;
-/// A frame of a shared screen's sound, not the voice.
-const FLAG_SHARE: u16 = 2;
 /// How many heard frames may wait for the program before the oldest is dropped: 40 s of one
 /// speaker, or a few seconds of a busy call.
 const HEARD_QUEUE: usize = 2048;
+const OPUS_RATE: SampleRate = SampleRate::Hz48000;
+const _: () = assert!(ENGINE_RATE == 48_000);
+
 /// The Opus bitrate a call starts at, mono or stereo, in kbit/s. A mesh uploads it once per peer.
 pub const DEFAULT_KBPS: u32 = 64;
 /// The lowest bitrate a call accepts, in kbit/s.
@@ -101,6 +102,9 @@ impl HeardQueue {
 
 struct Peer {
     conn: Connection,
+    /// Set by `receive` once they say they take a sparse stream.
+    sparse: Arc<AtomicBool>,
+    ear: Ear,
     rx: tokio::task::JoinHandle<()>,
     audible: Arc<AtomicBool>,
     level: Arc<AtomicU32>,
@@ -165,6 +169,7 @@ pub struct Engine {
     kbps: AtomicU32,
     sender: Mutex<Option<tokio::task::JoinHandle<()>>>,
     drained: Notify,
+    scene: Mutex<Option<Arc<Scene>>>,
 }
 
 impl Engine {
@@ -180,6 +185,7 @@ impl Engine {
             kbps: AtomicU32::new(DEFAULT_KBPS),
             sender: Mutex::new(None),
             drained: Notify::new(),
+            scene: Mutex::new(None),
         });
         let weak = Arc::downgrade(&engine);
         // spawn-detached: paces one call's outgoing frames; holds the engine weakly, no account state.
@@ -264,9 +270,29 @@ impl Engine {
         self.peers.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
-    fn connections(&self) -> Vec<Connection> {
-        self.peers.lock().unwrap_or_else(|e| e.into_inner()).values().map(|p| p.conn.clone()).collect()
+    /// One frame's sends, `silent` when there is nothing to say: who is near enough for it, and
+    /// who is due it.
+    fn aim(&self, silent: bool) -> Vec<Aim> {
+        let scene = self.scene.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        self.peers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter_mut()
+            .map(|(endpoint, p)| {
+                let inside = p.ear.listens(scene.as_deref(), endpoint);
+                let due = p.ear.due(silent) || !p.sparse.load(Ordering::Relaxed);
+                Aim { conn: p.conn.clone(), inside, due }
+            })
+            .collect()
     }
+}
+
+/// Where one frame goes on one connection.
+struct Aim {
+    conn: Connection,
+    /// Near enough for its audio.
+    inside: bool,
+    due: bool,
 }
 
 fn level_of(pcm: &[i16]) -> f32 {
@@ -280,27 +306,27 @@ fn level_of(pcm: &[i16]) -> f32 {
 /// One stereo encoder that sends a frame with matching sides as a mono packet: the whole
 /// bitrate goes to one channel when a second would carry nothing.
 struct Voice {
-    enc: opus::Encoder,
+    enc: opurs::Encoder,
     stereo: Option<bool>,
     kbps: u32,
 }
 
 impl Voice {
-    fn new() -> Result<Self, opus::Error> {
-        let mut enc = opus::Encoder::new(ENGINE_RATE, opus::Channels::Stereo, opus::Application::Audio)?;
-        enc.set_inband_fec(true)?;
-        enc.set_packet_loss_perc(10)?;
+    fn new() -> Result<Self, opurs::Error> {
+        let mut enc = opurs::Encoder::new(OPUS_RATE, Channels::Stereo, Application::Audio)?;
+        enc.set_inband_fec(opurs::InbandFec::Enabled);
+        enc.set_packet_loss(opurs::PacketLoss::try_from(10u8)?);
         Ok(Voice { enc, stereo: None, kbps: 0 })
     }
 
     /// Sides that differ leave the choice to Opus, which still goes mono at a starved rate.
-    fn shape(&mut self, stereo: bool, kbps: u32) -> Result<(), opus::Error> {
+    fn shape(&mut self, stereo: bool, kbps: u32) -> Result<(), opurs::Error> {
         if self.stereo != Some(stereo) {
-            self.enc.set_force_channels(if stereo { None } else { Some(opus::Channels::Mono) })?;
+            self.enc.set_force_channels(if stereo { None } else { Some(Channels::Mono) })?;
             self.stereo = Some(stereo);
         }
         if self.kbps != kbps {
-            self.enc.set_bitrate(opus::Bitrate::Bits(kbps as i32 * 1000))?;
+            self.enc.set_bitrate(opurs::Bitrate::try_from(kbps * 1000)?);
             self.kbps = kbps;
         }
         Ok(())
@@ -308,14 +334,14 @@ impl Voice {
 
     /// One interleaved stereo frame (FRAME * 2 samples) at `kbps` into `out`, returning the
     /// packet length.
-    fn encode(&mut self, frame: &[i16], kbps: u32, out: &mut [u8]) -> Result<usize, opus::Error> {
+    fn encode(&mut self, frame: &[i16], kbps: u32, out: &mut [u8]) -> Result<usize, opurs::Error> {
         self.shape(frame.chunks_exact(2).any(|lr| lr[0] != lr[1]), kbps)?;
         let room = out.len().min(MAX_PACKET);
         self.enc.encode(frame, &mut out[..room])
     }
 }
 
-/// One frame every 20 ms to every peer: audio while there is some queued, a muted frame between.
+/// Audio every 20 ms while there is some queued, muted frames between ([`Ear::due`]).
 async fn send_loop(engine: std::sync::Weak<Engine>) {
     let mut encoder = match Voice::new() {
         Ok(v) => v,
@@ -350,22 +376,18 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
             }
             had
         };
-        let datagram = if have {
-            engine.level.store(level_of(&frame).to_bits(), Ordering::Relaxed);
-            match encoder.encode(&frame, engine.bitrate(), &mut packet) {
-                Ok(len) => pack(seq, ts, 0, &packet[..len]),
-                Err(_) => pack(seq, ts, FLAG_MUTED, &[]),
-            }
-        } else {
-            engine.level.store(0, Ordering::Relaxed);
-            pack(seq, ts, FLAG_MUTED, &[])
+        engine.level.store(if have { level_of(&frame).to_bits() } else { 0 }, Ordering::Relaxed);
+        let sends = engine.aim(!have);
+        let empty = pack_voice(seq, ts, None);
+        let datagram = match have && sends.iter().any(|s| s.inside) {
+            true => encoder.encode(&frame, engine.bitrate(), &mut packet).map_or_else(|_| empty.clone(), |len| pack_voice(seq, ts, Some(&packet[..len]))),
+            false => empty.clone(),
         };
-        let conns = engine.connections();
         if judged.elapsed() >= Duration::from_secs(1) {
             judged = Instant::now();
-            let samples: Vec<(u64, u32, bool)> = conns
+            let samples: Vec<(u64, u32, bool)> = sends
                 .iter()
-                .map(|c| {
+                .map(|Aim { conn: c, .. }| {
                     let paths = c.paths();
                     let path = paths.iter().find(|p| p.is_selected()).or_else(|| paths.iter().next());
                     (c.stable_id() as u64, path.as_ref().map_or(0, |p| p.rtt().as_millis() as u32), path.is_none_or(|p| p.is_relay()))
@@ -373,10 +395,12 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
                 .collect();
             holds.observe(&samples);
         }
-        let probe = (seq % HOLD_PROBE_EVERY == 0).then(|| pack(seq, ts, FLAG_MUTED, &[]));
-        for conn in conns {
+        let probe = (seq % HOLD_PROBE_EVERY == 0).then(|| pack_voice(seq, ts, None));
+        for Aim { conn, inside, due } in sends {
             if !holds.held(conn.stable_id() as u64) {
-                let _ = conn.send_datagram(datagram.clone());
+                if due {
+                    let _ = conn.send_datagram(if inside { datagram.clone() } else { empty.clone() });
+                }
             } else if let Some(p) = &probe {
                 let _ = conn.send_datagram(p.clone());
             }
@@ -386,8 +410,8 @@ async fn send_loop(engine: std::sync::Weak<Engine>) {
 }
 
 /// Read one peer's frames, decode them in order, and hand them to the program.
-async fn receive(endpoint: [u8; 32], conn: Connection, engine: std::sync::Weak<Engine>, audible: Arc<AtomicBool>, level: Arc<AtomicU32>) {
-    let Ok(mut decoder) = opus::Decoder::new(ENGINE_RATE, opus::Channels::Mono) else { return };
+async fn receive(endpoint: [u8; 32], conn: Connection, engine: std::sync::Weak<Engine>, audible: Arc<AtomicBool>, level: Arc<AtomicU32>, sparse: Arc<AtomicBool>) {
+    let Ok(mut decoder) = opurs::Decoder::new(OPUS_RATE, Channels::Mono) else { return };
     let mut last: Option<u16> = None;
     let mut pcm = vec![0i16; FRAME * 6];
     let mut quiet = QUIET_TAIL;
@@ -395,6 +419,9 @@ async fn receive(endpoint: [u8; 32], conn: Connection, engine: std::sync::Weak<E
         let Some(frame) = unpack(&datagram) else { continue };
         if frame.flags & FLAG_SHARE != 0 {
             continue;
+        }
+        if frame.flags & FLAG_SPARSE_OK != 0 {
+            sparse.store(true, Ordering::Relaxed);
         }
         // A frame older than one already played arrives too late to be heard.
         if let Some(prev) = last {
@@ -416,7 +443,7 @@ async fn receive(endpoint: [u8; 32], conn: Connection, engine: std::sync::Weak<E
             continue;
         }
         quiet = 0;
-        let Ok(n) = decoder.decode(frame.payload, &mut pcm, false) else { continue };
+        let Ok(n) = decoder.decode(Input::Packet(frame.payload), &mut pcm) else { continue };
         level.store(level_of(&pcm[..n]).to_bits(), Ordering::Relaxed);
         let Some(engine) = engine.upgrade() else { return };
         if engine.deafened.load(Ordering::Relaxed) || !audible.load(Ordering::Relaxed) {
@@ -438,9 +465,10 @@ struct Shared(Arc<Engine>);
 impl VoiceMedia for Shared {
     fn add_peer(&self, endpoint: [u8; 32], conn: Connection) {
         let (audible, level) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicU32::new(0)));
+        let sparse = Arc::new(AtomicBool::new(false));
         // spawn-detached: reads one connection's datagrams; holds the engine weakly, no account state.
-        let rx = tokio::spawn(receive(endpoint, conn.clone(), Arc::downgrade(&self.0), audible.clone(), level.clone()));
-        if let Some(old) = self.0.peers.lock().unwrap_or_else(|e| e.into_inner()).insert(endpoint, Peer { conn, rx, audible, level }) {
+        let rx = tokio::spawn(receive(endpoint, conn.clone(), Arc::downgrade(&self.0), audible.clone(), level.clone(), sparse.clone()));
+        if let Some(old) = self.0.peers.lock().unwrap_or_else(|e| e.into_inner()).insert(endpoint, Peer { conn, sparse, ear: Ear::default(), rx, audible, level }) {
             old.rx.abort();
         }
     }
@@ -455,6 +483,11 @@ impl VoiceMedia for Shared {
 
     fn set_muted(&self, on: bool) {
         self.0.muted.store(on, Ordering::Relaxed);
+    }
+
+    /// A program is handed each voice as sent; a scene only decides who hears what it says.
+    fn set_scene(&self, scene: Option<Arc<Scene>>) {
+        *self.0.scene.lock().unwrap_or_else(|e| e.into_inner()) = scene;
     }
 
     fn set_deafened(&self, on: bool) {
@@ -525,10 +558,8 @@ impl CallPlatform for Headless {
         Ok(Box::new(Shared(Engine::new())))
     }
 
-    fn set_video_taker(&self, _taker: Option<mpsc::Sender<LinkConn>>) {
-        #[cfg(feature = "video")]
-        video::set_taker(_taker);
-    }
+    /// Video links go to each call directly (`voice::video_taker_in`), not through the platform.
+    fn set_video_taker(&self, _taker: Option<mpsc::Sender<LinkConn>>) {}
 }
 
 /// Make this process's voice Channel calls headless. Once per process; later calls do nothing.
@@ -551,18 +582,19 @@ pub fn engine_in(channel_hex: &str) -> Option<Arc<Engine>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vector_core::calls::spatial::Spot;
 
     #[test]
     fn opus_round_trips_a_tone() {
-        let mut enc = opus::Encoder::new(ENGINE_RATE, opus::Channels::Mono, opus::Application::Audio).unwrap();
-        let mut dec = opus::Decoder::new(ENGINE_RATE, opus::Channels::Mono).unwrap();
+        let mut enc = opurs::Encoder::new(OPUS_RATE, Channels::Mono, Application::Audio).unwrap();
+        let mut dec = opurs::Decoder::new(OPUS_RATE, Channels::Mono).unwrap();
         let tone: Vec<i16> = (0..FRAME * 10).map(|i| ((i as f32 * 440.0 * std::f32::consts::TAU / ENGINE_RATE as f32).sin() * 12_000.0) as i16).collect();
         let mut packet = vec![0u8; 1500];
         let mut out = vec![0i16; FRAME];
         let mut energy = 0.0;
         for chunk in tone.chunks(FRAME) {
             let n = enc.encode(chunk, &mut packet).unwrap();
-            let got = dec.decode(&packet[..n], &mut out, false).unwrap();
+            let got = dec.decode(Input::Packet(&packet[..n]), &mut out).unwrap();
             assert_eq!(got, FRAME);
             energy += level_of(&out);
         }
@@ -583,20 +615,20 @@ mod tests {
         }).collect();
         let channels = |voice: &mut Voice, frame: &[i16], packet: &mut [u8]| {
             let n = voice.encode(frame, DEFAULT_KBPS, packet).unwrap();
-            opus::packet::get_nb_channels(&packet[..n]).unwrap()
+            opurs::packet::Packet::parse(&packet[..n]).unwrap().channels()
         };
-        assert_eq!(channels(&mut voice, &mono, &mut packet), opus::Channels::Mono);
-        assert_eq!(channels(&mut voice, &wide, &mut packet), opus::Channels::Stereo);
+        assert_eq!(channels(&mut voice, &mono, &mut packet), Channels::Mono);
+        assert_eq!(channels(&mut voice, &wide, &mut packet), Channels::Stereo);
         // Opus eases back to mono over a couple of frames rather than cutting the second side.
         let back = (0..4).map(|_| channels(&mut voice, &mono, &mut packet)).collect::<Vec<_>>();
-        assert_eq!(back.last(), Some(&opus::Channels::Mono), "{back:?}");
+        assert_eq!(back.last(), Some(&Channels::Mono), "{back:?}");
 
-        let mut stereo_ear = opus::Decoder::new(ENGINE_RATE, opus::Channels::Stereo).unwrap();
+        let mut stereo_ear = opurs::Decoder::new(OPUS_RATE, Channels::Stereo).unwrap();
         let mut out = vec![0i16; FRAME * 2];
         let (mut left, mut apart) = (0f64, 0f64);
         for _ in 0..5 {
             let n = voice.encode(&wide, DEFAULT_KBPS, &mut packet).unwrap();
-            stereo_ear.decode(&packet[..n], &mut out, false).unwrap();
+            stereo_ear.decode(Input::Packet(&packet[..n]), &mut out).unwrap();
         }
         for lr in out.chunks_exact(2) {
             left += (lr[0] as f64).powi(2);
@@ -680,9 +712,9 @@ mod tests {
         }).collect();
         let last = (0..6).map(|_| {
             let n = voice.encode(&wide, MIN_KBPS, &mut packet).unwrap();
-            opus::packet::get_nb_channels(&packet[..n]).unwrap()
+            opurs::packet::Packet::parse(&packet[..n]).unwrap().channels()
         }).last();
-        assert_eq!(last, Some(opus::Channels::Mono), "at 8 kbit/s Opus spends it all on one channel");
+        assert_eq!(last, Some(Channels::Mono), "at 8 kbit/s Opus spends it all on one channel");
     }
 
     #[tokio::test]
@@ -695,6 +727,77 @@ mod tests {
         let took = t.elapsed();
         assert!(took >= Duration::from_millis(60) && took < Duration::from_millis(400), "{took:?}");
         Shared(engine.clone()).stop();
+    }
+
+    async fn loopback() -> (iroh::Endpoint, Connection, Connection, iroh::Endpoint) {
+        let bind = || async {
+            let b = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal).alpns(vec![b"test".to_vec()]);
+            b.clear_ip_transports().bind_addr("127.0.0.1:0").unwrap().bind().await.unwrap()
+        };
+        let (a, b) = (bind().await, bind().await);
+        let addr = iroh::EndpointAddr::from_parts(b.id(), b.bound_sockets().into_iter().map(iroh::TransportAddr::Ip));
+        let accept = {
+            let b = b.clone();
+            tokio::spawn(async move { b.accept().await.unwrap().await.unwrap() })
+        };
+        let to_b = a.connect(addr, b"test").await.unwrap();
+        (a, to_b, accept.await.unwrap(), b)
+    }
+
+    async fn frames_in(conn: &Connection, time: Duration) -> usize {
+        let until = tokio::time::Instant::now() + time;
+        let mut n = 0;
+        while let Ok(Ok(_)) = tokio::time::timeout_at(until, conn.read_datagram()).await {
+            n += 1;
+        }
+        n
+    }
+
+    #[tokio::test]
+    async fn a_pause_goes_sparse_only_to_a_peer_that_says_it_can_take_it() {
+        let (_a, to_peer, peer, _b) = loopback().await;
+        let engine = Engine::new();
+        Shared(engine.clone()).add_peer([7; 32], to_peer);
+        // Past the tail, a muted call still sends an older client every frame.
+        frames_in(&peer, Duration::from_millis(2500)).await;
+        let older = frames_in(&peer, Duration::from_secs(1)).await;
+        assert!(older >= 40, "{older} frames a second");
+        peer.send_datagram(pack_voice(0, 0, None)).unwrap();
+        frames_in(&peer, Duration::from_millis(500)).await;
+        let newer = frames_in(&peer, Duration::from_secs(2)).await;
+        assert!((2..=6).contains(&newer), "{newer} frames in two seconds");
+        Shared(engine).stop();
+    }
+
+    #[tokio::test]
+    async fn a_peer_out_of_earshot_is_sent_no_audio() {
+        let (_a, to_peer, peer, _b) = loopback().await;
+        let engine = Engine::new();
+        let shared = Shared(engine.clone());
+        shared.add_peer([7; 32], to_peer);
+        let place = |x: f32| {
+            let mut scene = Scene::new(2.0, 20.0);
+            scene.spots.insert([7; 32], Spot::At { position: [x, 0.0, 0.0], reach: 1.0 });
+            shared.set_scene(Some(Arc::new(scene)));
+        };
+        async fn audio_in(conn: &Connection, time: Duration) -> usize {
+            let until = tokio::time::Instant::now() + time;
+            let mut n = 0;
+            while let Ok(Ok(d)) = tokio::time::timeout_at(until, conn.read_datagram()).await {
+                n += unpack(&d).is_some_and(|f| !f.payload.is_empty()) as usize;
+            }
+            n
+        }
+        place(100.0);
+        engine.say(&vec![1000; FRAME * 500]);
+        assert_eq!(audio_in(&peer, Duration::from_secs(1)).await, 0, "nothing of ours reaches them");
+        place(5.0);
+        let near = audio_in(&peer, Duration::from_secs(1)).await;
+        assert!(near >= 40, "{near} frames a second once near");
+        place(100.0);
+        audio_in(&peer, Duration::from_millis(200)).await;
+        assert_eq!(audio_in(&peer, Duration::from_secs(1)).await, 0);
+        shared.stop();
     }
 
     #[tokio::test]

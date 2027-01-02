@@ -1,0 +1,6 @@
+Vector 0.6 Beta, Preview 24.
+- Faster picture sending with our own JPEG XL encoder
+- Smoother Vector Hub and App Store
+- Android typing and 90 Hz fixes
+- Steam Deck: avatars, Mini App sound and freezes
+- Highlighted message menus and double tap to skip video

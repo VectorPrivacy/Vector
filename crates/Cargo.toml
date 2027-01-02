@@ -1,7 +1,8 @@
 [workspace]
-members = ["vector-calls", "vector-core", "vector-cli", "concord-cli", "vector-agent", "vector-sdk", "vector-media", "vector-web", "vector-push", "vector-pusher", "vector-lab"]
-# Vendored crates (patched in from src-tauri) are packages of their own, not members.
-exclude = ["vendor"]
+members = ["vector-argon2id", "vector-jxl", "vector-maths", "vector-spell",
+    "vector-tags", "vector-calls", "vector-core", "vector-cli", "concord-cli", "vector-agent", "vector-sdk", "vector-media", "vector-push", "vector-pusher", "vector-lab"]
+# Vendored crates (patched in from the client) are packages of their own, not members.
+exclude = ["vendor", "vector-app", "vector-ai", "vector-whisper"]
 resolver = "2"
 
 # Dependencies compile OPTIMIZED even in dev/test; our own crates stay unoptimized
@@ -10,6 +11,10 @@ resolver = "2"
 # the AEADs — and unoptimized those run orders of magnitude slower than shipped code.
 # Same code, same results: this changes compilation, never behaviour.
 [profile.dev.package."*"]
+opt-level = 3
+
+# A member, so "*" doesn't reach it.
+[profile.dev.package.vector-argon2id]
 opt-level = 3
 
 # Vector Web: the OPFS pool VFS tracks open files in a set and debug-asserts on
@@ -22,7 +27,14 @@ debug-assertions = false
 [profile.test.package."*"]
 opt-level = 3
 
+[profile.test.package.vector-argon2id]
+opt-level = 3
+
 [patch.crates-io]
+# async-wsocket 0.17 on tokio-tungstenite 0.30, so one WebSocket stack links (vendor/async-wsocket/VECTOR.md).
+async-wsocket = { path = "vendor/async-wsocket" }
+# cpufeatures 0.3 with Windows ARM64 detection (vendor/cpufeatures/VECTOR.md).
+cpufeatures = { path = "vendor/cpufeatures" }
 # nostr: SecretKey's Drop used non_secure_erase, which the compiler can optimise away; the fork
 # zeroizes with volatile writes. nostr-sdk: its verification cache re-hashes the event ID, and a
 # gift wrap's ID is checked but not its throwaway-key signature (NIP-59; readers verify the seal);
@@ -30,10 +42,12 @@ opt-level = 3
 nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
 nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
 nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
-# saturating-time 0.4.0's SystemTime MIN/MAX probe never terminates on Windows
-# (100ns clock granularity turns sub-1ns probe steps into no-op "successes"),
-# and its saturating ops evaluate those limits eagerly — so tor-netdoc's first
-# consensus time-range wrap spins a core forever and Tor freezes at 15%
-# bootstrap. Vendored with the probe and eagerness fixed; drop when an upstream
-# release ships the fix.
-saturating-time = { path = "vendor/saturating-time" }
+
+[profile.dev.package.vector-jxl]
+opt-level = 3
+
+# The push server, built for its CPU: `cargo build --profile pusher -p vector-pusher`.
+[profile.pusher]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

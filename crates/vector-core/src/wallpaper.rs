@@ -71,6 +71,32 @@ const MAX_WALLPAPER_DIMENSION: u32 = 2560;
 
 /// Per-account directory for cached wallpaper files. One active file per
 /// chat + at most one preview-staging file per chat.
+/// A chat's wallpaper files are named for it, so a sealed store names them as it names its rows.
+fn file_stem(chat_npub: &str) -> Result<String, String> {
+    crate::db::hide::hide_text(chat_npub)
+}
+
+/// Rename the wallpaper files an account made before its store was sealed, and the paths that
+/// point at them. Run at unlock: cheap when there are none.
+pub async fn seal_file_names() -> Result<(), String> {
+    let dir = wallpapers_dir()?;
+    for path in crate::files::list(&dir).await {
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+        let Some((chat, rest)) = name.split_once('.').filter(|(chat, _)| chat.starts_with("npub1")) else { continue };
+        let sealed = file_stem(chat)?;
+        if sealed == chat {
+            continue;
+        }
+        let renamed = format!("{sealed}.{rest}");
+        // The row first: a kill between the two leaves a file the next unlock still finds.
+        crate::db::get_write_connection_guard_static()?
+            .execute("UPDATE chats SET wallpaper_path = replace(wallpaper_path, ?1, ?2) WHERE instr(wallpaper_path, ?1) > 0", [name, renamed.as_str()])
+            .map_err(|e| format!("rename wallpaper: {e}"))?;
+        crate::files::rename(&path, &dir.join(renamed)).await.map_err(|e| format!("rename wallpaper: {e}"))?;
+    }
+    Ok(())
+}
+
 fn wallpapers_dir() -> Result<PathBuf, String> {
     let npub = crate::db::get_current_account()?;
     Ok(crate::db::account_dir(&npub)?.join("wallpapers"))
@@ -127,7 +153,7 @@ pub async fn prepare_wallpaper_preview(
     // Clear any prior preview for this chat (different format or stale).
     clean_chat_files(chat_npub, FileKind::Preview, None).await?;
 
-    let preview = wallpapers_dir()?.join(format!("{}.preview.{}", chat_npub, final_extension));
+    let preview = wallpapers_dir()?.join(format!("{}.preview.{}", file_stem(chat_npub)?, final_extension));
     crate::files::write_cache(&preview, &final_bytes)
         .await
         .map_err(|e| format!("Failed to stage preview file: {}", e))?;
@@ -265,8 +291,9 @@ async fn clean_chat_files(
 ) -> Result<(), String> {
     let dir = wallpapers_dir()?;
 
-    let preview_prefix = format!("{}.preview.", chat_npub);
-    let active_prefix = format!("{}.", chat_npub);
+    let stem = file_stem(chat_npub)?;
+    let preview_prefix = format!("{stem}.preview.");
+    let active_prefix = format!("{stem}.");
 
     for path in crate::files::list(&dir).await {
         let name = match path.file_name().and_then(|n| n.to_str()) {
@@ -312,7 +339,7 @@ pub async fn publish_wallpaper(chat_npub: &str, blur: u8, dim: u8) -> Result<(),
     let dim = dim.min(100);
     // Find the preview file (we don't know its extension ahead of time).
     let dir = wallpapers_dir()?;
-    let prefix = format!("{}.preview.", chat_npub);
+    let prefix = format!("{}.preview.", file_stem(chat_npub)?);
     let mut preview_path: Option<PathBuf> = None;
     for p in crate::files::list(&dir).await {
         let n = p
@@ -460,7 +487,7 @@ pub async fn publish_wallpaper(chat_npub: &str, blur: u8, dim: u8) -> Result<(),
     // STATE, DB) would land in the new account's storage. Skip it.
 
     // Send succeeded — promote the preview file to the active slot.
-    let active = wallpapers_dir()?.join(format!("{}.{}", chat_npub, extension));
+    let active = wallpapers_dir()?.join(format!("{}.{}", file_stem(chat_npub)?, extension));
     clean_chat_files(chat_npub, FileKind::Active, None).await?;
     crate::files::rename(&preview, &active)
         .await
@@ -729,7 +756,7 @@ pub async fn apply_received_wallpaper(
     // Account swap during the download invalidates everything below — the
     // chat npub, the DB pool, and the per-account wallpapers dir all belong
 
-    let active = wallpapers_dir()?.join(format!("{}.{}", chat_npub, extension));
+    let active = wallpapers_dir()?.join(format!("{}.{}", file_stem(chat_npub)?, extension));
     clean_chat_files(chat_npub, FileKind::Active, None).await?;
     crate::files::write_cache(&active, &plaintext).await.map_err(|e| format!("Write wallpaper: {}", e))?;
     let active_str = active.to_string_lossy().to_string();

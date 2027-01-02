@@ -1,0 +1,8 @@
+[env]
+# The oldest macOS this client supports, for rustc, cc and cmake alike; bundle-macos.sh copies it
+# into the app's LSMinimumSystemVersion. GPUI's Metal shaders are compiled for the same floor.
+MACOSX_DEPLOYMENT_TARGET = "12.0"
+
+# Vector Web: shared memory for GPUI's worker threads (`web/build.sh` adds `-Z build-std`).
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+atomics,+bulk-memory,+mutable-globals,+simd128", "-C", "link-arg=--shared-memory", "-C", "link-arg=--import-memory", "-C", "link-arg=--max-memory=4294967296", "-C", "link-arg=--export=__wasm_init_tls", "-C", "link-arg=--export=__tls_size", "-C", "link-arg=--export=__tls_align", "-C", "link-arg=--export=__tls_base", "--cfg", "getrandom_backend=\"wasm_js\""]

@@ -81,19 +81,27 @@ pub fn addressed_bots<'a, I: IntoIterator<Item = &'a Tag>>(tags: I) -> Vec<Strin
 /// input and must never cost unbounded memory or render work).
 pub const MAX_COMMANDS: usize = 64;
 pub const MAX_ARGS: usize = 8;
+pub const MAX_STATIC_MODALS: usize = 25;
+pub const MAX_MENU_COMMANDS: usize = 15;
 pub const MAX_CHOICES: usize = 32;
 pub const MAX_NAME_LEN: usize = 32;
 pub const MAX_DESCRIPTION_LEN: usize = 200;
 pub const MAX_MANIFEST_BYTES: usize = 32_768;
 /// A single argument value on the wire (tag or text) is clamped before typing.
 pub const MAX_ARG_VALUE_LEN: usize = 1_024;
+/// Subcommands under one command or group, as Discord allows.
+pub const MAX_SUBCOMMANDS: usize = 25;
+/// A command's full path: its name, a group's and a subcommand's, spaces between.
+pub const MAX_COMMAND_PATH: usize = 3 * MAX_NAME_LEN + 2;
+pub const MAX_FILE_TYPES: usize = 16;
 
 // ── Manifest ─────────────────────────────────────────────────────────────────
 
 /// The typed shape of one command argument.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum ArgType {
+    #[default]
     /// Free text. As the LAST argument it greedily swallows the remainder of a
     /// plain-text invocation ("/say hello there" → one value "hello there").
     String,
@@ -110,7 +118,7 @@ pub enum ArgType {
 }
 
 /// One declared argument of a command.
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ArgSpec {
     pub name: String,
     #[serde(rename = "type")]
@@ -122,15 +130,50 @@ pub struct ArgSpec {
     /// Populated only for [`ArgType::Choice`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
+    /// The bot suggests values as the member types (text and numbers only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub autocomplete: bool,
+    /// The value is a file the member attaches. Typed as `string`, so a reader without
+    /// attachments keeps the rest of the manifest.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attachment: bool,
+    /// What an attachment may be (`.pdf`, `image/*`); none takes any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub file_types: Vec<String>,
 }
 
 /// One command a bot answers.
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct CommandSpec {
     pub name: String,
     pub description: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub args: Vec<ArgSpec>,
+    /// Run privately: a Vector client sends it to the bot as an interaction, and nobody else
+    /// sees the command or the answer. Other clients send it as text, as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ephemeral: bool,
+    /// Subcommands, or subcommand groups holding them. A command with these takes no args.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subcommands: Vec<CommandSpec>,
+    /// Community permission bits a member needs to be offered this, and everything under it.
+    /// Zero is everyone; a DM asks for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub default_member_permissions: u64,
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
+/// A command that can be run: a plain one, or a subcommand with its path.
+#[derive(Clone, Debug)]
+pub struct Leaf<'a> {
+    /// `name`, `name sub` or `name group sub`.
+    pub path: String,
+    pub spec: &'a CommandSpec,
+    /// Every permission asked along the path.
+    pub permissions: u64,
 }
 
 /// The bot's full published interface. Unknown fields are ignored on read
@@ -140,6 +183,64 @@ pub struct BotManifest {
     pub v: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands: Vec<CommandSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modals: Vec<StaticModal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub menus: Vec<MenuCommand>,
+    /// The bot's Mini App, as an `https` link to its `.xdc`: what a Launch answer opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+}
+
+/// Longest activity link a manifest may carry.
+pub const MAX_ACTIVITY_URL: usize = 1024;
+
+/// An `https` link whose path ends in `.xdc`, with nothing a URL can't hold.
+pub fn activity_link_ok(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    url.len() <= MAX_ACTIVITY_URL
+        && path.get(..8).is_some_and(|h| h.eq_ignore_ascii_case("https://"))
+        && path.len() > "https://.xdc".len()
+        && path.get(path.len() - 4..).is_some_and(|e| e.eq_ignore_ascii_case(".xdc"))
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// What a command in a context menu acts on.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum MenuTarget {
+    User,
+    Message,
+}
+
+impl MenuTarget {
+    /// Discord's command type, which an interaction carries as its `component_type`.
+    pub fn command_type(self) -> u8 {
+        match self {
+            MenuTarget::User => 2,
+            MenuTarget::Message => 3,
+        }
+    }
+}
+
+/// A command in a member's or a message's menu: Discord's user and message commands.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct MenuCommand {
+    /// Shown as written: spaces and capitals are fine.
+    pub name: String,
+    pub target: MenuTarget,
+    /// As [`CommandSpec::default_member_permissions`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub default_member_permissions: u64,
+}
+
+/// A form a button opens straight away, with no round trip to the bot.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct StaticModal {
+    /// The `custom_id` of the button that opens it.
+    pub on: String,
+    /// The form, as [`components::modal_to_text`](crate::components::modal_to_text) writes it.
+    pub modal: String,
 }
 
 /// Command/arg names are lowercase slugs so every client renders and matches
@@ -148,6 +249,92 @@ fn valid_name(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= MAX_NAME_LEN
         && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+}
+
+/// One level of the command tree: commands, then groups or subcommands, then subcommands.
+fn validate_level(level: &[CommandSpec], depth: usize, parent: &str) -> Result<(), String> {
+    let mut seen = std::collections::HashSet::new();
+    for c in level {
+        let path = if parent.is_empty() { c.name.clone() } else { format!("{parent} {}", c.name) };
+        if !valid_name(&c.name) {
+            return Err(format!("bad command name {:?}", c.name));
+        }
+        if !seen.insert(c.name.as_str()) {
+            return Err(format!("duplicate command {path:?}"));
+        }
+        if c.description.len() > MAX_DESCRIPTION_LEN {
+            return Err(format!("description too long on /{path}"));
+        }
+        if !c.subcommands.is_empty() {
+            if depth == 2 {
+                return Err(format!("/{path}: subcommands nest two deep at most"));
+            }
+            if !c.args.is_empty() {
+                return Err(format!("/{path} takes either arguments or subcommands"));
+            }
+            if c.subcommands.len() > MAX_SUBCOMMANDS {
+                return Err(format!("too many subcommands on /{path}"));
+            }
+            validate_level(&c.subcommands, depth + 1, &path)?;
+            continue;
+        }
+        validate_args(c, &path)?;
+    }
+    Ok(())
+}
+
+fn validate_args(c: &CommandSpec, path: &str) -> Result<(), String> {
+    if c.args.len() > MAX_ARGS {
+        return Err(format!("too many args on /{path}"));
+    }
+    let mut arg_seen = std::collections::HashSet::new();
+    let mut optional_seen = false;
+    for a in &c.args {
+        if !valid_name(&a.name) {
+            return Err(format!("bad arg name {:?} on /{path}", a.name));
+        }
+        if !arg_seen.insert(a.name.as_str()) {
+            return Err(format!("duplicate arg {:?} on /{path}", a.name));
+        }
+        if a.description.len() > MAX_DESCRIPTION_LEN {
+            return Err(format!("arg description too long on /{path}"));
+        }
+        // Positional text fallback needs required args to come first —
+        // an optional hole would make "/cmd a b" ambiguous.
+        if a.required && optional_seen {
+            return Err(format!("required arg {:?} after an optional one on /{path}", a.name));
+        }
+        optional_seen |= !a.required;
+        match a.arg_type {
+            ArgType::Choice => {
+                if a.choices.is_empty() || a.choices.len() > MAX_CHOICES {
+                    return Err(format!("choice arg {:?} needs 1..={MAX_CHOICES} choices", a.name));
+                }
+                if a.choices.iter().any(|ch| ch.is_empty() || ch.len() > MAX_NAME_LEN) {
+                    return Err(format!("bad choice value on {:?}", a.name));
+                }
+            }
+            _ if !a.choices.is_empty() => {
+                return Err(format!("choices on non-choice arg {:?}", a.name));
+            }
+            _ => {}
+        }
+        if a.autocomplete && !matches!(a.arg_type, ArgType::String | ArgType::Int | ArgType::Number) {
+            return Err(format!("suggestions on arg {:?}, which isn't text or a number", a.name));
+        }
+        if a.attachment {
+            // A file only travels privately.
+            if a.arg_type != ArgType::String || a.autocomplete || !c.ephemeral {
+                return Err(format!("attachment {:?} needs a private command and no suggestions", a.name));
+            }
+            if a.file_types.len() > MAX_FILE_TYPES || a.file_types.iter().any(|t| t.is_empty() || t.len() > 100) {
+                return Err(format!("bad file types on {:?}", a.name));
+            }
+        } else if !a.file_types.is_empty() {
+            return Err(format!("file types on arg {:?}, which isn't an attachment", a.name));
+        }
+    }
+    Ok(())
 }
 
 impl BotManifest {
@@ -160,53 +347,39 @@ impl BotManifest {
         if self.commands.len() > MAX_COMMANDS {
             return Err(format!("too many commands ({} > {MAX_COMMANDS})", self.commands.len()));
         }
-        let mut seen = std::collections::HashSet::new();
-        for c in &self.commands {
-            if !valid_name(&c.name) {
-                return Err(format!("bad command name {:?}", c.name));
+        validate_level(&self.commands, 0, "")?;
+        if self.modals.len() > MAX_STATIC_MODALS {
+            return Err(format!("too many forms ({} > {MAX_STATIC_MODALS})", self.modals.len()));
+        }
+        let mut on_seen = std::collections::HashSet::new();
+        for m in &self.modals {
+            if m.on.is_empty() || m.on.chars().count() > crate::components::MAX_CUSTOM_ID {
+                return Err(format!("bad form button {:?}", m.on));
             }
-            if !seen.insert(c.name.as_str()) {
-                return Err(format!("duplicate command {:?}", c.name));
+            if !on_seen.insert(m.on.as_str()) {
+                return Err(format!("two forms on button {:?}", m.on));
             }
-            if c.description.len() > MAX_DESCRIPTION_LEN {
-                return Err(format!("description too long on /{}", c.name));
+            if crate::components::modal_from_text(&m.modal).is_none() {
+                return Err(format!("the form on button {:?} is invalid", m.on));
             }
-            if c.args.len() > MAX_ARGS {
-                return Err(format!("too many args on /{}", c.name));
-            }
-            let mut arg_seen = std::collections::HashSet::new();
-            let mut optional_seen = false;
-            for a in &c.args {
-                if !valid_name(&a.name) {
-                    return Err(format!("bad arg name {:?} on /{}", a.name, c.name));
+        }
+        for target in [MenuTarget::User, MenuTarget::Message] {
+            let mut names = std::collections::HashSet::new();
+            for m in self.menus.iter().filter(|m| m.target == target) {
+                let n = m.name.chars().count();
+                if n == 0 || n > MAX_NAME_LEN || m.name.trim() != m.name || m.name.chars().any(char::is_control) {
+                    return Err(format!("bad menu command name {:?}", m.name));
                 }
-                if !arg_seen.insert(a.name.as_str()) {
-                    return Err(format!("duplicate arg {:?} on /{}", a.name, c.name));
-                }
-                if a.description.len() > MAX_DESCRIPTION_LEN {
-                    return Err(format!("arg description too long on /{}", c.name));
-                }
-                // Positional text fallback needs required args to come first —
-                // an optional hole would make "/cmd a b" ambiguous.
-                if a.required && optional_seen {
-                    return Err(format!("required arg {:?} after an optional one on /{}", a.name, c.name));
-                }
-                optional_seen |= !a.required;
-                match a.arg_type {
-                    ArgType::Choice => {
-                        if a.choices.is_empty() || a.choices.len() > MAX_CHOICES {
-                            return Err(format!("choice arg {:?} needs 1..={MAX_CHOICES} choices", a.name));
-                        }
-                        if a.choices.iter().any(|ch| ch.is_empty() || ch.len() > MAX_NAME_LEN) {
-                            return Err(format!("bad choice value on {:?}", a.name));
-                        }
-                    }
-                    _ if !a.choices.is_empty() => {
-                        return Err(format!("choices on non-choice arg {:?}", a.name));
-                    }
-                    _ => {}
+                if !names.insert(m.name.as_str()) {
+                    return Err(format!("duplicate menu command {:?}", m.name));
                 }
             }
+            if names.len() > MAX_MENU_COMMANDS {
+                return Err(format!("too many menu commands (max {MAX_MENU_COMMANDS} each)"));
+            }
+        }
+        if self.activity.as_deref().is_some_and(|a| !activity_link_ok(a)) {
+            return Err("the activity must be an https link to an .xdc".into());
         }
         let bytes = serde_json::to_string(self).map_err(|e| e.to_string())?.len();
         if bytes > MAX_MANIFEST_BYTES {
@@ -215,9 +388,25 @@ impl BotManifest {
         Ok(())
     }
 
-    /// Look up a command by name.
-    pub fn command(&self, name: &str) -> Option<&CommandSpec> {
-        self.commands.iter().find(|c| c.name == name)
+    /// The runnable command at `path`: `name`, `name sub` or `name group sub`.
+    pub fn command(&self, path: &str) -> Option<&CommandSpec> {
+        let mut words = path.split(' ');
+        let first = words.next()?;
+        let mut spec = self.commands.iter().find(|c| c.name == first)?;
+        for w in words {
+            spec = spec.subcommands.iter().find(|c| c.name == w)?;
+        }
+        spec.subcommands.is_empty().then_some(spec)
+    }
+
+    /// Every runnable command, in manifest order.
+    pub fn leaves(&self) -> Vec<Leaf<'_>> {
+        leaves(&self.commands)
+    }
+
+    /// The form the button `custom_id` opens with no round trip, if it has one.
+    pub fn modal_on(&self, custom_id: &str) -> Option<crate::components::Modal> {
+        self.modals.iter().find(|m| m.on == custom_id).and_then(|m| crate::components::modal_from_text(&m.modal))
     }
 
     /// Parse + validate a manifest from an event's content. The event must be
@@ -245,6 +434,24 @@ impl BotManifest {
         crate::event_size::check(&event)?;
         Ok(event)
     }
+}
+
+/// Every runnable command under `commands`, in order.
+pub fn leaves(commands: &[CommandSpec]) -> Vec<Leaf<'_>> {
+    fn walk<'a>(level: &'a [CommandSpec], parent: &str, permissions: u64, depth: usize, out: &mut Vec<Leaf<'a>>) {
+        for spec in level {
+            let path = if parent.is_empty() { spec.name.clone() } else { format!("{parent} {}", spec.name) };
+            let permissions = permissions | spec.default_member_permissions;
+            if spec.subcommands.is_empty() {
+                out.push(Leaf { path, spec, permissions });
+            } else if depth < 2 {
+                walk(&spec.subcommands, &path, permissions, depth + 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(commands, "", 0, 0, &mut out);
+    out
 }
 
 // ── Invocation ───────────────────────────────────────────────────────────────
@@ -341,8 +548,16 @@ pub fn parse_command_text(manifest: &BotManifest, content: &str) -> Option<Parse
     }
     // Manifest names are lowercase slugs, so fold the invocation's command word:
     // `/Help` and `/HELP` resolve like `/help`. Argument VALUES keep their case.
-    let name = raw_name.to_ascii_lowercase();
-    let spec = manifest.command(&name)?;
+    let mut name = raw_name.to_ascii_lowercase();
+    let mut spec = manifest.commands.iter().find(|c| c.name == name)?;
+    while !spec.subcommands.is_empty() {
+        let (word, next) = next_token(rest, cursor)?;
+        let word = word.to_ascii_lowercase();
+        spec = spec.subcommands.iter().find(|c| c.name == word)?;
+        name.push(' ');
+        name.push_str(&word);
+        cursor = next;
+    }
     let mut args: Vec<(String, String)> = Vec::new();
     for (i, a) in spec.args.iter().enumerate() {
         let remainder = rest.get(cursor..).unwrap_or("").trim_start();
@@ -479,6 +694,8 @@ pub struct ChatBotCommands {
     /// The bot's npub.
     pub bot: String,
     pub commands: Vec<CommandSpec>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub menus: Vec<MenuCommand>,
 }
 
 /// Public relays that index replaceable events network-wide — the reliable
@@ -546,6 +763,20 @@ pub async fn fetch_manifests<T: crate::community::transport::Transport + ?Sized>
     Ok(out)
 }
 
+/// The form a bot's stored manifest opens from its button `custom_id`.
+pub fn stored_modal(bot_hex: &str, custom_id: &str) -> Option<crate::components::Modal> {
+    let rows = crate::db::bots::get_bot_manifests(&[bot_hex.to_string()]).ok()?;
+    let manifest: BotManifest = serde_json::from_str(&rows.first()?.1).ok()?;
+    manifest.modal_on(custom_id)
+}
+
+/// The activity link a bot's stored manifest names.
+pub fn stored_activity(bot_hex: &str) -> Option<String> {
+    let rows = crate::db::bots::get_bot_manifests(&[bot_hex.to_string()]).ok()?;
+    let manifest: BotManifest = serde_json::from_str(&rows.first()?.1).ok()?;
+    manifest.activity.filter(|a| activity_link_ok(a))
+}
+
 /// Assemble picker entries from the persistent manifest store for a set of bot
 /// pubkeys (hex, pre-sorted order preserved). Bots with no stored manifest are
 /// absent; a stored row that no longer parses/validates is skipped.
@@ -560,7 +791,7 @@ pub fn assemble_from_store(bot_hexes: &[String]) -> Vec<ChatBotCommands> {
             let manifest: BotManifest = serde_json::from_str(json).ok()?;
             manifest.validate().ok()?;
             let npub = nostr_sdk::prelude::PublicKey::from_hex(hex).ok()?.to_bech32().ok()?;
-            Some(ChatBotCommands { bot: npub, commands: manifest.commands })
+            Some(ChatBotCommands { bot: npub, commands: manifest.commands, menus: manifest.menus })
         })
         .collect()
 }
@@ -693,8 +924,14 @@ mod tests {
     fn price_manifest() -> BotManifest {
         BotManifest {
             v: 1,
+            modals: vec![],
+            menus: vec![],
+            activity: None,
             commands: vec![
                 CommandSpec {
+                    subcommands: vec![],
+                    default_member_permissions: 0,
+                    ephemeral: false,
                     name: "price".into(),
                     description: "Get a coin price".into(),
                     args: vec![ArgSpec {
@@ -703,9 +940,13 @@ mod tests {
                         description: "Which coin".into(),
                         required: true,
                         choices: vec!["btc".into(), "xmr".into(), "pivx".into()],
+                        autocomplete: false, ..Default::default()
                     }],
                 },
                 CommandSpec {
+                    subcommands: vec![],
+                    default_member_permissions: 0,
+                    ephemeral: false,
                     name: "say".into(),
                     description: "Echo".into(),
                     args: vec![
@@ -715,6 +956,7 @@ mod tests {
                             description: String::new(),
                             required: true,
                             choices: vec![],
+                            autocomplete: false, ..Default::default()
                         },
                         ArgSpec {
                             name: "text".into(),
@@ -722,6 +964,7 @@ mod tests {
                             description: String::new(),
                             required: false,
                             choices: vec![],
+                            autocomplete: false, ..Default::default()
                         },
                     ],
                 },
@@ -747,7 +990,13 @@ mod tests {
     fn an_empty_token_skips_an_optional_arg_so_later_ones_are_reachable() {
         let m = BotManifest {
             v: 1,
+            modals: vec![],
+            menus: vec![],
+            activity: None,
             commands: vec![CommandSpec {
+                subcommands: vec![],
+                default_member_permissions: 0,
+                ephemeral: false,
                 name: "listings".into(),
                 description: String::new(),
                 args: vec![
@@ -757,6 +1006,7 @@ mod tests {
                         description: String::new(),
                         required: false,
                         choices: vec!["general".into(), "gaming".into()],
+                        autocomplete: false, ..Default::default()
                     },
                     ArgSpec {
                         name: "page".into(),
@@ -764,6 +1014,7 @@ mod tests {
                         description: String::new(),
                         required: false,
                         choices: vec![],
+                        autocomplete: false, ..Default::default()
                     },
                 ],
             }],
@@ -818,6 +1069,9 @@ mod tests {
         use nostr_sdk::prelude::ToBech32;
         let npub = Keys::generate().public_key().to_bech32().unwrap();
         let spec = CommandSpec {
+            subcommands: vec![],
+            default_member_permissions: 0,
+            ephemeral: false,
             name: "greet".into(),
             description: String::new(),
             args: vec![ArgSpec {
@@ -826,9 +1080,10 @@ mod tests {
                 description: String::new(),
                 required: true,
                 choices: vec![],
+                autocomplete: false, ..Default::default()
             }],
         };
-        let m = BotManifest { v: 1, commands: vec![spec.clone()] };
+        let m = BotManifest { v: 1, commands: vec![spec.clone()], modals: vec![], menus: vec![], activity: None };
 
         // The bare npub — what a compliant picker emits.
         let p = parse_command_text(&m, &format!("/greet {npub}")).unwrap();
@@ -886,12 +1141,18 @@ mod tests {
     fn announce_manifest() -> BotManifest {
         BotManifest {
             v: 1,
+            modals: vec![],
+            menus: vec![],
+            activity: None,
             commands: vec![CommandSpec {
+                subcommands: vec![],
+                default_member_permissions: 0,
+                ephemeral: false,
                 name: "announce".into(),
                 description: "Post an announcement".into(),
                 args: vec![
-                    ArgSpec { name: "title".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![] },
-                    ArgSpec { name: "body".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![] },
+                    ArgSpec { name: "title".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![], autocomplete: false, ..Default::default() },
+                    ArgSpec { name: "body".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![], autocomplete: false, ..Default::default() },
                 ],
             }],
         }
@@ -1024,7 +1285,10 @@ mod tests {
         let old_ev = manifest_event(&price_manifest(), &bot_a, 100);
         let newer = BotManifest {
             v: 1,
-            commands: vec![CommandSpec { name: "newer".into(), description: "n".into(), args: vec![] }],
+            modals: vec![],
+            menus: vec![],
+            activity: None,
+            commands: vec![CommandSpec { name: "newer".into(), description: "n".into(), args: vec![], ephemeral: false, ..Default::default() }],
         };
         let new_ev = manifest_event(&newer, &bot_a, 200);
         // B: newest is garbage — B has no usable interface (no fallback to older).

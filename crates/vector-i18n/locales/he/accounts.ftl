@@ -1,0 +1,14 @@
+account-unnamed = ללא שם
+account-add = הוספת פרופיל
+account-max = מספר החשבונות המרבי
+account-logout-failed = ההתנתקות נכשלה
+account-delete-failed = המחיקה נכשלה
+account-switch-failed = ההחלפה נכשלה
+account-delete-streamer = כדי למחוק חשבון אחר, צריך לכבות את מצב סטרימר.
+account-this = החשבון הזה
+account-remove-title = להסיר את הפרופיל?
+account-remove-text = { $name } יוסר לצמיתות מהמכשיר הזה, יחד עם הקבצים ששמורים עבורו ב-Vector. אם רוצים לשחזר אותו בהמשך, כדאי לוודא שיש גיבוי של ביטוי השחזור או של ה-nsec, ולשמור קבצים שחשוב לך לשמור.
+account-remove-last = זה חשבון ה-Vector היחיד שלך במכשיר הזה. גם כל הקבצים המצורפים שהורדו יוסרו. כדאי להעתיק קבצים שחשוב לך לשמור לפני שממשיכים.
+account-syncing = החשבון שלך מסתנכרן — כדאי לנסות שוב בעוד רגע
+account-sign-out-first = קודם צריך להתנתק מהחשבון הזה
+account-changed = החשבון השתנה. כדאי לנסות שוב.

@@ -1,0 +1,24 @@
+### vi: machine-drafted, awaiting review by native speakers.
+relay-mode-both = Đọc và ghi
+relay-mode-read = Đọc
+relay-mode-write = Ghi
+relay-mode-read-only = Chỉ đọc
+relay-mode-write-only = Chỉ ghi
+relay-add-title = Thêm relay
+relay-add-inside = Chỉ người dùng { $network } mới gửi được tin cho bạn qua relay này.
+relay-add = Thêm
+relay-seconds-ago = { $seconds } giây trước
+relay-minutes-ago = { $minutes } phút trước
+relay-no-activity = Chưa có hoạt động nào
+relay-enable = Bật
+relay-disable = Tắt
+relay-ping = Ping
+relay-last-check = Lần kiểm tra cuối
+relay-mode = Chế độ
+relay-activity = Hoạt động gần đây
+relay-copy-logs = Sao chép nhật ký vào bộ nhớ tạm
+relay-disconnected = Đã ngắt kết nối
+relay-exists = Đã có relay này
+relay-not-found = Không tìm thấy relay
+relay-is-default = Relay này đã có sẵn trong danh sách mặc định, không thể thêm làm relay tùy chỉnh
+relay-not-default = Đây không phải relay mặc định

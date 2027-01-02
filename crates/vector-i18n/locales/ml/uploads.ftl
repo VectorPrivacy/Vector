@@ -1,0 +1,33 @@
+### ml: machine-drafted, awaiting review by native speakers.
+
+upload-cancelled = അപ്‌ലോഡ് റദ്ദാക്കി
+upload-open-routing = റൂട്ടിംഗ് തുറക്കുക
+upload-compression-failed = കംപ്രഷൻ പരാജയപ്പെട്ടു
+upload-no-server-title = ഒരു മീഡിയ സെർവറും ഈ ഫയൽ സ്വീകരിക്കില്ല
+upload-no-server-text = ഈ ഫയൽ <b>{ $size }</b> ആണ്.{ $reasons }<br><br>ഫയൽ ചെറുതാക്കുക, അല്ലെങ്കിൽ ക്രമീകരണങ്ങൾ → നെറ്റ്‌വർക്ക് എന്നതിൽ ഒരു സെർവർ ചേർക്കുക.
+upload-no-server-accepted = ഒരു മീഡിയ സെർവറും ഫയൽ സ്വീകരിച്ചില്ല
+upload-servers-hint = നിങ്ങളുടെ മീഡിയ സെർവറുകൾ ക്രമീകരണങ്ങൾ → നെറ്റ്‌വർക്ക് എന്നതിലാണ്.
+upload-net-i2p-only = I2P മാത്രം ഓണാണ്
+upload-net-other = മറ്റൊരു നെറ്റ്‌വർക്ക് വേണം
+upload-net-changed = നെറ്റ്‌വർക്ക് മാറി
+upload-net-missing = നെറ്റ്‌വർക്ക് ഈ ബിൽഡിൽ ഇല്ല
+upload-net-connecting = ഇനിയും കണക്റ്റ് ആയിട്ടില്ല
+upload-allowance = അപ്‌ലോഡ് പരിധി തീർന്നു
+upload-storage-full = സ്റ്റോറേജ് നിറഞ്ഞു
+upload-too-large = ഫയൽ വളരെ വലുത്
+upload-bad-type = ഫയൽ തരം പിന്തുണയ്‌ക്കുന്നില്ല
+upload-unknown-account = മീഡിയ സെർവർ നിങ്ങളുടെ അക്കൗണ്ട് തിരിച്ചറിയുന്നില്ല
+upload-clock = ഈ ഉപകരണത്തിന്റെ ക്ലോക്ക് പരിശോധിക്കുക
+upload-slow-down = അല്പം പതുക്കെ
+upload-rejected = മീഡിയ സെർവർ നിങ്ങളുടെ അക്കൗണ്ട് നിരസിച്ചു
+upload-unreachable = മീഡിയ സെർവറിൽ എത്താനാവില്ല
+upload-no-server = മീഡിയ സെർവർ സജ്ജമാക്കിയിട്ടില്ല
+upload-failed = ഫയൽ അയയ്‌ക്കൽ പരാജയപ്പെട്ടു
+upload-failed-text = Vector-ന് ഈ ഫയൽ അയയ്‌ക്കാനായില്ല. കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക, അല്ലെങ്കിൽ മറ്റൊരു ഫയൽ തിരഞ്ഞെടുക്കുക.
+file-stage-encrypting = എൻക്രിപ്റ്റ് ചെയ്യുന്നു
+file-stage-starting = അപ്‌ലോഡ് തുടങ്ങുന്നു
+file-stage-decrypting = ഡീക്രിപ്റ്റ് ചെയ്യുന്നു
+file-stage-verifying = സ്ഥിരീകരിക്കുന്നു
+file-stage-saving = സേവ് ചെയ്യുന്നു
+file-stage-sending = അയയ്‌ക്കുന്നു
+file-stage-stage-percent = { $stage } { $percent }%

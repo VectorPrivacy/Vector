@@ -31,6 +31,7 @@
 //! - `magnetometer` - Compass/magnetic field sensor
 //! - `ambient-light-sensor` - Ambient light level sensor
 //! - `bluetooth` - Web Bluetooth API
+//! - `voice-chat` - Vector's voice party (`window.vector.voice`); the page gets no audio
 //!
 //! ## Nostr Event Tag Format
 //!
@@ -84,6 +85,8 @@ pub enum MiniAppPermission {
     AmbientLightSensor,
     /// Web Bluetooth API
     Bluetooth,
+    /// Vector's voice party. Not a browser feature: the page gets no audio.
+    VoiceChat,
 }
 
 impl MiniAppPermission {
@@ -107,6 +110,7 @@ impl MiniAppPermission {
             MiniAppPermission::Magnetometer,
             MiniAppPermission::AmbientLightSensor,
             MiniAppPermission::Bluetooth,
+            MiniAppPermission::VoiceChat,
         ]
     }
 
@@ -130,6 +134,7 @@ impl MiniAppPermission {
             MiniAppPermission::Magnetometer => "magnetometer",
             MiniAppPermission::AmbientLightSensor => "ambient-light-sensor",
             MiniAppPermission::Bluetooth => "bluetooth",
+            MiniAppPermission::VoiceChat => "voice-chat",
         }
     }
 
@@ -153,6 +158,7 @@ impl MiniAppPermission {
             MiniAppPermission::Magnetometer => "Magnetometer",
             MiniAppPermission::AmbientLightSensor => "Light Sensor",
             MiniAppPermission::Bluetooth => "Bluetooth",
+            MiniAppPermission::VoiceChat => "Voice Chat",
         }
     }
 
@@ -176,6 +182,7 @@ impl MiniAppPermission {
             MiniAppPermission::Magnetometer => "Access compass and magnetic field data",
             MiniAppPermission::AmbientLightSensor => "Detect ambient light levels",
             MiniAppPermission::Bluetooth => "Connect to Bluetooth devices",
+            MiniAppPermission::VoiceChat => "Talk with other players. The app never gets the audio",
         }
     }
 
@@ -199,6 +206,7 @@ impl MiniAppPermission {
             MiniAppPermission::Magnetometer => "compass",
             MiniAppPermission::AmbientLightSensor => "lightbulb",
             MiniAppPermission::Bluetooth => "bluetooth",
+            MiniAppPermission::VoiceChat => "headphones",
         }
     }
 }
@@ -231,6 +239,7 @@ impl FromStr for MiniAppPermission {
             "magnetometer" => Ok(MiniAppPermission::Magnetometer),
             "ambient-light-sensor" | "ambientlightsensor" => Ok(MiniAppPermission::AmbientLightSensor),
             "bluetooth" => Ok(MiniAppPermission::Bluetooth),
+            "voice-chat" | "voicechat" => Ok(MiniAppPermission::VoiceChat),
             other => Err(format!("Unknown permission: {}", other)),
         }
     }
@@ -430,6 +439,12 @@ mod tests {
             assert!(entries.contains(&expected.as_str()), "{expected}");
         }
         assert_eq!(build_permissions_policy("").matches("=(self)").count(), ALWAYS_SELF.len());
+    }
+
+    #[test]
+    fn voice_chat_opens_nothing_in_the_page() {
+        assert!(parse_permissions("voice-chat").contains(&MiniAppPermission::VoiceChat));
+        assert_eq!(build_permissions_policy("voice-chat"), build_permissions_policy(""));
     }
 
     #[test]

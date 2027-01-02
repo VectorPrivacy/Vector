@@ -1,0 +1,74 @@
+### vi: machine-drafted, awaiting review by native speakers.
+
+miniapp-not-found = Không tìm thấy
+miniapp-gone = Ứng dụng này không còn trên thiết bị
+miniapp-load-timeout = Mini App tải quá lâu
+miniapp-read-timeout = Đọc Mini App mất quá nhiều thời gian
+miniapp-no-isolation = Không cách ly được mạng cho Mini App
+miniapp-not-ready = Ứng dụng chưa sẵn sàng
+miniapp-unsupported = Thiết bị này chưa mở được Mini App
+miniapp-no-cache = Không có thư mục bộ nhớ đệm
+miniapp-prepare-failed = Không chuẩn bị được ứng dụng: { $error }
+miniapp-no-path = Thiếu đường dẫn tệp
+miniapp-file-missing = Không tìm thấy tệp: { $path }
+miniapp-unknown-file = Tệp không xác định
+miniapp-player = Trình phát
+
+miniapp-web-no-worker = Mini App cần service worker, nhưng chế độ duyệt web riêng tư này không cho phép
+miniapp-web-ip-host = Mini App chỉ chạy khi bạn mở Vector bằng tên miền, không phải địa chỉ IP
+miniapp-web-isolated = { $name } cần Chrome, Edge hoặc trình duyệt nhân Chromium khác trên máy tính, hoặc ứng dụng Vector
+miniapp-web-exit = Thoát Mini App
+miniapp-web-overlay = Mở lớp phủ
+miniapp-web-reply = Chạm để trả lời
+miniapp-web-old-browser = Trình duyệt của bạn cần được cập nhật
+miniapp-web-old-browser-hint = Mini App chạy trên Firefox, Chrome và Safari mới nhất.
+miniapp-web-failed = Mini App này không khởi động được
+miniapp-web-failed-hint = Hãy đóng và mở lại.
+
+miniapp-remove-title = Gỡ ứng dụng?
+miniapp-remove-text = Bạn có chắc muốn gỡ <b>{ $name }</b> khỏi các Mini App gần đây không?
+miniapp-back = Quay lại
+miniapp-no-recent = Chưa có Mini App gần đây
+miniapp-none-found = Không tìm thấy Mini App nào
+miniapp-none-found-hint = Thử từ khóa khác, hoặc ghé App Store xem sao!
+miniapp-upload-failed = Không tải lên được
+
+miniapp-launch-hint = Mở ở đây, hoặc rủ cả đoạn chat này cùng tham gia
+miniapp-play-invite = Chơi và mời
+miniapp-play-alone = Chơi một mình
+miniapp-open-invite = Mở và mời
+miniapp-open-alone = Mở một mình
+miniapp-unnamed = Mini App
+miniapp-not-a-link = Đây không phải liên kết Mini App
+miniapp-store-not-ready = App Store chưa sẵn sàng
+miniapp-listing-not-found = Không tìm thấy ứng dụng này
+miniapp-too-large = Ứng dụng này quá lớn, không cài được
+miniapp-hash-mismatch = Tệp tải về không khớp với thông tin trên App Store nên chưa được cài
+miniapp-edit-account-changed = Bạn đã chuyển tài khoản trong lúc chỉnh sửa
+miniapp-crashed = Mini App đột ngột dừng hoạt động
+miniapp-closing = Ứng dụng đang đóng
+
+miniapp-game-invite-button = Mời vào ván chơi của bạn
+miniapp-game-invite-dm = Mời <b>{ $name }</b> chơi { $app }?
+miniapp-game-invite-channel = Mời <b>#{ $channel }</b> chơi { $app }?
+miniapp-game-invite-which = Mời <b>{ $name }</b> vào game nào?
+miniapp-game-invite = Mời
+miniapp-game-not-now = Để sau
+miniapp-game-invite-failed = Không gửi được lời mời
+miniapp-steam-invite-dm = Mời <b>{ $name }</b> chơi { $app }?
+miniapp-steam-invite-channel = Mời <b>#{ $channel }</b> chơi { $app }?
+miniapp-steam-invite-sub = Lời mời sẽ kèm hồ sơ Steam của bạn.
+miniapp-steam-message = Vào chơi { $app } với mình trên Steam nhé: { $link }
+miniapp-steam-show-join = Hiện “Tham gia trên Steam” ở trạng thái của tôi
+miniapp-game-card-title = Chơi { $app }
+miniapp-game-card-hint = Bạn được mời vào chơi game này
+miniapp-game-join = Tham gia
+miniapp-game-joining = Đang tham gia...
+miniapp-game-expired = Ván chơi này đã kết thúc
+miniapp-public-title = Mở { $app } công khai?
+miniapp-public-text = Bất kỳ ai xem hồ sơ của bạn đều vào chơi được, kể cả những người họ mời thêm. Ván chơi sẽ công khai cho đến khi bạn đóng; muốn chơi riêng, hãy mở ván mới.
+miniapp-public-confirm = Mở công khai
+miniapp-public-failed = Không mở công khai được
+miniapp-ask-to-join = Cho mình vào chơi { $app } cùng với nhé? 🎮
+miniapp-asked-to-join = Đã xin { $name } mời bạn vào
+miniapp-join-downloading = Đang tải { $app }…

@@ -1,0 +1,14 @@
+popout-place = { $community } › { $channel }
+popout-track = { $number } z { $total }
+popout-voice-message = Hlasová správa
+popout-video = Video
+popout-audio = Zvuk
+popout-transcript-hide = Skryť prepis
+popout-transcript-show = Zobraziť prepis
+popout-transcribe = Prepísať
+popout-songs = Skladby
+popout-songs-hide = Skryť skladby
+popout-show-video = Zobraziť video
+popout-sound-only = Iba zvuk
+popout-show-in-chat = Zobraziť v chate
+popout-close = Zavrieť

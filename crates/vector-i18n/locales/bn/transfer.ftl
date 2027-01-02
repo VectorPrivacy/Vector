@@ -1,0 +1,56 @@
+### bn: machine-drafted, awaiting review by native speakers.
+transfer-approve-title = অনুমোদন দিন
+transfer-approve-pin = এই অ্যাকাউন্ট নতুন ডিভাইসে পাঠাতে আপনার পিন দিন।
+transfer-approve-password = এই অ্যাকাউন্ট নতুন ডিভাইসে পাঠাতে আপনার পাসওয়ার্ড দিন।
+transfer-title-match = সংখ্যাটি মিলিয়ে দেখুন
+transfer-title-approve = নতুন ডিভাইসে সাইন ইন করবেন?
+transfer-title-finishing = সাইন ইন হচ্ছে
+transfer-title-sent = পাঠানো হয়েছে
+transfer-title-done = সব তৈরি
+transfer-title-stopped = অ্যাকাউন্ট পাঠানো থেমে গেছে
+transfer-title-send = অন্য ডিভাইসে সাইন ইন করুন
+transfer-title-receive = অন্য ডিভাইস দিয়ে সাইন ইন করুন
+transfer-pick-lead = যে ডিভাইসে সাইন ইন করা আছে, সেখানে সেটিংস খুলে “অন্য ডিভাইসে সাইন ইন করুন” বেছে নিন। তারপর যে QR কোড আসবে, সেটি স্ক্যান করুন।
+transfer-scan = QR কোড স্ক্যান করুন
+transfer-text-instead = কোড লিখে দিন
+transfer-scan-other-instead = অন্য ডিভাইসটি স্ক্যান করুন
+transfer-scan-instead = স্ক্যান করুন
+transfer-unnamed = নাম ছাড়া অ্যাকাউন্ট
+transfer-code-lead-send = নতুন ডিভাইসে “লগইন করুন” চাপুন, তারপর “অন্য ডিভাইস দিয়ে সাইন ইন করুন” বেছে নিয়ে এটি স্ক্যান করুন বা কোডটি লিখুন।
+transfer-code-lead-receive = যে ডিভাইসে সাইন ইন করা আছে, সেখানে সেটিংস খুলে “অন্য ডিভাইসে সাইন ইন করুন” বেছে নিন, তারপর এটি স্ক্যান করুন বা কোডটি লিখুন।
+transfer-copy = কপি
+transfer-code-copied = কোড কপি হয়েছে
+transfer-expires = মেয়াদ আছে আর { $clock }
+transfer-expired = মেয়াদ শেষ
+transfer-new-code = নতুন কোড নিন
+transfer-type-instead = অন্য ডিভাইসের কোডটি লিখুন
+transfer-enter-lead = আপনার অন্য ডিভাইসে যে কোড দেখাচ্ছে সেটি লিখুন। একটি সংখ্যা আর তিনটি শব্দ।
+transfer-connect = সংযুক্ত করুন
+transfer-connecting = সংযুক্ত হচ্ছে…
+transfer-show-instead = এই ডিভাইসে কোড দেখান
+transfer-match-lead = অনুমোদন দিতে আপনার অন্য ডিভাইসে এই সংখ্যাটি লিখুন।
+transfer-signing-in-as = যে অ্যাকাউন্টে সাইন ইন হচ্ছে
+transfer-approve-warning = আপনি এই অ্যাকাউন্টের পুরো নিয়ন্ত্রণ চিরদিনের জন্য আরেকটি ডিভাইসের হাতে দিচ্ছেন। <b>এই মুহূর্তে নিজের কোনো ডিভাইস সেট আপ করলে তবেই এগোন।</b> কিছু যাচাই, আনলক বা কোথাও যোগ দেওয়ার জন্য Vector কখনও এটি চায় না।
+transfer-number-label = নতুন ডিভাইসে যে সংখ্যা দেখাচ্ছে
+transfer-approve = অনুমোদন দিন
+transfer-deny = বাতিল করুন
+transfer-wrong-number = { $count ->
+    [one] নতুন ডিভাইসের সংখ্যার সাথে মেলেনি। আর { $count } বার চেষ্টা করতে পারবেন।
+   *[other] নতুন ডিভাইসের সংখ্যার সাথে মেলেনি। আর { $count } বার চেষ্টা করতে পারবেন।
+}
+transfer-sending = আপনার অ্যাকাউন্ট পাঠানো হচ্ছে…
+transfer-sent-unconfirmed = আপনার অ্যাকাউন্ট পাঠানো হচ্ছে। বাকিটা নতুন ডিভাইসে শেষ করুন।
+transfer-sent = নতুন ডিভাইসে সাইন ইন হচ্ছে। আপনার চ্যাট ও কমিউনিটি সেখানে নিজে থেকেই চলে আসবে।
+transfer-done = সম্পন্ন
+transfer-signing-in = সাইন ইন হচ্ছে…
+transfer-try-again = আবার চেষ্টা করুন
+transfer-stopped-early = শুরু হওয়ার আগেই থেমে গেছে
+transfer-ended = অ্যাকাউন্ট পাঠানোর সময় শেষ
+transfer-stopped = অ্যাকাউন্ট পাঠানো থেমে গেছে।
+transfer-arrival-expired = যে অ্যাকাউন্ট এসেছিল, তার মেয়াদ শেষ হয়ে গেছে। আবার শুরু করুন।
+transfer-finish-failed = সাইন ইন শেষ করা যায়নি: { $error }
+transfer-not-waiting = এখন আর অনুমোদন দেওয়ার কিছু নেই
+transfer-signer-account = এই অ্যাকাউন্টের প্রাইভেট কি আপনার সাইনার অ্যাপে থাকে, তাই এখান থেকে পাঠানোর কিছু নেই। অন্য ডিভাইসে আপনার সাইনার দিয়েই সাইন ইন করুন।
+transfer-sign-in-first = আগে সাইন ইন করুন
+transfer-account-changed = অ্যাকাউন্ট বদলে গেছে, তাই কিছু পাঠানো হয়নি
+transfer-key-mismatch = এই ডিভাইসে থাকা প্রাইভেট কি অ্যাকাউন্টের সাথে মেলে না, তাই কিছু পাঠানো হয়নি

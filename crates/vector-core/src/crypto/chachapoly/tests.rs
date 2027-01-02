@@ -6,10 +6,10 @@ fn backends() -> Vec<Backend> {
 }
 
 fn reference_seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], pt: &[u8]) -> (Vec<u8>, [u8; 16]) {
-    use chacha20poly1305::{AeadInPlace, KeyInit};
+    use chacha20poly1305::{aead::AeadInOut, KeyInit};
     let c = chacha20poly1305::ChaCha20Poly1305::new(key.into());
     let mut buf = pt.to_vec();
-    let tag = c.encrypt_in_place_detached(nonce.into(), aad, &mut buf).unwrap();
+    let tag = c.encrypt_inout_detached(nonce.into(), aad, buf.as_mut_slice().into()).unwrap();
     (buf, tag.into())
 }
 
@@ -197,6 +197,7 @@ fn simd_poly1305_matches_scalar_from_any_state() {
     }
 }
 
+#[cfg(target_pointer_width = "64")]
 #[test]
 fn matches_reference_with_poly_lanes_forced_on() {
     let mut rng = StdRng::seed_from_u64(0x1a2e);
@@ -245,6 +246,37 @@ fn raw_chacha20_matches_the_chacha20_crate_at_every_length_and_counter() {
             c.seek(counter as u64 * 64);
             c.apply_keystream(&mut theirs);
             assert!(ours == theirs, "len {len} counter {counter}");
+        }
+    }
+}
+
+#[test]
+fn every_backend_matches_portable_unaligned_and_across_the_counter_wrap() {
+    let mut rng = StdRng::seed_from_u64(0x5eed);
+    let mut data = vec![0u8; 3000];
+    rng.fill_bytes(&mut data);
+    let (mut key, mut nonce) = ([0u8; 32], [0u8; 12]);
+    rng.fill_bytes(&mut key);
+    rng.fill_bytes(&mut nonce);
+    for counter in [0u32, 1, u32::MAX - 6, u32::MAX] {
+        let st = ChaCha20Poly1305::new(&key).state(&nonce);
+        let mut stream = vec![0u8; data.len()];
+        for (i, block) in stream.chunks_mut(64).enumerate() {
+            let mut ks = [0u8; BUF];
+            Backend::Portable.keystream(&st, counter.wrapping_add(i as u32), 1, &mut ks);
+            block.copy_from_slice(&ks[..block.len()]);
+        }
+        for (name, backend) in Backend::available() {
+            let cipher = ChaCha20Poly1305::with_backend(&key, backend);
+            for len in 0..=data.len() {
+                let offset = len % 16;
+                let mut buf = vec![0xa5u8; offset + len + 16];
+                buf[offset..offset + len].copy_from_slice(&data[..len]);
+                super::xor_with(&cipher, &nonce, counter, &mut buf[offset..offset + len]);
+                let ok = buf[offset..offset + len].iter().zip(&data).zip(&stream).all(|((o, d), k)| *o == d ^ k);
+                assert!(ok, "{name} len {len} offset {offset} counter {counter}");
+                assert!(buf[..offset].iter().chain(&buf[offset + len..]).all(|b| *b == 0xa5), "{name} wrote outside, len {len}");
+            }
         }
     }
 }

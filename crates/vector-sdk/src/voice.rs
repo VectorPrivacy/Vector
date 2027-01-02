@@ -30,7 +30,7 @@ pub const SAMPLE_RATE: u32 = vector_media::ENGINE_RATE;
 pub const FRAME: usize = vector_media::FRAME;
 pub use vector_media::{DEFAULT_KBPS, MAX_KBPS, MIN_KBPS};
 #[cfg(feature = "video")]
-pub use vector_media::video::{VideoFrames, VideoKind, VideoShare, VideoSource};
+pub use vector_media::video::{PushError, VideoFrames, VideoKind, VideoShare, VideoSource};
 
 /// One 20 ms frame someone said.
 #[derive(Debug, Clone)]
@@ -227,9 +227,11 @@ impl VoiceCall {
 
     /// Share `source` into this call as the bot's camera, with its sound as the bot's voice when
     /// [`VideoSource::with_audio`] is on (the default for files and URLs). A camera keeps motion
-    /// smooth, so it suits videos, streams, games and avatars. Needs Video here. Video goes to one
-    /// call at a time: the one most recently joined. Stop it with [`VideoShare::stop`] or by
-    /// dropping it.
+    /// smooth, so it suits videos, streams, games and avatars. Needs Video here. A bot in several
+    /// calls can share into each; a new share of the same picture in this call ends the one
+    /// before. A source with no sound still shares ([`VideoShare::has_audio`] says). A URL is
+    /// fetched by ffmpeg directly, so under Tor or I2P it is refused unless realtime outside the
+    /// network is allowed. Stop it with [`VideoShare::stop`] or by dropping it.
     ///
     /// ```no_run
     /// # async fn f(call: vector_sdk::voice::VoiceCall) -> vector_sdk::Result<()> {
@@ -381,8 +383,8 @@ impl Utterances {
     }
 }
 
-/// Speech to text with [Whisper](https://github.com/ggerganov/whisper.cpp). Load a ggml model
-/// once, then transcribe what [`Utterances`] gathers.
+/// Speech to text with [Whisper](https://github.com/openai/whisper). Load a ggml model once,
+/// then transcribe what [`Utterances`] gathers.
 ///
 /// ```no_run
 /// # async fn f(u: vector_sdk::voice::Utterance) -> vector_sdk::Result<()> {
@@ -393,9 +395,9 @@ impl Utterances {
 #[cfg(feature = "whisper")]
 #[derive(Clone)]
 pub struct Transcriber {
-    ctx: Arc<whisper_rs::WhisperContext>,
+    model: vector_whisper::Whisper,
     /// One state, made once and kept: making one allocates the model's buffers (on the GPU too).
-    state: Arc<Mutex<Option<whisper_rs::WhisperState>>>,
+    state: Arc<Mutex<Option<vector_whisper::State>>>,
     language: Option<String>,
 }
 
@@ -409,14 +411,12 @@ impl std::fmt::Debug for Transcriber {
 #[cfg(feature = "whisper")]
 impl Transcriber {
     /// Load a ggml model, such as `ggml-base.en.bin` from whisper.cpp's model downloads. On
-    /// macOS it runs on the GPU. whisper.cpp's own logging is switched off for the process.
+    /// macOS it runs on the GPU.
     pub fn load(model: impl AsRef<std::path::Path>) -> Result<Self> {
-        // Hundreds of lines per model load and per utterance, on stderr.
-        whisper_rs::install_logging_hooks();
-        let path = model.as_ref().to_string_lossy().into_owned();
-        let ctx = whisper_rs::WhisperContext::new_with_params(&path, whisper_rs::WhisperContextParameters::default())
-            .map_err(|e| VectorError::Other(format!("couldn't load the Whisper model at {path}: {e}")))?;
-        Ok(Transcriber { ctx: Arc::new(ctx), state: Arc::new(Mutex::new(None)), language: Some("auto".into()) })
+        let path = model.as_ref();
+        let model = open_model(path)
+            .map_err(|e| VectorError::Other(format!("couldn't load the Whisper model at {}: {e}", path.display())))?;
+        Ok(Transcriber { model, state: Arc::new(Mutex::new(None)), language: Some("auto".into()) })
     }
 
     /// The language spoken, as a code (`en`, `de`…); `auto`, the default, detects it.
@@ -429,34 +429,38 @@ impl Transcriber {
     /// at a time per `Transcriber`.
     pub async fn transcribe(&self, pcm: &[i16]) -> Result<String> {
         let audio = to_16k(pcm);
-        let (ctx, slot, language) = (self.ctx.clone(), self.state.clone(), self.language.clone());
+        let (model, slot, language) = (self.model.clone(), self.state.clone(), self.language.clone());
         tokio::task::spawn_blocking(move || {
             let mut held = slot.lock().unwrap_or_else(|e| e.into_inner());
-            if held.is_none() {
-                *held = Some(ctx.create_state().map_err(|e| VectorError::Other(format!("whisper: {e}")))?);
-            }
-            let state = held.as_mut().expect("made above");
-            let mut params = whisper_rs::FullParams::new(whisper_rs::SamplingStrategy::Greedy { best_of: 1 });
-            params.set_language(language.as_deref());
-            params.set_print_progress(false);
-            params.set_print_realtime(false);
-            params.set_print_special(false);
-            params.set_no_context(true);
-            params.set_suppress_nst(true);
-            if audio.len() < 16_000 * 5 {
-                params.set_single_segment(true);
-            }
-            state.full(params, &audio).map_err(|e| VectorError::Other(format!("whisper: {e}")))?;
-            let text: Vec<String> = (0..state.full_n_segments())
-                .filter_map(|i| state.get_segment(i))
-                .filter_map(|s| s.to_str_lossy().ok().map(|t| t.trim().to_string()))
-                .filter(|t| !t.is_empty())
-                .collect();
+            let state = held.get_or_insert_with(|| model.state());
+            let params = vector_whisper::Params {
+                language: language.as_deref(),
+                suppress_non_speech: true,
+                single_segment: audio.len() < 16_000 * 5,
+                ..Default::default()
+            };
+            let heard = state.transcribe(&params, &audio).map_err(|e| VectorError::Other(format!("whisper: {e}")))?;
+            let text: Vec<String> =
+                heard.segments.iter().map(|s| s.text().trim().to_string()).filter(|t| !t.is_empty()).collect();
             Ok(text.join(" "))
         })
         .await
         .map_err(|e| VectorError::Other(format!("whisper stopped: {e}")))?
     }
+}
+
+/// On the graphics card where there is one to use, else the processor.
+#[cfg(all(feature = "whisper", target_os = "macos"))]
+fn open_model(path: &std::path::Path) -> std::result::Result<vector_whisper::Whisper, vector_whisper::Error> {
+    match vector_whisper::Gpu::new() {
+        Ok(gpu) => vector_whisper::Whisper::open_on(path, &gpu),
+        Err(_) => vector_whisper::Whisper::open(path),
+    }
+}
+
+#[cfg(all(feature = "whisper", not(target_os = "macos")))]
+fn open_model(path: &std::path::Path) -> std::result::Result<vector_whisper::Whisper, vector_whisper::Error> {
+    vector_whisper::Whisper::open(path)
 }
 
 /// 48 kHz to Whisper's 16 kHz float: low-passed below 8 kHz first, so nothing above folds back.

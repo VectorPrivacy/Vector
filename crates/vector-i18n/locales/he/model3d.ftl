@@ -1,0 +1,16 @@
+model3d-loading = טוען מודל…
+model3d-large = מודל גדול · { $size }
+model3d-view = צפייה בתלת-ממד
+model3d-reset = איפוס התצוגה
+model3d-show-in-folder = הצגה בתיקייה
+model3d-viewer-failed = לא ניתן היה לטעון את מציג התלת-ממד.
+model3d-compressed = המודל הזה דחוס בדרך ש-Vector עדיין לא יכולה לפתוח.
+model3d-fbx-too-old = קובץ ה-FBX הזה ישן מדי לפתיחה. יש לייצא אותו מחדש כ-FBX 2011 או חדש יותר.
+model3d-unsupported = Vector לא יכולה לפתוח סוג כזה של מודל.
+model3d-failed = לא ניתן היה לפתוח את המודל הזה.
+model3d-animation = אנימציה { $number }
+model3d-mode-orbit = סיבוב
+model3d-mode-roam = תנועה חופשית
+model3d-roam-hint-keys = WASD או חיצים לתנועה · Q ו-E לירידה ולעלייה · גרירה להסתכלות · גלילה לשינוי מהירות · Shift לחיפזון
+model3d-roam-hint-touch = המקל לתנועה · גרירה להסתכלות · צביטה להתקרבות או התרחקות
+model3d-roam-speed = מהירות { $speed }×

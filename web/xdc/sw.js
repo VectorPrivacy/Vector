@@ -203,7 +203,10 @@ async function serve(request, path) {
     const { bytes, meta, entries } = pkg;
     if (path === '/webxdc.js') {
         const src = (await (await fetch('/__vector/bridge.js')).text())
-            .replace('__VECTOR_META__', JSON.stringify({ selfAddr: meta.selfAddr, selfName: meta.selfName, parent: meta.parent }));
+            .replace('__VECTOR_META__', JSON.stringify({
+                selfAddr: meta.selfAddr, selfName: meta.selfName, parent: meta.parent,
+                appSender: !!meta.appSender, broadcast: !!meta.broadcast, sendUpdateMaxSize: meta.sendUpdateMaxSize, vector: !!meta.vector,
+            }));
         return new Response(src, { headers: headers(meta, TYPES.js) });
     }
     // Empty segments collapse ("maps//ui.map"), as on any static server.
@@ -216,7 +219,10 @@ async function serve(request, path) {
     }
     if (!entry) return new Response('Not found', { status: 404, headers: headers(meta, 'text/plain') });
     let body;
-    try { body = await extract(bytes, entry); } catch (e) { return new Response(String(e), { status: 500 }); }
+    try { body = await extract(bytes, entry); } catch (e) {
+        console.warn('[xdc] entry unreadable:', name, e);
+        return new Response('Unreadable entry', { status: 500 });
+    }
     const ext = name.split('.').pop().toLowerCase();
     const type = TYPES[ext] || 'application/octet-stream';
     if (MARKUP.test(type)) {

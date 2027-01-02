@@ -2,31 +2,34 @@
 # Builds a selective, static, LGPL FFmpeg for video compression: the formats Vector users
 # actually send in, H.264 + AAC MP4 out through the platform's hardware encoder. Frames are
 # scaled in Rust (fast_image_resize), so swscale is not built.
-# Outputs to src-tauri/native-deps/ffmpeg/<rust-target>/{include,lib}
+# Outputs to native-deps/ffmpeg/<rust-target>/{include,lib}
 #
 # Usage: scripts/build-ffmpeg.sh [rust-target ...]   (default: the host)
+#        scripts/build-ffmpeg.sh --fetch               (download only, for an offline build later)
 #   aarch64-apple-darwin | x86_64-apple-darwin          (macOS, VideoToolbox)
 #   aarch64-linux-android | armv7-linux-androideabi | x86_64-linux-android  (NDK, MediaCodec)
-#   x86_64-pc-windows-msvc                              (Media Foundation; from MSYS2, below)
-#   x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu (no hardware encoder yet)
+#   x86_64-pc-windows-msvc | aarch64-pc-windows-msvc    (Media Foundation; from MSYS2, below)
+#   x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu (VA-API, NVENC and NVDEC, for call video)
 # Env: ANDROID_NDK_HOME/NDK_HOME for Android; FFMPEG_TEST_ENCODER=1 adds FFmpeg's own MPEG-4
 # Part 2 encoder (and its decoder, to read the output back) so the pipeline can be tested where
 # no hardware encoder exists.
 #
-# Prerequisites: a C toolchain, make, pkg-config; nasm on x86 hosts (else x86 SIMD is off).
+# Prerequisites: a C toolchain, make, pkg-config; nasm on x86 hosts (else x86 SIMD is off);
+# libva-dev on Linux, for its headers: Vector loads libva and Nvidia's libraries only as it runs.
 # Windows: an MSYS2 shell (make, nasm, diffutils) started with MSYS2_PATH_TYPE=inherit from a
-# Visual Studio x64 developer prompt, so link.exe and its INCLUDE/LIB are in reach, plus clang-cl.
+# Visual Studio developer prompt for the target arch, so link.exe and its INCLUDE/LIB are in reach,
+# plus clang-cl (and clang for Arm's assembly).
 
 set -e
 
-FFMPEG_VERSION="8.0.3"
-FFMPEG_SHA256="6136812ea6d4e68bdba27e33c2a94382711cdf4f8602ffef056ff792bd6f9818"
+FFMPEG_VERSION="8.0.4"
+FFMPEG_SHA256="4ac09a40b68b0d5328c195b264ed92021d821bfc26dfba80c3be25c47aec2e3a"
 ANDROID_API=26
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-OUTPUT_ROOT="$PROJECT_ROOT/src-tauri/native-deps/ffmpeg"
-BUILD_DIR="$PROJECT_ROOT/src-tauri/native-deps/.build"
+OUTPUT_ROOT="$PROJECT_ROOT/native-deps/ffmpeg"
+BUILD_DIR="$PROJECT_ROOT/native-deps/.build"
 FFMPEG_TAR="$BUILD_DIR/ffmpeg-$FFMPEG_VERSION.tar.xz"
 
 mkdir -p "$BUILD_DIR"
@@ -43,8 +46,10 @@ else
 fi
 
 # Everything off, then only what a survey of 12k received attachments showed in use: H.264
-# (~92% of videos), HEVC and VP9 video; AAC and Opus audio; MP4/MOV and WebM containers.
-# Anything rarer is left out on purpose: each decoder is attack surface and binary weight.
+# (~92% of videos), HEVC and VP9 video; AAC and Opus audio; MP4/MOV and WebM containers; plus
+# WebM's first generation (VP8 + Vorbis), still common in shared clips; and 3GP's H.263/MPEG-4 video with AMR audio. AV1 decodes through
+# rav1d instead, so only its parser is here. Anything rarer is left out on purpose: each decoder
+# is attack surface and binary weight.
 COMMON_FLAGS=(
     --disable-everything --disable-autodetect --disable-programs --disable-doc
     --disable-network --disable-avdevice --disable-avfilter --disable-debug
@@ -52,14 +57,14 @@ COMMON_FLAGS=(
     --enable-protocol=file
     --enable-demuxer=mov,matroska
     --enable-muxer=mp4
-    --enable-parser=h264,hevc,vp9,aac,opus
-    --enable-decoder=h264,hevc,vp9,aac,opus
+    --enable-parser=h264,hevc,vp8,vp9,av1,aac,opus,vorbis,h263,mpeg4video,amr
+    --enable-decoder=h264,hevc,vp8,vp9,aac,opus,vorbis,h263,h263i,mpeg4,amrnb,amrwb
     --enable-encoder=aac
     --enable-bsf=aac_adtstoasc
     --disable-swscale --enable-swresample
 )
 if [ "$FFMPEG_TEST_ENCODER" = "1" ]; then
-    COMMON_FLAGS+=(--enable-encoder=mpeg4 --enable-decoder=mpeg4 --enable-parser=mpeg4video)
+    COMMON_FLAGS+=(--enable-encoder=mpeg4)
 fi
 
 host_target() {
@@ -83,6 +88,21 @@ ndk_home() {
         exit 1
     fi
     echo "$ndk"
+}
+
+# The headers NVENC and NVDEC are called by; the oldest FFmpeg takes, for the oldest drivers (470).
+nv_headers() {
+    local version=11.1.5.3 sha=2974b91062197e0527dffa3aadd8fe3bfa6681ae45f5ff9181bc0ca6479abd59
+    local tar="$BUILD_DIR/nv-codec-headers-$version.tar.gz" src="$BUILD_DIR/nv-codec-headers-src"
+    if [ ! -f "$tar" ]; then
+        curl -fL --retry 5 --retry-all-errors --retry-delay 10 -o "$tar.part" \
+            "https://github.com/FFmpeg/nv-codec-headers/releases/download/n$version/nv-codec-headers-$version.tar.gz"
+        mv "$tar.part" "$tar"
+    fi
+    echo "$sha  $tar" | sha256sum -c -
+    rm -rf "$src" && mkdir -p "$src"
+    tar xzf "$tar" -C "$src" --strip-components=1
+    make -s -C "$src" PREFIX="$BUILD_DIR/nv-codec-headers" install
 }
 
 build_ffmpeg() {
@@ -118,14 +138,15 @@ build_ffmpeg() {
                 --cc="$bin/$triple$ANDROID_API-clang" --cxx="$bin/$triple$ANDROID_API-clang++"
                 --ar="$bin/llvm-ar" --nm="$bin/llvm-nm" --ranlib="$bin/llvm-ranlib" --strip="$bin/llvm-strip"
                 --enable-jni --enable-mediacodec --enable-encoder=h264_mediacodec
+                --enable-decoder=h264_mediacodec,hevc_mediacodec,vp8_mediacodec,vp9_mediacodec
                 --extra-ldflags="-Wl,-z,max-page-size=16384")
             # x86_64 assembly needs nasm; Android x86_64 is only the emulator.
             [ "$arch" = x86_64 ] && flags+=(--disable-x86asm)
             [ "$arch" = arm ] && flags+=(--enable-neon)
             ;;
-        x86_64-pc-windows-msvc)
+        x86_64-pc-windows-msvc | aarch64-pc-windows-msvc)
             if ! command -v cl.exe >/dev/null; then
-                echo "Error: cl.exe not found. Run from MSYS2 inheriting a Visual Studio x64 environment." >&2
+                echo "Error: cl.exe not found. Run from MSYS2 inheriting a Visual Studio environment." >&2
                 exit 1
             fi
             # clang-cl compiles, MSVC links: cl.exe 14.44 hits an internal compiler error on FFmpeg 8.
@@ -134,11 +155,23 @@ build_ffmpeg() {
                 exit 1
             fi
             # FFmpeg's Media Foundation encoder is written against D3D11. -MD: Rust's CRT.
-            flags+=(--toolchain=msvc --cc=clang-cl --target-os=win64 --arch=x86_64
+            flags+=(--toolchain=msvc --target-os=win64
                 --enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf
                 --extra-cflags=-MD)
+            if [[ "$target" == aarch64-* ]]; then
+                # clang assembles the NEON sources as written; armasm64 can't.
+                flags+=(--arch=aarch64 --cc="clang-cl --target=arm64-pc-windows-msvc"
+                    --as="clang --target=arm64-pc-windows-msvc")
+            else
+                flags+=(--arch=x86_64 --cc=clang-cl)
+            fi
             ;;
         x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu)
+            pkg-config --exists libva libva-drm || { echo "Error: libva-dev is needed for its headers." >&2; exit 1; }
+            nv_headers
+            export PKG_CONFIG_PATH="$BUILD_DIR/nv-codec-headers/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+            flags+=(--enable-vaapi --enable-ffnvcodec --enable-nvenc --enable-nvdec
+                --enable-encoder=h264_vaapi,h264_nvenc --enable-hwaccel=h264_vaapi,h264_nvdec)
             ;;
         *)
             echo "Error: unsupported target $target" >&2
@@ -164,7 +197,15 @@ build_ffmpeg() {
         make -j"$jobs"
         make install
     )
+    if [[ "$target" == *-linux-gnu ]]; then
+        # libva's calls go through a loader of ours, and Vector never links libva itself.
+        cc -O2 -Wall -fPIC -c "$SCRIPT_DIR/ffmpeg/va_dlopen.c" -o "$src/va_dlopen.o"
+        ar r "$out/lib/libavutil.a" "$src/va_dlopen.o"
+        sed -i -E 's/ -lva(-drm)?\b//g' "$out"/lib/pkgconfig/*.pc
+    fi
     rm -rf "$src" "$out/share"
+    # ffmpeg-sys' Vulkan stand-in asserts 64-bit struct sizes, and nothing here uses Vulkan.
+    if [[ "$target" == armv7-* ]]; then rm -f "$out/include/libavutil/hwcontext_vulkan.h"; fi
     # MSVC's linker looks for avcodec.lib where FFmpeg installs libavcodec.a.
     if [[ "$target" == *-windows-msvc ]]; then
         for a in "$out"/lib/lib*.a; do
@@ -176,6 +217,7 @@ build_ffmpeg() {
     echo "Done: $out"
 }
 
+[ "$1" = --fetch ] && exit 0
 targets=("$@")
 [ ${#targets[@]} -eq 0 ] && targets=("$(host_target)")
 for t in "${targets[@]}"; do

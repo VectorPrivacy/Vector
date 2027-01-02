@@ -99,15 +99,6 @@ impl Kind {
         }
     }
 
-    /// What a server's address inside this network is called, for a twin.
-    pub fn address_noun(self) -> &'static str {
-        match self {
-            Kind::Tor => "onion address",
-            Kind::I2p => "I2P address",
-            Kind::Clearnet => "address",
-        }
-    }
-
     pub fn budgets(self) -> &'static Budgets {
         budget::table(self)
     }

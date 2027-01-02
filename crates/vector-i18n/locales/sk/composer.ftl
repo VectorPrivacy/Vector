@@ -1,0 +1,73 @@
+composer-placeholder = Napíš správu...
+composer-replying-to = Odpovedáš používateľovi <b>{ $name }</b>
+composer-emoji = Emoji
+composer-send = Odoslať
+composer-record-voice = Nahrať hlasovú správu
+composer-attach = Pripojiť
+composer-staged-edit = Upraviť { $name }
+composer-staged-remove = Odstrániť { $name }
+
+composer-attach-file = Súbor
+composer-attach-folder = Priečinok
+composer-attach-folder-failed = Priečinok sa nepodarilo prečítať
+composer-attach-commands = Príkazy
+composer-attach-miniapps = Mini Apps
+
+composer-no-words = V nahrávke nebolo počuť žiadne slová
+composer-transcribe-failed = Nepodarilo sa to previesť na text
+composer-translate-fetching = Sťahuje sa { $languages } ({ $size }), potom sa preloží…
+composer-translate-busy = Ešte sa sťahuje iný jazyk. Skús to znova, keď sa dokončí.
+composer-translating-into = Preklad do jazyka: { $language }
+composer-translating-hint = Enter preloží, potom uprav
+composer-translating-cancel = Ukončiť prekladanie
+composer-recording = Nahrávam...
+composer-recording-error = Chyba nahrávania
+composer-processing = Spracúva sa...
+composer-voice-failed = Hlasová správa zlyhala
+composer-slide-cancel = Potiahni a zrušíš
+composer-hold-record = Podrž a nahrávaj
+composer-dictate = Previesť na text
+
+composer-spell-no-guesses = Žiadne návrhy
+composer-spell-ignore = Ignorovať pravopis
+composer-spell-learn = Naučiť pravopis
+composer-cut = Vystrihnúť
+composer-copy = Kopírovať
+composer-paste = Prilepiť
+composer-select-all = Vybrať všetko
+
+mention-channels = Kanály
+mention-members = Členovia
+mention-time = Čas
+mention-role = Rola
+mention-time-hint = Čas, ktorý každý uvidí vo svojom pásme
+mention-here-hint = Iba tí, ktorí sú práve online
+mention-voice = Hlas
+mention-text = Text
+
+composer-color-needs-two = potrebuje dve farby, napríklad /gradient pink #60a5fa text
+composer-color-needs-one = potrebuje farbu, napríklad /{ $word } pink text
+composer-color-needs-text = potrebuje nejaký text
+
+composer-fmt-style = Štýl
+composer-fmt-bold = Tučné
+composer-fmt-italic = Kurzíva
+composer-fmt-underline = Podčiarknuté
+composer-fmt-strike = Prečiarknuté
+composer-fmt-code = Kód
+composer-fmt-spoiler = Spoiler
+composer-fmt-quote = Citát
+composer-fmt-color = Farba textu
+composer-fmt-rainbow = Dúha
+composer-fmt-gradient = Prechod
+composer-fmt-custom = Vlastná
+composer-fmt-clear = Odstrániť farbu
+composer-fmt-back = Späť
+composer-fmt-wheel = Koleso
+composer-fmt-sliders = Posúvače
+composer-fmt-brightness = Jas
+composer-fmt-sample = Ukážkový text
+composer-fmt-hex = Napíš alebo prilep HEX kód
+composer-fmt-swap = Vymeniť konce
+composer-fmt-from = Začiatok prechodu
+composer-fmt-to = Koniec prechodu

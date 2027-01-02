@@ -1,6 +1,6 @@
 [package]
 name = "vector-push"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Vector's sealed push notifications: the sender encrypts to the device, a blind pusher forwards."
 license = "MIT"
@@ -15,8 +15,8 @@ readme = "README.md"
 nostr = { version = "0.45.7", features = ["nip44", "std", "rand", "os-rng"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-p256 = { version = "0.13", default-features = false, features = ["ecdh", "std"] }
-aes-gcm = "0.10"
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "std"] }
+aes-gcm = "0.11"
 hkdf = "0.12"
 hmac = "0.12"
 sha2 = "0.10"
@@ -24,9 +24,30 @@ rand = "0.8"
 # Already in the tree through nostr; its strictness matches the rest of Vector's base64.
 base64 = "0.22"
 
+# Must track nostr's own secp256k1, or a second copy builds.
+secp256k1 = { version = "0.30", default-features = false, features = ["std"] }
+postcard = { version = "1.1", default-features = false, features = ["use-std"] }
+zeroize = "1.8"
+url = { version = "2.5", optional = true }
+# The pusher's fast paths: P-256 and AES in assembly, and one AES block at a time.
+ring = { version = "0.17", optional = true }
+aes = { version = "0.9", optional = true }
+
 [features]
 # RFC 8292 signing; only the pusher signs, so clients leave ECDSA out.
 vapid = ["p256/ecdsa"]
+# The pusher's half of bells: who rings, and when.
+server = ["vapid", "dep:url", "dep:ring", "dep:aes", "p256/precomputed-tables"]
+# The benchmarks `cargo bench` runs (benches/).
+bench = ["server"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.2", features = ["js"] }
+
+[lib]
+bench = false
+
+[[bench]]
+name = "bells"
+harness = false
+required-features = ["bench"]

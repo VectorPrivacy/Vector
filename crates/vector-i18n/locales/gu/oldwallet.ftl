@@ -1,0 +1,24 @@
+### gu: machine-drafted, awaiting review by native speakers.
+oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-bubble-hint = વૉલેટ બંધ થઈ ગયું છે - તમારી કી માટે ટૅપ કરો
+oldwallet-title = વૉલેટ કી
+oldwallet-warning = જેની પાસે આ કી હોય તે તેમાંના પૈસા ખર્ચી શકે છે. ફક્ત તમને ભરોસો હોય તેવા વૉલેટમાં જ ઇમ્પોર્ટ કરો, અને ક્યારેય કોઈને આપશો નહીં.
+oldwallet-total = છેલ્લે નોંધાયેલું બૅલેન્સ
+oldwallet-keys = કી
+oldwallet-copy-all = બધી કૉપિ કરો
+oldwallet-key-sent = ચૅટમાં મોકલી છે, કદાચ કોઈએ પૈસા લઈ પણ લીધા હોય
+oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-qr = QR કોડ
+oldwallet-codes = ચૅટમાં મળેલા કોડ
+oldwallet-codes-hint = આ કદાચ પહેલેથી વપરાઈ ગયા હોય. MyPIVXWallet માં Promos હેઠળ કોડ રિડીમ કરો.
+oldwallet-how = કેવી રીતે ઇમ્પોર્ટ કરવું
+oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): Import Wallet પસંદ કરીને કી પેસ્ટ કરો.
+oldwallet-how-core = <b>PIVX Core</b>: Window › Console ખોલો અને દરેક કી માટે <b>importprivkey</b> લખીને તેની પાછળ કી મૂકી ચલાવો.
+oldwallet-none = આ એકાઉન્ટમાં કોઈ વૉલેટ કી બાકી નથી.
+oldwallet-unreadable = એક વૉલેટ કી વાંચી ન શકાઈ
+oldwallet-failed = તમારી વૉલેટ કી એક્સપોર્ટ કરી ન શકાઈ
+oldwallet-copied-all = કી કૉપિ થઈ
+oldwallet-tile = PIVX કી
+oldwallet-restored = PIVX કી પાછી મળી
+oldwallet-restored-text = તમારી PIVX કી મિની ઍપ પૅનલમાં પાછી આવી ગઈ છે.
+pay-link = ચૂકવો

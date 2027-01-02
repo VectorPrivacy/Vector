@@ -148,6 +148,12 @@ pub fn has_fresh_capability_for(server_url: &str, mime_type: &str, is_encrypted:
     ).is_ok()
 }
 
+/// Whether `server_url` has lately refused this kind of blob outright.
+pub fn refuses_mime(server_url: &str, mime: &str, is_encrypted: bool) -> bool {
+    load_cache_for(&[server_url.to_string()], mime, is_encrypted)
+        .is_ok_and(|c| c.get(&norm_url(server_url)).is_some_and(|st| st.outcome == OUTCOME_REJECTED_MIME))
+}
+
 /// Whether a BUD-06 preflight to `server_url` could only say yes: a fresh upload of
 /// this kind at this size or larger went through, nothing this size has been refused
 /// since, and the server's own document for this account doesn't say no.
@@ -164,7 +170,8 @@ fn known_to_take(state: Option<&CapabilityState>, info_verdict: Option<bool>, si
         && matches!(
             state,
             Some(st) if st.outcome == OUTCOME_ACCEPTED
-                && size_bytes <= st.max_accepted_size
+                // Or the server's own document takes this size from us.
+                && (size_bytes <= st.max_accepted_size || info_verdict == Some(true))
                 && st.min_rejected_size.is_none_or(|m| size_bytes < m)
         )
 }
@@ -645,6 +652,7 @@ mod preflight_tests {
     fn a_server_that_took_as_much_needs_no_asking() {
         assert!(known_to_take(Some(&took(10_000, None)), None, 9_000));
         assert!(known_to_take(Some(&took(10_000, None)), Some(true), 10_000));
+        assert!(known_to_take(Some(&took(10_000, None)), Some(true), 10_001), "the document covers a larger one");
     }
 
     #[test]
@@ -652,6 +660,7 @@ mod preflight_tests {
         assert!(!known_to_take(None, Some(true), 1), "never uploaded there: the document alone is not proof");
         assert!(!known_to_take(Some(&took(10_000, None)), None, 10_001), "larger than it has taken");
         assert!(!known_to_take(Some(&took(10_000, Some(9_000))), None, 9_500), "a refusal at this size since");
+        assert!(!known_to_take(Some(&took(10_000, Some(20_000))), Some(true), 20_000), "a refusal beats the document");
         let mime_refused = CapabilityState { outcome: OUTCOME_REJECTED_MIME, max_accepted_size: 10_000, min_rejected_size: None };
         assert!(!known_to_take(Some(&mime_refused), None, 1));
     }

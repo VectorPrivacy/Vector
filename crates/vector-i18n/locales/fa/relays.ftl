@@ -1,0 +1,24 @@
+### fa: machine-drafted, awaiting review by native speakers.
+relay-mode-both = خواندن و نوشتن
+relay-mode-read = خواندن
+relay-mode-write = نوشتن
+relay-mode-read-only = فقط خواندن
+relay-mode-write-only = فقط نوشتن
+relay-add-title = افزودن رله
+relay-add-inside = در این رله فقط کسانی که { $network } دارند می‌توانند به شما پیام بدهند.
+relay-add = افزودن
+relay-seconds-ago = { $seconds } ثانیه پیش
+relay-minutes-ago = { $minutes } دقیقه پیش
+relay-no-activity = هنوز فعالیتی ثبت نشده
+relay-enable = روشن کردن
+relay-disable = خاموش کردن
+relay-ping = پینگ
+relay-last-check = آخرین بررسی
+relay-mode = حالت
+relay-activity = فعالیت اخیر
+relay-copy-logs = کپی لاگ‌ها
+relay-disconnected = قطع است
+relay-exists = این رله از قبل هست
+relay-not-found = رله پیدا نشد
+relay-is-default = رله پیش‌فرض را نمی‌شود به‌عنوان رله خودتان اضافه کرد
+relay-not-default = این رله پیش‌فرض نیست

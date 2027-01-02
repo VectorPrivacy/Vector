@@ -766,8 +766,7 @@ pub fn hex_to_bytes_32(hex: &str) -> [u8; 32] {
 fn hex_to_bytes_32_scalar_padded(h: &[u8]) -> [u8; 32] {
     let mut bytes = [0u8; 32];
     let hex_len = h.len();
-    let start_idx = (64 - hex_len) / 2;
-    let mut out_idx = start_idx / 2;
+    let mut out_idx = (64 - hex_len) / 2;
 
     let mut i = 0;
     while i + 1 < hex_len && out_idx < 32 {
@@ -1169,6 +1168,13 @@ mod tests {
             s.replace_range(10..11, &ok_char.to_string());
             assert!(hex_to_bytes_32_checked(&s).is_some(), "valid char {ok_char:?} must accept");
         }
+    }
+
+    #[test]
+    fn short_input_is_zero_padded_on_the_left() {
+        let mut expected = [0xff; 32];
+        expected[..2].fill(0);
+        assert_eq!(hex_to_bytes_32(&"ff".repeat(30)), expected);
     }
 
     #[test]

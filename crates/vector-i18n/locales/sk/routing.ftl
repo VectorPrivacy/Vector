@@ -1,0 +1,164 @@
+routing-standard = Štandardné
+routing-in-use = Používa sa
+routing-choose = Vyber, ako sa Vector pripája.
+routing-missing = Táto zostava nezahŕňa { $network }.
+routing-direct-note = Pripája sa priamo k relé a serverom.
+routing-connected = Pripojené.
+routing-bootstrapping-at = Spúšťam spojenie { $percent }%…
+routing-bootstrapping = Spúšťam spojenie…
+routing-failed = Spustenie zlyhalo.
+routing-starting = Spúšťam…
+routing-connected-inside = Pripojené iba v rámci I2P.
+routing-finding-router = Hľadám tvoj router…
+routing-building-tunnels = Budujem tunely…
+routing-not-in-use = Nepoužíva sa.
+routing-held-call = Ak chceš zmeniť sieť, ukonči hovor.
+routing-held-tor = Počkaj, kým sa Tor dokončí pripájať.
+routing-retrying-in = Skúsim znova o { $seconds } s.
+routing-retry-now = Skúsiť teraz
+routing-retry = Skúsiť znova
+routing-choose-title = Vyber sieť
+routing-tor-title = Smerovať prevádzku cez Tor
+routing-direct-title = Priame pripojenie
+routing-route-through = Smerovať prevádzku cez { $network }
+routing-spoken-connected = { $network } je pripojené.
+routing-spoken-failed = { $network } sa nepodarilo spustiť.
+routing-spoken-connecting = { $network } sa pripája.
+routing-visit-tor = Navštíviť torproject.org
+routing-use = Použiť { $network }
+routing-tor-external = Použiť bežiaci Tor
+routing-save = Uložiť
+routing-find = Nájsť
+routing-port = Port
+routing-found-tor-browser = Tor Browser nájdený na porte { $port }.
+routing-found-tor = Tor nájdený na porte { $port }.
+routing-no-tor = Tor sa nenašiel. Otvor Tor Browser alebo spusti tor.
+routing-bridges = Použiť mosty
+routing-multi-circuit = Viac okruhov
+routing-bridges-none = Nie sú nastavené žiadne mosty.
+routing-bridges-count = { $count ->
+    [one] { $count } nastavený most
+    [few] { $count } nastavené mosty
+    [many] { $count } nastaveného mosta
+   *[other] { $count } nastavených mostov
+}
+routing-obfs4-missing = Mosty obfs4 potrebujú nainštalovaný obfs4proxy. Ukladanie zlyhá, kým nebude dostupný.
+routing-bridges-hint = Jeden most na riadok. Odporúča sa obfs4 (obchádza DPI). Pre súkromné mosty funguje aj obyčajný odtlačok IP:port.
+routing-bridges-get = Mosty získaš na bridges.torproject.org.
+routing-apply-reconnect = Použiť a znova pripojiť
+routing-circuit-new-tip = Vytvoriť nový okruh
+routing-circuit-new = Nový
+routing-circuits = Okruhy
+routing-circuit-active = Aktívny okruh
+routing-circuits-external = Okruhy vytvára ten Tor. Nový dá každému serveru čerstvý.
+routing-circuits-active = { $count ->
+    [one] aktívny okruh
+    [few] aktívne okruhy
+    [many] aktívneho okruhu
+   *[other] aktívnych okruhov
+}
+routing-circuits-across = { $hosts ->
+    [one] na { $hosts } hostiteľovi. Okruh každého je v jeho informáciách.
+    [few] na { $hosts } relé a serveroch. Okruh každého je v jeho informáciách.
+    [many] na { $hosts } relé a serveroch. Okruh každého je v jeho informáciách.
+   *[other] na { $hosts } relé a serveroch. Okruh každého je v jeho informáciách.
+}
+routing-circuit-building = Budujem okruh…
+routing-circuit-failed = Zlyhalo: { $error }
+routing-circuit-none = Žiadny aktívny okruh.
+routing-hop-guard = Vstupný
+routing-hop-middle = Stredný
+routing-hop-exit = Výstupný
+routing-hop-onion = Onion
+routing-hop-rendezvous = Rendezvous
+routing-hop-bridge = { $position } · Most
+routing-connection = Pripojenie
+routing-test = Otestovať
+routing-router = Router
+routing-signs-in-as = Prihlasuje sa ako { $user }.
+routing-remove = Odstrániť
+routing-sam-password = Heslo SAM
+routing-username = Používateľské meno
+routing-password = Heslo
+routing-add-sam-password = Pridať heslo SAM
+routing-address = Adresa
+routing-address-account = tvoje relé
+routing-address-shared = ostatné servery
+routing-new-address = Nová adresa
+routing-renew = Obnoviť
+routing-i2p-only = Len I2P
+routing-stranded = Žiadne z tvojich relé nie je v I2P.
+routing-open-network = Otvorená sieť
+routing-only-note = Iba servery I2P a adresy I2P, ktoré boli pridané.
+routing-outproxies = Outproxy
+routing-reset = Obnoviť pôvodné
+routing-move-up = Posunúť hore
+routing-move-down = Posunúť dole
+routing-stale = Naposledy známe. I2P nie je pripojené.
+routing-on = Zap.
+routing-off = Vyp.
+routing-name = Názov
+routing-add-outproxy = Pridať outproxy
+routing-outproxies-max = Môžeš pridať najviac { $count } outproxy.
+routing-foot = Funguje s i2pd alebo Java I2P so zapnutým SAM.
+routing-health-untried = Nevyskúšané
+routing-health-resting = Odpočíva { $minutes } min
+routing-health-failing = Zlyháva
+routing-health-ok = OK
+routing-health-ok-except = OK, okrem portu { $ports }
+routing-health-refuses = Odmieta port { $ports }
+routing-health-unreached = Zatiaľ nekontaktované
+routing-notice-router-unreachable = Router I2P neodpovedá.
+routing-notice-sam-refused = Ten port nie je router I2P.
+routing-notice-sam-too-old = Router I2P je pre Vector príliš starý.
+routing-notice-sam-auth-required = Router I2P žiada heslo.
+routing-notice-sam-auth-failed = Router I2P odmietol heslo.
+routing-notice-session-failed = Router I2P nedokázal otvoriť reláciu.
+routing-notice-session-lost = Znova sa pripájam k I2P.
+routing-notice-tor-failed = Tor sa nepodarilo pripojiť.
+routing-notice-not-starting = { $network } sa nespúšťa.
+routing-notice-unnamed-not-starting = Sieť sa nespúšťa.
+routing-notice-stranded = Je zapnuté Len I2P a žiadne z tvojich relé nie je v I2P.
+routing-notice-no-outproxy = Teraz nie je dostupná žiadna outproxy.
+routing-new-address-toast = Používa sa nová adresa I2P.
+routing-port-auto = Auto
+routing-i2p-only-ask = Zapnúť Len I2P?
+routing-i2p-only-ask-text = Žiadne z tvojich relé nie je v I2P. Zapnúť Len I2P aj tak?
+routing-i2p-only-ask-confirm = Zapnúť
+routing-outproxy-remove-ask = Odstrániť { $name }?
+routing-outproxy-remove-text = Vector prestane túto outproxy používať.
+routing-outproxies-reset-ask = Použiť vstavané outproxy?
+routing-outproxies-reset-own = Tvoje vlastné outproxy sa odstránia.
+routing-outproxies-reset-order = Vráti sa vstavané poradie.
+routing-address-copied = Adresa skopírovaná
+routing-no-router = Na porte { $port } neodpovedal žiadny router I2P.
+routing-switch-i2p-ask = Prepnúť na I2P?
+routing-switch-i2p-text = { $reason } Prepnúť aj tak?
+routing-switch = Prepnúť
+routing-keep-realtime-ask = Ponechať reláciu Mini App?
+routing-keep-realtime-text = Pripája sa priamo, mimo { $network }.
+routing-keep-realtime-end = Ukonči ju, aby všetko zostalo v { $network }.
+routing-keep = Ponechať
+routing-end = Ukončiť
+routing-bridges-add-apply = Pridaj riadky mostov a potom klikni na Použiť.
+routing-bridges-add-save = Pridaj riadky mostov a potom klikni na Uložiť.
+routing-bridges-enabling = Zapínam mosty, pripájam sa znova…
+routing-bridges-disabling = Vypínam mosty, pripájam sa znova…
+routing-bridges-applying = Používam a pripájam sa znova…
+routing-bridges-saving = Ukladám…
+routing-bridges-enabled = Mosty zapnuté. Tor sa znova pripojil.
+routing-bridges-disabled = Mosty vypnuté. Tor sa znova pripojil priamo.
+routing-bridges-on = Mosty zapnuté. Tor sa bude pripájať cez ne.
+routing-bridges-off = Mosty vypnuté. Tor sa bude pripájať priamo.
+routing-bridges-saved = Mosty uložené. Tor ich použije.
+routing-bridges-applied = Mosty použité. Tor sa znova pripojil.
+routing-port-range = Zadaj port od 1 do 65535.
+routing-pref-not-loaded = Predvoľba siete nie je načítaná.
+routing-change-before-login = Sieť sa tu dá zmeniť iba pred prihlásením.
+routing-finish-signer = Najprv dokonči alebo zruš pripojenie podpisovateľa.
+routing-end-call = Ak chceš zmeniť sieť, ukonči hovor.
+routing-save-failed = Výber siete sa nepodarilo uložiť. Platí do reštartu Vectora.
+routing-alias-needs-network = Na kontrolu tejto adresy použi Tor alebo I2P.
+routing-alias-own-relays = Vector tieto adresy vyhľadáva iba pre tvoje vlastné relé.
+routing-tor-before-login = Tor sa tu dá prepnúť iba pred prihlásením.
+routing-circuit-timeout = Vypršal čas na budovanie/čítanie okruhu (20 s)

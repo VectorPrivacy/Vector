@@ -68,7 +68,7 @@ jobs:
           # so the version check inside `fdroid build` holds without an entry per release.
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git fetch --quiet --depth 1 origin "${{ inputs.ref }}"
-          props=$(git show FETCH_HEAD:src-tauri/gen/android/app/version.properties)
+          props=$(git show FETCH_HEAD:crates/vector-app/android/app/version.properties)
           python3 - "$(sed -n 's/^versionName=//p' <<< "$props")" "$(sed -n 's/^versionCode=//p' <<< "$props")" <<'EOF'
           import re, sys
           path = '/home/vagrant/fdroiddata/metadata/io.vectorapp.yml'

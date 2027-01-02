@@ -1,0 +1,15 @@
+[package]
+name = "packbench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+zstd = { version = "0.13", features = ["zstdmt"] }
+xz2 = { version = "0.1", features = ["static"] }
+brotli = "7"
+
+[profile.release]
+opt-level = 3

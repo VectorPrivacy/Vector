@@ -56,6 +56,8 @@ pub mod event_kind {
     pub const REACTION: u16 = 7;
     /// NIP-78: Application-specific data (typing indicators, peer ads, etc.)
     pub const APPLICATION_SPECIFIC: u16 = 30078;
+    /// Vector-specific, local only: a bot's newest component update of a message, one row each
+    pub const COMPONENT_UPDATE: u16 = 3342;
 }
 
 /// System event types for group member changes (stored as integers).
@@ -68,6 +70,15 @@ pub enum SystemEventType {
     WallpaperChanged = 3,
     WallpaperRemoved = 4,
     PinsModified = 5,
+    /// A Channel's Self-Destruct Timer moved; a `timer` tag carries the seconds, 0 = off.
+    TimerChanged = 6,
+}
+
+/// A derived system line's row id: 32 bytes of hex, so a moderator's hide can name it on the wire.
+/// `seed` must be the same on every device that derives the line.
+pub fn system_row_id(seed: &str) -> String {
+    use sha2::{Digest, Sha256};
+    crate::simd::hex::bytes_to_hex_32(&Sha256::digest(seed.as_bytes()).into())
 }
 
 impl SystemEventType {
@@ -79,6 +90,7 @@ impl SystemEventType {
             SystemEventType::WallpaperChanged => format!("{} changed the wallpaper", display_name),
             SystemEventType::WallpaperRemoved => format!("{} removed the wallpaper", display_name),
             SystemEventType::PinsModified => format!("{} modified the Pins", display_name),
+            SystemEventType::TimerChanged => format!("{} changed the Self-Destruct Timer", display_name),
         }
     }
 

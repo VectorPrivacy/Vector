@@ -1,11 +1,9 @@
 mod handler;
+mod mcp;
 mod tools;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use rmcp::ServiceExt;
-#[cfg(not(unix))]
-use rmcp::transport::stdio;
 use vector_core::{VectorCore, CoreConfig};
 
 use handler::AgentEventHandler;
@@ -95,19 +93,14 @@ async fn main() {
     eprintln!("[vector-agent] MCP server ready (stdio)");
 
     let agent = VectorAgent::new(core, message_buffer);
-    #[cfg(unix)]
-    let transport = (tokio::io::stdin(), mcp_out);
     #[cfg(not(unix))]
-    let transport = stdio();
-    let service = agent.serve(transport).await.unwrap_or_else(|e| {
-        eprintln!("Failed to start MCP server: {}", e);
-        std::process::exit(1);
-    });
-
-    service.waiting().await.unwrap_or_else(|e| {
+    let mcp_out = tokio::io::stdout();
+    if let Err(e) = mcp::serve(agent, tokio::io::stdin(), mcp_out).await {
         eprintln!("MCP server error: {}", e);
         std::process::exit(1);
-    });
+    }
+    // Account tasks and relay sockets would otherwise keep the process up.
+    std::process::exit(0);
 }
 
 fn dirs_or_default() -> PathBuf {

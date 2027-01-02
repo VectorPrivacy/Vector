@@ -1,0 +1,33 @@
+### it: machine-drafted, awaiting review by native speakers.
+
+upload-cancelled = Caricamento annullato
+upload-open-routing = Apri Instradamento
+upload-compression-failed = Compressione non riuscita
+upload-no-server-title = Nessun server multimediale accetta questo file
+upload-no-server-text = Questo file è di <b>{ $size }</b>.{ $reasons }<br><br>Riduci il file, o aggiungi un server in Impostazioni → Rete.
+upload-no-server-accepted = Nessun server multimediale ha accettato il file
+upload-servers-hint = I tuoi server multimediali sono in Impostazioni → Rete.
+upload-net-i2p-only = Solo I2P è attivo
+upload-net-other = Serve un'altra rete
+upload-net-changed = La rete è cambiata
+upload-net-missing = Rete non inclusa in questa versione
+upload-net-connecting = Non ancora connesso
+upload-allowance = Limite di caricamento esaurito
+upload-storage-full = Spazio esaurito
+upload-too-large = File troppo grande
+upload-bad-type = Tipo di file non supportato
+upload-unknown-account = Il server multimediale non riconosce il tuo account
+upload-clock = Controlla l'orologio del dispositivo
+upload-slow-down = Rallenta un momento
+upload-rejected = Il server multimediale ha rifiutato il tuo account
+upload-unreachable = Server multimediale non raggiungibile
+upload-no-server = Nessun server multimediale configurato
+upload-failed = Invio del file non riuscito
+upload-failed-text = Vector non è riuscito a inviare questo file. Controlla la connessione e riprova, oppure scegli un altro file.
+file-stage-encrypting = Cifratura
+file-stage-starting = Avvio caricamento
+file-stage-decrypting = Decifratura
+file-stage-verifying = Verifica
+file-stage-saving = Salvataggio
+file-stage-sending = Invio
+file-stage-stage-percent = { $stage } { $percent }%

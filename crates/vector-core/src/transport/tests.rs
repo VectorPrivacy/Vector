@@ -583,7 +583,7 @@ fn tor_enabled_literal_only_in_prefs() {
     let needle = concat!("\"tor_", "enabled\"");
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let crates = manifest.parent().unwrap();
-    let roots = [crates.to_path_buf(), crates.parent().unwrap().join("src-tauri").join("src")];
+    let roots = [crates.to_path_buf(), crates.join("vector-app").join("shared").join("src")];
     let mut hits = Vec::new();
     for root in roots {
         let mut stack = vec![root];
@@ -1204,16 +1204,15 @@ async fn a_blocked_info_fetch_never_marks_a_server_offline() {
     crate::db::close_database();
     let acct = test_account();
     crate::db::init_database(&acct).unwrap();
-    let signer = crate::signer::ActiveSigner::Keys(nostr_sdk::prelude::Keys::generate());
     let server = "https://media.example.com";
     let failed = |url: &str| crate::blossom_stats::stats_for(url).and_then(|s| s.last_fail_kind);
 
     set_preference(Some(Kind::Tor));
-    assert!(crate::blossom_info::fetch(&signer, server).await.is_err(), "Tor isn't running");
+    assert!(crate::blossom_info::fetch(server).await.is_err(), "Tor isn't running");
     set_preference(Some(Kind::I2p));
     prefs::live().set_config_value(Kind::I2p, Arc::new(i2p_config::I2pConfig { exit: ExitPolicy::Off, ..Default::default() }));
     host::activate(Mock::new(Kind::I2p, true, MockDial::Hang), live(), false).unwrap();
-    assert!(crate::blossom_info::fetch(&signer, server).await.is_err(), "I2P-Only refuses it");
+    assert!(crate::blossom_info::fetch(server).await.is_err(), "I2P-Only refuses it");
     assert_eq!(failed(server), None, "never marked offline for the network's own refusal");
 
     // A server that really didn't answer still is.
@@ -1224,7 +1223,7 @@ async fn a_blocked_info_fetch_never_marks_a_server_offline() {
         l.local_addr().unwrap().port()
     };
     let gone = format!("http://127.0.0.1:{dead}");
-    assert!(crate::blossom_info::fetch(&signer, &gone).await.is_err());
+    assert!(crate::blossom_info::fetch(&gone).await.is_err());
     assert_eq!(failed(&gone).as_deref(), Some(crate::blossom_stats::FAIL_OFFLINE));
     crate::db::close_database();
 }
@@ -1994,9 +1993,8 @@ async fn settle(what: &str, f: impl Fn() -> bool) {
     }
 }
 
-/// The NIP-46 client is a stock nostr-sdk client on direct sockets under Clearnet. A switch must
-/// close every one: installed and bootstrapped, installed while still bootstrapping, and held by
-/// a pairing outside the slot. The suspended signer comes back through the restricted port.
+/// A switch must close every NIP-46 client: installed and bootstrapped, installed while still bootstrapping, and held by
+/// a pairing outside the slot. The suspended signer comes back over the new network.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn nip46_clients_close_on_a_switch() {
     use crate::signer::{self, BunkerConnectionState};
@@ -2036,7 +2034,7 @@ async fn nip46_clients_close_on_a_switch() {
     cycle::cycle_all(cycle::CycleScope::Kick).await;
     settle("the signer rebuilt", || signer::bunker_signer().is_some()).await;
     assert!(!signer::bunker_suspended());
-    assert_eq!(signer::bunker_state(), BunkerConnectionState::Online);
+    settle("the signer met again", || signer::bunker_state() == BunkerConnectionState::Online).await;
     assert!(
         mock.dialed().iter().any(|(r, lane)| *lane == Lane::Account && matches!(r, Route::Exit { host, port: p } if host == "127.0.0.1" && *p == port)),
         "the rebuilt client rides the network in use: {:?}",
@@ -2615,4 +2613,78 @@ async fn a_fetch_allowed_only_off_clearnet_never_goes_direct() {
     let body = http.get(format!("http://{server}/")).send().await.unwrap().bytes().await.unwrap();
     assert_eq!(&body[..], b"page");
     shard.shutdown().await;
+}
+
+/// Cancel lands within a beat whatever the upload is stuck in: a network that never comes up, a
+/// dial that never connects, or a server that takes the connection and never answers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancel_stops_an_upload_in_every_phase() {
+    let _s = scene();
+    crate::db::close_database();
+    let acct = test_account();
+    crate::db::init_database(&acct).unwrap();
+    budget::override_for_test(Op::Startup, Some(Duration::from_secs(60)));
+    let signer = crate::signer::ActiveSigner::Keys(nostr_sdk::prelude::Keys::generate());
+    let cancel_after = |ms: u64| {
+        let flag = Arc::new(AtomicBool::new(false));
+        let f = flag.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            f.store(true, Ordering::SeqCst);
+        });
+        flag
+    };
+    let upload = |servers: Vec<String>, flag: Arc<AtomicBool>| {
+        let signer = signer.clone();
+        async move {
+            let t0 = web_time::Instant::now();
+            let r = crate::blossom::upload_body_with_progress_and_failover(
+                signer,
+                servers,
+                crate::blossom::UploadBody::memory(Arc::new(vec![7u8; 4096])),
+                Some("image/png"),
+                true,
+                Arc::new(|_, _| Ok(())),
+                Some(3),
+                Some(Duration::from_millis(100)),
+                Some(flag),
+            )
+            .await;
+            (r, t0.elapsed())
+        }
+    };
+    let quick = |phase: &str, (r, took): (Result<crate::blossom::AcceptedUpload, String>, Duration)| {
+        assert_eq!(r.err().as_deref(), Some("Upload cancelled"), "{phase}");
+        assert!(took < Duration::from_millis(600), "{phase}: cancel took {took:?}");
+    };
+
+    // Accepts, reads nothing, answers nothing.
+    let mute = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mute_at = mute.local_addr().unwrap();
+    let held = tokio::spawn(async move {
+        let mut socks = Vec::new();
+        while let Ok((s, _)) = mute.accept().await {
+            socks.push(s);
+        }
+    });
+    quick("silent server", upload(vec![format!("http://{mute_at}/")], cancel_after(300)).await);
+
+    // A network that never comes up.
+    set_preference(Some(Kind::Tor));
+    let never = Mock::new(Kind::Tor, false, MockDial::Hang);
+    drop(host::uninstall());
+    host::activate(never.clone(), live(), false).unwrap();
+    quick("network never up", upload(vec!["http://files.example.com/".into()], cancel_after(300)).await);
+
+    // Up, but the dial hangs.
+    let hang = Mock::new(Kind::Tor, true, MockDial::Hang);
+    drop(host::uninstall());
+    host::activate(hang.clone(), live(), false).unwrap();
+    quick("dial hangs", upload(vec!["http://files.example.com/".into()], cancel_after(300)).await);
+
+    // Already pressed: nothing is dialled.
+    quick("pressed first", upload(vec!["http://files.example.com/".into()], cancel_after(0)).await);
+
+    held.abort();
+    crate::db::close_database();
 }

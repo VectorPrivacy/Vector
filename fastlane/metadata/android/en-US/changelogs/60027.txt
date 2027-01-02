@@ -1,0 +1,10 @@
+Vector 0.6 Beta, Preview 27.
+- Community notifications reach closed phones
+- Voice Chat in Mini App games
+- Optional automatic updates
+- Quieter while you're at a computer
+- Faster DM catch-up and attachments
+- Local Encryption covers contact names and nicknames
+- A new call screen, over the lock screen
+- Fixes for new channels, invites and keyboards
+- Better English transcripts

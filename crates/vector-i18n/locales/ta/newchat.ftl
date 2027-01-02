@@ -1,0 +1,21 @@
+### ta: machine-drafted, awaiting review by native speakers.
+newchat-title = புதிய மெசேஜ்
+newchat-start = சாட்டைத் தொடங்கு
+newchat-search = தேடுங்கள் (அல்லது npub, அழைப்பு லிங்கை ஒட்டுங்கள்)
+newchat-empty = இன்னும் யாரும் இல்லை. ஒருவரை அழைக்க அவரின் npub-ஐ ஒட்டுங்கள்.
+newchat-no-matches = எதுவும் கிடைக்கவில்லை.
+newchat-hub = சேர சமூகங்களையும் புதிய நண்பர்களையும் கண்டுபிடிக்க <hub>Vector Hub-ஐப் பாருங்கள்</hub>.
+newchat-invite = சமூக அழைப்பு
+newchat-invite-loading = அழைப்பை ஏற்றுகிறது...
+newchat-invite-failed = அழைப்பு கிடைக்கவில்லை
+    .desc = இந்த அழைப்பை ஏற்ற முடியவில்லை. அது ரத்து செய்யப்பட்டிருக்கலாம், காலாவதியாகியிருக்கலாம், அல்லது அதன் ரிலேக்களை அணுக முடியாமல் இருக்கலாம்.
+newchat-invited = இதில் சேர உங்களை அழைத்துள்ளனர்
+newchat-your-community = உங்கள் சமூகம்
+newchat-member = நீங்கள் ஏற்கனவே உறுப்பினர்
+newchat-link = Vector லிங்க்
+newchat-link-open = Vector-இல் திற
+    .desc = இந்த லிங்க் Vector-க்குள் ஒரு இடத்தைத் திறக்கும்.
+newchat-open-link = லிங்கைத் திற
+newchat-joining = சேர்கிறது…
+newchat-open-community = சமூகத்தைத் திற
+newchat-join-community = சமூகத்தில் சேர்

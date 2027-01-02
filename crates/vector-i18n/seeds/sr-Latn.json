@@ -1,0 +1,15 @@
+{
+  "decimal": ",",
+  "group": ".",
+  "list_last": " i ",
+  "list_pair": " i ",
+  "dates": {
+    "months": ["januar", "februar", "mart", "april", "maj", "jun", "jul", "avgust", "septembar", "oktobar", "novembar", "decembar"],
+    "months_short": ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "avg", "sep", "okt", "nov", "dec"],
+    "weekdays": ["nedelja", "ponedeljak", "utorak", "sreda", "četvrtak", "petak", "subota"],
+    "weekdays_short": ["ned", "pon", "uto", "sre", "čet", "pet", "sub"],
+    "am_pm": ["AM", "PM"],
+    "patterns": ["d. M. y.", "dd. MM. y.", "d. MMM y.", "d. MMMM y.", "EEEE, d. MMMM y.", "d. MMM", "E d. MMM", "E, d. MMM y.", "E"],
+    "date_time": "{0} {1}"
+  }
+}

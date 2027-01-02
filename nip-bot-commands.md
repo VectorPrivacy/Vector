@@ -70,7 +70,7 @@ An **Argument** object:
   "type": "choice",             // one of the argument types below
   "description": "Which coin",  // MAY be empty
   "required": true,             // default false
-  "choices": ["btc", "xmr", "pivx"]  // present only for type "choice"
+  "choices": ["btc", "xmr", "ltc"]  // present only for type "choice"
 }
 ```
 
@@ -208,10 +208,10 @@ The first line is always `{argument-name}: {reason}`. A client recovers which ar
 
 The second line is `usage: ` followed by the command's **usage line**: `/name`, then each argument in declared order as `<name:type>` when required and `[name:type]` when optional, where the types render as `text`, `int`, `number`, `true|false`, `npub`, `choice`.
 
-So `/price doge`, against a `price` command whose required `asset` is a choice of `btc`/`xmr`/`pivx`, yields exactly:
+So `/price doge`, against a `price` command whose required `asset` is a choice of `btc`/`xmr`/`ltc`, yields exactly:
 
 ```
-asset: not one of btc, xmr, pivx
+asset: not one of btc, xmr, ltc
 usage: /price <asset:choice>
 ```
 
@@ -276,7 +276,7 @@ with `content` (shown expanded) being:
           "type": "choice",
           "description": "Which coin",
           "required": true,
-          "choices": ["btc", "xmr", "pivx"]
+          "choices": ["btc", "xmr", "ltc"]
         }
       ]
     },
@@ -311,6 +311,32 @@ An invocation addressed at a specific bot (for example when another bot in the r
   ["bot", "<bot-pubkey-hex>"]
 ]
 ```
+
+## Vector extensions
+
+Vector publishes these optional manifest fields for its interactive bot features. A client that doesn't know them ignores them, as above, and everything in this document keeps working.
+
+| Where | Field | Meaning |
+|---|---|---|
+| Command | `ephemeral: true` | Run privately: a client that knows it sends the command to the bot as a private interaction, so nobody else sees it or its answer. Others send it as text. |
+| Command | `subcommands: [Command]` | Subcommands, or groups holding them. See [Subcommands](#subcommands). |
+| Command, menu | `default_member_permissions` | An integer of Community permission bits ([`Permissions`](crates/vector-core/src/community/roles.rs)). A client hides the entry from members who lack any of them; the bot MUST still check. Absent or `0` is everyone, and a direct message asks for none. |
+| Argument | `attachment: true` | The value is a file the member attaches. `type` stays `string`, the command MUST be `ephemeral`, and `autocomplete` MUST be absent. |
+| Argument | `file_types` | What an attachment may be: extensions (`.pdf`) or media types (`image/*`). At most 16, each at most 100 bytes. Absent takes any. |
+| Argument | `autocomplete: true` | The bot suggests values as the user types. `string`, `int` and `number` only. |
+| Manifest | `modals: [{ "on", "modal" }]` | Forms a button (`on` is its `custom_id`) opens with no round trip. At most 25, one per button. |
+| Manifest | `menus: [{ "name", "target" }]` | Commands on a `user`'s or a `message`'s menu. At most 15 of each, names up to 32 characters, spaces and capitals allowed. |
+| Manifest | `activity` | An `https` link ending in `.xdc`, at most 1024 bytes: the bot's Mini App, opened by a launch answer. |
+
+### Subcommands
+
+A command with `subcommands` is not run itself and MUST NOT carry `args`. Each entry is a Command: a subcommand, or a group whose own `subcommands` are the last level, so a path is at most `name group sub`. A command or group holds at most 25, with names unique among their siblings. Permissions add up along the path.
+
+The invocation is the path followed by the arguments, as in `/mod roles add npub1… helper`, and each word of the path is matched case-insensitively. Text that stops short of a subcommand, or names one the bot lacks, is ordinary chat. The error reply's usage line shows the whole path, and an attachment's type there renders as `file`. A private run names the command by that same path.
+
+An attachment can't be typed: a bot MUST drop a text value for one, so a plain-text invocation of a command that requires a file is answered with `required`. A client that doesn't know these fields shows a command with subcommands as one with no arguments, and an attachment as a text argument.
+
+The whole manifest stays within 32768 bytes. The components, interactions and their encoding are defined by `vector-core`'s [`components`](crates/vector-core/src/components) module and are not part of this NIP.
 
 ## Out of scope (future work)
 

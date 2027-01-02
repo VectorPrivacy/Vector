@@ -1,0 +1,4 @@
+name = "Dice Race"
+description = "First to 30 wins. Shows its round and seats on your profile, and lets friends Join."
+version = "1.0.0"
+icon = "icon.svg"

@@ -1,0 +1,14 @@
+crop-square-title = Orezať na štvorec
+crop-square-hint = Presúvaj ťahaním. Veľkosť zmeníš ťahaním rohu.
+crop-avatar-title = Orezať profilový obrázok
+crop-avatar-hint = Presúvaj ťahaním alebo zmeň veľkosť ťahaním rohu.
+crop-preview = Náhľad
+crop-unreadable = Obrázok sa nepodarilo prečítať
+crop-banner-title = Orezať banner
+crop-icon-title = Orezať ikonu
+crop-community-icon-title = Orezať ikonu komunity
+crop-confirm = Orezať
+crop-file-title = Orezať obrázok
+crop-file-hint = Presúvaj ťahaním alebo zmeň veľkosť ťahaním rohu či okraja.
+crop-shape-free = Voľný
+crop-shape-original = Pôvodný

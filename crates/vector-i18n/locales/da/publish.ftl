@@ -1,0 +1,46 @@
+### da: machine-drafted, awaiting review by native speakers.
+publish-title = Udgiv i App Store
+publish-title-edit = Redigér appside
+publish-lead = Alle på Vector kan finde og installere den
+publish-lead-edit = Ændringerne kan ses med det samme, uden at appen skal uploades igen
+
+publish-optional = (valgfrit)
+publish-app-id = App-ID
+publish-app-id-hint = Unikt ID (små bogstaver, ingen mellemrum)
+publish-prefilled = ✓ Udfyldt på forhånd fra din eksisterende app. Husk at opdatere version og ændringslog!
+publish-name = Navn
+publish-name-placeholder = Mit fantastiske spil
+publish-description = Beskrivelse
+publish-description-placeholder = En linje eller to om, hvad det er
+publish-version = Version
+publish-version-fixed = En ny version er en ny upload
+publish-kind = Type
+publish-kind-game = Spil
+publish-kind-app = App
+publish-plays-with = Spilles med
+publish-touch = Touch
+publish-controller = Controller
+publish-keyboard = Tastatur
+publish-plays-with-hint = Enheder med dem får appen anbefalet, og på telefoner vises den kun med Touch.
+publish-categories = Kategorier
+publish-categories-placeholder = multiplayer, arcade, 2d
+publish-categories-hint = Adskilt med komma
+publish-developer = Udvikler
+publish-developer-placeholder = Hvem lavede den
+publish-source = Kilde eller hjemmeside
+publish-whats-new = Nyheder
+publish-whats-new-placeholder = Hvad der er ændret i denne version
+publish-permissions = Tilladelser
+publish-permissions-hint = Brugeren bliver spurgt om hver af dem ved første start. Lad dem være slået fra, medmindre appen skal bruge en af dem.
+
+publish-submit = Udgiv
+publish-submitting = Udgiver…
+publish-save = Gem ændringer
+publish-saving = Gemmer…
+publish-need-id = App-ID skal udfyldes
+publish-need-name = Navn skal udfyldes
+publish-need-name-edit = Appen skal have et navn
+publish-updated = Appside opdateret
+publish-done = Udgivet!
+publish-done-text = { $name } er udgivet i App Store.
+publish-failed = Kunne ikke udgive: { $error }

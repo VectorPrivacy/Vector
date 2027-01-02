@@ -1,0 +1,20 @@
+### nb: machine-drafted, awaiting review by native speakers.
+netinfo-i2p-title = I2P-nettverket
+netinfo-i2p-lead = Send trafikken fra Vector gjennom din egen I2P-ruter, så reléer og servere aldri ser IP-adressen din.
+netinfo-i2p-point-ip = <b>Skjult IP-adresse</b>: Reléer ser I2P, ikke deg
+netinfo-i2p-point-exit = <b>Trenger ingen utgang</b>: Trafikk til .i2p-reléer forlater aldri nettverket
+netinfo-i2p-point-directory = <b>Ingen sentral katalog</b>: Det finnes ikke noe sentralt punkt å blokkere eller beslaglegge
+netinfo-i2p-point-tunnels = <b>Enveistunneler</b>: Det du sender og det du mottar, går hver sin vei
+netinfo-i2p-note = <b>Regn med tregere forbindelse.</b> Oppstarten kan ta noen minutter. Servere utenfor I2P nås gjennom en outproxy, som kan se hvilke du bruker, og koble dem sammen.
+netinfo-i2p-disclaimer = I2P er uavhengig programvare som drives av frivillige, ikke av Vector.
+netinfo-i2p-learn = Les mer om I2P
+netinfo-tor-title = Tor-nettverket
+netinfo-tor-lead = Send trafikken fra Vector gjennom Tor, så reléer og servere aldri ser den virkelige IP-adressen din.
+netinfo-tor-point-ip = <b>Skjult IP-adresse</b>: Reléer ser Tor, ikke deg
+netinfo-tor-point-location = <b>Skjult sted</b>: Ingen ser hvilket land du er i
+netinfo-tor-point-isp = <b>Skjult for nettleverandøren</b>: Leverandøren din ser ikke hvilke reléer du bruker
+netinfo-tor-point-censorship = <b>Motstandsdyktig mot sensur</b>: Nå reléer som er blokkert på nettverket ditt
+netinfo-tor-note = <b>Regn med tregere forbindelse.</b> Trafikken tar en lengre vei gjennom frivilliges reléer over hele verden, så meldinger og medier bruker lengre tid. Det er merkbart tregere enn en VPN.
+netinfo-tor-disclaimer = Tor er uavhengig programvare som utvikles av Tor Project, ikke av Vector.
+netinfo-tor-learn = Les mer om Tor
+netinfo-settings-hint = Du kan endre dette når som helst i Innstillinger > Personvern > Ruting.

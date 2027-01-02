@@ -1,0 +1,14 @@
+popout-place = { $community } › { $channel }
+popout-track = { $number } מתוך { $total }
+popout-voice-message = הודעה קולית
+popout-video = וידאו
+popout-audio = שמע
+popout-transcript-hide = הסתרת התמלול
+popout-transcript-show = הצגת התמלול
+popout-transcribe = תמלול
+popout-songs = שירים
+popout-songs-hide = הסתרת השירים
+popout-show-video = הצגת הווידאו
+popout-sound-only = שמע בלבד
+popout-show-in-chat = הצגה בצ'אט
+popout-close = סגירה

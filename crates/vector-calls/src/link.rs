@@ -27,6 +27,8 @@ pub enum ToLink {
     Rate { kind: VideoKind, kbps: u32, width: u32, height: u32, fps: u32 },
     /// Too many frames in flight: drop that track's next capture.
     Skip { kind: VideoKind },
+    /// The wire is full of video bytes: encode nothing until told otherwise.
+    Hold { on: bool },
     /// Make that track's next frame a keyframe.
     Keyframe { kind: VideoKind },
     /// What the peer is sending now, so the stage can show or hide their pictures.

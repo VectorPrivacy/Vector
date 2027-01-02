@@ -1,0 +1,172 @@
+diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
+index 71f55b4..e3a20a5 100644
+--- a/ggml/src/ggml-cpu/CMakeLists.txt
++++ b/ggml/src/ggml-cpu/CMakeLists.txt
+@@ -36,6 +36,7 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+         ggml-cpu/quants.c
+         ggml-cpu/quants.h
+         ggml-cpu/traits.cpp
++        ggml-cpu/vector.cpp
+         ggml-cpu/traits.h
+         ggml-cpu/amx/amx.cpp
+         ggml-cpu/amx/amx.h
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.cpp b/ggml/src/ggml-cpu/ggml-cpu.cpp
+index 81ff5d7..2499168 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.cpp
++++ b/ggml/src/ggml-cpu/ggml-cpu.cpp
+@@ -39,10 +39,15 @@
+ 
+ // ggml-backend interface
+ 
++ggml_backend_buffer_type_t ggml_backend_cpu_vector_buffer_type(void);
++
+ std::vector<ggml_backend_buffer_type_t> & ggml_backend_cpu_get_extra_buffer_types() {
+     static std::vector<ggml_backend_buffer_type_t> bufts = []() {
+         std::vector<ggml_backend_buffer_type_t> bufts;
+ 
++        // First, so it is asked before ggml's own repacking.
++        bufts.push_back(ggml_backend_cpu_vector_buffer_type());
++
+ #if defined(__AMX_INT8__) && defined(__AVX512VNNI__)
+         if (ggml_backend_amx_buffer_type()) {
+             bufts.push_back(ggml_backend_amx_buffer_type());
+diff --git a/ggml/src/ggml-cpu/vector.cpp b/ggml/src/ggml-cpu/vector.cpp
+new file mode 100644
+index 0000000..7a5356f
+--- /dev/null
++++ b/ggml/src/ggml-cpu/vector.cpp
+@@ -0,0 +1,134 @@
++// A buffer type for Q8_0 matrices that the embedding application's own kernels multiply by. It
++// only places the weights and shares out the work: the maths is behind the function pointers it
++// registers, and without them no weight comes here.
++
++#include "ggml-backend-impl.h"
++#include "ggml-impl.h"
++#include "ggml-cpu.h"
++#include "ggml-cpu-impl.h"
++#include "traits.h"
++
++struct ggml_vector_kernels {
++    // Bytes a matrix takes once regrouped, and the regrouping itself.
++    size_t (*packed_size)(int64_t cols, int64_t rows);
++    void   (*pack)(const void * q8, int64_t cols, int64_t rows, void * out);
++    // Shared scratch for `n` vectors. `prepare` runs on one thread and `quantize` on each for its
++    // own vectors; after a barrier every thread calls `mul`, which hands out the rows.
++    size_t (*work_size)(int64_t cols, int64_t n);
++    void   (*prepare)(void * work);
++    void   (*quantize)(const float * x, int64_t cols, int64_t n, int64_t v, void * work);
++    void   (*mul)(const void * packed, int64_t cols, int64_t rows, int64_t n, void * work, int nth, float * dst);
++};
++
++static const ggml_vector_kernels * vector_kernels = nullptr;
++
++extern "C" void ggml_vector_set_kernels(const ggml_vector_kernels * kernels) {
++    vector_kernels = kernels;
++}
++
++ggml_backend_buffer_type_t ggml_backend_cpu_vector_buffer_type(void);
++
++namespace {
++
++int64_t vectors_of(const ggml_tensor * op) {
++    return op->src[1]->ne[1] * op->src[1]->ne[2] * op->src[1]->ne[3];
++}
++
++class traits : public ggml::cpu::tensor_traits {
++    bool work_size(int, const ggml_tensor * op, size_t & size) override {
++        size = vector_kernels->work_size(op->src[0]->ne[0], vectors_of(op));
++        return true;
++    }
++
++    bool compute_forward(ggml_compute_params * params, ggml_tensor * op) override {
++        const ggml_tensor * w = op->src[0];
++        const ggml_tensor * x = op->src[1];
++        const int64_t cols = w->ne[0];
++        const int64_t n = vectors_of(op);
++        if (params->ith == 0) {
++            vector_kernels->prepare(params->wdata);
++        }
++        for (int64_t v = params->ith; v < n; v += params->nth) {
++            const int64_t i1 = v % x->ne[1];
++            const int64_t i2 = v / x->ne[1] % x->ne[2];
++            const int64_t i3 = v / x->ne[1] / x->ne[2];
++            const char * row = (const char *) x->data + i1 * x->nb[1] + i2 * x->nb[2] + i3 * x->nb[3];
++            vector_kernels->quantize((const float *) row, cols, n, v, params->wdata);
++        }
++        ggml_barrier(params->threadpool);
++        vector_kernels->mul(w->data, cols, w->ne[1], n, params->wdata, params->nth, (float *) op->data);
++        return true;
++    }
++};
++
++traits vector_traits;
++
++bool takes(const ggml_tensor * op) {
++    return op->op == GGML_OP_MUL_MAT && op->src[0]->buffer && op->src[0]->view_src == nullptr &&
++           op->src[0]->buffer->buft == ggml_backend_cpu_vector_buffer_type();
++}
++
++class extra_buffer_type : public ggml::cpu::extra_buffer_type {
++    bool supports_op(ggml_backend_dev_t, const ggml_tensor * op) override {
++        if (!vector_kernels || !takes(op)) {
++            return false;
++        }
++        const ggml_tensor * w = op->src[0];
++        const ggml_tensor * x = op->src[1];
++        return w->type == GGML_TYPE_Q8_0 && ggml_n_dims(w) == 2 && w->ne[0] % 32 == 0 && x->type == GGML_TYPE_F32 &&
++               x->nb[0] == sizeof(float) && (!x->buffer || ggml_backend_buft_is_host(x->buffer->buft));
++    }
++
++    ggml::cpu::tensor_traits * get_tensor_traits(const ggml_tensor * op) override {
++        return vector_kernels && takes(op) ? &vector_traits : nullptr;
++    }
++};
++
++const char * get_name(ggml_backend_buffer_type_t) {
++    return "CPU_VECTOR";
++}
++
++void set_tensor(ggml_backend_buffer_t, ggml_tensor * tensor, const void * data, size_t offset, size_t size) {
++    GGML_ASSERT(offset == 0 && size == ggml_nbytes(tensor));
++    vector_kernels->pack(data, tensor->ne[0], tensor->ne[1], tensor->data);
++}
++
++ggml_backend_buffer_t alloc_buffer(ggml_backend_buffer_type_t buft, size_t size) {
++    ggml_backend_buffer_t buffer = ggml_backend_buft_alloc_buffer(ggml_backend_cpu_buffer_type(), size);
++    if (buffer == nullptr) {
++        return nullptr;
++    }
++    buffer->buft            = buft;
++    buffer->iface.set_tensor = set_tensor;
++    buffer->iface.get_tensor = nullptr;
++    buffer->iface.cpy_tensor = nullptr;
++    return buffer;
++}
++
++size_t get_alignment(ggml_backend_buffer_type_t) {
++    return 64;
++}
++
++size_t get_alloc_size(ggml_backend_buffer_type_t, const ggml_tensor * tensor) {
++    return vector_kernels->packed_size(tensor->ne[0], tensor->ne[1]);
++}
++
++}  // namespace
++
++ggml_backend_buffer_type_t ggml_backend_cpu_vector_buffer_type(void) {
++    static ggml_backend_buffer_type type = {
++        /* .iface    = */ {
++            /* .get_name         = */ get_name,
++            /* .alloc_buffer     = */ alloc_buffer,
++            /* .alloc_buffer_n   = */ nullptr,
++            /* .get_alignment    = */ get_alignment,
++            /* .get_max_size     = */ nullptr,
++            /* .get_alloc_size   = */ get_alloc_size,
++            /* .get_alloc_size_n = */ nullptr,
++            /* .is_host          = */ nullptr,
++        },
++        /* .device  = */ ggml_backend_reg_dev_get(ggml_backend_cpu_reg(), 0),
++        /* .context = */ new extra_buffer_type(),
++    };
++    return &type;
++}

@@ -1,0 +1,30 @@
+### tr: machine-drafted, awaiting review by native speakers.
+
+language-name = Türkçe
+language-name-english = Turkish
+language-built-in = Yerleşik
+language-detail = { $name } · %{ $coverage } · { $size }
+language-detail-installed = { $name } · %{ $coverage }
+language-detail-unnamed = %{ $coverage } · { $size }
+language-detail-coverage = %{ $coverage }
+language-checking = Diller aranıyor…
+language-check-failed = Dil listesi yüklenemedi: { $error }
+language-retry = Tekrar dene
+language-downloading = İndiriliyor… %{ $percent }
+language-download-failed = İndirilemedi: { $error }
+language-help-translate = Vector'ı çevirmeye yardım et
+language-index-status = Dil listesinin yanıtı: { $status }
+language-index-invalid = Dil listesi okunamadı
+language-index-unsigned = Dil listesi Vector'ın imzasını taşımıyor
+language-pack-mismatch = İndirilen dosya dil listesiyle eşleşmedi
+language-pack-unsaved = Dil bu cihaza kaydedilemedi
+language-not-listed = Henüz indirilmeye hazır değil
+language-change = Değiştir
+language-search = Dil ara
+language-search-none = Eşleşen dil yok
+language-fonts-missing = Bu yazı sistemi için yüklü bir yazı tipi yok, harfler kutu olarak görünebilir. { $package } paketini yükleyip Vector'ı yeniden başlat.
+language-offer = Vector'ı <b>{ $name }</b> dilinde kullanabilirsin. Geçmek ister misin?
+language-offer-switch = Geç
+language-offer-dismiss = Hayır, teşekkürler
+language-setup = Vector <b>{ $name }</b> dilinde hazırlanıyor
+language-setup-done = Vector <b>{ $name }</b> dilinde hazır

@@ -11,9 +11,15 @@
 //! - [`ticket`]: what a contact holds, and the capability only the pusher can open.
 //! - [`request`]: the Nostr event a sender publishes for the pusher.
 //! - [`payload`]: the notification itself, authenticated per contact.
+//! - [`bell`]: Communities, where one request rings everyone it should.
+//! - [`rules`]: what rings, shared with the app.
+//! - [`desk`]: a phone's DM pushes held while its owner reads at a computer.
 
+pub mod bell;
+pub mod desk;
 pub mod payload;
 pub mod request;
+pub mod rules;
 pub mod ticket;
 #[cfg(feature = "vapid")]
 pub mod vapid;
@@ -52,12 +58,12 @@ impl std::error::Error for Error {}
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-pub(crate) fn b64url(bytes: &[u8]) -> String {
+pub fn b64url(bytes: &[u8]) -> String {
     base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, bytes)
 }
 
 /// Lenient on padding: browsers hand out keys with and without it.
-pub(crate) fn unb64url(s: &str) -> Result<Vec<u8>> {
+pub fn unb64url(s: &str) -> Result<Vec<u8>> {
     base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, s.trim_end_matches('='))
         .map_err(|_| Error::Format("bad base64url".into()))
 }
@@ -74,6 +80,15 @@ pub(crate) fn unhex(s: &str) -> Result<Vec<u8>> {
         .step_by(2)
         .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|_| Error::Format("bad hex".into())))
         .collect()
+}
+
+/// A P-256 key from the OS generator; a draw outside the group order is taken again.
+pub(crate) fn random_key() -> p256::SecretKey {
+    loop {
+        if let Ok(key) = p256::SecretKey::from_slice(&random::<32>()) {
+            return key;
+        }
+    }
 }
 
 pub(crate) fn random<const N: usize>() -> [u8; N] {

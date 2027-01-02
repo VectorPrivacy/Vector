@@ -85,11 +85,11 @@ mod tests {
         assert!(unmarked_lines(&in_tests).is_empty());
     }
 
-    /// Every crate in the workspace, and the Tauri shell beside it, wherever this checkout has them.
+    /// Every crate in the workspace, and the client's shared sources, wherever this checkout has them.
     #[test]
     fn no_vault_key_leaves_its_closure_unmarked() {
         let core = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut roots = vec![core.join("../../src-tauri")];
+        let mut roots = vec![core.join("../vector-app/shared")];
         if let Ok(entries) = std::fs::read_dir(core.join("..")) {
             roots.extend(entries.flatten().map(|e| e.path()).filter(|p| p.join("Cargo.toml").is_file()));
         }

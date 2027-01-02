@@ -1,100 +1,68 @@
-// Vector Web: Whisper in a worker of its own. With WebGPU the model lives on the GPU; without
-// it, a cross-origin isolated page gets the threaded CPU build, anything else the WebGPU
-// build's own single-threaded CPU path. Models are read from OPFS `whisper/`.
+// Vector Web: Whisper in a worker of its own, on Vector's engine (crates/vector-app/web-whisper,
+// bound here as engine.js). With WebGPU the model lives on the GPU; without it, on the
+// processor, across workers of its own. Models are read from OPFS `whisper/`.
+import init, { Engine, threads } from './engine.js';
 import { RATE, checkLength, to16k, wavChannels } from './audio.js';
 import { bestOf, summarize } from './results.js';
 
 const MODEL_DIR = 'whisper';
 
-let runtime = null;
+const MAX_THREADS = 8;
+
+let ready = null;
+let engine = null;
 let loaded = null;
-let current = null;
 
 // Anything thrown out of the module leaves it mid-call: the page starts a fresh worker.
 const fatal = (e) => Object.assign(e instanceof Error ? e : new Error(String(e)), { fatal: true });
 
-async function gpuAdapter() {
+async function hasGpu() {
     try {
         const adapter = await navigator.gpu?.requestAdapter();
-        return adapter?.features.has('shader-f16') ? adapter : null;
+        return !!adapter?.features.has('shader-f16');
     } catch {
-        return null;
+        return false;
     }
 }
 
-async function getRuntime() {
-    if (runtime) return runtime;
-    const adapter = await gpuAdapter();
-    const threaded = !adapter && self.crossOriginIsolated;
-    const threads = threaded ? Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4)) : 1;
-    const { default: factory } = await import(threaded ? './whisper-cpu.js' : './whisper-gpu.js');
-    const rt = { reader: null, threads, suspends: !threaded, flash: !!adapter?.features.has('subgroups') };
-    rt.M = await factory({
-        vwThreads: threads,
-        vwRead: (heap, ptr, n) => rt.reader.read(heap, ptr, n),
-        vwEof: () => rt.reader.eof(),
-        vwLog: (level, text) => { if (level >= 4) console.warn('[whisper]', text.trimEnd()); },
-        onAbort: (what) => {
-            if (current !== null) postMessage({ t: 'result', id: current, ok: false, error: `Voice transcription stopped: ${what}`, fatal: true });
-        },
-    });
-    runtime = rt;
-    return rt;
-}
-
-// The WebGPU build suspends while the GPU works, so its exports are called as promises.
-async function call(rt, name, ret, types, args) {
-    try {
-        return await rt.M.ccall(name, ret, types, args, rt.suspends ? { async: true } : undefined);
-    } catch (e) {
-        throw fatal(e);
-    }
-}
-
-async function openModel(file) {
+async function readModel(file) {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(MODEL_DIR);
     const handle = await (await dir.getFileHandle(file)).createSyncAccessHandle();
-    const size = handle.getSize();
-    let pos = 0;
-    let scratch = null;
-    return {
-        read(heap, ptr, n) {
-            const want = Math.min(n, size - pos);
-            if (want <= 0) return 0;
-            let got;
-            if (typeof SharedArrayBuffer === 'function' && heap.buffer instanceof SharedArrayBuffer) {
-                if (!scratch || scratch.length < want) scratch = new Uint8Array(want);
-                got = handle.read(scratch.subarray(0, want), { at: pos });
-                heap.set(scratch.subarray(0, got), ptr);
-            } else {
-                got = handle.read(heap.subarray(ptr, ptr + want), { at: pos });
-            }
-            pos += got;
-            return got;
-        },
-        eof: () => pos >= size,
-        close: () => handle.close(),
-    };
+    try {
+        const bytes = new Uint8Array(handle.getSize());
+        if (handle.read(bytes, { at: 0 }) !== bytes.length) throw new Error('The voice model could not be read');
+        return bytes;
+    } finally {
+        handle.close();
+    }
+}
+
+// The page is cross-origin isolated (the client needs it too), so workers can share memory.
+async function start() {
+    await init();
+    threads(Math.min(MAX_THREADS, navigator.hardwareConcurrency || 4), (module, memory, job) => {
+        new Worker(new URL('./thread.js', import.meta.url), { type: 'module' }).postMessage([module, memory, job]);
+    });
+}
+
+function release() {
+    engine?.free();
+    engine = null;
+    loaded = null;
 }
 
 async function useModel(file) {
-    const rt = await getRuntime();
-    if (loaded === file) return rt;
-    if (loaded) {
-        await call(rt, 'vw_release', null, [], []);
-        loaded = null;
-    }
-    rt.reader = await openModel(file);
+    if (loaded === file) return engine;
+    release();
+    await (ready ??= start());
+    const heads = /(^|[^a-z])(small|base)/.exec(file)?.[2] ?? '';
     try {
-        if (!(await call(rt, 'vw_init', 'number', ['number', 'number'], [1, rt.flash ? 1 : 0]))) {
-            throw new Error('The voice model failed to load');
-        }
-    } finally {
-        rt.reader.close();
-        rt.reader = null;
+        engine = await Engine.load(await readModel(file), await hasGpu(), heads);
+    } catch (e) {
+        throw fatal(e);
     }
     loaded = file;
-    return rt;
+    return engine;
 }
 
 /** 16 kHz mono from what the page sent: a PCM16 WAV's bytes, or decoded samples at `rate`. */
@@ -113,50 +81,34 @@ function samplesOf({ wav, pcm, rate }) {
 
 async function transcribe(job) {
     const samples = samplesOf(job);
-    const rt = await useModel(job.file);
-    const { M } = rt;
-    const ptr = M._malloc(samples.byteLength);
-    if (!ptr) throw fatal(new Error('Not enough memory to transcribe this message'));
-    try {
-        M.HEAPU8.set(new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), ptr);
-        // ACFT models were tuned to encode only the audio there is, not a padded 30 s window.
-        const audioCtx = job.acft ? Math.min(1500, Math.ceil(samples.length / 320) + 32) : 0;
-        return await bestOf(async (beam, temperature) => {
-            const rc = await call(rt, 'vw_full', 'number', Array(7).fill('number'),
-                [ptr, samples.length, beam, temperature, job.translate ? 1 : 0, rt.threads, audioCtx]);
-            if (rc !== 0) throw new Error(`Transcription failed (${rc})`);
-            const segments = [];
-            for (let i = 0; i < M._vw_n_segments(); i++) {
-                segments.push({ text: M.UTF8ToString(M._vw_segment_text(i)), t0: M._vw_segment_t0(i), p: M._vw_segment_p(i) });
-            }
-            const id = M._vw_lang_id();
-            return summarize(segments, id, id >= 0 ? M.UTF8ToString(M._vw_lang_str(id)) : '');
-        });
-    } finally {
-        M._free(ptr);
-    }
+    const model = await useModel(job.file);
+    // ACFT models were tuned to encode only the audio there is, not a padded 30 s window.
+    const audioCtx = job.acft ? Math.min(1500, Math.ceil(samples.length / 320) + 32) : 0;
+    return bestOf(async (beam, temperature) => {
+        let heard;
+        try {
+            heard = JSON.parse(await model.pass(samples, beam, temperature, !!job.translate, audioCtx));
+        } catch (e) {
+            throw fatal(e);
+        }
+        return summarize(heard.segments, heard.lang, heard.language);
+    });
 }
 
 async function forget({ file }) {
-    if (loaded === file && runtime) {
-        await call(runtime, 'vw_release', null, [], []);
-        loaded = null;
-    }
+    if (loaded === file) release();
 }
 
 const jobs = { transcribe, forget };
 
-// The module is single-threaded and suspends mid-call: one job at a time.
+// The engine takes one pass at a time.
 let queue = Promise.resolve();
 onmessage = ({ data }) => {
     queue = queue.then(async () => {
-        current = data.id;
         try {
             postMessage({ t: 'result', id: data.id, ok: true, value: await jobs[data.t](data) });
         } catch (e) {
             postMessage({ t: 'result', id: data.id, ok: false, error: String(e?.message ?? e), fatal: !!e?.fatal });
-        } finally {
-            current = null;
         }
     });
 };
