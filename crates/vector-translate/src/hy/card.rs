@@ -543,7 +543,7 @@ mod tests {
             }
             let products = Products::new(&card, &[format]);
             let weight = packed(&card, format, &data).unwrap();
-            for m in [3usize, 20] {
+            for m in [3usize, 20, 45, 70] {
                 let x: Vec<f32> = (0..m * cols).map(|i| ((i * 37 % 101) as f32 - 50.0) / 50.0).collect();
                 let input = upload(&card, &x.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>());
                 let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, ..Default::default() };

@@ -11,22 +11,23 @@ struct P { uint m, n, k, a, b, c, d, e; float s; uint f, g, h; };
 
 typedef simdgroup_float8x8 F8;
 
-// Thirty-two of one row's weights, from column `32 * block`.
+// `count` quads from `first` of a row's thirty-two weights at column `32 * block`, each written at
+// its place among them.
 struct F16 {
     template <typename Out>
-    static void decode(const device uint* w, uint row, uint k, uint block, Out out) {
+    static void decode(const device uint* w, uint row, uint k, uint block, Out out, uint first, uint count) {
         const device half* from = (const device half*)w + row * k + 32 * block;
-        for (uint i = 0; i < 32; i++) out[i] = from[i];
+        for (uint i = 4 * first; i < 4 * (first + count); i++) out[i] = from[i];
     }
 };
 
 struct Q8 {
     template <typename Out>
-    static void decode(const device uint* w, uint row, uint k, uint block, Out out) {
+    static void decode(const device uint* w, uint row, uint k, uint block, Out out, uint first, uint count) {
         const device uint* from = w + (row * (k / 32) + block) * 9;
         const float scale = as_type<float>(from[0]);
         const device char4* bytes = (const device char4*)(from + 1);
-        for (uint q = 0; q < 8; q++) {
+        for (uint q = first; q < first + count; q++) {
             const float4 v = float4(bytes[q]) * scale;
             for (uint i = 0; i < 4; i++) out[4 * q + i] = v[i];
         }
@@ -35,11 +36,11 @@ struct Q8 {
 
 struct Q5 {
     template <typename Out>
-    static void decode(const device uint* w, uint row, uint k, uint block, Out out) {
+    static void decode(const device uint* w, uint row, uint k, uint block, Out out, uint first, uint count) {
         const device uint* from = w + (row * (k / 32) + block) * 6;
         const float scale = as_type<float>(from[0]);
         const uint top = from[1];
-        for (uint q = 0; q < 8; q++) {
+        for (uint q = first; q < first + count; q++) {
             const uint4 nibble = (uint4(from[2 + (q & 3)]) >> (uint4(0, 8, 16, 24) + 4 * (q >> 2))) & 15u;
             const uint4 fifth = (uint4(top) >> (uint4(0, 1, 2, 3) + 4 * (q & 3) + 16 * (q >> 2))) & 1u;
             const float4 v = (float4(nibble | (fifth << 4u)) - 16.0) * scale;
@@ -50,10 +51,10 @@ struct Q5 {
 
 struct Q4 {
     template <typename Out>
-    static void decode(const device uint* w, uint row, uint k, uint block, Out out) {
+    static void decode(const device uint* w, uint row, uint k, uint block, Out out, uint first, uint count) {
         const device uint* from = w + (row * (k / 32) + block) * 5;
         const float scale = as_type<float>(from[0]);
-        for (uint q = 0; q < 8; q++) {
+        for (uint q = first; q < first + count; q++) {
             const uint4 nibble = (uint4(from[1 + (q & 3)]) >> (uint4(0, 8, 16, 24) + 4 * (q >> 2))) & 15u;
             const float4 v = (float4(nibble) - 8.0) * scale;
             for (uint i = 0; i < 4; i++) out[4 * q + i] = v[i];
@@ -65,8 +66,8 @@ struct Q4 {
 // row's quads, and `k` is its values.
 #define QUADS(name)                                                                             \
     template <typename Out>                                                                     \
-    static void decode(const device uint* w, uint row, uint k, uint block, Out out) {           \
-        for (uint q = 0; q < 8; q++) {                                                          \
+    static void decode(const device uint* w, uint row, uint k, uint block, Out out, uint first, uint count) {           \
+        for (uint q = first; q < first + count; q++) {                                          \
             const float4 v = name::quad(w, row, k, 8 * block + q);                              \
             for (uint i = 0; i < 4; i++) out[4 * q + i] = v[i];                                 \
         }                                                                                       \
@@ -192,8 +193,9 @@ static float finished(constant P& p, float v, const device float* bias, uint r, 
 }
 
 // out[(b + i) * n + r] = x[a + i] . w[r], then [`finished`]. `k` is a multiple of 32.
-// A threadgroup of two simdgroups makes 64 rows of `x` by 32 rows of `w`, a weight block at a
-// time, so each weight is decoded once for all 64.
+// A threadgroup of four simdgroups makes 64 rows of `x` by 32 rows of `w`, a weight block at a
+// time, so each weight is decoded once for all 64. A simdgroup takes sixteen of those rows, and
+// multiplies none past `x`'s last.
 template <typename W>
 static void product(
     constant P& p, const device uint* w, const device float* x, const device float* bias,
@@ -202,6 +204,8 @@ static void product(
 {
     const uint r0 = group.x * 32, i0 = group.y * 64, me = sg * 32 + lane;
     const uint row = min(i0 + me / 2, p.m - 1), half_row = (me & 1) * 16;
+    const uint mine_w = me / 4, quarter = (me & 3) * 2;
+    const bool upper = i0 + sg * 16 < p.m, lower = i0 + sg * 16 + 8 < p.m;
 #define EACH(F) F(0, 0) F(0, 1) F(0, 2) F(0, 3) F(1, 0) F(1, 1) F(1, 2) F(1, 3)
 #define DECLARE(i, j) F8 s##i##j = make_filled_simdgroup_matrix<float, 8, 8>(0.0);
     EACH(DECLARE)
@@ -210,18 +214,21 @@ static void product(
         const device float4* from = (const device float4*)(x + (p.a + row) * p.k + 32 * block + half_row);
         threadgroup float4* into = (threadgroup float4*)(xs + (me / 2) * 32 + half_row);
         into[0] = from[0]; into[1] = from[1]; into[2] = from[2]; into[3] = from[3];
-        if (me < 32) W::decode(w, min(r0 + me, p.n - 1), p.k, block, ws + me * 32);
+        W::decode(w, min(r0 + mine_w, p.n - 1), p.k, block, ws + mine_w * 32, quarter, 2);
         threadgroup_barrier(mem_flags::mem_threadgroup);
-        for (uint cb = 0; cb < 4; cb++) {
+        for (uint cb = 0; upper && cb < 4; cb++) {
             F8 a0, a1, b0, b1, b2, b3;
             simdgroup_load(a0, xs + (sg * 16) * 32 + cb * 8, 32);
-            simdgroup_load(a1, xs + (sg * 16 + 8) * 32 + cb * 8, 32);
             simdgroup_load(b0, ws + 0 * 32 + cb * 8, 32, ulong2(0), true);
             simdgroup_load(b1, ws + 8 * 32 + cb * 8, 32, ulong2(0), true);
             simdgroup_load(b2, ws + 16 * 32 + cb * 8, 32, ulong2(0), true);
             simdgroup_load(b3, ws + 24 * 32 + cb * 8, 32, ulong2(0), true);
 #define ACCUMULATE(i, j) simdgroup_multiply_accumulate(s##i##j, a##i, b##j, s##i##j);
-            EACH(ACCUMULATE)
+            ACCUMULATE(0, 0) ACCUMULATE(0, 1) ACCUMULATE(0, 2) ACCUMULATE(0, 3)
+            if (lower) {
+                simdgroup_load(a1, xs + (sg * 16 + 8) * 32 + cb * 8, 32);
+                ACCUMULATE(1, 0) ACCUMULATE(1, 1) ACCUMULATE(1, 2) ACCUMULATE(1, 3)
+            }
         }
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
@@ -278,7 +285,7 @@ static void matvec(
         const device float4* xs = (const device float4*)(from + 32 * block);
         for (uint r = 0; r < 4; r++) {
             float values[32];
-            W::decode(w, min(r0 + r, p.n - 1), p.k, block, (thread float*)values);
+            W::decode(w, min(r0 + r, p.n - 1), p.k, block, (thread float*)values, 0, 8);
             const thread float4* v = (const thread float4*)values;
             float4 part = 0.0;
             for (uint q = 0; q < 8; q++) part += v[q] * xs[q];
