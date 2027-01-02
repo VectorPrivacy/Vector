@@ -66,6 +66,7 @@ pub fn append(line: &str) {
 #[cfg(not(target_family = "wasm"))]
 fn write(line: &str, crash: bool) {
     let Some(path) = FILE.get() else { return };
+    let line = &*vector_core::logging::veil(line);
     // One writer: a trim racing an append drops lines.
     static WRITING: std::sync::Mutex<Option<Limiter>> = std::sync::Mutex::new(None);
     let mut writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
@@ -91,6 +92,15 @@ fn add(path: &std::path::Path, text: &[u8]) {
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = f.write_all(text);
+    }
+}
+
+/// Lines an earlier build kept whole.
+#[cfg(not(target_family = "wasm"))]
+fn veil_kept(path: &std::path::Path) {
+    let Ok(held) = std::fs::read_to_string(path) else { return };
+    if let std::borrow::Cow::Owned(veiled) = vector_core::logging::veil(&held) {
+        let _ = std::fs::write(path, veiled);
     }
 }
 
@@ -249,6 +259,7 @@ fn create_first(dirs: &[PathBuf], name: &str, held: &[u8]) -> Option<(PathBuf, s
 pub fn init(data_dir: Option<PathBuf>) {
     if let Some(dir) = data_dir {
         let _ = FILE.set(dir.join("vector.log"));
+        veil_kept(&dir.join("vector.log"));
     }
     #[cfg(target_os = "android")]
     logcat::capture();

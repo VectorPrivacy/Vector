@@ -74,6 +74,54 @@ pub fn set_log_level_str(s: &str) -> bool {
     }
 }
 
+// ── what a kept log may say ──
+
+/// `line` with every npub, and every 64-digit hex key or id, cut to its first eight characters:
+/// enough to tell two apart, and no file then holds anyone's whole address.
+pub fn veil(line: &str) -> std::borrow::Cow<'_, str> {
+    const KEPT: usize = 8;
+    let bytes = line.as_bytes();
+    let (mut out, mut copied, mut at) = (String::new(), 0, 0);
+    while at < bytes.len() {
+        if !bytes[at].is_ascii_alphanumeric() {
+            at += 1;
+            continue;
+        }
+        let run = bytes[at..].iter().take_while(|b| b.is_ascii_alphanumeric()).count();
+        let word = &bytes[at..at + run];
+        let key = (run >= 63 && (word.starts_with(b"npub1") || word.starts_with(b"nprofile1")))
+            || (run == 64 && word.iter().all(u8::is_ascii_hexdigit));
+        if key {
+            let keep = if word[0] == b'n' { word.iter().position(|&b| b == b'1').map_or(KEPT, |p| p + 1 + KEPT / 2) } else { KEPT };
+            out.push_str(&line[copied..at + keep]);
+            out.push('…');
+            copied = at + run;
+        }
+        at += run;
+    }
+    if copied == 0 {
+        return line.into();
+    }
+    out.push_str(&line[copied..]);
+    out.into()
+}
+
+#[cfg(test)]
+mod veil_tests {
+    use super::veil;
+
+    #[test]
+    fn whole_addresses_are_cut_and_the_rest_is_left() {
+        let npub = format!("npub1{}", "q".repeat(58));
+        let hex = "ab".repeat(32);
+        let line = format!("ticket handed to {npub}, event {hex}: ok, é {}", "ab".repeat(20));
+        assert_eq!(veil(&line), format!("ticket handed to npub1qqqq…, event abababab…: ok, é {}", "ab".repeat(20)));
+        assert!(matches!(veil("nothing here"), std::borrow::Cow::Borrowed(_)));
+        let once = veil(&line).into_owned();
+        assert_eq!(veil(&once), once);
+    }
+}
+
 // ── stderr ──
 
 /// Every line to stderr, the crates' own `eprintln!` included: a failed write is ignored, so
