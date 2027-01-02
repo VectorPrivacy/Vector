@@ -43,7 +43,7 @@ impl Vectors {
 
     /// Block `i`'s scale and sum.
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-    unsafe fn block(&self, i: usize) -> (f32, i32) {
+    pub(crate) unsafe fn block(&self, i: usize) -> (f32, i32) {
         unsafe { (*self.scale.add(i), *self.sum.add(i)) }
     }
 }

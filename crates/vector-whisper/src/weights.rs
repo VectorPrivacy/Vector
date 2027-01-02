@@ -2,7 +2,7 @@
 
 use vector_ai::gemm::{self, Panels};
 use vector_ai::q4::{Kernel, half};
-use vector_ai::q8;
+use vector_ai::{q5, q8};
 
 use crate::Error;
 use crate::file::{Kind, Tensor};
@@ -97,6 +97,8 @@ pub enum Weight {
     Float(Panels),
     /// [`q8::pack`]'s layout.
     Q8 { kernel: Kernel, packed: Vec<u8>, rows: usize, cols: usize },
+    /// [`q5::pack`]'s layout.
+    Q5 { kernel: Kernel, packed: Vec<u8>, rows: usize, cols: usize },
 }
 
 /// Room for a Q8 product's quantised inputs.
@@ -109,6 +111,11 @@ pub struct Scratch {
 
 impl Weight {
     pub fn load(t: &Tensor, rows: usize, cols: usize) -> Result<Weight, Error> {
+        if let (Kind::Q5_0, Some(kernel), 0) = (t.kind, q5::best(), cols % 32) {
+            let mut packed = vec![0; q5::size(cols, rows)];
+            q5::pack(t.data, cols, rows, &mut packed);
+            return Ok(Weight::Q5 { kernel, packed, rows, cols });
+        }
         if let (Some(kernel), 0) = (q8::best(), cols % 32) {
             if let Some(q) = as_q8(t.kind, t.data) {
                 let mut packed = vec![0; q8::size(cols, rows)];
@@ -133,7 +140,7 @@ impl Weight {
     pub fn rows(&self) -> usize {
         match self {
             Weight::Float(p) => p.n(),
-            Weight::Q8 { rows, .. } => *rows,
+            Weight::Q8 { rows, .. } | Weight::Q5 { rows, .. } => *rows,
         }
     }
 
@@ -141,6 +148,7 @@ impl Weight {
         match self {
             Weight::Float(p) => p.row_into(r, out),
             Weight::Q8 { packed, cols, .. } => q8::row_into(packed, *cols, r, out),
+            Weight::Q5 { packed, cols, .. } => q5::row_into(packed, *cols, r, out),
         }
     }
 
@@ -148,7 +156,11 @@ impl Weight {
     pub fn mul(&self, x: &[f32], m: usize, out: &mut [f32], threads: usize, scratch: &mut Scratch) {
         match self {
             Weight::Float(p) => gemm::mul(out, x, m, p, threads),
-            Weight::Q8 { kernel, packed, rows, cols } => {
+            Weight::Q8 { kernel, packed, rows, cols } | Weight::Q5 { kernel, packed, rows, cols } => {
+                let product = match self {
+                    Weight::Q5 { .. } => q5::mul,
+                    _ => q8::mul,
+                };
                 let (rows, cols) = (*rows, *cols);
                 assert!(x.len() >= m * cols && out.len() >= m * rows);
                 let blocks = cols / 32;
@@ -180,7 +192,7 @@ impl Weight {
                     let (vectors, out) = shared.get();
                     // SAFETY: `kernel` was available at load, `out` holds the whole product and
                     // the tile ranges don't overlap.
-                    unsafe { q8::mul(*kernel, packed, rows, vectors, tiles * i / jobs..tiles * (i + 1) / jobs, out) };
+                    unsafe { product(*kernel, packed, rows, vectors, tiles * i / jobs..tiles * (i + 1) / jobs, out) };
                 });
             }
         }
