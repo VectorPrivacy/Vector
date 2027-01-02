@@ -61,6 +61,124 @@ struct Q4 {
     }
 };
 
+// The formats of 256 values a block, read a quad at a time as their WGSL ones are: `j` counts a
+// row's quads, and `k` is its values.
+#define QUADS(name)                                                                             \
+    template <typename Out>                                                                     \
+    static void decode(const device uint* w, uint row, uint k, uint block, Out out) {           \
+        for (uint q = 0; q < 8; q++) {                                                          \
+            const float4 v = name::quad(w, row, k, 8 * block + q);                              \
+            for (uint i = 0; i < 4; i++) out[4 * q + i] = v[i];                                 \
+        }                                                                                       \
+    }
+
+static inline uint4 bytes_of(uint word) { return (uint4(word) >> uint4(0, 8, 16, 24)) & 255u; }
+
+struct Q6 {
+    static float4 quad(const device uint* w, uint r, uint k, uint j) {
+        const device uint* from = w + (r * (k / 256) + j / 64) * 53;
+        const uint side = (j & 63) >> 5, q = j & 7, run = (j >> 3) & 3;
+        const uint low = from[5 + side * 16 + (run & 1) * 8 + q];
+        const uint high = from[37 + side * 8 + q];
+        const uint4 nibble = (uint4(low) >> (uint4(0, 8, 16, 24) + 4 * (run >> 1))) & 15u;
+        const uint4 top = (uint4(high) >> (uint4(0, 8, 16, 24) + 2 * run)) & 3u;
+        const uint s = side * 8 + 2 * run + q / 4;
+        const float small = float(extract_bits(as_type<int>(from[1 + s / 4]), 8 * (s & 3), 8));
+        return (float4(nibble | (top << 4u)) - 32.0) * small * as_type<float>(from[0]);
+    }
+    QUADS(Q6)
+};
+
+static inline uint six(const device uint* at, uint i) { return (at[i / 4] >> (8 * (i % 4))) & 255u; }
+
+// The block's scale and minimum, and the six-bit ones of the sixteen values `q` is among.
+static inline float2 k_scales(const device uint* from, uint q) {
+    const uint is = 2 * (q >> 4) + ((q >> 3) & 1);
+    const device uint* at = from + 2;
+    uint d, m;
+    if (is < 4) {
+        d = six(at, is) & 63;
+        m = six(at, is + 4) & 63;
+    } else {
+        d = (six(at, is + 4) & 15) | ((six(at, is - 4) >> 6) << 4);
+        m = (six(at, is + 4) >> 4) | ((six(at, is) >> 6) << 4);
+    }
+    return float2(as_type<float>(from[0]) * float(d), as_type<float>(from[1]) * float(m));
+}
+
+struct Q4K {
+    static float4 quad(const device uint* w, uint r, uint k, uint j) {
+        const device uint* from = w + (r * (k / 256) + j / 64) * 37;
+        const uint q = j & 63, side = (q >> 3) & 1;
+        const float2 s = k_scales(from, q);
+        const uint word = from[5 + 8 * (q >> 4) + (q & 7)];
+        const uint4 v = (uint4(word) >> (uint4(0, 8, 16, 24) + 4 * side)) & 15u;
+        return float4(v) * s.x - s.y;
+    }
+    QUADS(Q4K)
+};
+
+struct Q5K {
+    static float4 quad(const device uint* w, uint r, uint k, uint j) {
+        const device uint* from = w + (r * (k / 256) + j / 64) * 45;
+        const uint q = j & 63, side = (q >> 3) & 1;
+        const float2 s = k_scales(from, q);
+        const uint word = from[13 + 8 * (q >> 4) + (q & 7)];
+        const uint4 low = (uint4(word) >> (uint4(0, 8, 16, 24) + 4 * side)) & 15u;
+        const uint4 high = (uint4(from[5 + (q & 7)]) >> (uint4(0, 8, 16, 24) + (2 * (q >> 4) + side))) & 1u;
+        return float4(low | (high << 4u)) * s.x - s.y;
+    }
+    QUADS(Q5K)
+};
+
+// The imatrix formats: magnitudes from the table at the start, a sign a value.
+static inline float4 signed_by(float4 v, uint signs) {
+    return select(v, -v, (uint4(signs) & uint4(1, 2, 4, 8)) != uint4(0));
+}
+
+struct IQ2S {
+    static float4 quad(const device uint* w, uint r, uint k, uint j) {
+        const device uint* from = w + 2048 + (r * (k / 256) + j / 64) * 21;
+        const uint q = j & 63, sub = q >> 3, four = (q >> 1) & 3, side = q & 1;
+        const uint low = (from[1 + sub] >> (8 * four)) & 255u;
+        const uint high = (from[17 + sub / 4] >> (8 * (sub % 4) + 2 * four)) & 3u;
+        const float4 grid = float4(bytes_of(w[2 * (low | (high << 8)) + side]));
+        const uint signs = (from[9 + sub] >> (8 * four + 4 * side)) & 15u;
+        const uint small = (from[19 + sub / 4] >> (8 * (sub % 4) + 4 * (four >> 1))) & 15u;
+        return signed_by(grid, signs) * (as_type<float>(from[0]) * (0.5 + float(small)) * 0.25);
+    }
+    QUADS(IQ2S)
+};
+
+struct IQ3S {
+    static float4 quad(const device uint* w, uint r, uint k, uint j) {
+        const device uint* from = w + 512 + (r * (k / 256) + j / 64) * 28;
+        const uint q = j & 63, sub = q >> 3, within = q & 7;
+        const uint low = (from[1 + q / 4] >> (8 * (q % 4))) & 255u;
+        const uint high = (from[17 + sub / 4] >> (8 * (sub % 4) + within)) & 1u;
+        const float4 grid = float4(bytes_of(w[low | (high << 8)]));
+        const uint signs = (from[19 + sub] >> (8 * (within >> 1) + 4 * (within & 1))) & 15u;
+        const uint small = (from[27] >> (4 * sub)) & 15u;
+        return signed_by(grid, signs) * (as_type<float>(from[0]) * float(1 + 2 * small));
+    }
+    QUADS(IQ3S)
+};
+
+struct IQ3XXS {
+    static float4 quad(const device uint* w, uint r, uint k, uint j) {
+        const device uint* from = w + 256 + (r * (k / 256) + j / 64) * 25;
+        const uint q = j & 63, sub = q >> 3, four = (q >> 1) & 3, side = q & 1;
+        const float4 grid = float4(bytes_of(w[(from[1 + q / 4] >> (8 * (q % 4))) & 255u]));
+        const uint word = from[17 + sub];
+        // Seven signs are stored; the eighth is their parity.
+        uint signs = (word >> (7 * four)) & 127u;
+        signs |= (popcount(signs) & 1u) << 7;
+        const float scale = as_type<float>(from[0]) * (0.5 + float(word >> 28)) * 0.5;
+        return signed_by(grid, signs >> (4 * side)) * scale;
+    }
+    QUADS(IQ3XXS)
+};
+
 // What a product does with each result: `c` bit 0 adds the bias and bit 1 adds to what `out`
 // holds; `d` applies the activation. A few rows can instead be left as half floats (`c` bit 2).
 static float finished(constant P& p, float v, const device float* bias, uint r, float held) {
@@ -139,6 +257,12 @@ PRODUCT(product_f16, F16)
 PRODUCT(product_q8, Q8)
 PRODUCT(product_q5, Q5)
 PRODUCT(product_q4, Q4)
+PRODUCT(product_q6, Q6)
+PRODUCT(product_q4k, Q4K)
+PRODUCT(product_q5k, Q5K)
+PRODUCT(product_iq2s, IQ2S)
+PRODUCT(product_iq3s, IQ3S)
+PRODUCT(product_iq3xxs, IQ3XXS)
 
 // [`product`] for a few rows of `x`: a simdgroup makes four rows of `w` against one of them,
 // its lanes sharing out the weight blocks.
@@ -189,3 +313,9 @@ MATVEC(matvec_f16, F16)
 MATVEC(matvec_q8, Q8)
 MATVEC(matvec_q5, Q5)
 MATVEC(matvec_q4, Q4)
+MATVEC(matvec_q6, Q6)
+MATVEC(matvec_q4k, Q4K)
+MATVEC(matvec_q5k, Q5K)
+MATVEC(matvec_iq2s, IQ2S)
+MATVEC(matvec_iq3s, IQ3S)
+MATVEC(matvec_iq3xxs, IQ3XXS)

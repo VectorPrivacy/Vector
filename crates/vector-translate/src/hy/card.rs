@@ -391,9 +391,13 @@ impl Network {
         self.norm(&self.out_norm.clone(), &self.room.last.clone(), &self.room.h.clone(), n, 0, 0);
         for part in &self.vocabulary {
             let numbers = Numbers { m: n as u32, n: part.rows as u32, k: e as u32, ..Default::default() };
-            let groups = [part.rows.div_ceil(64) as u32, n as u32, 1];
+            // A row of the vocabulary to a thread, or on Metal four to a SIMD group.
+            let (pipeline, groups) = match self.products.metal(part.weight.format) {
+                Some((_, matvec)) => (matvec, [part.rows.div_ceil(4) as u32, n as u32, 1]),
+                None => (self.products.long(part.weight.format), [part.rows.div_ceil(64) as u32, n as u32, 1]),
+            };
             let bound = [Some(&part.weight.buffer), Some(&self.room.h), None, Some(&part.logits), None];
-            self.queue.run(self.products.long(part.weight.format), bound, numbers, groups);
+            self.queue.run(pipeline, bound, numbers, groups);
             for sequence in 0..n {
                 let (from, to) = (sequence * part.rows, sequence * vocab + part.first);
                 self.queue.copy(&part.logits, 4 * from as u64, &self.room.staging, 4 * to as u64, 4 * part.rows as u64);
@@ -543,25 +547,31 @@ mod tests {
             for m in [3usize, 20] {
                 let x: Vec<f32> = (0..m * cols).map(|i| ((i * 37 % 101) as f32 - 50.0) / 50.0).collect();
                 let input = upload(&card, &x.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>());
-                let out = card.storage((4 * m * rows) as u64);
-                let staging = card.staging((4 * m * rows) as u64);
-                let mut queue = Queue::new(card.clone());
                 let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, ..Default::default() };
-                let (pipeline, groups) = match m {
+                let portable = match m {
                     0..16 => (products.matvec(format), [rows as u32, m as u32, 1]),
                     _ => (products.mul(format), [rows.div_ceil(BLOCK.1) as u32, m.div_ceil(BLOCK.0) as u32, 1]),
                 };
-                queue.run(pipeline, [Some(&weight), Some(&input), None, Some(&out), None], numbers, groups);
-                queue.copy(&out, 0, &staging, 0, (4 * m * rows) as u64);
-                let mut bytes = Vec::new();
-                vector_ai::block_on(queue.read(&staging, (4 * m * rows) as u64, &mut bytes)).unwrap();
-                let got: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|&b| f32::from_le_bytes(b)).collect();
-                for i in 0..m {
-                    for r in 0..rows {
-                        let terms = || (0..cols).map(|c| floats[r * cols + c] * x[i * cols + c]);
-                        let (want, size): (f32, f32) = (terms().sum(), terms().map(f32::abs).sum());
-                        let got = got[i * rows + r];
-                        assert!((got - want).abs() <= 1e-3 * (1.0 + size), "type {kind}, {m} rows, [{i}][{r}]: {got} not {want}");
+                let metal = products.metal(format).map(|(product, matvec)| match m {
+                    0..16 => (matvec, [rows.div_ceil(4) as u32, m as u32, 1]),
+                    _ => (product, [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
+                });
+                for (which, (pipeline, groups)) in std::iter::once(("portable", portable)).chain(metal.map(|m| ("Metal", m))) {
+                    let out = card.storage((4 * m * rows) as u64);
+                    let staging = card.staging((4 * m * rows) as u64);
+                    let mut queue = Queue::new(card.clone());
+                    queue.run(pipeline, [Some(&weight), Some(&input), None, Some(&out), None], numbers, groups);
+                    queue.copy(&out, 0, &staging, 0, (4 * m * rows) as u64);
+                    let mut bytes = Vec::new();
+                    vector_ai::block_on(queue.read(&staging, (4 * m * rows) as u64, &mut bytes)).unwrap();
+                    let got: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|&b| f32::from_le_bytes(b)).collect();
+                    for i in 0..m {
+                        for r in 0..rows {
+                            let terms = || (0..cols).map(|c| floats[r * cols + c] * x[i * cols + c]);
+                            let (want, size): (f32, f32) = (terms().sum(), terms().map(f32::abs).sum());
+                            let got = got[i * rows + r];
+                            assert!((got - want).abs() <= 1e-3 * (1.0 + size), "{which}, type {kind}, {m} rows, [{i}][{r}]: {got} not {want}");
+                        }
                     }
                 }
             }
