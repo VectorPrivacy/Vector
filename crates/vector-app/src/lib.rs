@@ -19,6 +19,7 @@ mod android;
 mod applog;
 mod assets;
 mod handheld;
+mod inputs;
 #[cfg(any(target_os = "android", all(test, unix)))]
 mod tlskeys;
 use vector_media::calls;

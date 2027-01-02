@@ -27,6 +27,39 @@ pub extern "system" fn Java_io_vectorapp_NetworkWatch_nativeNetwork(_env: jni::J
     vector_core::netstate::set_usable(usable != 0);
 }
 
+/// Whether a keyboard or mouse, and a controller, are attached.
+pub fn input_devices() -> (bool, bool) {
+    const SOURCE_GAMEPAD: i32 = 0x401;
+    const SOURCE_JOYSTICK: i32 = 0x0100_0010;
+    const SOURCE_MOUSE: i32 = 0x2002;
+    const KEYBOARD_TYPE_ALPHABETIC: i32 = 2;
+    utils::with_android_context(|env, _| {
+        let err = |e: jni::errors::Error| format!("{e:?}");
+        let class = env.find_class("android/view/InputDevice").map_err(err)?;
+        let ids = env.call_static_method(&class, "getDeviceIds", "()[I", &[]).and_then(|v| v.l()).map_err(err)?;
+        let ids = jni::objects::JIntArray::from(ids);
+        let mut all = vec![0; env.get_array_length(&ids).map_err(err)? as usize];
+        env.get_int_array_region(&ids, 0, &mut all).map_err(err)?;
+        let (mut keys, mut pad) = (false, false);
+        for id in all {
+            env.with_local_frame(4, |env| -> jni::errors::Result<()> {
+                let device = env.call_static_method(&class, "getDevice", "(I)Landroid/view/InputDevice;", &[jni::objects::JValue::Int(id)])?.l()?;
+                if device.is_null() || env.call_method(&device, "isVirtual", "()Z", &[])?.z()? {
+                    return Ok(());
+                }
+                let sources = env.call_method(&device, "getSources", "()I", &[])?.i()?;
+                let keyboard = env.call_method(&device, "getKeyboardType", "()I", &[])?.i()?;
+                keys |= keyboard == KEYBOARD_TYPE_ALPHABETIC || sources & SOURCE_MOUSE == SOURCE_MOUSE;
+                pad |= sources & SOURCE_GAMEPAD == SOURCE_GAMEPAD || sources & SOURCE_JOYSTICK == SOURCE_JOYSTICK;
+                Ok(())
+            })
+            .map_err(err)?;
+        }
+        Ok((keys, pad))
+    })
+    .unwrap_or_default()
+}
+
 /// The app's data folder: where the Tauri client keeps its accounts.
 pub fn data_dir() -> Option<&'static PathBuf> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();

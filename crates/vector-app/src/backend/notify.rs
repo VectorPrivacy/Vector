@@ -494,12 +494,19 @@ fn authored(npub: &str, id: &str) -> String {
 async fn community_notice(community_id: &str, chat_id: &str, sender_npub: &str, text: &str, body: Option<String>) -> NotificationData {
     let gate = notify::StreamGate::load();
     let nickname = VectorCore.member_nickname(community_id, sender_npub);
+    // A push read with Vector closed has no chats loaded to name the Community from.
+    let stored = || {
+        let id = vector_core::simd::hex::hex_to_bytes_32_checked(community_id)?;
+        let c = db::community::load_community_v2(&vector_core::community::CommunityId(id)).ok()??;
+        Some(c.name).filter(|n| !n.is_empty())
+    };
     let (sender, community_name, avatar, content) = {
         let state = STATE.lock().await;
         let notify::Sender { name, avatar } = notify::sender_in(&state, &gate, sender_npub, &crate::t::notify_someone(), nickname);
         let community_name = state
             .get_chat(chat_id)
             .and_then(|c| c.metadata.get_name().map(str::to_string))
+            .or_else(stored)
             .unwrap_or_else(|| crate::t::community_unnamed().into());
         let content = body.unwrap_or_else(|| strip_content_for_preview(&notify::resolve_mentions(text, &state, &gate)));
         (name, community_name, avatar, content)
