@@ -325,6 +325,61 @@ PRODUCT(product_iq2s, IQ2S)
 PRODUCT(product_iq3s, IQ3S)
 PRODUCT(product_iq3xxs, IQ3XXS)
 
+// A few rows' sums written where `p` asks.
+static void rows_out(
+    constant P& p, float4 sum, const device float* bias, device float* out, uint r0, uint i)
+{
+    if (p.c & 4) {
+        device half* to = (device half*)out + (p.b + i) * p.n + r0;
+        for (uint r = 0; r < 4 && r0 + r < p.n; r++)
+            to[r] = half(finished(p, sum[r], bias, r0 + r, 0.0));
+        return;
+    }
+    for (uint r = 0; r < 4 && r0 + r < p.n; r++) {
+        device float* to = out + (p.b + i) * p.n + r0 + r;
+        *to = finished(p, sum[r], bias, r0 + r, p.c & 2 ? *to : 0.0);
+    }
+}
+
+// [`matvec`] for Q4: each nibble is taken where it lies, its place value divided out of `x` once
+// for all four rows, and the scale applied once a block.
+static void matvec_nibbles(
+    constant P& p, const device uint* w, const device float* x, const device float* bias,
+    device float* out, uint2 group, uint lane)
+{
+    const uint r0 = group.x * 4, i = group.y, blocks = p.k / 32;
+    const device float* from = x + (p.a + i) * p.k;
+    const device uint* rows[4];
+    for (uint r = 0; r < 4; r++) rows[r] = w + min(r0 + r, p.n - 1) * blocks * 5;
+    const uint4 low = uint4(0x0Fu, 0x0F00u, 0x0F0000u, 0x0F000000u);
+    const float4 place = float4(1.0, 1.0 / 256.0, 1.0 / 65536.0, 1.0 / 16777216.0);
+    float4 sum = 0.0;
+    for (uint block = lane; block < blocks; block += 32) {
+        const device float4* xs = (const device float4*)(from + 32 * block);
+        float4 lows[4], highs[4];
+        float4 total = 0.0;
+        for (uint j = 0; j < 4; j++) {
+            const float4 a = xs[j], b = xs[4 + j];
+            total += a + b;
+            lows[j] = a * place;
+            highs[j] = b * (place / 16.0);
+        }
+        const float less = 8.0 * (total.x + total.y + total.z + total.w);
+        for (uint r = 0; r < 4; r++) {
+            const device uint* of = rows[r] + block * 5;
+            float part = -less;
+            for (uint j = 0; j < 4; j++) {
+                const uint4 word = uint4(of[1 + j]);
+                part += dot(float4(word & low), lows[j]) + dot(float4(word & (low << 4u)), highs[j]);
+            }
+            sum[r] += as_type<float>(of[0]) * part;
+        }
+    }
+    sum = simd_sum(sum);
+    if (lane != 0) return;
+    rows_out(p, sum, bias, out, r0, i);
+}
+
 // [`product`] for a few rows of `x`: a simdgroup makes four rows of `w` against one of them,
 // its lanes sharing out the weight blocks.
 template <typename W>
@@ -348,16 +403,7 @@ static void matvec(
     }
     sum = simd_sum(sum);
     if (lane != 0) return;
-    if (p.c & 4) {
-        device half* to = (device half*)out + (p.b + i) * p.n + r0;
-        for (uint r = 0; r < 4 && r0 + r < p.n; r++)
-            to[r] = half(finished(p, sum[r], bias, r0 + r, 0.0));
-        return;
-    }
-    for (uint r = 0; r < 4 && r0 + r < p.n; r++) {
-        device float* to = out + (p.b + i) * p.n + r0 + r;
-        *to = finished(p, sum[r], bias, r0 + r, p.c & 2 ? *to : 0.0);
-    }
+    rows_out(p, sum, bias, out, r0, i);
 }
 
 #define MATVEC(name, W)                                                                         \
@@ -373,7 +419,14 @@ static void matvec(
 MATVEC(matvec_f16, F16)
 MATVEC(matvec_q8, Q8)
 MATVEC(matvec_q5, Q5)
-MATVEC(matvec_q4, Q4)
+[[kernel]] void matvec_q4(
+    constant P& p [[buffer(0)]], const device uint* w [[buffer(1)]],
+    const device float* x [[buffer(2)]], const device float* bias [[buffer(3)]],
+    device float* out [[buffer(4)]], uint3 group [[threadgroup_position_in_grid]],
+    uint lane [[thread_index_in_simdgroup]])
+{
+    matvec_nibbles(p, w, x, bias, out, group.xy, lane);
+}
 MATVEC(matvec_q6, Q6)
 MATVEC(matvec_q4k, Q4K)
 MATVEC(matvec_q5k, Q5K)
