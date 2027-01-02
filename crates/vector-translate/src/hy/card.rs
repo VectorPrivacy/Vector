@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use vector_ai::gguf::{Gguf, Tensor};
 use vector_ai::gpu::wgpu::{Buffer, ComputePipeline};
-use vector_ai::gpu::{Card, Format, Numbers, Products, Queue, Weight, flush, upload};
+use vector_ai::gpu::{Card, Format, Numbers, Products, Queue, Weight, flush, shaders, upload};
 use vector_ai::q6;
 
 use super::model::{HParams, N_CTX};
@@ -22,6 +22,8 @@ const SEQUENCES: usize = 16;
 const TILED: usize = 16;
 /// The shared products' block, rows of the input by rows of the weights.
 const BLOCK: (usize, usize) = (64, 128);
+/// The block the matrix units take.
+const TILE: (usize, usize) = (shaders::TILE_M, shaders::TILE_N);
 
 struct Ops {
     rms: ComputePipeline,
@@ -30,6 +32,7 @@ struct Ops {
     pack: ComputePipeline,
     attend: ComputePipeline,
     silu: ComputePipeline,
+    halve: ComputePipeline,
 }
 
 struct Layer {
@@ -69,6 +72,8 @@ struct Room {
     staging: Buffer,
     /// The angle each pair of a head turns by per position.
     steps: Buffer,
+    /// A product's input and weights as half floats, where the card has matrix units.
+    halves: Option<(Buffer, Buffer)>,
 }
 
 struct Sizes {
@@ -87,6 +92,43 @@ struct Vocabulary {
     rows: usize,
     weight: Weight,
     logits: Buffer,
+}
+
+/// What a product is dispatched with.
+struct Matmul<'a> {
+    products: &'a Products,
+    ops: &'a Ops,
+    halves: Option<&'a (Buffer, Buffer)>,
+}
+
+impl Matmul<'_> {
+    /// `out[i] = x[i] · wᵀ` for `m` rows `cols` wide, added to what `out` holds when `add`.
+    #[allow(clippy::too_many_arguments)]
+    fn run(&self, queue: &mut Queue, w: &Weight, rows: usize, cols: usize, x: &Buffer, out: &Buffer, m: usize, add: bool) {
+        let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, c: if add { 2 } else { 0 }, ..Default::default() };
+        let products = self.products;
+        if m >= TILED
+            && let Some((tiled, (halves, unpacked))) = products.tiled().zip(self.halves)
+        {
+            // The matrix units read half floats: the input rounded, and the weights written out
+            // once for all the tiles.
+            let packed = Numbers { m: m as u32, n: cols as u32, ..Default::default() };
+            let padded = m.next_multiple_of(TILE.0);
+            queue.run(&self.ops.halve, [Some(x), None, None, Some(halves), None], packed, [(cols / 2).div_ceil(64) as u32, padded as u32, 1]);
+            let groups = [(cols / 4).div_ceil(64) as u32, rows as u32, 1];
+            queue.run(products.unpacked(w.format), [Some(&w.buffer), None, None, Some(unpacked), None], numbers, groups);
+            let groups = [rows.div_ceil(TILE.1) as u32, m.div_ceil(TILE.0) as u32, 1];
+            queue.run(tiled, [Some(unpacked), Some(halves), None, Some(out), None], numbers, groups);
+            return;
+        }
+        let (pipeline, groups) = match products.metal(w.format) {
+            Some((product, _)) if m >= TILED => (product, [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
+            Some((_, matvec)) => (matvec, [rows.div_ceil(4) as u32, m as u32, 1]),
+            None if m >= TILED => (products.mul(w.format), [rows.div_ceil(BLOCK.1) as u32, m.div_ceil(BLOCK.0) as u32, 1]),
+            None => (products.matvec(w.format), [rows as u32, m as u32, 1]),
+        };
+        queue.run(pipeline, [Some(&w.buffer), Some(x), None, Some(out), None], numbers, groups);
+    }
 }
 
 pub struct Network {
@@ -226,6 +268,7 @@ impl Network {
             pack: pipeline("pack"),
             attend: pipeline("attend"),
             silu: pipeline("silu"),
+            halve: pipeline("halve"),
         };
         let floats_of = |n: usize| card.storage(4 * n as u64);
         let step = hp.rope_base.powf(-2.0 / d as f32);
@@ -250,6 +293,11 @@ impl Network {
             last: floats_of(SEQUENCES * e),
             staging: card.staging(4 * (SEQUENCES * vocab) as u64),
             steps: upload(&card, &steps.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<_>>()),
+            halves: products.tiled().is_some().then(|| {
+                let wide = (heads * d).max(ff).max(e);
+                // The largest matrix, whose rows and columns are the model's and the feed-forward's.
+                (card.storage((2 * CHUNK * wide) as u64), card.storage((2 * e * ff.max(heads * d)) as u64))
+            }),
         };
         let queue = Queue::new(card.clone());
         let mut network = Network {
@@ -340,19 +388,6 @@ impl Network {
         self.queue.run(&self.ops.rms, [Some(x), Some(gain), None, Some(out), None], numbers, [m as u32, 1, 1]);
     }
 
-    /// `out[i] = x[i] · wᵀ` for `m` rows `cols` wide, added to what `out` holds when `add`.
-    #[allow(clippy::too_many_arguments)]
-    fn mul(queue: &mut Queue, products: &Products, w: &Weight, rows: usize, cols: usize, x: &Buffer, out: &Buffer, m: usize, add: bool) {
-        let numbers = Numbers { m: m as u32, n: rows as u32, k: cols as u32, c: if add { 2 } else { 0 }, ..Default::default() };
-        let (pipeline, groups) = match products.metal(w.format) {
-            Some((product, _)) if m >= TILED => (product, [rows.div_ceil(32) as u32, m.div_ceil(64) as u32, 1]),
-            Some((_, matvec)) => (matvec, [rows.div_ceil(4) as u32, m as u32, 1]),
-            None if m >= TILED => (products.mul(w.format), [rows.div_ceil(BLOCK.1) as u32, m.div_ceil(BLOCK.0) as u32, 1]),
-            None => (products.matvec(w.format), [rows as u32, m as u32, 1]),
-        };
-        queue.run(pipeline, [Some(&w.buffer), Some(x), None, Some(out), None], numbers, groups);
-    }
-
     /// The layers over one submission's pieces, leaving each finished sequence's last row.
     fn decode(&mut self, pieces: &[Piece]) {
         let Sizes { e, d, heads, kv_heads, ff, .. } = self.sizes;
@@ -367,7 +402,8 @@ impl Network {
         self.card.queue.write_buffer(&room.x, 0, &bytes);
 
         let (qs, kvs) = (heads * d, kv_heads * d);
-        let (queue, products, ops) = (&mut self.queue, &self.products, &self.ops);
+        let (queue, ops) = (&mut self.queue, &self.ops);
+        let matmul = Matmul { products: &self.products, ops, halves: room.halves.as_ref() };
         let scale = 1.0 / (d as f32).sqrt();
         let norm = |queue: &mut Queue, gain: &Buffer| {
             let numbers = Numbers { m: n as u32, n: e as u32, s: self.hp.eps, ..Default::default() };
@@ -375,9 +411,9 @@ impl Network {
         };
         for (il, layer) in self.layers.iter().enumerate() {
             norm(queue, &layer.attn_norm);
-            Self::mul(queue, products, &layer.wq, qs, e, &room.h, &room.q_raw, n, false);
-            Self::mul(queue, products, &layer.wk, kvs, e, &room.h, &room.k_raw, n, false);
-            Self::mul(queue, products, &layer.wv, kvs, e, &room.h, &room.v, n, false);
+            matmul.run(queue, &layer.wq, qs, e, &room.h, &room.q_raw, n, false);
+            matmul.run(queue, &layer.wk, kvs, e, &room.h, &room.k_raw, n, false);
+            matmul.run(queue, &layer.wv, kvs, e, &room.h, &room.v, n, false);
             for p in pieces {
                 let (k, v) = &self.caches[p.slot].layers[il];
                 let m = p.tokens.len();
@@ -406,15 +442,15 @@ impl Network {
                 let bound = [Some(&room.q), Some(k), Some(v), Some(&room.attended), None];
                 queue.run(&ops.attend, bound, numbers, [m as u32, heads as u32, 1]);
             }
-            Self::mul(queue, products, &layer.wo, e, qs, &room.attended, &room.x, n, true);
+            matmul.run(queue, &layer.wo, e, qs, &room.attended, &room.x, n, true);
 
             norm(queue, &layer.ffn_norm);
-            Self::mul(queue, products, &layer.gate, ff, e, &room.h, &room.gate, n, false);
-            Self::mul(queue, products, &layer.up, ff, e, &room.h, &room.up, n, false);
+            matmul.run(queue, &layer.gate, ff, e, &room.h, &room.gate, n, false);
+            matmul.run(queue, &layer.up, ff, e, &room.h, &room.up, n, false);
             let values = n * ff;
             let groups = [values.div_ceil(64).min(4096) as u32, values.div_ceil(4096 * 64) as u32, 1];
             queue.run(&ops.silu, [Some(&room.up), None, None, Some(&room.gate), None], Numbers { m: values as u32, ..Default::default() }, groups);
-            Self::mul(queue, products, &layer.down, e, ff, &room.gate, &room.x, n, true);
+            matmul.run(queue, &layer.down, e, ff, &room.gate, &room.x, n, true);
         }
         for p in pieces.iter().filter(|p| p.last) {
             let row = (4 * e) as u64;

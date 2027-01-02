@@ -106,6 +106,20 @@ fn pack(@builtin(global_invocation_id) id: vec3<u32>) {
     ou[(p.f + id.y) * (p.n / 2u) + j] = pack2x16float(vec2<f32>(a1[at], a1[at + 1u]));
 }
 
+// `m` rows `n` wide as half floats for the matrix units, with zeros on to the end of the rows
+// dispatched.
+@compute @workgroup_size(64)
+fn halve(@builtin(global_invocation_id) id: vec3<u32>) {
+    let j = id.x;
+    if (j >= p.n / 2u) { return; }
+    var v = vec2<f32>(0.0);
+    if (id.y < p.m) {
+        let at = id.y * p.n + 2u * j;
+        v = vec2<f32>(a1[at], a1[at + 1u]);
+    }
+    ou[id.y * (p.n / 2u) + j] = pack2x16float(v);
+}
+
 // One query head's attention over its key head's cache up to the query's own position, into the
 // query's row. Queries are rows `n` wide from row `a`, their positions from `f`; heads are `b`
 // wide and `c` of them share each of the cache's rows of `e` values. A workgroup a head.

@@ -257,4 +257,17 @@ fn a_card_says_what_the_processor_does() {
         assert!(far < 1.5, "the logits differ by {far}");
         tokens = vec![b.min(cpu.special_from - 1)];
     }
+
+    // Two sequences at once say what each does alone.
+    card.add_slot(512).unwrap();
+    let (a, b) = (cpu.prompt_ids("Translate the following text into French:\n\nGood night!"), cpu.prompt_ids("Translate the following text into Spanish:\n\nWhere are you now?"));
+    let (mut first, mut second) = (Vec::new(), Vec::new());
+    card.eval(&[(0, 0, &a)], &mut first).unwrap();
+    card.eval(&[(1, 0, &b)], &mut second).unwrap();
+    first.append(&mut second);
+    let mut together = Vec::new();
+    card.eval(&[(0, 0, &a), (1, 0, &b)], &mut together).unwrap();
+    let far = first.iter().zip(&together).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    eprintln!("batch: furthest {far:.3}");
+    assert!(first.len() == together.len() && far < 0.5, "a batch differs by {far}");
 }
