@@ -213,6 +213,20 @@ async fn everyone_rings_for_those_who_may_say_it_and_whoever_wants_all_hears_all
 }
 
 #[tokio::test]
+async fn a_push_is_read_with_vector_closed_and_nobody_signed_in() {
+    let w = World::new().await;
+    let b = w.join().await;
+    w.say(&w.owner, &at(&b)).await;
+    // A push process: the account's database, a fresh session, and no identity.
+    w.bed.swap_to(&w.owner);
+    w.bed.swap_to(&b);
+    mark_hydrated(Pref::Presence);
+    crate::state::clear_my_public_key();
+    let heard = w.makes_of(&b).await;
+    assert!(matches!(heard, Some(ring::Push::Heard(_))), "{heard:?}");
+}
+
+#[tokio::test]
 async fn a_ban_silences_a_closed_phone_and_nobody_elses() {
     let w = World::new().await;
     let (a, b) = (w.join().await, w.join().await);
