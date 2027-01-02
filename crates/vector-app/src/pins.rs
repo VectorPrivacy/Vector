@@ -97,6 +97,11 @@ impl Pin {
         Self { id, content, ms: pinned_ms, files: Vec::new(), media: None, jumpable: false, emoji: Vec::new() }
     }
 
+    /// Whether the file a preview shows was sent as a spoiler.
+    fn spoiler(&self) -> bool {
+        self.files.first().is_some_and(|(name, _)| crate::attachments::spoiler_name(name))
+    }
+
     fn lines(&self) -> usize {
         self.content.lines().filter(|l| !l.trim().is_empty()).count()
     }
@@ -126,6 +131,13 @@ impl Shot {
         let held = vector_core::simd::hex::hex_to_bytes_32_checked(&att.id).filter(|h| vector_core::media::resident(h));
         let path = (held.is_none() && att.downloaded && !att.resident && !att.path.is_empty()).then(|| root.join(&att.path));
         (held.is_some() || path.is_some()).then(|| Shot::Here { att: att.id.clone(), hash: held, path, ext: att.extension.to_ascii_lowercase() })
+    }
+
+    fn att(&self) -> Option<&str> {
+        match self {
+            Shot::Here { att, .. } | Shot::Streamed(att) => Some(att),
+            Shot::Loading | Shot::Failed => None,
+        }
     }
 
     /// The media cache's key for the picture of `pin`.
@@ -348,7 +360,8 @@ fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet
         }
         col = col.children(prev.filter(|&p| p > 0.).map(|p| div().h(px(p))));
         if let Some(shot) = pins.previews.get(&pin.id) {
-            col = col.child(div().mt(px(8.)).child(picture(pin, shot, &media, scale, on)));
+            let veiled = shot.att().is_some_and(|att| pin.spoiler() && !media.borrow().revealed.contains(att));
+            col = col.child(div().mt(px(8.)).child(if veiled { veil() } else { picture(pin, shot, &media, scale, on) }));
         }
         col.into_any_element()
     } else {
@@ -389,6 +402,23 @@ fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet
         )
         .child(div().flex_1().min_w_0().child(body))
         .child(controls)
+        .into_any_element()
+}
+
+/// A spoiler not yet tapped open in the chat, where its message is a jump away.
+fn veil() -> AnyElement {
+    div()
+        .w(px(SHOT.0 * 0.5))
+        .max_w_full()
+        .h(px(SHOT.1 * 0.5))
+        .rounded(px(8.))
+        .bg(white_a(0.06))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(c(0xffffff)))
+        .child(div().text_size(px(13.)).child(crate::t::file_spoiler()))
         .into_any_element()
 }
 

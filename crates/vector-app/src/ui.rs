@@ -6420,6 +6420,7 @@ impl VectorApp {
             self.revealed.borrow_mut().clear();
             let mut media = self.media.borrow_mut();
             media.revealed.clear();
+            media.first_frames.clear();
             media.embeds.revealed.clear();
             drop(media);
             crate::select::reset();

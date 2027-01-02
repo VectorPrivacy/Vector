@@ -327,6 +327,8 @@ pub struct Media {
     images: HashMap<String, Slot>,
     /// Spoiler pictures tapped open, by attachment id.
     pub revealed: HashSet<String>,
+    /// First frames read for spoiler videos sent without a blur, by attachment id.
+    pub first_frames: HashMap<String, vector_core::types::ImageMetadata>,
     /// Downloads running, by attachment id.
     pub transfers: HashMap<String, Transfer>,
     /// Downloads asked for from this client and not answered yet.

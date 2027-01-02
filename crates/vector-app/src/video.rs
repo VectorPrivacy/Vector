@@ -1816,19 +1816,19 @@ pub fn poster(path: &std::path::Path, scale: f32) -> Option<Arc<RenderImage>> {
 /// whoever receives it sees the picture before fetching a byte.
 pub fn send_preview(path: &std::path::Path) -> Option<vector_core::types::ImageMetadata> {
     let input = crate::audio::AudioInputSpec::File(path.to_path_buf()).open().ok()?;
-    preview_of(ff::probe(input, PREVIEW, 0)?)
+    preview_of(&ff::probe(input, PREVIEW, 0)?)
 }
 
 /// [`send_preview`] of a video held in memory.
 pub fn send_preview_of(bytes: Arc<Vec<u8>>) -> Option<vector_core::types::ImageMetadata> {
-    preview_of(ff::probe_bytes(bytes, PREVIEW)?)
+    preview_of(&ff::probe_bytes(bytes, PREVIEW)?)
 }
 
 /// A thumbhash reads 100 pixels a side at most.
 const PREVIEW: (f32, f32) = (MAX_W / 4., MAX_H / 4.);
 
-fn preview_of(info: Info) -> Option<vector_core::types::ImageMetadata> {
-    let poster = info.poster?;
+pub fn preview_of(info: &Info) -> Option<vector_core::types::ImageMetadata> {
+    let poster = info.poster.as_ref()?;
     let size = poster.size(0);
     let mut bytes = poster.as_bytes(0)?.to_vec();
     crate::media::swap_red_blue(&mut bytes);

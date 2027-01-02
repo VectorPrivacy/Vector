@@ -5,10 +5,10 @@
 use crate::kit::Tipped as _;
 use crate::t;
 use std::f32::consts::TAU;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use web_time::Instant;
 
-use gpui::{AnyElement, Bounds, FontWeight, Hsla, IntoElement, ParentElement, Pixels, SharedString, Styled, canvas, div, point, prelude::*, px, svg};
+use gpui::{AnyElement, Bounds, FontWeight, Hsla, IntoElement, ParentElement, Pixels, RenderImage, SharedString, Styled, canvas, div, point, prelude::*, px, svg};
 use crate::pic::img;
 use vector_core::types::{Attachment, Message};
 
@@ -38,7 +38,16 @@ fn ext(att: &Attachment) -> String {
 }
 
 pub fn spoiler(att: &Attachment) -> bool {
-    att.name.to_uppercase().starts_with("SPOILER_")
+    spoiler_name(&att.name)
+}
+
+pub fn spoiler_name(name: &str) -> bool {
+    name.to_uppercase().starts_with("SPOILER_")
+}
+
+/// A spoiler nobody here has tapped open.
+pub fn veiled(media: &Media, att: &Attachment) -> bool {
+    spoiler(att) && !media.revealed.contains(&att.id)
 }
 
 /// Held in memory right now: memory lets go of an idle file, which is then fetched again
@@ -194,6 +203,10 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             media.size_queue.push((m.id.clone(), att.id.clone()));
         }
         let (el, bottom) = match phase {
+            _ if crate::video::EXTENSIONS.contains(&e.as_str()) && veiled(&media, att) => {
+                let input = (phase == Phase::Ready && !unsent).then(|| input(ctx, att, live.as_ref()));
+                (video_veil(ctx, &mut media, m, att, input), 6.)
+            }
             Phase::Ready if crate::audio::EXTENSIONS.contains(&e.as_str()) && !unsent => {
                 let input = input(ctx, att, live.as_ref());
                 media.audio.want_probe(&att.id, &input);
@@ -319,7 +332,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             }
         };
         // A file ready here or streaming carries its own Copy and Save (or Reveal), and its own right-click menu.
-        let own = (matches!(phase, Phase::Ready) || (streamable(att) && !ctx.held)) && !unsent && !(m.mine && m.pending) && !(spoiler(att) && !media.revealed.contains(&att.id));
+        let own = (matches!(phase, Phase::Ready) || (streamable(att) && !ctx.held)) && !unsent && !(m.mine && m.pending) && !veiled(&media, att);
         // A message's only file takes its buttons in the message's own toolbar instead.
         let alone = m.attachments.len() == 1;
         let pictured = own
@@ -363,8 +376,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
 /// A message's only file, ready here and shown: its Copy and Save join the message's toolbar.
 pub fn sole_ready<'a>(ctx: &Ctx, m: &'a Message) -> Option<&'a Attachment> {
     let [att] = m.attachments.as_slice() else { return None };
-    let veiled = spoiler(att) && !ctx.media.borrow().revealed.contains(&att.id);
-    (local(att) && !att.url.is_empty() && !(m.mine && m.pending) && !veiled).then_some(att)
+    (local(att) && !att.url.is_empty() && !(m.mine && m.pending) && !veiled(&ctx.media.borrow(), att)).then_some(att)
 }
 
 /// The toolbar buttons for a message's only file.
@@ -686,47 +698,10 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
         .img_meta
         .as_ref()
         .filter(|i| i.width > 0 && i.height > 0);
-    let veiled = spoiler(att) && !media.revealed.contains(&att.id);
-    if veiled
-        && let Some(meta) = meta
-        && let (w, h) = within(ctx.content_w, blur_size(meta))
-        && let Some(thumb) = media.thumb(&meta.thumbhash)
-    {
-        return Some(
-            div()
-                .id(SharedString::from(format!("veil-{}", att.id)))
-                .relative()
-                .w(px(w))
-                .h(px(h))
-                .cursor_pointer()
-                .on_click(act(ctx, m, Act::RevealMedia(att.id.clone())))
-                .child(crate::kit::lit(img(thumb).size_full().object_fit(gpui::ObjectFit::Fill).rounded(px(8.))))
-                .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(4.))
-                        .child(
-                            svg()
-                                .path("icons/eye-off.svg")
-                                .size(px(22.))
-                                .text_color(c(0xffffff)),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .line_height(px(18.2))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(c(0xffffff))
-                                .child(t::file_spoiler()),
-                        ),
-                )
-                .into_any_element(),
-        );
+    if veiled(media, att) {
+        let (w, h) = within(ctx.content_w, meta.map_or((crate::video::MAX_W, (crate::video::MAX_W * 9. / 16.).round()), blur_size));
+        let thumb = meta.and_then(|i| media.thumb(&i.thumbhash));
+        return Some(veil(ctx, media, m, att, thumb, w, h));
     }
     let want = decoded_at(ctx.content_w, ctx.scale, att);
     let pending = m.mine && m.pending;
@@ -790,6 +765,54 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
         }),
         Slot::Failed => None,
     }
+}
+
+/// A spoiler until it is tapped: its blur, where there is one, under the label.
+fn veil(ctx: &Ctx, media: &Media, m: &Message, att: &Attachment, thumb: Option<Arc<RenderImage>>, w: f32, h: f32) -> AnyElement {
+    let uploading = m.mine && m.pending;
+    let label = div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(4.))
+        .child(svg().path("icons/eye-off.svg").size(px(22.)).text_color(c(0xffffff)))
+        .child(div().text_size(px(13.)).line_height(px(18.2)).font_weight(FontWeight::MEDIUM).text_color(c(0xffffff)).child(t::file_spoiler()));
+    div()
+        .id(SharedString::from(format!("veil-{}", att.id)))
+        .relative()
+        .w(px(w))
+        .h(px(h))
+        .rounded(px(8.))
+        .when(thumb.is_none(), |d| d.bg(c(BOX_BG)))
+        .cursor_pointer()
+        .on_click(act(ctx, m, Act::RevealMedia(att.id.clone())))
+        .children(thumb.map(|t| crate::kit::lit(img(t).size_full().object_fit(gpui::ObjectFit::Fill).rounded(px(8.)))))
+        // The upload ring takes the label's place until the send is done.
+        .map(|d| if uploading { d.child(crate::kit::lit(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h))) } else { d.child(label) })
+        .into_any_element()
+}
+
+/// A spoiler video's veil, in the player's place and size. The blur is the sender's, else one
+/// made from the first frame once the file can be read (`input`).
+fn video_veil(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment, input: Option<crate::audio::AudioInputSpec>) -> AnyElement {
+    let sent = att.img_meta.as_ref().filter(|i| i.width > 0 && i.height > 0);
+    let mut first = sent.filter(|i| !i.thumbhash.is_empty()).or_else(|| media.first_frames.get(&att.id)).cloned();
+    if first.is_none()
+        && let Some(input) = input
+    {
+        media.videos.want_probe(&att.id, &input, (crate::video::MAX_W, crate::video::MAX_H));
+        first = media.videos.clip(&att.id).and_then(|c| c.info.as_ref()).and_then(crate::video::preview_of);
+        if let Some(found) = &first {
+            media.first_frames.insert(att.id.clone(), found.clone());
+        }
+    }
+    let size = first.as_ref().or(sent).map(|i| (i.width, i.height));
+    let (w, h) = within(ctx.content_w, size.map_or((crate::video::MAX_W, (crate::video::MAX_W * 9. / 16.).round()), |(w, h)| crate::video::fit(w, h)));
+    let thumb = first.and_then(|i| media.thumb(&i.thumbhash));
+    veil(ctx, media, m, att, thumb, w, h)
 }
 
 /// A blur's box: the fitted width, rounded as the `width` attribute rounds it.

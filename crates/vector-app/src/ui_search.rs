@@ -637,12 +637,16 @@ fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_c
         None => crate::attachments::local_source(att, root),
     };
     let device = |w: f32, h: f32| (((w * scale).ceil() as u32).max(1), ((h * scale).ceil() as u32).max(1));
+    let veiled = crate::attachments::veiled(media, att);
     let blur = |media: &mut crate::media::Media| {
-        let meta = att.img_meta.as_ref()?;
+        let meta = att.img_meta.as_ref().filter(|m| !m.thumbhash.is_empty()).or_else(|| media.first_frames.get(&att.id))?.clone();
         let (w, h) = (meta.width.max(1), meta.height.max(1));
         let image = media.thumb(&meta.thumbhash)?;
-        Some(Thumb { image, w, h, open: None, video })
+        Some(Thumb { image, w, h, open: None, video, veiled })
     };
+    if veiled {
+        return blur(media);
+    }
     if video {
         let input = match source {
             Some(Source::Held(h)) => Some(crate::audio::AudioInputSpec::Held(h)),
@@ -657,7 +661,7 @@ fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_c
         if let Some((i, picture)) = held
             && let Some(image) = i.poster.clone().or(picture)
         {
-            return Some(Thumb { image, w: i.w, h: i.h, open: None, video: true });
+            return Some(Thumb { image, w: i.w, h: i.h, open: None, video: true, veiled });
         }
         return blur(media);
     }
@@ -687,6 +691,7 @@ fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_c
             w,
             h,
             video: false,
+            veiled,
         }),
         _ => blur(media),
     }

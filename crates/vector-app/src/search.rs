@@ -923,6 +923,8 @@ pub struct Thumb {
     /// What a click opens; a video, or a picture not yet downloaded, opens its message instead.
     pub open: Option<crate::viewer::Open>,
     pub video: bool,
+    /// A spoiler not yet tapped open in the chat: only its blur.
+    pub veiled: bool,
 }
 
 /// A thumbnail's height; widths follow each picture, within these.
@@ -1677,7 +1679,10 @@ fn thumb_strip(i: usize, strip: &Strip, on: &OnAct) -> AnyElement {
                     None => Act::Pick(i),
                 }))
                 .child(crate::pic::img(t.image.clone()).size_full().object_fit(gpui::ObjectFit::Cover))
-                .when(t.video, |d| {
+                .when(t.veiled, |d| {
+                    d.child(crate::kit::lit(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(gpui::white()))))
+                })
+                .when(t.video && !t.veiled, |d| {
                     d.child(
                         crate::kit::lit(div().absolute().inset_0().flex().items_center().justify_center().child(
                             div()
