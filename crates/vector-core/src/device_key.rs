@@ -21,7 +21,8 @@ pub const KEY_LOST: &str = "DEVICE_KEY_LOST";
 /// there, so nothing destructive may be offered. The detail follows after a colon.
 pub const UNREACHABLE: &str = "DEVICE_KEYSTORE_UNREACHABLE";
 
-/// Written once an automatic move onto device protection failed, with why. Never retried.
+/// How an automatic move onto device protection went, short of finishing. A failure is never
+/// retried; a move cut short gets one more try.
 // Android gets a fresh row: builds whose shrinker dropped the Keystore class recorded failures that must be retried.
 pub const FAILED_ROW: &str = if cfg!(target_os = "android") { "device_protect_failed_2" } else { "device_protect_failed" };
 
@@ -158,11 +159,14 @@ pub fn due() -> bool {
     keystore().is_some()
         && crate::db::get_current_account().is_ok()
         && !crate::state::resolve_encryption_enabled_from_db()
-        && crate::db::get_sql_setting(FAILED_ROW.to_string()).ok().flatten().is_none()
+        && crate::db::get_sql_setting(FAILED_ROW.to_string()).ok().flatten().is_none_or(|row| row.ends_with(INTERRUPTED))
 }
 
 /// What [`FAILED_ROW`] holds while a move runs: still there at the next boot, it was cut short.
-const STARTED: &str = "started";
+const STARTED: &str = ": started"; // i18n-exempt: a stored marker
+/// A move cut short once, and the one more try it gets.
+const INTERRUPTED: &str = ": interrupted"; // i18n-exempt: a stored marker
+const STARTED_AGAIN: &str = ": started again"; // i18n-exempt: a stored marker
 
 /// Seal the open, unsealed account under a fresh keystore-held key: every message, the keys
 /// and every sealed column, in the one transaction Local Encryption uses. On failure nothing has
@@ -175,7 +179,8 @@ pub fn migrate(progress: &dyn Fn(crate::db::at_rest::MigrationProgress)) -> Resu
     };
     let now = || crate::clock::now_ms() / 1000;
     // Marked first: a move that takes the process down with it is not tried at every launch.
-    mark(format!("{}: {STARTED}", now()));
+    let again = crate::db::get_sql_setting(FAILED_ROW.to_string()).ok().flatten().is_some_and(|row| row.ends_with(INTERRUPTED));
+    mark(format!("{}{}", now(), if again { STARTED_AGAIN } else { STARTED }));
     let out = protect(progress);
     match &out {
         Ok(()) => {
@@ -189,19 +194,27 @@ pub fn migrate(progress: &dyn Fn(crate::db::at_rest::MigrationProgress)) -> Resu
     out
 }
 
-/// A move the last run began and never finished: recorded as failed, once, with why.
+/// Settle a move the last run began and never finished. The first time it is left [`due`] again;
+/// the second is recorded as failed and says why.
 pub fn take_interrupted() -> Option<String> {
     let row = crate::db::get_sql_setting(FAILED_ROW.to_string()).ok().flatten()?;
-    if !row.ends_with(&format!(": {STARTED}")) {
+    let again = row.ends_with(STARTED_AGAIN);
+    if !again && !row.ends_with(STARTED) {
         return None;
     }
     if crate::state::resolve_encryption_enabled_from_db() {
         let _ = crate::db::settings::remove_setting(FAILED_ROW);
         return None;
     }
+    let now = crate::clock::now_ms() / 1000;
+    if !again {
+        crate::log_warn!("[Device protection] The move onto the keystore was interrupted; trying once more");
+        let _ = crate::db::set_sql_setting(FAILED_ROW.to_string(), format!("{now}{INTERRUPTED}"));
+        return None;
+    }
     let why = "the move onto the keystore was interrupted before it finished; the account stays as it was".to_string(); // i18n-exempt: logged
     crate::log_warn!("[Device protection] {why}");
-    let _ = crate::db::set_sql_setting(FAILED_ROW.to_string(), format!("{}: {why}", crate::clock::now_ms() / 1000));
+    let _ = crate::db::set_sql_setting(FAILED_ROW.to_string(), format!("{now}: {why}"));
     Some(why)
 }
 
@@ -382,12 +395,29 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_move_cut_short_is_reported_once_and_not_tried_again() {
+    fn a_move_cut_short_gets_one_more_try() {
         let (_tmp, _guard) = crate::db::community::test_db();
         let _vault = Vault;
         let (_m, _ks) = use_memory();
         crate::db::set_pkey("nsec1plainaccount").unwrap();
-        crate::db::set_sql_setting(FAILED_ROW.into(), format!("1: {STARTED}")).unwrap();
+        crate::db::set_sql_setting(FAILED_ROW.into(), format!("1{STARTED}")).unwrap();
+        assert!(!due());
+        assert!(take_interrupted().is_none(), "the first cut is not reported");
+        assert!(due());
+        assert!(take_interrupted().is_none(), "the retry stays owed until it runs");
+        assert!(due());
+        migrate(&|_| {}).unwrap();
+        assert_eq!(crate::db::get_sql_setting(FAILED_ROW.into()).unwrap(), None);
+        assert!(!due());
+    }
+
+    #[test]
+    fn a_move_cut_short_twice_is_reported_once_and_not_tried_again() {
+        let (_tmp, _guard) = crate::db::community::test_db();
+        let _vault = Vault;
+        let (_m, _ks) = use_memory();
+        crate::db::set_pkey("nsec1plainaccount").unwrap();
+        crate::db::set_sql_setting(FAILED_ROW.into(), format!("1{STARTED_AGAIN}")).unwrap();
         assert!(!due());
         assert!(take_interrupted().is_some());
         assert!(take_interrupted().is_none(), "reported once");
