@@ -232,7 +232,8 @@ impl Cpu {
     }
 
     /// Runs `tokens` through the decoder, writing the scores of each output token's successor to
-    /// `logits`. `align` records the alignment heads' attention.
+    /// `logits`. With `align` it records the alignment heads' attention and stops at the last of
+    /// them, scoring nothing.
     pub fn decode(
         &mut self,
         tokens: &[Token],
@@ -257,6 +258,7 @@ impl Cpu {
         }
 
         self.alignment.clear();
+        let deepest = align.and_then(|heads| heads.iter().map(|&(l, _)| l).filter(|&l| l < hp.n_text_layer).max());
         let frames = self.frames;
         let scale = 1.0 / (d as f32).sqrt();
         let b = &mut self.buffers;
@@ -330,6 +332,10 @@ impl Cpu {
                     }
                 }
             });
+            if deepest == Some(il) {
+                logits.clear();
+                return Ok(());
+            }
             b.finish(&layer.cross, &mut x, m, threads);
             b.feed_forward(&layer.mlp, &mut x, m, threads);
         }

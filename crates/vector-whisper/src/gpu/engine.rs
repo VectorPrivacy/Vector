@@ -472,7 +472,8 @@ impl Engine {
 
         let aligned: Vec<(usize, usize)> =
             (0..hp.n_text_layer).flat_map(|il| align.into_iter().flatten().copied().filter(move |&(l, h)| l == il && h < heads)).collect();
-        let scores_len = 4 * (outputs.len() * hp.n_vocab) as u64;
+        let deepest = aligned.last().map(|&(l, _)| l);
+        let scores_len = if deepest.is_some() { 0 } else { 4 * (outputs.len() * hp.n_vocab) as u64 };
         let head_len = 4 * (m * frames) as u64;
         let answer_len = scores_len + head_len * aligned.len() as u64;
         if self.room.staging.size() < answer_len {
@@ -525,6 +526,9 @@ impl Engine {
                 .collect();
             let keys = Keys::Cross { k: &room.cross_k[il], v: &room.cross_v[il] };
             steps.attend(room, keys, m, frames, n, heads, Some(Record { heads: &wanted, to: &room.staging }));
+            if deepest == Some(il) {
+                break;
+            }
             steps.finish(room, &layer.cross, &biases.cross, m, n);
             steps.feed_forward(room, &layer.mlp, &biases.mlp, m, n);
             // The card starts on this layer while the next is recorded.
@@ -533,17 +537,19 @@ impl Engine {
             }
         }
 
-        for (to, &row) in outputs.iter().enumerate() {
-            let len = 4 * n as u64;
-            steps.queue.copy(&room.x, row as u64 * len, &room.out, to as u64 * len, len);
+        if deepest.is_none() {
+            for (to, &row) in outputs.iter().enumerate() {
+                let len = 4 * n as u64;
+                steps.queue.copy(&room.x, row as u64 * len, &room.out, to as u64 * len, len);
+            }
+            steps.norm(&loaded.decoder_norm, &room.out, &room.h, outputs.len(), n);
+            steps.mul(embed, hp.n_vocab, n, &room.h, None, &room.logits, outputs.len());
+            steps.queue.copy(&room.logits, 0, &room.staging, 0, scores_len);
         }
-        steps.norm(&loaded.decoder_norm, &room.out, &room.h, outputs.len(), n);
-        steps.mul(embed, hp.n_vocab, n, &room.h, None, &room.logits, outputs.len());
-        steps.queue.copy(&room.logits, 0, &room.staging, 0, scores_len);
         self.queue.read(&room.staging, answer_len, &mut self.answer).await?;
 
         let (first, rest) = self.answer.split_at(scores_len as usize);
-        logits.resize(outputs.len() * hp.n_vocab, 0.0);
+        logits.resize(first.len() / 4, 0.0);
         bytemuck::cast_slice_mut::<f32, u8>(logits).copy_from_slice(first);
         self.alignment = rest.chunks_exact(head_len as usize).map(bytemuck::pod_collect_to_vec).collect();
         Ok(())
