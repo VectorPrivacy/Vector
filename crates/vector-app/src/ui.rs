@@ -5435,7 +5435,7 @@ impl VectorApp {
                     popup.text = Some(t::quit_held_text());
                     // Staying is the button Enter and Escape both land on.
                     popup.confirm = t::quit_held_stay();
-                    popup.link = Some((t::quit_held_anyway(), Rc::new(crate::quitguard::quit_anyway)));
+                    popup.danger = Some((t::quit_held_anyway(), Rc::new(crate::quitguard::quit_anyway)));
                     self.ask(popup, PopupAct::KeepOpen, window, cx);
                 }
             }
@@ -21577,6 +21577,7 @@ impl VectorApp {
                                 input: None,
                                 fine: None,
                                 link: None,
+                                danger: None,
                             },
                             PopupAct::JoinInvite { key, name: p.name },
                         ));
